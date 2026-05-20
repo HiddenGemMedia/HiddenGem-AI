@@ -52,8 +52,8 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
     <div>
       <div
         className={cn(
-          "bg-[#0f0f0f] border border-white/[0.07] rounded-2xl px-4 pt-3.5 pb-3.5 flex items-end gap-3",
-          "focus-within:border-[#FAC515]/25 transition-colors duration-150",
+          "flex items-end gap-3 rounded-[1.6rem] border border-[var(--border)] bg-[rgba(255,255,255,0.84)] px-4 pb-3.5 pt-3.5 shadow-[0_18px_40px_rgba(15,23,42,0.06)] backdrop-blur-xl",
+          "focus-within:border-[rgba(41,151,255,0.32)] transition-colors duration-150",
           disabled && "opacity-50 cursor-not-allowed"
         )}
       >
@@ -67,7 +67,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
           aria-label={placeholder ?? "Chat message"}
           rows={1}
           className={cn(
-            "flex-1 bg-transparent text-[14px] text-[#f0f0ef] placeholder:text-[#888]",
+            "flex-1 bg-transparent text-[14px] text-slate-900 placeholder:text-slate-400",
             "outline-none resize-none leading-[1.65]",
             "min-h-[24px] max-h-[180px]",
             disabled && "cursor-not-allowed"
@@ -79,18 +79,18 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
           aria-label="Send message"
           className={
             canSend
-              ? "w-8 h-8 rounded-xl bg-[#FAC515] hover:bg-[#e8b310] text-black flex items-center justify-center flex-shrink-0 shadow-lg shadow-[#FAC515]/15 active:scale-95 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAC515]/50"
-              : "w-8 h-8 rounded-xl bg-white/[0.04] text-[#888] flex items-center justify-center flex-shrink-0 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAC515]/50"
+              ? "flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-[#2997ff] text-white shadow-lg shadow-[#2997ff]/20 transition-all active:scale-95 hover:bg-[#1579d6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)]"
+              : "flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl bg-slate-100 text-slate-400 cursor-not-allowed focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)]"
           }
         >
           <ArrowUp size={15} strokeWidth={2.5} />
         </button>
       </div>
-      <p className="text-[12px] text-[#888] text-center mt-2 select-none">
-        <kbd className="px-1.5 py-0.5 rounded bg-white/[0.04] text-[#aaa] text-[11px]">
+      <p className="mt-2 select-none text-center text-[12px] text-slate-500">
+        <kbd className="rounded bg-white/70 px-1.5 py-0.5 text-[11px] text-slate-500">
           ⌘
         </kbd>{" "}
-        <kbd className="px-1.5 py-0.5 rounded bg-white/[0.04] text-[#aaa] text-[11px]">
+        <kbd className="rounded bg-white/70 px-1.5 py-0.5 text-[11px] text-slate-500">
           ↵
         </kbd>{" "}
         to send

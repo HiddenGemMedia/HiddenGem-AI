@@ -21,7 +21,7 @@ function renderMarkdown(content: string): ReactNode[] {
     const inline = parts.map((part, j) => {
       if (part.startsWith("**") && part.endsWith("**")) {
         return (
-          <strong key={j} className="text-[#f0f0ef] font-semibold">
+          <strong key={j} className="font-semibold text-slate-900">
             {part.slice(2, -2)}
           </strong>
         );
@@ -43,12 +43,12 @@ export default function MessageBubble({ message, isStreaming }: Props) {
     return (
       <div className="flex justify-end mb-6 animate-fade-in">
         <div className="max-w-[70%]">
-          <div className="bg-[#161616] border border-white/[0.07] rounded-2xl rounded-tr-sm px-4 py-3">
-            <p className="text-[14px] text-[#f0f0ef] leading-[1.75] whitespace-pre-wrap">
+          <div className="rounded-2xl rounded-tr-sm border border-[rgba(41,151,255,0.2)] bg-[linear-gradient(145deg,rgba(41,151,255,0.14)_0%,rgba(191,90,242,0.1)_100%)] px-4 py-3 shadow-[0_18px_36px_rgba(41,151,255,0.08)]">
+            <p className="whitespace-pre-wrap text-[14px] leading-[1.75] text-slate-900">
               {message.content}
             </p>
           </div>
-          <p className="text-[12px] text-[#999] mt-1.5 text-right pr-1">
+          <p className="mt-1.5 pr-1 text-right text-[12px] text-slate-500">
             {formatTime(message.created_at)}
           </p>
         </div>
@@ -60,24 +60,24 @@ export default function MessageBubble({ message, isStreaming }: Props) {
     <div aria-live={isStreaming ? "polite" : undefined} className="flex justify-start mb-6 animate-fade-in">
       <div className="flex gap-3 max-w-[82%]">
         {/* Avatar */}
-        <div aria-hidden="true" className="w-7 h-7 rounded-lg bg-[#FAC515]/10 border border-[#FAC515]/20 flex items-center justify-center flex-shrink-0 mt-0.5">
-          <Gem size={12} className="text-[#FAC515]" strokeWidth={1.5} />
+        <div aria-hidden="true" className="mt-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-lg border border-[rgba(193,209,236,1)] bg-[rgba(255,255,255,0.84)]">
+          <Gem size={12} className="text-[var(--brand)]" strokeWidth={1.5} />
         </div>
         <div className="flex-1 min-w-0">
-          <div className="bg-[#0f0f0f] border border-white/[0.05] border-l-[2px] border-l-[#FAC515]/20 rounded-2xl rounded-tl-sm px-4 py-3">
-            <div className="text-[14px] text-[#d8d8d8] leading-[1.75]">
+          <div className="rounded-2xl rounded-tl-sm border border-[var(--border)] bg-[rgba(255,255,255,0.78)] px-4 py-3 shadow-[0_14px_28px_rgba(15,23,42,0.05)] backdrop-blur-xl">
+            <div className="text-[14px] leading-[1.75] text-slate-700">
               {isStreaming && message.content === "" ? (
                 <span className="inline-flex items-center gap-1.5">
                   <span
-                    className="w-1.5 h-1.5 rounded-full bg-[#FAC515] animate-pulse-dot"
+                    className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-[var(--brand)]"
                     style={{ animationDelay: "0ms" }}
                   />
                   <span
-                    className="w-1.5 h-1.5 rounded-full bg-[#FAC515] animate-pulse-dot"
+                    className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-[var(--brand)]"
                     style={{ animationDelay: "200ms" }}
                   />
                   <span
-                    className="w-1.5 h-1.5 rounded-full bg-[#FAC515] animate-pulse-dot"
+                    className="h-1.5 w-1.5 animate-pulse-dot rounded-full bg-[var(--brand)]"
                     style={{ animationDelay: "400ms" }}
                   />
                 </span>
@@ -85,13 +85,13 @@ export default function MessageBubble({ message, isStreaming }: Props) {
                 <>
                   {renderMarkdown(message.content)}
                   {isStreaming && (
-                    <span className="inline-block w-[2px] h-[14px] bg-[#FAC515]/50 ml-0.5 animate-cursor align-middle rounded-full" />
+                    <span className="ml-0.5 inline-block h-[14px] w-[2px] animate-cursor rounded-full bg-[rgba(41,151,255,0.45)] align-middle" />
                   )}
                 </>
               )}
             </div>
           </div>
-          <p className="text-[12px] text-[#999] mt-1.5 pl-1">
+          <p className="mt-1.5 pl-1 text-[12px] text-slate-500">
             {isStreaming ? "Responding…" : formatTime(message.created_at)}
           </p>
         </div>

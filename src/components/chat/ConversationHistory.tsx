@@ -67,22 +67,21 @@ export default function ConversationHistory({
 
   return (
     <aside
-      className="w-[260px] flex-shrink-0 h-full bg-[#0c0c0c] border-l border-white/[0.05] flex flex-col"
-      style={{ fontFamily: "var(--font-body)" }}
+      className="flex h-full w-[260px] flex-shrink-0 flex-col border-l border-[var(--border)] bg-[rgba(255,255,255,0.72)] backdrop-blur-xl"
       aria-label="Conversation history"
     >
       {/* Header */}
-      <div className="px-4 pt-4 pb-3 border-b border-white/[0.05] flex items-center">
-        <span className="text-[12px] font-semibold text-[#f0f0ef]">
+      <div className="flex items-center border-b border-[var(--border)] px-4 pb-3 pt-4">
+        <span className="text-[12px] font-semibold text-slate-900">
           Conversations
         </span>
-        <span className="bg-[#FAC515]/10 text-[#FAC515] text-[11px] px-1.5 py-0.5 rounded-full ml-2">
+        <span className="ml-2 rounded-full bg-[rgba(41,151,255,0.12)] px-1.5 py-0.5 text-[11px] text-[var(--brand)]">
           {conversations.length}
         </span>
         <div className="flex-1" />
         <button
           onClick={onNew}
-          className="flex items-center gap-1 border border-[#FAC515]/30 text-[#FAC515]/70 text-[12px] px-2.5 py-1.5 rounded-lg hover:bg-[#FAC515]/10 hover:text-[#FAC515] hover:border-[#FAC515]/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAC515]/50"
+          className="flex items-center gap-1 rounded-xl border border-[rgba(41,151,255,0.22)] bg-white/70 px-2.5 py-1.5 text-[12px] text-[var(--brand)] transition-colors hover:border-[rgba(41,151,255,0.38)] hover:bg-white hover:text-[#1579d6] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)]"
         >
           <Plus size={11} strokeWidth={2.5} />
           New
@@ -93,14 +92,14 @@ export default function ConversationHistory({
       <div className="flex-1 overflow-y-auto px-2 py-2">
         {conversations.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center px-4">
-            <p className="text-[11.5px] text-[#aaa]">
+            <p className="text-[11.5px] text-slate-500">
               No conversations yet
             </p>
           </div>
         ) : (
           groups.map(({ label, items }) => (
             <div key={label} className="mb-3">
-              <p className="text-[11px] font-semibold text-[#FAC515] uppercase tracking-[0.12em] px-3 py-1.5">
+              <p className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
                 {label}
               </p>
               <div className="space-y-px">
@@ -112,22 +111,22 @@ export default function ConversationHistory({
                       onClick={() => onSelect(convo.id)}
                       aria-current={isActive ? "true" : undefined}
                       className={cn(
-                        "flex flex-col w-full px-3 py-2.5 rounded-lg text-left transition-colors border-l-[2px]",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#FAC515]/50 focus-visible:ring-offset-1 focus-visible:ring-offset-[#0c0c0c]",
+                        "flex w-full flex-col rounded-xl border px-3 py-2.5 text-left transition-colors",
+                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-1 focus-visible:ring-offset-white",
                         isActive
-                          ? "border-[#FAC515] bg-[#FAC515]/[0.05]"
-                          : "border-transparent hover:bg-white/[0.03]"
+                          ? "border-[rgba(41,151,255,0.18)] bg-[linear-gradient(145deg,rgba(41,151,255,0.12)_0%,rgba(191,90,242,0.08)_100%)] shadow-[0_12px_24px_rgba(41,151,255,0.08)]"
+                          : "border-transparent hover:border-[var(--border)] hover:bg-white/60"
                       )}
                     >
                       <p
                         className={cn(
                           "text-[12.5px] truncate leading-snug",
-                          isActive ? "text-[#f0f0ef]" : "text-[#ddd] hover:text-[#e8e8e8]"
+                          isActive ? "text-slate-900" : "text-slate-700 hover:text-slate-900"
                         )}
                       >
                         {convo.title}
                       </p>
-                      <p className="text-[12px] text-[#aaa] mt-0.5">
+                      <p className="mt-0.5 text-[12px] text-slate-500">
                         {formatTime(convo.updated_at)}
                       </p>
                     </button>
