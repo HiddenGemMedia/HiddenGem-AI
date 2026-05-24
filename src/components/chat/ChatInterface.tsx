@@ -355,7 +355,7 @@ export default function ChatInterface({ initialClients }: Props) {
 
   return (
     <div
-      className="relative flex h-[100dvh] overflow-hidden bg-[#eef4fd] text-slate-900"
+      className="relative flex h-screen-safe overflow-hidden bg-[#eef4fd] text-slate-900"
     >
       <div
         aria-hidden="true"

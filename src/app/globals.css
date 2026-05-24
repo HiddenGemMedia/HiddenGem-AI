@@ -27,6 +27,8 @@
 html,
 body {
   height: 100%;
+  /* Prevent rubber-band bounce on iOS from exposing gaps behind the layout */
+  overscroll-behavior: none;
 }
 
 body {
@@ -37,7 +39,7 @@ body {
     radial-gradient(circle at bottom left, rgba(191, 90, 242, 0.09), transparent 28%),
     radial-gradient(circle at 72% 76%, rgba(255, 159, 10, 0.07), transparent 24%),
     #eef4fd;
-  background-attachment: fixed;
+  /* background-attachment: fixed causes repaint bugs on iOS Safari — removed */
 }
 
 ::selection {
@@ -92,6 +94,14 @@ body {
 @layer utilities {
   .inset-0 {
     inset: 0;
+  }
+
+  /* Full-height container that respects iOS Safari's dynamic browser chrome.
+     Falls back through: dvh → -webkit-fill-available → 100vh */
+  .h-screen-safe {
+    height: 100vh; /* base fallback */
+    height: -webkit-fill-available; /* iOS 12–15.3: excludes shown browser chrome */
+    height: 100dvh; /* iOS 15.4+, Chrome 108+: updates as chrome shows/hides */
   }
 
   .animate-pulse-dot {
