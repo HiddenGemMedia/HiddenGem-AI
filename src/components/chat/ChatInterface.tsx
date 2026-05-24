@@ -355,7 +355,7 @@ export default function ChatInterface({ initialClients }: Props) {
 
   return (
     <div
-      className="relative flex h-screen overflow-hidden bg-[#eef4fd] text-slate-900"
+      className="relative flex h-[100dvh] overflow-hidden bg-[#eef4fd] text-slate-900"
     >
       <div
         aria-hidden="true"
@@ -399,7 +399,7 @@ export default function ChatInterface({ initialClients }: Props) {
       {/* Column 2: Chat Center */}
       <div className="relative z-10 flex min-w-0 flex-1 flex-col bg-white/60">
         {/* Header */}
-        <header className="flex h-14 flex-shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[rgba(255,255,255,0.68)] px-4 backdrop-blur-xl">
+        <header className="flex flex-shrink-0 items-center gap-2 border-b border-[var(--border)] bg-[rgba(255,255,255,0.68)] px-4 backdrop-blur-xl" style={{ minHeight: "3.5rem", paddingTop: "max(0px, env(safe-area-inset-top))" }}>
           {/* Toggle left nav */}
           <button
             onClick={() => setLeftNavOpen((v) => !v)}
@@ -475,7 +475,7 @@ export default function ChatInterface({ initialClients }: Props) {
 
         {/* Input */}
         {activeView === "chat" ? (
-          <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pb-6 pt-4">
+          <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pt-4" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             <ChatInput
               onSend={handleSend}
               disabled={isLoading || !selectedClient}
