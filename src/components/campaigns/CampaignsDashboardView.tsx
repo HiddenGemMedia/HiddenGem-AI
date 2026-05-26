@@ -47,7 +47,7 @@ type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: 
 
 type Props = { clientId: string; clientName: string };
 
-type DateRange = "7d" | "30d" | "all";
+type DateRange = "30d" | "60d" | "90d";
 
 // ── formatters ─────────────────────────────────────────────────────────────
 
@@ -114,8 +114,7 @@ function KpiCard({ label, value, sub }: { label: string; value: string; sub?: st
 // ── date range filter ──────────────────────────────────────────────────────
 
 function filterByRange(campaigns: Campaign[], range: DateRange): Campaign[] {
-  if (range === "all") return campaigns;
-  const days = range === "7d" ? 7 : 30;
+  const days = range === "30d" ? 30 : range === "60d" ? 60 : 90;
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
   const cutoffStr = cutoff.toISOString().split("T")[0];
@@ -233,7 +232,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
-  const [range, setRange] = useState<DateRange>("30d");
+  const [range, setRange] = useState<DateRange>("30d");  // default to 30D window
   const [openId, setOpenId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -353,7 +352,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           <div className="flex items-center gap-2">
             {/* Date range tabs */}
             <div className="inline-flex rounded-xl border border-[#dbe6f3] bg-white p-1">
-              {(["7d", "30d", "all"] as DateRange[]).map((r) => (
+              {(["30d", "60d", "90d"] as DateRange[]).map((r) => (
                 <button
                   key={r}
                   type="button"
@@ -364,7 +363,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       : "text-slate-400 hover:text-slate-600"
                   }`}
                 >
-                  {r === "all" ? "All" : r.toUpperCase()}
+                  {r === "30d" ? "30D" : r === "60d" ? "60D" : "90D"}
                 </button>
               ))}
             </div>
