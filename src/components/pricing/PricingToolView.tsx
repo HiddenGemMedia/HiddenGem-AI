@@ -62,10 +62,9 @@ function summaryForWindow(properties: PropertyData[], windowKey: WindowKey) {
       const w = p.windows[windowKey];
       s.totalOccupancy += w.occupancyRate;
       s.totalRevenue += w.totalRevenue;
-      if (w.availableNights <= 5) s.nearingFull += 1;
       return s;
     },
-    { totalOccupancy: 0, totalRevenue: 0, nearingFull: 0 }
+    { totalOccupancy: 0, totalRevenue: 0 }
   );
 }
 
@@ -166,11 +165,11 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
       <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-6 lg:px-12 xl:px-16">
 
         {/* Header */}
-        <section className="pt-2 pb-2">
-          <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-slate-900 sm:text-[30px]">
+        <section className="pt-4 pb-2">
+          <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
             Revenue Intelligence
           </h1>
-          <p className="mt-1 text-[13px] text-slate-500">Forward-looking occupancy & revenue across your portfolio.</p>
+          <p className="mt-1 text-[13px] text-slate-500">Occupancy &amp; revenue over the last 30, 60, and 90 days.</p>
         </section>
 
         {/* Summary + window tabs */}
@@ -179,7 +178,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
             {/* Stats */}
             <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0 sm:gap-3">
               {[
-                { label: "Nearing Full", value: String(summary.nearingFull), tone: "text-slate-900" },
+                { label: "Properties", value: String(properties.length), tone: "text-slate-900" },
                 { label: "Avg Occupancy", value: pct(avgOccupancy), tone: "text-[#10b981]" },
                 { label: "Revenue", value: $n(summary.totalRevenue), tone: "text-[#2f66e5]" },
               ].map((item) => (

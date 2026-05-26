@@ -14,6 +14,12 @@ type BookingRow = {
   status: string | null;
 };
 
+function parseDate(s: string): Date {
+  // Handle ISO timestamps and plain YYYY-MM-DD
+  const d = new Date(s.length === 10 ? `${s}T00:00:00` : s);
+  return isNaN(d.getTime()) ? new Date(0) : d;
+}
+
 function computeWindows(bookings: BookingRow[], today: Date) {
   const result = {} as Record<WindowKey, {
     totalDays: number;
@@ -24,19 +30,21 @@ function computeWindows(bookings: BookingRow[], today: Date) {
   }>;
 
   for (const days of [30, 60, 90] as const) {
-    const windowEnd = new Date(today.getTime());
-    windowEnd.setDate(today.getDate() + days);
+    // Backward-looking: last N days of actual occupancy data
+    const windowStart = new Date(today.getTime());
+    windowStart.setDate(today.getDate() - days);
     let bookedNights = 0;
     let totalRevenue = 0;
 
     for (const b of bookings) {
       if (!b.check_in || !b.check_out) continue;
-      if (b.status === "cancelled" || b.status === "inquiry") continue;
+      const s = (b.status ?? "").toLowerCase();
+      if (s === "cancelled" || s === "canceled" || s === "inquiry") continue;
 
-      const bStart = new Date(`${b.check_in}T00:00:00`);
-      const bEnd = new Date(`${b.check_out}T00:00:00`);
-      const overlapStart = Math.max(today.getTime(), bStart.getTime());
-      const overlapEnd = Math.min(windowEnd.getTime(), bEnd.getTime());
+      const bStart = parseDate(b.check_in);
+      const bEnd = parseDate(b.check_out);
+      const overlapStart = Math.max(windowStart.getTime(), bStart.getTime());
+      const overlapEnd = Math.min(today.getTime(), bEnd.getTime());
 
       if (overlapEnd > overlapStart) {
         const nights = Math.round((overlapEnd - overlapStart) / 86400000);
@@ -73,11 +81,18 @@ export async function GET(
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", id)
       .order("name", { ascending: true }),
-    db
-      .from("pms_bookings")
-      .select("property_id, check_in, check_out, total_revenue, status")
-      .eq("tenant_id", id)
-      .limit(10000),
+    // Filter by check_out so we capture bookings that started before the window
+    // but ended within it (e.g. 100-day stay that overlaps the last 90 days)
+    (() => {
+      const since = new Date();
+      since.setDate(since.getDate() - 90);
+      return db
+        .from("pms_bookings")
+        .select("property_id, check_in, check_out, total_revenue, status")
+        .eq("tenant_id", id)
+        .gte("check_out", since.toISOString().split("T")[0])
+        .limit(10000);
+    })(),
   ]);
 
   if (propErr) return NextResponse.json({ error: propErr.message }, { status: 500 });
