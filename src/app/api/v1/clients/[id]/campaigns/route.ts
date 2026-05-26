@@ -66,6 +66,8 @@ export async function GET(
           spend: r.spend ?? 0,
           impressions: r.impressions ?? 0,
           clicks: r.clicks ?? 0,
+          conversions: r.conversions ?? 0,
+          revenue: r.revenue ?? 0,
           roas: r.roas ?? 0,
         })),
       },

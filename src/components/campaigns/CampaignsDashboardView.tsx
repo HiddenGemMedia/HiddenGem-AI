@@ -8,7 +8,7 @@ const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 // ── types ──────────────────────────────────────────────────────────────────
 
-type DailyInsight = { date: string; spend: number; impressions: number; clicks: number; roas: number };
+type DailyInsight = { date: string; spend: number; impressions: number; clicks: number; conversions: number; revenue: number; roas: number };
 
 type Campaign = {
   id: string;
@@ -118,25 +118,24 @@ function filterByRange(campaigns: Campaign[], range: DateRange): Campaign[] {
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
   const cutoffStr = cutoff.toISOString().split("T")[0];
-  return campaigns.map((c) => ({
-    ...c,
-    insights: {
-      ...c.insights,
-      daily: c.insights.daily.filter((d) => d.date >= cutoffStr),
-    },
-  })).map((c) => {
-    const rows = c.insights.daily;
+  return campaigns.map((c) => {
+    const rows = c.insights.daily.filter((d) => d.date >= cutoffStr);
     const spend = rows.reduce((a, r) => a + r.spend, 0);
     const impressions = rows.reduce((a, r) => a + r.impressions, 0);
     const clicks = rows.reduce((a, r) => a + r.clicks, 0);
+    const conversions = rows.reduce((a, r) => a + r.conversions, 0);
+    const revenue = rows.reduce((a, r) => a + r.revenue, 0);
     return {
       ...c,
       insights: {
         ...c.insights,
+        daily: rows,
         spend,
         impressions,
         clicks,
-        avg_roas: spend > 0 ? c.insights.avg_roas : 0,
+        conversions,
+        revenue,
+        avg_roas: spend > 0 ? revenue / spend : 0,
         avg_ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
       },
     };
@@ -346,15 +345,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     const impressions = filtered.reduce((a, c) => a + c.insights.impressions, 0);
     const clicks = filtered.reduce((a, c) => a + c.insights.clicks, 0);
     const conversions = filtered.reduce((a, c) => a + c.insights.conversions, 0);
+    const revenue = filtered.reduce((a, c) => a + c.insights.revenue, 0);
     return {
       total_spend: spend,
       total_impressions: impressions,
       total_clicks: clicks,
       total_conversions: conversions,
-      avg_roas: data?.summary.avg_roas ?? 0,
+      avg_roas: spend > 0 ? revenue / spend : 0,
       avg_ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
     };
-  }, [filtered, data]);
+  }, [filtered]);
 
   // ── loading ──────────────────────────────────────────────────────────────
   if (loading) {
