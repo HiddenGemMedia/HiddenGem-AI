@@ -26,11 +26,18 @@ export async function GET(
         .select("id, external_id, name, status, objective, budget_type, daily_budget, lifetime_budget, start_time, stop_time")
         .eq("tenant_id", id)
         .order("name", { ascending: true }),
-      db
-        .from("meta_ad_insights")
-        .select("campaign_id, date_start, impressions, clicks, spend, conversions, revenue, ctr, roas")
-        .eq("tenant_id", id)
-        .order("date_start", { ascending: true }),
+      (() => {
+        const cutoff = new Date();
+        cutoff.setDate(cutoff.getDate() - 90);
+        const since = cutoff.toISOString().split("T")[0];
+        return db
+          .from("meta_ad_insights")
+          .select("campaign_id, date_start, impressions, clicks, spend, conversions, revenue, ctr, roas")
+          .eq("tenant_id", id)
+          .gte("date_start", since)
+          .order("date_start", { ascending: true })
+          .limit(10000);
+      })(),
     ]);
 
   if (campaignsErr) return NextResponse.json({ error: campaignsErr.message }, { status: 500 });
