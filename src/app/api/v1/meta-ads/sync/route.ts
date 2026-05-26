@@ -20,12 +20,14 @@ export async function POST(req: NextRequest) {
     tenantId = auth.tenantId;
   }
 
+  let syncError: string | null = null;
   const result = await syncMetaAds(tenantId).catch((err) => {
-    console.error("[meta-ads/sync]", err);
+    syncError = err instanceof Error ? err.message : String(err);
+    console.error("[meta-ads/sync]", syncError);
     return null;
   });
 
-  if (!result) return error("INTERNAL_ERROR", "Meta Ads sync failed");
+  if (!result) return error("INTERNAL_ERROR", syncError ?? "Meta Ads sync failed");
 
   await dispatchWebhook(tenantId, "sync.meta.finished", result).catch(() => {});
   return ok(result);

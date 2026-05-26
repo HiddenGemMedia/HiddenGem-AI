@@ -15,7 +15,10 @@ async function graphGet<T>(
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
   const res = await fetch(url.toString());
-  if (!res.ok) throw new Error(`Meta API error ${res.status}: ${path}`);
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`Meta API error ${res.status} ${path}: ${body.slice(0, 300)}`);
+  }
   return res.json();
 }
 
@@ -164,22 +167,21 @@ export async function syncMetaAds(tenantId: string): Promise<{
   }
   const insights = insightBatch.length;
 
-  // Sync audiences
-  const audienceData = await graphGet<{ data: unknown[] }>(
-    `/act_${adAccountId}/customaudiences`,
-    {
-      fields:
-        "id,name,subtype,description,approximate_count_lower_bound",
-      limit: "100",
-    },
-    accessToken
-  );
-
+  // Sync audiences — optional, system user tokens may not have permission
   let audiences = 0;
-  for (const aud of audienceData.data ?? []) {
-    const a = aud as Record<string, unknown>;
-    await db.from("meta_audiences").upsert(
+  try {
+    const audienceData = await graphGet<{ data: unknown[] }>(
+      `/act_${adAccountId}/customaudiences`,
       {
+        fields: "id,name,subtype,description,approximate_count_lower_bound",
+        limit: "100",
+      },
+      accessToken
+    );
+
+    const audienceBatch = (audienceData.data ?? []).map((aud) => {
+      const a = aud as Record<string, unknown>;
+      return {
         tenant_id: tenantId,
         connection_id: null,
         external_id: String(a.id ?? ""),
@@ -189,10 +191,16 @@ export async function syncMetaAds(tenantId: string): Promise<{
         description: String(a.description ?? ""),
         approximate_count: Number(a.approximate_count_lower_bound ?? 0),
         raw_data: a as Json,
-      },
-      { onConflict: "tenant_id,external_id" }
-    );
-    audiences++;
+      };
+    });
+
+    if (audienceBatch.length > 0) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      await db.from("meta_audiences").upsert(audienceBatch as any, { onConflict: "tenant_id,external_id" });
+    }
+    audiences = audienceBatch.length;
+  } catch (e) {
+    console.warn("[meta-ads/sync] audience sync skipped:", e instanceof Error ? e.message : e);
   }
 
   // Update last_sync_at on client assignment
