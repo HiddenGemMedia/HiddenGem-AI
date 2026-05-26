@@ -119,4 +119,9 @@ body {
   .animate-cursor {
     animation: cursor-blink 1s step-end infinite;
   }
+
+  .animate-brand-shimmer {
+    background-size: 200% auto;
+    animation: brand-shimmer 2.4s linear infinite;
+  }
 }

@@ -529,7 +529,7 @@ function EmptyState({ clientName, onSuggestion }: { clientName?: string; onSugge
         <div
           role="img"
           aria-label="HiddenGem AI"
-          className="relative flex h-18 w-18 items-center justify-center rounded-[1.75rem] border border-[rgba(193,209,236,1)] bg-[rgba(255,255,255,0.74)] shadow-[0_22px_50px_rgba(41,151,255,0.14)]"
+          className="relative flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-[1.75rem] border border-[rgba(193,209,236,1)] bg-[rgba(255,255,255,0.74)] shadow-[0_22px_50px_rgba(41,151,255,0.14)]"
         >
           <Gem size={28} className="text-[var(--brand)]" strokeWidth={1.3} />
         </div>

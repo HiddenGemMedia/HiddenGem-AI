@@ -139,7 +139,7 @@ export default function ConversationSidebar({
                   "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all duration-150",
                   isInteractive && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
                   isActive
-                    ? "bg-[var(--brand)] text-white shadow-[0_4px_16px_rgba(41,151,255,0.3)]"
+                    ? "bg-[#1a56db] text-white shadow-[0_4px_16px_rgba(26,86,219,0.3)]"
                     : isInteractive
                       ? "text-slate-500 hover:bg-white/70 hover:text-slate-800"
                       : "cursor-default text-slate-400 pointer-events-none"
