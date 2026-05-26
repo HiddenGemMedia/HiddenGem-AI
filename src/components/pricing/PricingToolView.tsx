@@ -333,7 +333,7 @@ export default function PricingToolView({ clientName }: { clientName: string }) 
         `,
       }}
     >
-      <div className="mx-auto max-w-[1420px] px-[38px] pb-24 pt-6 sm:px-[48px] lg:px-[72px] xl:px-[88px]">
+      <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-6 lg:px-[72px] xl:px-[88px]">
         <section className="pt-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
@@ -354,7 +354,7 @@ export default function PricingToolView({ clientName }: { clientName: string }) 
               <select
                 value={selectedMonth}
                 onChange={(event) => setSelectedMonth(event.target.value)}
-                className="min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                className="w-full rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)] sm:w-auto sm:min-w-[180px]"
               >
                 {monthOptions.map((month) => (
                   <option key={month} value={month}>
@@ -380,14 +380,14 @@ export default function PricingToolView({ clientName }: { clientName: string }) 
 
         <section className="mt-[18px] rounded-[18px] border border-[#dbe6f3] bg-white px-6 py-7 shadow-[0_18px_40px_rgba(15,23,42,0.08)]">
           <div className="flex flex-col gap-4 xl:flex-row xl:items-center">
-            <div className="flex shrink-0 gap-[10px]">
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0 sm:gap-[10px]">
               {[
                 { label: "Nearing Full", value: String(summary.nearingFull), tone: "text-slate-900" },
                 { label: "Avg Occupancy", value: formatPercent(averageOccupancy), tone: "text-[#10b981]" },
                 { label: "Open Value", value: formatMoney(summary.openValue), tone: "text-[#2563eb]" },
               ].map((item) => (
-                <div key={item.label} className="min-w-[118px] rounded-[12px] border border-[#dbe6f3] bg-white px-4 py-[14px]">
-                  <div className={`mb-1 text-[24px] font-bold tracking-[-0.04em] ${item.tone}`}>{item.value}</div>
+                <div key={item.label} className="min-w-0 rounded-[12px] border border-[#dbe6f3] bg-white px-3 py-3 sm:min-w-[118px] sm:px-4 sm:py-[14px]">
+                  <div className={`mb-1 text-[20px] font-bold tracking-[-0.04em] sm:text-[24px] ${item.tone}`}>{item.value}</div>
                   <div className="text-[9px] font-bold uppercase tracking-[0.11em] text-slate-400">{item.label}</div>
                 </div>
               ))}
@@ -516,7 +516,7 @@ export default function PricingToolView({ clientName }: { clientName: string }) 
                   setOpenRowId("");
                 }}
                 placeholder="Search listings..."
-                className="min-w-[300px] rounded-[14px] border border-[#cfe0f5] bg-white/95 px-[14px] py-[11px] text-[12px] text-slate-700 outline-none"
+                className="w-full rounded-[14px] border border-[#cfe0f5] bg-white/95 px-[14px] py-[11px] text-[12px] text-slate-700 outline-none xl:min-w-[300px]"
               />
               <div className="flex items-center gap-2">
                 <label className="text-[11px] font-bold uppercase tracking-[0.08em] text-slate-500">Sort</label>
@@ -539,7 +539,8 @@ export default function PricingToolView({ clientName }: { clientName: string }) 
           </div>
 
           <div className="overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-white/94 shadow-[0_18px_40px_rgba(15,23,42,0.08)]">
-            <table className="w-full border-collapse">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[680px] border-collapse">
               <thead>
                 <tr className="bg-[linear-gradient(180deg,rgba(239,246,255,0.98)_0%,rgba(245,249,255,1)_100%)]">
                   <th className="px-[18px] py-[13px] text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-400">Listing</th>
@@ -737,6 +738,7 @@ export default function PricingToolView({ clientName }: { clientName: string }) 
                 )}
               </tbody>
             </table>
+            </div>{/* overflow-x-auto */}
           </div>
         </section>
       </div>

@@ -78,27 +78,36 @@ export async function syncMetaAds(tenantId: string): Promise<{
     campaigns++;
   }
 
-  // Sync last 8 days of insights (data settles after 48h)
-  const insightStart = new Date(Date.now() - 8 * 86400000)
+  // Sync last 90 days of insights so 30D / 60D / 90D windows are all populated
+  const insightStart = new Date(Date.now() - 90 * 86400000)
     .toISOString()
     .split("T")[0];
   const insightEnd = new Date().toISOString().split("T")[0];
 
-  const insightData = await graphGet<{ data: unknown[] }>(
-    `/act_${adAccountId}/insights`,
-    {
-      fields:
-        "campaign_id,impressions,reach,clicks,spend,actions,action_values,cpm,cpc,ctr",
+  // Paginate through all results — 90 days × N campaigns can exceed 500 rows
+  const allInsightRows: unknown[] = [];
+  let insightCursor: string | null = null;
+  do {
+    const params: Record<string, string> = {
+      fields: "campaign_id,impressions,reach,clicks,spend,actions,action_values,cpm,cpc,ctr",
       time_range: JSON.stringify({ since: insightStart, until: insightEnd }),
       time_increment: "1",
       level: "campaign",
       limit: "500",
-    },
-    accessToken
-  );
+    };
+    if (insightCursor) params.after = insightCursor;
+
+    const page = await graphGet<{ data: unknown[]; paging?: { cursors?: { after?: string }; next?: string } }>(
+      `/act_${adAccountId}/insights`,
+      params,
+      accessToken
+    );
+    allInsightRows.push(...(page.data ?? []));
+    insightCursor = page.paging?.next ? (page.paging.cursors?.after ?? null) : null;
+  } while (insightCursor);
 
   let insights = 0;
-  for (const row of insightData.data ?? []) {
+  for (const row of allInsightRows) {
     const r = row as Record<string, unknown>;
     const { data: campaignRow } = await db
       .from("meta_campaigns")

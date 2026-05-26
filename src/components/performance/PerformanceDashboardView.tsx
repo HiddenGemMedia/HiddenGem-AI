@@ -152,7 +152,7 @@ export default function PerformanceDashboardView({ clientName }: { clientName: s
       className="relative min-h-full overflow-y-auto"
       style={{
         background: `
-          radial-gradient(circle at top right, rgba(41, 151, 255, 0.12), transparent 32%),
+          radial-gradient(circle at top right, rgba(47, 102, 229, 0.12), transparent 32%),
           radial-gradient(circle at bottom left, rgba(191, 90, 242, 0.09), transparent 28%),
           radial-gradient(circle at 72% 76%, rgba(255, 159, 10, 0.07), transparent 24%),
           #eef4fd
@@ -169,7 +169,7 @@ export default function PerformanceDashboardView({ clientName }: { clientName: s
             Sample data — connect your accounts in Settings
           </div>
           <h1 className="text-[clamp(1.8rem,3vw,2.8rem)] font-semibold tracking-[-0.05em] text-slate-900">HGM Client</h1>
-          <div className="mt-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-[#2997ff]">Social • February 2026 – April 2026</div>
+          <div className="mt-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-[var(--brand)]">Social • February 2026 – April 2026</div>
           <div className="mt-1.5 text-[12px] text-slate-500">Performance Overview</div>
         </header>
 
