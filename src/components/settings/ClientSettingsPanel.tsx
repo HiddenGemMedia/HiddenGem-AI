@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useCallback } from "react";
-import { Check, Loader2, ToggleLeft, ToggleRight, FileText, Trash2, X, Plus, RefreshCw, Key, Eye, EyeOff, Zap, LogIn, Infinity, Link2, Unlink, AlertCircle } from "lucide-react";
+import { Check, Loader2, ToggleLeft, ToggleRight, FileText, Trash2, X, Plus, RefreshCw, Key, Eye, EyeOff, Zap, LogIn, Infinity, Link2, Unlink, AlertCircle, Pencil, Mail, Phone, User, ClipboardList } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type ClientRecord = {
@@ -23,12 +23,13 @@ function toSlug(n: string) { return n.toLowerCase().replace(/[^a-z0-9\s-]/g, "")
 function formatDate(d: string | null) { return d ? new Date(d).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : null; }
 function formatDateTime(d: string | null) { return d ? new Date(d).toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null; }
 
-type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences";
+type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences" | "account-manager" | "account-assistance";
 const TABS: { id: Tab; label: string }[] = [
   { id: "general", label: "General" }, { id: "knowledge", label: "Knowledge Base" },
   { id: "pms", label: "PMS Data" }, { id: "meta", label: "Meta Ads" },
   { id: "ghl", label: "GoHighLevel" },
   { id: "performance", label: "Performance" }, { id: "audiences", label: "Audiences" },
+  { id: "account-manager", label: "Account Manager" }, { id: "account-assistance", label: "Account Assistance" },
 ];
 
 const field = "w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
@@ -962,6 +963,224 @@ function PerformanceTab({ clientId }: { clientId: string }) {
   );
 }
 
+type Contact = { id: string; name: string; role: string | null; email: string | null; phone: string | null };
+type ContactForm = { name: string; role: string; email: string; phone: string };
+const EMPTY_CONTACT: ContactForm = { name: "", role: "", email: "", phone: "" };
+
+function AccountManagerTab({ clientId }: { clientId: string }) {
+  const [contacts, setContacts] = useState<Contact[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [showForm, setShowForm] = useState(false);
+  const [form, setForm] = useState<ContactForm>(EMPTY_CONTACT);
+  const [editId, setEditId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/v1/clients/${clientId}/contacts`, { headers: { "X-Dashboard-Session": "1" } })
+      .then((r) => r.json()).then((j) => setContacts(j.contacts ?? []))
+      .catch(() => {}).finally(() => setLoading(false));
+  }, [clientId]);
+
+  function openAdd() { setEditId(null); setForm(EMPTY_CONTACT); setErr(null); setShowForm(true); }
+  function openEdit(c: Contact) { setEditId(c.id); setForm({ name: c.name, role: c.role ?? "", email: c.email ?? "", phone: c.phone ?? "" }); setErr(null); setShowForm(true); }
+  function closeForm() { setShowForm(false); setEditId(null); setForm(EMPTY_CONTACT); setErr(null); }
+
+  async function save() {
+    if (!form.name.trim()) { setErr("Name is required"); return; }
+    setSaving(true); setErr(null);
+    try {
+      const url = editId ? `/api/v1/clients/${clientId}/contacts/${editId}` : `/api/v1/clients/${clientId}/contacts`;
+      const res = await fetch(url, { method: editId ? "PUT" : "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" }, body: JSON.stringify(form) });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      setContacts((prev) => editId ? prev.map((c) => c.id === editId ? j.contact : c) : [...prev, j.contact]);
+      closeForm();
+    } catch (e) { setErr(e instanceof Error ? e.message : "Failed to save"); }
+    finally { setSaving(false); }
+  }
+
+  async function del(id: string) {
+    setDeletingId(id);
+    await fetch(`/api/v1/clients/${clientId}/contacts/${id}`, { method: "DELETE", headers: { "X-Dashboard-Session": "1" } });
+    setContacts((prev) => prev.filter((c) => c.id !== id));
+    setDeletingId(null);
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-[14px] font-semibold text-slate-900">Account Manager</h3>
+        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Team contacts and key people for this client. These appear as quick-reference pills in the sidebar.</p>
+      </div>
+
+      {/* Add / Edit form */}
+      {showForm && (
+        <div className="bg-white border border-[rgba(41,151,255,0.25)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(41,151,255,0.08)] space-y-3">
+          <div className="flex items-center justify-between">
+            <span className="text-[12px] font-semibold text-slate-900">{editId ? "Edit contact" : "New contact"}</span>
+            <button onClick={closeForm} className="text-slate-400 hover:text-slate-600 transition-colors"><X size={14} /></button>
+          </div>
+          <div className="grid gap-2.5 sm:grid-cols-2">
+            <div><label className={lbl}>Name *</label><input className={field} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Jane Smith" /></div>
+            <div><label className={lbl}>Role</label><input className={field} value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))} placeholder="Account Manager, Owner…" /></div>
+            <div><label className={lbl}>Email</label><input type="email" className={field} value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="jane@example.com" /></div>
+            <div><label className={lbl}>Phone</label><input type="tel" className={field} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+1 555 000 0000" /></div>
+          </div>
+          {err && <p className="text-[12px] text-red-500">{err}</p>}
+          <div className="flex items-center gap-3 pt-1">
+            <button onClick={save} disabled={saving} className={cn(btn, "text-[12px]")}>{saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}{saving ? "Saving…" : editId ? "Save changes" : "Add contact"}</button>
+            <button onClick={closeForm} className="text-[12px] text-slate-400 hover:text-slate-600 transition-colors underline underline-offset-2">Cancel</button>
+          </div>
+        </div>
+      )}
+
+      {/* Contacts list */}
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 size={18} className="animate-spin text-[var(--brand)]" /></div>
+      ) : contacts.length === 0 && !showForm ? (
+        <div className="bg-white border border-[var(--border)] rounded-2xl p-6 shadow-[0_4px_16px_rgba(15,23,42,0.04)] text-center">
+          <User size={22} className="text-slate-300 mx-auto mb-2" strokeWidth={1.5} />
+          <p className="text-[12px] text-slate-500">No contacts yet. Add the first one.</p>
+        </div>
+      ) : (
+        <div className="bg-white border border-[var(--border)] rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.04)] divide-y divide-[var(--border)]">
+          {contacts.map((c) => (
+            <div key={c.id} className="flex items-start gap-3 p-3.5">
+              <div className="flex-1 min-w-0">
+                <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
+                  <span className="text-[13px] font-semibold text-slate-900">{c.name}</span>
+                  {c.role && <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)] font-medium">{c.role}</span>}
+                </div>
+                <div className="flex flex-wrap gap-x-3 gap-y-0.5">
+                  {c.email && <a href={`mailto:${c.email}`} className="flex items-center gap-1 text-[12px] text-slate-500 hover:text-[var(--brand)] transition-colors"><Mail size={10} strokeWidth={2} />{c.email}</a>}
+                  {c.phone && <a href={`tel:${c.phone}`} className="flex items-center gap-1 text-[12px] text-slate-500 hover:text-[var(--brand)] transition-colors"><Phone size={10} strokeWidth={2} />{c.phone}</a>}
+                </div>
+              </div>
+              <div className="flex items-center gap-1 flex-shrink-0">
+                <button onClick={() => openEdit(c)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"><Pencil size={12} strokeWidth={2} /></button>
+                <button onClick={() => del(c.id)} disabled={deletingId === c.id} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors disabled:opacity-50">{deletingId === c.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} strokeWidth={2} />}</button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {!showForm && (
+        <button onClick={openAdd} className={cn(btn, "text-[12px]")}><Plus size={12} strokeWidth={2.5} />Add contact</button>
+      )}
+    </div>
+  );
+}
+
+type NoteItem = { id: string; content: string; is_done: boolean; created_at: string };
+
+function AccountAssistanceTab({ clientId }: { clientId: string }) {
+  const [notes, setNotes] = useState<NoteItem[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [draft, setDraft] = useState("");
+  const [adding, setAdding] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch(`/api/v1/clients/${clientId}/notes`, { headers: { "X-Dashboard-Session": "1" } })
+      .then((r) => r.json()).then((j) => setNotes(j.notes ?? []))
+      .catch(() => {}).finally(() => setLoading(false));
+  }, [clientId]);
+
+  async function add() {
+    if (!draft.trim()) return;
+    setAdding(true);
+    try {
+      const res = await fetch(`/api/v1/clients/${clientId}/notes`, { method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" }, body: JSON.stringify({ content: draft.trim() }) });
+      const j = await res.json();
+      if (res.ok) { setNotes((prev) => [j.note, ...prev]); setDraft(""); }
+    } finally { setAdding(false); }
+  }
+
+  async function toggle(note: NoteItem) {
+    setTogglingId(note.id);
+    const res = await fetch(`/api/v1/clients/${clientId}/notes/${note.id}`, { method: "PUT", headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" }, body: JSON.stringify({ is_done: !note.is_done }) });
+    const j = await res.json();
+    if (res.ok) setNotes((prev) => prev.map((n) => n.id === note.id ? j.note : n));
+    setTogglingId(null);
+  }
+
+  async function del(id: string) {
+    setDeletingId(id);
+    await fetch(`/api/v1/clients/${clientId}/notes/${id}`, { method: "DELETE", headers: { "X-Dashboard-Session": "1" } });
+    setNotes((prev) => prev.filter((n) => n.id !== id));
+    setDeletingId(null);
+  }
+
+  const pending = notes.filter((n) => !n.is_done);
+  const done = notes.filter((n) => n.is_done);
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-[14px] font-semibold text-slate-900">Account Assistance</h3>
+        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Notes, tasks, and follow-ups for this client account.</p>
+      </div>
+
+      {/* Add note */}
+      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)] space-y-3">
+        <textarea
+          value={draft}
+          onChange={(e) => setDraft(e.target.value)}
+          onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); } }}
+          placeholder="Add a note or task…"
+          rows={2}
+          className="w-full resize-none bg-transparent text-[13px] text-slate-900 placeholder:text-slate-400 outline-none leading-relaxed"
+          aria-label="New note"
+        />
+        <button onClick={add} disabled={adding || !draft.trim()} className={cn(btn, "text-[12px]")}>
+          {adding ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} strokeWidth={2.5} />}
+          {adding ? "Adding…" : "Add note"}
+        </button>
+      </div>
+
+      {/* Notes list */}
+      {loading ? (
+        <div className="flex justify-center py-8"><Loader2 size={18} className="animate-spin text-[var(--brand)]" /></div>
+      ) : notes.length === 0 ? (
+        <div className="bg-white border border-[var(--border)] rounded-2xl p-6 shadow-[0_4px_16px_rgba(15,23,42,0.04)] text-center">
+          <ClipboardList size={22} className="text-slate-300 mx-auto mb-2" strokeWidth={1.5} />
+          <p className="text-[12px] text-slate-500">No notes yet.</p>
+        </div>
+      ) : (
+        <div className="space-y-4">
+          {[{ label: "Open", items: pending }, { label: "Completed", items: done }].filter((g) => g.items.length > 0).map((group) => (
+            <div key={group.label}>
+              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400 mb-2">{group.label} · {group.items.length}</p>
+              <div className={cn("bg-white border border-[var(--border)] rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.04)] divide-y divide-[var(--border)]", group.label === "Completed" && "opacity-60")}>
+                {group.items.map((note) => (
+                  <div key={note.id} className="flex items-start gap-3 p-3.5">
+                    <button
+                      onClick={() => toggle(note)}
+                      disabled={togglingId === note.id}
+                      aria-label={note.is_done ? "Mark open" : "Mark done"}
+                      className={cn("mt-0.5 flex h-4.5 w-4.5 flex-shrink-0 items-center justify-center rounded border-2 transition-all", note.is_done ? "border-[#30d158] bg-[#30d158]" : "border-slate-300 hover:border-[#30d158]", togglingId === note.id && "opacity-50")}
+                    >
+                      {togglingId === note.id ? <Loader2 size={9} className="animate-spin text-white" /> : note.is_done ? <Check size={9} strokeWidth={3} className="text-white" /> : null}
+                    </button>
+                    <p className={cn("flex-1 text-[13px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words", note.is_done && "line-through text-slate-400")}>{note.content}</p>
+                    <button onClick={() => del(note.id)} disabled={deletingId === note.id} className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-red-50 hover:text-red-400 transition-colors disabled:opacity-50">
+                      {deletingId === note.id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} strokeWidth={2} />}
+                    </button>
+                  </div>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function AudiencesTab() {
   return (
     <div className="space-y-5">
@@ -1014,13 +1233,15 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
       </div>
 
       <div className="flex-1 overflow-y-auto">
-        {activeTab === "general"     && <GeneralTab client={client} onUpdate={onUpdate} onDelete={onDelete} />}
-        {activeTab === "knowledge"   && <KnowledgeTab clientId={client.id} />}
-        {activeTab === "pms"         && <PmsTab clientId={client.id} />}
-        {activeTab === "meta"        && <MetaTab clientId={client.id} />}
-        {activeTab === "ghl"         && <GhlTab clientId={client.id} clientName={client.name} />}
-        {activeTab === "performance" && <PerformanceTab clientId={client.id} />}
-        {activeTab === "audiences"   && <AudiencesTab />}
+        {activeTab === "general"              && <GeneralTab client={client} onUpdate={onUpdate} onDelete={onDelete} />}
+        {activeTab === "knowledge"            && <KnowledgeTab clientId={client.id} />}
+        {activeTab === "pms"                  && <PmsTab clientId={client.id} />}
+        {activeTab === "meta"                 && <MetaTab clientId={client.id} />}
+        {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
+        {activeTab === "performance"          && <PerformanceTab clientId={client.id} />}
+        {activeTab === "audiences"            && <AudiencesTab />}
+        {activeTab === "account-manager"      && <AccountManagerTab clientId={client.id} />}
+        {activeTab === "account-assistance"   && <AccountAssistanceTab clientId={client.id} />}
       </div>
     </div>
   );
