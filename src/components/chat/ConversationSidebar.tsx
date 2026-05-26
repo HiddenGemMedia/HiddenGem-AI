@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect } from "react";
 import {
   Gem,
   MessageSquare,
@@ -20,8 +20,6 @@ import {
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
 import type { Client } from "./ChatInterface";
-
-type Contact = { id: string; name: string; role: string | null };
 
 type Props = {
   clients: Client[];
@@ -43,21 +41,6 @@ const NAV_ITEMS = [
   { icon: Target, label: "Campaigns", active: false },
 ];
 
-function roleAbbr(role: string | null): string {
-  if (!role) return "•";
-  const r = role.trim().toLowerCase();
-  if (r.includes("account") && r.includes("manager")) return "AM";
-  if (r.includes("marketing")) return "MA";
-  if (r.includes("owner")) return "OW";
-  if (r.includes("manager")) return "MG";
-  if (r.includes("assist")) return "AA";
-  return role.slice(0, 2).toUpperCase();
-}
-
-function firstWord(name: string) {
-  return name.split(" ")[0];
-}
-
 export default function ConversationSidebar({
   clients,
   selectedClient,
@@ -68,26 +51,12 @@ export default function ConversationSidebar({
   hasKnowledgeBase = false,
   onFilterApply: _onFilterApply,
 }: Props) {
-  const [contacts, setContacts] = useState<Contact[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpType, setHelpType] = useState<"ticket" | "feedback">("ticket");
   const [helpSubject, setHelpSubject] = useState("");
   const [helpMessage, setHelpMessage] = useState("");
   const [helpSent, setHelpSent] = useState(false);
   const [helpSending, setHelpSending] = useState(false);
-
-  const loadContacts = useCallback(async (clientId: string) => {
-    try {
-      const res = await fetch(`/api/v1/clients/${clientId}/contacts`, { headers: { "X-Dashboard-Session": "1" } });
-      const j = await res.json();
-      setContacts(j.contacts ?? []);
-    } catch { setContacts([]); }
-  }, []);
-
-  useEffect(() => {
-    if (selectedClient) { loadContacts(selectedClient.id); }
-    else { setContacts([]); }
-  }, [selectedClient, loadContacts]);
 
   function openHelp(type: "ticket" | "feedback") {
     setHelpType(type);
@@ -145,18 +114,14 @@ export default function ConversationSidebar({
           onSelect={onClientChange}
         />
         {/* Account contact pills */}
-        {contacts.length > 0 && (
+        {selectedClient && (
           <div className="mt-2 flex flex-wrap gap-1.5 px-1">
-            {contacts.slice(0, 4).map((c) => (
-              <span
-                key={c.id}
-                title={c.name + (c.role ? ` — ${c.role}` : "")}
-                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600"
-              >
-                <span className="font-bold text-[var(--brand)]">{roleAbbr(c.role)}:</span>
-                {firstWord(c.name)}
-              </span>
-            ))}
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+              <span className="font-bold text-[var(--brand)]">AM:</span> Makenna Moran
+            </span>
+            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
+              <span className="font-bold text-[var(--brand)]">MA:</span> Vicky
+            </span>
           </div>
         )}
       </div>
