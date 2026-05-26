@@ -15,7 +15,7 @@ import {
   MessageCircle,
   Bug,
   Check,
-  DollarSign,
+  Calculator,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
@@ -37,7 +37,7 @@ const NAV_ITEMS = [
   { icon: BookOpen, label: "Knowledge Base", view: "knowledge" as const },
   { icon: BarChart2, label: "Performance", view: "performance" as const },
   { icon: Mail, label: "Email", view: "email" as const },
-  { icon: DollarSign, label: "Pricing", view: "pricing" as const },
+  { icon: Calculator, label: "Pricing Tool", view: "pricing" as const },
   { icon: Target, label: "Campaigns", active: false },
 ];
 
@@ -116,11 +116,13 @@ export default function ConversationSidebar({
         {/* Account contact pills */}
         {selectedClient && (
           <div className="mt-2 flex flex-wrap gap-1.5 px-1">
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-              <span className="font-bold text-[var(--brand)]">AM:</span> Makenna Moran
+            <span className="inline-flex items-center rounded-full border border-[rgba(47,102,229,0.14)] bg-[rgba(47,102,229,0.06)] px-3 py-1 text-[13px] font-medium text-slate-600">
+              <span className="mr-1 font-semibold text-slate-700">AM:</span>
+              Makenna Moran
             </span>
-            <span className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600">
-              <span className="font-bold text-[var(--brand)]">MA:</span> Vicky
+            <span className="inline-flex items-center rounded-full border border-[rgba(47,102,229,0.14)] bg-[rgba(47,102,229,0.06)] px-3 py-1 text-[13px] font-medium text-slate-600">
+              <span className="mr-1 font-semibold text-slate-700">MA:</span>
+              Vicky
             </span>
           </div>
         )}
@@ -152,7 +154,7 @@ export default function ConversationSidebar({
                   "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all duration-150",
                   isInteractive && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
                   isActive
-                    ? "bg-[#1a56db] text-white shadow-[0_4px_16px_rgba(26,86,219,0.3)]"
+                    ? "bg-[#2f66e5] text-white shadow-[0_8px_20px_rgba(47,102,229,0.34)]"
                     : isInteractive
                       ? "text-slate-500 hover:bg-white/70 hover:text-slate-800"
                       : "cursor-default text-slate-400 pointer-events-none"

@@ -12,7 +12,7 @@ import SettingsModal from "@/components/settings/SettingsModal";
 import PerformanceDashboardView from "@/components/performance/PerformanceDashboardView";
 import EmailPerformanceDashboardView from "@/components/email/EmailPerformanceDashboardView";
 import KnowledgeBaseView from "@/components/knowledge/KnowledgeBaseView";
-import PricingView from "@/components/pricing/PricingView";
+import PricingToolView from "@/components/pricing/PricingToolView";
 
 export type Client = {
   id: string;
@@ -355,7 +355,7 @@ export default function ChatInterface({ initialClients }: Props) {
     activeView === "performance" ? "Performance" :
     activeView === "email" ? "Email Performance" :
     activeView === "knowledge" ? "Knowledge Base" :
-    activeView === "pricing" ? "Pricing" :
+    activeView === "pricing" ? "Pricing Tool" :
     currentTitle;
   const showHistory = activeView === "chat";
 
@@ -447,8 +447,8 @@ export default function ChatInterface({ initialClients }: Props) {
             <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} />
           ) : activeView === "knowledge" && selectedClient ? (
             <KnowledgeBaseView clientId={selectedClient.id} clientName={selectedClient.name} onDocsChange={(count) => setHasKnowledgeBase(count > 0)} />
-          ) : activeView === "pricing" && selectedClient ? (
-            <PricingView clientId={selectedClient.id} clientName={selectedClient.name} />
+          ) : activeView === "pricing" ? (
+            <PricingToolView clientName={selectedClient?.name ?? "Client"} />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (
