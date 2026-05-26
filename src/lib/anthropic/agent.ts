@@ -42,6 +42,12 @@ const MAX_TOOL_ITERATIONS = 10;
 const MODEL = "claude-sonnet-4-6";
 const GHL_MCP_BETA = "mcp-client-2025-11-20" as const;
 
+function isMcpConnectionError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err);
+  return msg.includes("Connection error while communicating with MCP server") ||
+    msg.includes("mcp server") || msg.includes("MCP server");
+}
+
 async function getGhlMcpServer(tenantId: string): Promise<BetaRequestMCPServerURLDefinition | null> {
   try {
     const db = getServiceClient();
@@ -143,8 +149,8 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   // Assemble system prompt (uses prompt caching for the static portion)
   const systemPrompt = await assembleSystemPrompt(tenantId);
 
-  // Check for active GHL connection → use beta MCP API
-  const ghlMcpServer = await getGhlMcpServer(tenantId);
+  // Check for active GHL connection → use beta MCP API (mutable: cleared on MCP failure)
+  let ghlMcpServer = await getGhlMcpServer(tenantId);
 
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
@@ -157,26 +163,37 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   while (iterations < MAX_TOOL_ITERATIONS) {
     iterations++;
 
-    const response = ghlMcpServer
-      ? await getAnthropic().beta.messages.create({
-          model: MODEL,
-          max_tokens: 4096,
-          system: systemBlocks,
-          tools: [
-            ...ALL_TOOLS as BetaToolUnion[],
-            { type: "mcp_toolset", mcp_server_name: "gohighlevel" } as BetaToolUnion,
-          ],
-          mcp_servers: [ghlMcpServer],
-          betas: [GHL_MCP_BETA],
-          messages: messages as BetaMessageParam[],
-        })
-      : await getAnthropic().messages.create({
-          model: MODEL,
-          max_tokens: 4096,
-          system: systemBlocks,
-          tools: ALL_TOOLS,
-          messages,
-        });
+    let response;
+    try {
+      response = ghlMcpServer
+        ? await getAnthropic().beta.messages.create({
+            model: MODEL,
+            max_tokens: 4096,
+            system: systemBlocks,
+            tools: [
+              ...ALL_TOOLS as BetaToolUnion[],
+              { type: "mcp_toolset", mcp_server_name: "gohighlevel" } as BetaToolUnion,
+            ],
+            mcp_servers: [ghlMcpServer],
+            betas: [GHL_MCP_BETA],
+            messages: messages as BetaMessageParam[],
+          })
+        : await getAnthropic().messages.create({
+            model: MODEL,
+            max_tokens: 4096,
+            system: systemBlocks,
+            tools: ALL_TOOLS,
+            messages,
+          });
+    } catch (err) {
+      if (ghlMcpServer && isMcpConnectionError(err)) {
+        console.warn("[agent] GHL MCP unreachable, falling back to direct API");
+        ghlMcpServer = null;
+        iterations--; // don't count this as a real iteration
+        continue;
+      }
+      throw err;
+    }
 
     totalInputTokens += response.usage.input_tokens;
     totalOutputTokens += response.usage.output_tokens;
@@ -316,7 +333,7 @@ export async function* runAgentStream(
     ? await assembleSystemPrompt(tenantId)
     : "You are a helpful AI assistant for a hospitality marketing agency.";
 
-  const ghlMcpServer = dbEnabled ? await getGhlMcpServer(tenantId) : null;
+  let ghlMcpServer = dbEnabled ? await getGhlMcpServer(tenantId) : null;
 
   let totalInputTokens = 0;
   let totalOutputTokens = 0;
@@ -401,6 +418,13 @@ export async function* runAgentStream(
         continue;
       }
     } catch (err) {
+      // GHL MCP server unreachable — retry this iteration without it
+      if (ghlMcpServer && isMcpConnectionError(err)) {
+        console.warn("[agent/stream] GHL MCP unreachable, falling back to direct API");
+        ghlMcpServer = null;
+        iterations--;
+        continue;
+      }
       throw err;
     }
     break;
