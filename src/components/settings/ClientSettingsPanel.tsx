@@ -680,7 +680,7 @@ function MetaTab({ clientId }: { clientId: string }) {
   );
 }
 
-type GhlConn = { id: string; location_id: string; location_name: string | null; is_active: boolean; updated_at: string };
+type GhlConn = { id: string; location_id: string; location_name: string | null; is_active: boolean; updated_at: string; last_error?: string | null; last_checked_at?: string | null };
 
 function GhlTab({ clientId, clientName }: { clientId: string; clientName: string }) {
   const [loading, setLoading]       = useState(true);
@@ -747,16 +747,38 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
         <div className="flex justify-center py-10"><Loader2 size={18} className="text-[var(--brand)] animate-spin" /></div>
       ) : conn ? (
         <div className="space-y-4">
-          <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+          <div className={cn(
+            "bg-white border rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]",
+            conn.last_error ? "border-red-200" : "border-[var(--border)]"
+          )}>
             <div className="flex items-center justify-between">
               <span className="text-[12px] font-semibold text-slate-600">GoHighLevel Sub-Account</span>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">connected</span>
+              {conn.last_error
+                ? <span className="text-[11px] px-2 py-0.5 rounded-full bg-red-50 text-red-500 border border-red-200">token invalid</span>
+                : <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">connected</span>
+              }
             </div>
             {conn.location_name && (
               <p className="text-[13px] font-medium text-slate-800">{conn.location_name}</p>
             )}
             <p className="text-[12px] text-slate-500">Location ID: <span className="font-mono text-slate-700">{conn.location_id}</span></p>
-            <p className="text-[11px] text-slate-400">Last updated: {formatDateTime(conn.updated_at)}</p>
+            <p className="text-[11px] text-slate-400">Last verified: {conn.last_checked_at ? formatDateTime(conn.last_checked_at) : formatDateTime(conn.updated_at)}</p>
+
+            {conn.last_error && (
+              <div className="rounded-xl bg-red-50 border border-red-200 p-3 space-y-2">
+                <p className="text-[12px] font-medium text-red-600">Token rejected — re-enter a valid token to restore GHL access</p>
+                <button
+                  onClick={() => {
+                    setLocationId(conn.location_id);
+                    setLocationName(conn.location_name ?? clientName);
+                    setConn(null);
+                  }}
+                  className="text-[12px] text-red-600 underline underline-offset-2 hover:text-red-800 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 rounded"
+                >
+                  Enter new token
+                </button>
+              </div>
+            )}
 
             <div className="pt-1">
               <button

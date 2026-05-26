@@ -17,7 +17,7 @@ export async function GET(req: NextRequest) {
   const db = getServiceClient();
   const { data } = await db
     .from("ghl_connections")
-    .select("id, location_id, location_name, is_active, created_at, updated_at")
+    .select("id, location_id, location_name, is_active, created_at, updated_at, last_error, last_checked_at")
     .eq("tenant_id", tenantId)
     .eq("is_active", true)
     .maybeSingle();
@@ -74,10 +74,12 @@ export async function POST(req: NextRequest) {
         access_token: encryptedToken,
         is_active: true,
         updated_at: new Date().toISOString(),
+        last_error: null,
+        last_checked_at: new Date().toISOString(),
       },
       { onConflict: "tenant_id" }
     )
-    .select("id, location_id, location_name, is_active, created_at, updated_at")
+    .select("id, location_id, location_name, is_active, created_at, updated_at, last_error, last_checked_at")
     .single();
 
   if (dbErr) return NextResponse.json({ error: dbErr.message }, { status: 500 });

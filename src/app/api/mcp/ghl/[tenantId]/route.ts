@@ -63,6 +63,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
     body,
   });
 
+  // If GHL rejects the token, mark the connection so future requests skip it immediately
+  if (ghlRes.status === 401 || ghlRes.status === 403) {
+    const errMsg = `Token rejected by GHL (${ghlRes.status}) — please reconnect in Settings`;
+    await db.from("ghl_connections")
+      .update({ last_error: errMsg, last_checked_at: new Date().toISOString() })
+      .eq("tenant_id", tenantId);
+    console.error(`[ghl-mcp proxy] Token rejected for tenant ${tenantId}: HTTP ${ghlRes.status}`);
+  }
+
   const contentType = ghlRes.headers.get("Content-Type") ?? "application/json";
   return new Response(ghlRes.body, {
     status: ghlRes.status,

@@ -274,9 +274,11 @@ export type Database = {
           created_at: string
           id: string
           is_active: boolean
+          last_checked_at: string | null
+          last_error: string | null
           location_id: string
           location_name: string | null
-          tenant_id: string  // UUID in DB
+          tenant_id: string
           updated_at: string
         }
         Insert: {
@@ -284,9 +286,11 @@ export type Database = {
           created_at?: string
           id?: string
           is_active?: boolean
+          last_checked_at?: string | null
+          last_error?: string | null
           location_id: string
           location_name?: string | null
-          tenant_id: string  // UUID in DB
+          tenant_id: string
           updated_at?: string
         }
         Update: {
@@ -294,9 +298,11 @@ export type Database = {
           created_at?: string
           id?: string
           is_active?: boolean
+          last_checked_at?: string | null
+          last_error?: string | null
           location_id?: string
           location_name?: string | null
-          tenant_id?: string  // UUID in DB
+          tenant_id?: string
           updated_at?: string
         }
         Relationships: [
@@ -922,6 +928,7 @@ export type Database = {
           credentials: Json
           id: string
           is_active: boolean | null
+          last_error: string | null
           last_sync_at: string | null
           provider: string
           sync_status: string | null
@@ -932,6 +939,7 @@ export type Database = {
           credentials: Json
           id?: string
           is_active?: boolean | null
+          last_error?: string | null
           last_sync_at?: string | null
           provider: string
           sync_status?: string | null
@@ -942,6 +950,7 @@ export type Database = {
           credentials?: Json
           id?: string
           is_active?: boolean | null
+          last_error?: string | null
           last_sync_at?: string | null
           provider?: string
           sync_status?: string | null
