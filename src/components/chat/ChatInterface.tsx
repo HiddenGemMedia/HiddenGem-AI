@@ -69,6 +69,7 @@ export default function ChatInterface({ initialClients }: Props) {
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [activeView, setActiveView] = useState<WorkspaceView>("chat");
   const [hasKnowledgeBase, setHasKnowledgeBase] = useState(false);
+  const [hasCampaigns, setHasCampaigns] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const refreshClients = useCallback(() => {
@@ -145,6 +146,21 @@ export default function ChatInterface({ initialClients }: Props) {
         if (!hasKB) setActiveView((v) => v === "knowledge" ? "chat" : v);
       })
       .catch(() => setHasKnowledgeBase(false));
+  }, [selectedClient]);
+
+  // Check if the selected client has a Meta Ads account assigned
+  useEffect(() => {
+    if (!selectedClient) { setHasCampaigns(false); return; }
+    fetch(`/api/v1/clients/${selectedClient.id}/campaigns`, {
+      headers: { "X-Dashboard-Session": "1" },
+    })
+      .then((r) => r.json())
+      .then((j) => {
+        const has = j.assignment != null;
+        setHasCampaigns(has);
+        if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
+      })
+      .catch(() => setHasCampaigns(false));
   }, [selectedClient]);
 
   const handleNewConversation = useCallback(() => {
@@ -400,6 +416,7 @@ export default function ChatInterface({ initialClients }: Props) {
           activeView={activeView}
           onNavigate={setActiveView}
           hasKnowledgeBase={hasKnowledgeBase}
+          hasCampaigns={hasCampaigns}
           onFilterApply={(_month, _year) => { /* filter wired — dashboards will consume when live data is added */ }}
         />
       </div>
