@@ -162,13 +162,23 @@ function SpendTrendChart({ campaigns }: { campaigns: Campaign[] }) {
   const roasSeries = dates.map((d) => dateMap[d].count > 0 ? dateMap[d].roas / dateMap[d].count : 0);
   const labels = dates.map(shortDate);
 
+  const tickAmount = Math.min(10, Math.ceil(dates.length / 7));
   const options: ApexCharts.ApexOptions = {
     ...chartBase,
     chart: { ...chartBase.chart, type: "line", id: "spend-trend" },
     stroke: { curve: "smooth", width: [2.5, 2] },
     markers: { size: 0 },
     colors: ["#2f66e5", "#10b981"],
-    xaxis: { ...chartBase.xaxis, categories: labels },
+    xaxis: {
+      ...chartBase.xaxis,
+      categories: labels,
+      tickAmount,
+      labels: {
+        ...chartBase.xaxis?.labels,
+        rotate: dates.length > 30 ? -45 : 0,
+        rotateAlways: dates.length > 30,
+      },
+    },
     yaxis: [
       { labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
       { opposite: true, labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => v.toFixed(1) + "x" } },
@@ -204,12 +214,22 @@ function CampaignDetailChart({ daily }: { daily: DailyInsight[] }) {
     return <p className="py-4 text-[12px] text-slate-400">No daily data available.</p>;
   }
   const labels = daily.map((d) => shortDate(d.date));
+  const tickAmount = Math.min(10, Math.ceil(daily.length / 7));
   const options: ApexCharts.ApexOptions = {
     ...chartBase,
     chart: { ...chartBase.chart, type: "bar" },
     plotOptions: { bar: { borderRadius: 4, borderRadiusApplication: "end", columnWidth: "55%" } },
     colors: ["#2f66e5"],
-    xaxis: { ...chartBase.xaxis, categories: labels },
+    xaxis: {
+      ...chartBase.xaxis,
+      categories: labels,
+      tickAmount,
+      labels: {
+        ...chartBase.xaxis?.labels,
+        rotate: daily.length > 30 ? -45 : 0,
+        rotateAlways: daily.length > 30,
+      },
+    },
     yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => "$" + Math.round(v) } },
     legend: { show: false },
     tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
