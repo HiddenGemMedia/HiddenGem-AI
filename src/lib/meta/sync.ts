@@ -106,17 +106,22 @@ export async function syncMetaAds(tenantId: string): Promise<{
     insightCursor = page.paging?.next ? (page.paging.cursors?.after ?? null) : null;
   } while (insightCursor);
 
-  let insights = 0;
+  // Build external_id → internal UUID map in one query instead of one per row
+  const { data: campaignRows } = await db
+    .from("meta_campaigns")
+    .select("id,external_id")
+    .eq("tenant_id", tenantId);
+
+  const campaignIdMap = new Map<string, string>(
+    (campaignRows ?? []).map((c) => [c.external_id, c.id])
+  );
+
+  const insightBatch: Record<string, unknown>[] = [];
+
   for (const row of allInsightRows) {
     const r = row as Record<string, unknown>;
-    const { data: campaignRow } = await db
-      .from("meta_campaigns")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .eq("external_id", String(r.campaign_id ?? ""))
-      .maybeSingle();
-
-    if (!campaignRow) continue;
+    const internalId = campaignIdMap.get(String(r.campaign_id ?? ""));
+    if (!internalId) continue;
 
     const conversions = (
       (r.actions as Array<{ action_type: string; value: string }>) ?? []
@@ -131,28 +136,33 @@ export async function syncMetaAds(tenantId: string): Promise<{
     const spend = Number(r.spend ?? 0);
     const roas = spend > 0 ? revenue / spend : 0;
 
-    await db.from("meta_ad_insights").upsert(
-      {
-        tenant_id: tenantId,
-        campaign_id: campaignRow.id,
-        date_start: String(r.date_start ?? ""),
-        date_stop: String(r.date_stop ?? ""),
-        impressions: Number(r.impressions ?? 0),
-        reach: Number(r.reach ?? 0),
-        clicks: Number(r.clicks ?? 0),
-        spend,
-        conversions,
-        revenue,
-        cpm: Number(r.cpm ?? 0),
-        cpc: Number(r.cpc ?? 0),
-        ctr: Number(r.ctr ?? 0),
-        roas,
-        raw_data: r as Json,
-      },
-      { onConflict: "campaign_id,date_start,date_stop" }
-    );
-    insights++;
+    insightBatch.push({
+      tenant_id: tenantId,
+      campaign_id: internalId,
+      date_start: String(r.date_start ?? ""),
+      date_stop: String(r.date_stop ?? ""),
+      impressions: Number(r.impressions ?? 0),
+      reach: Number(r.reach ?? 0),
+      clicks: Number(r.clicks ?? 0),
+      spend,
+      conversions,
+      revenue,
+      cpm: Number(r.cpm ?? 0),
+      cpc: Number(r.cpc ?? 0),
+      ctr: Number(r.ctr ?? 0),
+      roas,
+      raw_data: r as Json,
+    });
   }
+
+  // Single batch upsert instead of one per row
+  if (insightBatch.length > 0) {
+    await db
+      .from("meta_ad_insights")
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      .upsert(insightBatch as any, { onConflict: "campaign_id,date_start,date_stop" });
+  }
+  const insights = insightBatch.length;
 
   // Sync audiences
   const audienceData = await graphGet<{ data: unknown[] }>(
