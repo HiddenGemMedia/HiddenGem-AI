@@ -225,6 +225,50 @@ function CampaignDetailChart({ daily }: { daily: DailyInsight[] }) {
   );
 }
 
+// ── expanded detail panel (shared by desktop table + mobile cards) ─────────
+
+function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: boolean }) {
+  if (!isOpen) return null;
+  return (
+    <div className="border-t border-[rgba(47,102,229,0.1)] bg-[rgba(47,102,229,0.02)] px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+      <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+        {/* Metrics */}
+        <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Period Metrics</p>
+          <div className="space-y-2.5">
+            {[
+              ["Total Spend", $n(campaign.insights.spend)],
+              ["Impressions", n(campaign.insights.impressions)],
+              ["Clicks", n(campaign.insights.clicks)],
+              ["CTR", pct(campaign.insights.avg_ctr)],
+              ["ROAS", roas(campaign.insights.avg_roas)],
+              ["Conversions", n(campaign.insights.conversions)],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-center justify-between border-b border-[#f1f5f9] pb-2 last:border-0 last:pb-0">
+                <span className="text-[12px] text-slate-500">{label}</span>
+                <span className="text-[13px] font-semibold text-slate-800">{value}</span>
+              </div>
+            ))}
+          </div>
+          {campaign.daily_budget != null && (
+            <div className="mt-3 rounded-lg border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.06)] px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#2f66e5]">
+                {campaign.budget_type === "LIFETIME" ? "Lifetime Budget" : "Daily Budget"}
+              </p>
+              <p className="mt-0.5 text-[16px] font-bold text-slate-900">{$n(campaign.daily_budget)}</p>
+            </div>
+          )}
+        </div>
+        {/* Daily chart */}
+        <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Daily Spend</p>
+          <CampaignDetailChart daily={campaign.insights.daily} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── main component ─────────────────────────────────────────────────────────
 
 export default function CampaignsDashboardView({ clientId, clientName }: Props) {
@@ -349,15 +393,15 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
             </p>
           </div>
 
-          <div className="flex items-center gap-2">
-            {/* Date range tabs */}
-            <div className="inline-flex rounded-xl border border-[#dbe6f3] bg-white p-1">
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            {/* Date range tabs — full width on mobile */}
+            <div className="flex flex-1 rounded-xl border border-[#dbe6f3] bg-white p-1 sm:flex-none">
               {(["30d", "60d", "90d"] as DateRange[]).map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setRange(r)}
-                  className={`rounded-lg px-3 py-1.5 text-[11px] font-bold uppercase tracking-[0.06em] transition-all ${
+                  className={`flex-1 rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] transition-all sm:flex-none sm:py-1.5 ${
                     range === r
                       ? "bg-[#2f66e5] text-white shadow-[0_2px_8px_rgba(47,102,229,0.3)]"
                       : "text-slate-400 hover:text-slate-600"
@@ -368,14 +412,15 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               ))}
             </div>
 
-            {/* Sync */}
+            {/* Sync — icon-only on mobile */}
             <button
               onClick={syncNow}
               disabled={syncing}
-              className="flex items-center gap-2 rounded-xl border border-[#dbe6f3] bg-white px-3 py-2 text-[12px] font-semibold text-slate-600 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] disabled:opacity-50"
+              className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-[#dbe6f3] bg-white px-3 py-2 text-[12px] font-semibold text-slate-600 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] disabled:opacity-50"
+              aria-label="Sync campaigns"
             >
               <RefreshCw size={13} strokeWidth={2} className={syncing ? "animate-spin" : ""} />
-              {syncing ? "Syncing…" : "Sync"}
+              <span className="hidden sm:inline">{syncing ? "Syncing…" : "Sync"}</span>
             </button>
           </div>
         </div>
@@ -411,7 +456,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           </div>
         )}
 
-        {/* Campaign table */}
+        {/* Campaign list */}
         {filtered.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-[18px] border border-[#dbe6f3] bg-white py-20 text-center shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
             <p className="text-[14px] font-medium text-slate-600">No campaigns found</p>
@@ -419,96 +464,108 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           </div>
         ) : (
           <div className="overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
-            {/* Table header */}
-            <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
-              <span>Campaign</span>
-              <span className="text-center">Spend</span>
-              <span className="text-center">Impressions</span>
-              <span className="text-center">Clicks</span>
-              <span className="text-center">CTR</span>
-              <span className="text-center">ROAS</span>
-              <span />
+
+            {/* ── Desktop table (md+) ── */}
+            <div className="hidden md:block">
+              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                <span>Campaign</span>
+                <span className="text-center">Spend</span>
+                <span className="text-center">Impressions</span>
+                <span className="text-center">Clicks</span>
+                <span className="text-center">CTR</span>
+                <span className="text-center">ROAS</span>
+                <span />
+              </div>
+
+              {filtered
+                .sort((a, b) => b.insights.spend - a.insights.spend)
+                .map((campaign) => {
+                  const isOpen = openId === campaign.id;
+                  return (
+                    <div key={campaign.id} className="border-b border-[#dbe6f3] last:border-0">
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(isOpen ? null : campaign.id)}
+                        className={`grid w-full grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] items-center px-5 py-3.5 text-left transition-colors ${
+                          isOpen ? "bg-[rgba(47,102,229,0.04)]" : "hover:bg-[#f8fbff]"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-[13px] font-semibold text-slate-900">{campaign.name}</span>
+                            <StatusBadge status={campaign.status} />
+                          </div>
+                          {campaign.objective && (
+                            <span className="mt-0.5 block text-[11px] text-slate-400">{campaign.objective.replace(/_/g, " ")}</span>
+                          )}
+                        </div>
+                        <span className="text-center text-[13px] font-bold text-slate-800">{$n(campaign.insights.spend)}</span>
+                        <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.impressions)}</span>
+                        <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.clicks)}</span>
+                        <span className="text-center text-[13px] text-slate-600">{pct(campaign.insights.avg_ctr)}</span>
+                        <span className={`text-center text-[13px] font-bold ${campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"}`}>
+                          {roas(campaign.insights.avg_roas)}
+                        </span>
+                        <span className="flex justify-center text-slate-400">
+                          {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
+                        </span>
+                      </button>
+                      <ExpandedDetail campaign={campaign} isOpen={isOpen} />
+                    </div>
+                  );
+                })}
             </div>
 
-            {filtered
-              .sort((a, b) => b.insights.spend - a.insights.spend)
-              .map((campaign) => {
-                const isOpen = openId === campaign.id;
-                return (
-                  <div key={campaign.id} className="border-b border-[#dbe6f3] last:border-0">
-                    {/* Row */}
-                    <button
-                      type="button"
-                      onClick={() => setOpenId(isOpen ? null : campaign.id)}
-                      className={`grid w-full grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] items-center px-5 py-3.5 text-left transition-colors ${
-                        isOpen ? "bg-[rgba(47,102,229,0.04)]" : "hover:bg-[#f8fbff]"
-                      }`}
-                    >
-                      {/* Name + status */}
-                      <div className="min-w-0 pr-4">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span className="truncate text-[13px] font-semibold text-slate-900">{campaign.name}</span>
-                          <StatusBadge status={campaign.status} />
-                        </div>
-                        {campaign.objective && (
-                          <span className="mt-0.5 block text-[11px] text-slate-400">{campaign.objective.replace(/_/g, " ")}</span>
-                        )}
-                      </div>
-                      <span className="text-center text-[13px] font-bold text-slate-800">{$n(campaign.insights.spend)}</span>
-                      <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.impressions)}</span>
-                      <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.clicks)}</span>
-                      <span className="text-center text-[13px] text-slate-600">{pct(campaign.insights.avg_ctr)}</span>
-                      <span className={`text-center text-[13px] font-bold ${campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"}`}>
-                        {roas(campaign.insights.avg_roas)}
-                      </span>
-                      <span className="flex justify-center text-slate-400">
-                        {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
-                      </span>
-                    </button>
-
-                    {/* Expanded detail */}
-                    {isOpen && (
-                      <div className="border-t border-[rgba(47,102,229,0.1)] bg-[rgba(47,102,229,0.02)] px-5 pb-5 pt-4">
-                        <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
-                          {/* Left: metrics */}
-                          <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-                            <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Period Metrics</p>
-                            <div className="space-y-2.5">
-                              {[
-                                ["Total Spend", $n(campaign.insights.spend)],
-                                ["Impressions", n(campaign.insights.impressions)],
-                                ["Clicks", n(campaign.insights.clicks)],
-                                ["CTR", pct(campaign.insights.avg_ctr)],
-                                ["ROAS", roas(campaign.insights.avg_roas)],
-                                ["Conversions", n(campaign.insights.conversions)],
-                              ].map(([label, value]) => (
-                                <div key={label} className="flex items-center justify-between border-b border-[#f1f5f9] pb-2 last:border-0 last:pb-0">
-                                  <span className="text-[12px] text-slate-500">{label}</span>
-                                  <span className="text-[13px] font-semibold text-slate-800">{value}</span>
-                                </div>
-                              ))}
+            {/* ── Mobile cards (< md) ── */}
+            <div className="divide-y divide-[#dbe6f3] md:hidden">
+              {filtered
+                .sort((a, b) => b.insights.spend - a.insights.spend)
+                .map((campaign) => {
+                  const isOpen = openId === campaign.id;
+                  return (
+                    <div key={campaign.id}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(isOpen ? null : campaign.id)}
+                        className={`w-full px-4 py-4 text-left transition-colors ${
+                          isOpen ? "bg-[rgba(47,102,229,0.04)]" : "active:bg-[#f8fbff]"
+                        }`}
+                      >
+                        {/* Name row */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[13px] font-semibold text-slate-900">{campaign.name}</span>
+                              <StatusBadge status={campaign.status} />
                             </div>
-                            {campaign.daily_budget != null && (
-                              <div className="mt-3 rounded-lg border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.06)] px-3 py-2">
-                                <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#2f66e5]">
-                                  {campaign.budget_type === "LIFETIME" ? "Lifetime Budget" : "Daily Budget"}
-                                </p>
-                                <p className="mt-0.5 text-[16px] font-bold text-slate-900">{$n(campaign.daily_budget)}</p>
-                              </div>
+                            {campaign.objective && (
+                              <span className="mt-0.5 block text-[11px] text-slate-400">{campaign.objective.replace(/_/g, " ")}</span>
                             )}
                           </div>
-
-                          {/* Right: daily spend chart */}
-                          <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-                            <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Daily Spend</p>
-                            <CampaignDetailChart daily={campaign.insights.daily} />
-                          </div>
+                          <span className="mt-0.5 flex-shrink-0 text-slate-400">
+                            {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
+                          </span>
                         </div>
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
+                        {/* KPI mini-row */}
+                        <div className="mt-3 grid grid-cols-3 gap-2">
+                          {[
+                            ["Spend", $n(campaign.insights.spend), "text-slate-900"],
+                            ["ROAS", roas(campaign.insights.avg_roas), campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"],
+                            ["CTR", pct(campaign.insights.avg_ctr), "text-slate-700"],
+                          ].map(([label, value, color]) => (
+                            <div key={label} className="rounded-xl border border-[#dbe6f3] bg-white px-3 py-2">
+                              <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">{label}</p>
+                              <p className={`mt-0.5 text-[14px] font-bold ${color}`}>{value}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </button>
+                      <ExpandedDetail campaign={campaign} isOpen={isOpen} />
+                    </div>
+                  );
+                })}
+            </div>
+
           </div>
         )}
       </div>
