@@ -13,6 +13,7 @@ import PerformanceDashboardView from "@/components/performance/PerformanceDashbo
 import EmailPerformanceDashboardView from "@/components/email/EmailPerformanceDashboardView";
 import KnowledgeBaseView from "@/components/knowledge/KnowledgeBaseView";
 import PricingToolView from "@/components/pricing/PricingToolView";
+import CampaignsDashboardView from "@/components/campaigns/CampaignsDashboardView";
 
 export type Client = {
   id: string;
@@ -43,7 +44,7 @@ export type Message = {
   attachments?: MessageAttachment[];
 };
 
-type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing";
+type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns";
 
 type Props = {
   initialClients: Client[];
@@ -356,6 +357,7 @@ export default function ChatInterface({ initialClients }: Props) {
     activeView === "email" ? "Email Performance" :
     activeView === "knowledge" ? "Knowledge Base" :
     activeView === "pricing" ? "Pricing Tool" :
+    activeView === "campaigns" ? "Campaigns" :
     currentTitle;
   const showHistory = activeView === "chat";
 
@@ -449,6 +451,8 @@ export default function ChatInterface({ initialClients }: Props) {
             <KnowledgeBaseView clientId={selectedClient.id} clientName={selectedClient.name} onDocsChange={(count) => setHasKnowledgeBase(count > 0)} />
           ) : activeView === "pricing" ? (
             <PricingToolView clientName={selectedClient?.name ?? "Client"} />
+          ) : activeView === "campaigns" && selectedClient ? (
+            <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (

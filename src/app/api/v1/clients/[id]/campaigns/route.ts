@@ -1,0 +1,96 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceClient } from "@/lib/supabase/service";
+
+function isDashboard(req: NextRequest) {
+  return req.headers.get("X-Dashboard-Session") === "1";
+}
+
+export async function GET(
+  req: NextRequest,
+  { params }: { params: Promise<{ id: string }> }
+) {
+  if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+  const db = getServiceClient();
+
+  const [{ data: assignment }, { data: campaigns, error: campaignsErr }, { data: insights }] =
+    await Promise.all([
+      db
+        .from("meta_client_assignments")
+        .select("ad_account_id, account_name, last_sync_at")
+        .eq("tenant_id", id)
+        .eq("is_active", true)
+        .maybeSingle(),
+      db
+        .from("meta_campaigns")
+        .select("id, external_id, name, status, objective, budget_type, daily_budget, lifetime_budget, start_time, stop_time")
+        .eq("tenant_id", id)
+        .order("name", { ascending: true }),
+      db
+        .from("meta_ad_insights")
+        .select("campaign_id, date_start, impressions, clicks, spend, conversions, revenue, ctr, roas")
+        .eq("tenant_id", id)
+        .order("date_start", { ascending: true }),
+    ]);
+
+  if (campaignsErr) return NextResponse.json({ error: campaignsErr.message }, { status: 500 });
+
+  // Group insights by campaign_id
+  type InsightRow = NonNullable<typeof insights>[number];
+  const byId: Record<string, InsightRow[]> = {};
+  for (const row of insights ?? []) {
+    if (!row.campaign_id) continue;
+    (byId[row.campaign_id] ??= []).push(row);
+  }
+
+  const campaignsWithInsights = (campaigns ?? []).map((c) => {
+    const rows = byId[c.id] ?? [];
+    const totals = rows.reduce(
+      (a, r) => ({
+        spend: a.spend + (r.spend ?? 0),
+        impressions: a.impressions + (r.impressions ?? 0),
+        clicks: a.clicks + (r.clicks ?? 0),
+        conversions: a.conversions + (r.conversions ?? 0),
+        revenue: a.revenue + (r.revenue ?? 0),
+      }),
+      { spend: 0, impressions: 0, clicks: 0, conversions: 0, revenue: 0 }
+    );
+    return {
+      ...c,
+      insights: {
+        ...totals,
+        avg_roas: totals.spend > 0 ? totals.revenue / totals.spend : 0,
+        avg_ctr: totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0,
+        daily: rows.map((r) => ({
+          date: r.date_start,
+          spend: r.spend ?? 0,
+          impressions: r.impressions ?? 0,
+          clicks: r.clicks ?? 0,
+          roas: r.roas ?? 0,
+        })),
+      },
+    };
+  });
+
+  const allRows = insights ?? [];
+  const totals = allRows.reduce(
+    (a, r) => ({
+      total_spend: a.total_spend + (r.spend ?? 0),
+      total_impressions: a.total_impressions + (r.impressions ?? 0),
+      total_clicks: a.total_clicks + (r.clicks ?? 0),
+      total_conversions: a.total_conversions + (r.conversions ?? 0),
+      total_revenue: a.total_revenue + (r.revenue ?? 0),
+    }),
+    { total_spend: 0, total_impressions: 0, total_clicks: 0, total_conversions: 0, total_revenue: 0 }
+  );
+
+  return NextResponse.json({
+    assignment: assignment ?? null,
+    campaigns: campaignsWithInsights,
+    summary: {
+      ...totals,
+      avg_roas: totals.total_spend > 0 ? totals.total_revenue / totals.total_spend : 0,
+      avg_ctr: totals.total_impressions > 0 ? (totals.total_clicks / totals.total_impressions) * 100 : 0,
+    },
+  });
+}

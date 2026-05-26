@@ -26,8 +26,8 @@ type Props = {
   selectedClient: Client | null;
   onClientChange: (client: Client) => void;
   onSettingsOpen: () => void;
-  activeView: "chat" | "knowledge" | "performance" | "email" | "pricing";
-  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "pricing") => void;
+  activeView: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns";
+  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns") => void;
   hasKnowledgeBase?: boolean;
   onFilterApply?: (month: number, year: number) => void;
 };
@@ -38,7 +38,7 @@ const NAV_ITEMS = [
   { icon: BarChart2, label: "Performance", view: "performance" as const },
   { icon: Mail, label: "Email", view: "email" as const },
   { icon: Calculator, label: "Pricing Tool", view: "pricing" as const },
-  { icon: Target, label: "Campaigns", active: false },
+  { icon: Target, label: "Campaigns", view: "campaigns" as const },
 ];
 
 export default function ConversationSidebar({
