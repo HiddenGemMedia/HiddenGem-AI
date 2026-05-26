@@ -15,6 +15,8 @@ import {
   MessageCircle,
   Bug,
   Check,
+  Users2,
+  ClipboardList,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
@@ -25,13 +27,15 @@ type Props = {
   selectedClient: Client | null;
   onClientChange: (client: Client) => void;
   onSettingsOpen: () => void;
-  activeView: "chat" | "knowledge" | "performance" | "email";
-  onNavigate: (view: "chat" | "knowledge" | "performance" | "email") => void;
+  activeView: "chat" | "knowledge" | "performance" | "email" | "account-manager" | "account-assistance";
+  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "account-manager" | "account-assistance") => void;
   hasKnowledgeBase?: boolean;
   onFilterApply?: (month: number, year: number) => void;
 };
 
 const NAV_ITEMS = [
+  { icon: Users2, label: "Account Manager", view: "account-manager" as const },
+  { icon: ClipboardList, label: "Account Assist", view: "account-assistance" as const },
   { icon: MessageSquare, label: "Chat", view: "chat" as const },
   { icon: BookOpen, label: "Knowledge Base", view: "knowledge" as const },
   { icon: BarChart2, label: "Performance", view: "performance" as const },
@@ -47,7 +51,7 @@ export default function ConversationSidebar({
   activeView,
   onNavigate,
   hasKnowledgeBase = false,
-  onFilterApply,
+  onFilterApply: _onFilterApply,
 }: Props) {
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpType, setHelpType] = useState<"ticket" | "feedback">("ticket");
