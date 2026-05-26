@@ -12,8 +12,7 @@ import SettingsModal from "@/components/settings/SettingsModal";
 import PerformanceDashboardView from "@/components/performance/PerformanceDashboardView";
 import EmailPerformanceDashboardView from "@/components/email/EmailPerformanceDashboardView";
 import KnowledgeBaseView from "@/components/knowledge/KnowledgeBaseView";
-import AccountManagerView from "@/components/account/AccountManagerView";
-import AccountAssistanceView from "@/components/account/AccountAssistanceView";
+import PricingView from "@/components/pricing/PricingView";
 
 export type Client = {
   id: string;
@@ -44,7 +43,7 @@ export type Message = {
   attachments?: MessageAttachment[];
 };
 
-type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "account-manager" | "account-assistance";
+type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing";
 
 type Props = {
   initialClients: Client[];
@@ -356,8 +355,7 @@ export default function ChatInterface({ initialClients }: Props) {
     activeView === "performance" ? "Performance" :
     activeView === "email" ? "Email Performance" :
     activeView === "knowledge" ? "Knowledge Base" :
-    activeView === "account-manager" ? "Account Manager" :
-    activeView === "account-assistance" ? "Account Assistance" :
+    activeView === "pricing" ? "Pricing" :
     currentTitle;
   const showHistory = activeView === "chat";
 
@@ -449,10 +447,8 @@ export default function ChatInterface({ initialClients }: Props) {
             <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} />
           ) : activeView === "knowledge" && selectedClient ? (
             <KnowledgeBaseView clientId={selectedClient.id} clientName={selectedClient.name} onDocsChange={(count) => setHasKnowledgeBase(count > 0)} />
-          ) : activeView === "account-manager" && selectedClient ? (
-            <AccountManagerView clientId={selectedClient.id} clientName={selectedClient.name} />
-          ) : activeView === "account-assistance" && selectedClient ? (
-            <AccountAssistanceView clientId={selectedClient.id} clientName={selectedClient.name} />
+          ) : activeView === "pricing" && selectedClient ? (
+            <PricingView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (

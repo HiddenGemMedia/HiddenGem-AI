@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useCallback } from "react";
 import {
   Gem,
   MessageSquare,
@@ -15,33 +15,48 @@ import {
   MessageCircle,
   Bug,
   Check,
-  Users2,
-  ClipboardList,
+  DollarSign,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
 import type { Client } from "./ChatInterface";
+
+type Contact = { id: string; name: string; role: string | null };
 
 type Props = {
   clients: Client[];
   selectedClient: Client | null;
   onClientChange: (client: Client) => void;
   onSettingsOpen: () => void;
-  activeView: "chat" | "knowledge" | "performance" | "email" | "account-manager" | "account-assistance";
-  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "account-manager" | "account-assistance") => void;
+  activeView: "chat" | "knowledge" | "performance" | "email" | "pricing";
+  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "pricing") => void;
   hasKnowledgeBase?: boolean;
   onFilterApply?: (month: number, year: number) => void;
 };
 
 const NAV_ITEMS = [
-  { icon: Users2, label: "Account Manager", view: "account-manager" as const },
-  { icon: ClipboardList, label: "Account Assist", view: "account-assistance" as const },
   { icon: MessageSquare, label: "Chat", view: "chat" as const },
   { icon: BookOpen, label: "Knowledge Base", view: "knowledge" as const },
   { icon: BarChart2, label: "Performance", view: "performance" as const },
   { icon: Mail, label: "Email", view: "email" as const },
+  { icon: DollarSign, label: "Pricing", view: "pricing" as const },
   { icon: Target, label: "Campaigns", active: false },
 ];
+
+function roleAbbr(role: string | null): string {
+  if (!role) return "•";
+  const r = role.trim().toLowerCase();
+  if (r.includes("account") && r.includes("manager")) return "AM";
+  if (r.includes("marketing")) return "MA";
+  if (r.includes("owner")) return "OW";
+  if (r.includes("manager")) return "MG";
+  if (r.includes("assist")) return "AA";
+  return role.slice(0, 2).toUpperCase();
+}
+
+function firstWord(name: string) {
+  return name.split(" ")[0];
+}
 
 export default function ConversationSidebar({
   clients,
@@ -53,12 +68,26 @@ export default function ConversationSidebar({
   hasKnowledgeBase = false,
   onFilterApply: _onFilterApply,
 }: Props) {
+  const [contacts, setContacts] = useState<Contact[]>([]);
   const [helpOpen, setHelpOpen] = useState(false);
   const [helpType, setHelpType] = useState<"ticket" | "feedback">("ticket");
   const [helpSubject, setHelpSubject] = useState("");
   const [helpMessage, setHelpMessage] = useState("");
   const [helpSent, setHelpSent] = useState(false);
   const [helpSending, setHelpSending] = useState(false);
+
+  const loadContacts = useCallback(async (clientId: string) => {
+    try {
+      const res = await fetch(`/api/v1/clients/${clientId}/contacts`, { headers: { "X-Dashboard-Session": "1" } });
+      const j = await res.json();
+      setContacts(j.contacts ?? []);
+    } catch { setContacts([]); }
+  }, []);
+
+  useEffect(() => {
+    if (selectedClient) { loadContacts(selectedClient.id); }
+    else { setContacts([]); }
+  }, [selectedClient, loadContacts]);
 
   function openHelp(type: "ticket" | "feedback") {
     setHelpType(type);
@@ -115,6 +144,21 @@ export default function ConversationSidebar({
           selected={selectedClient}
           onSelect={onClientChange}
         />
+        {/* Account contact pills */}
+        {contacts.length > 0 && (
+          <div className="mt-2 flex flex-wrap gap-1.5 px-1">
+            {contacts.slice(0, 4).map((c) => (
+              <span
+                key={c.id}
+                title={c.name + (c.role ? ` — ${c.role}` : "")}
+                className="inline-flex items-center gap-1 rounded-full border border-[var(--border)] bg-slate-50 px-2.5 py-1 text-[11px] font-medium text-slate-600"
+              >
+                <span className="font-bold text-[var(--brand)]">{roleAbbr(c.role)}:</span>
+                {firstWord(c.name)}
+              </span>
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Divider */}
