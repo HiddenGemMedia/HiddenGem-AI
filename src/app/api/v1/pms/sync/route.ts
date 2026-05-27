@@ -122,7 +122,7 @@ export async function POST(req: NextRequest) {
             }
             totalBookings += bookingRows.length;
           }
-          // Derived metrics: daily for last 90 days, monthly for historical context
+          // Derived metrics: daily for last 90 days, 3 batches of 30
           try {
             const metricsNow = new Date();
             const metricDates: string[] = [];
@@ -131,13 +131,9 @@ export async function POST(req: NextRequest) {
               dt.setDate(dt.getDate() - d);
               metricDates.push(dt.toISOString().split("T")[0]);
             }
-            for (let m = 4; m <= 48; m++) {
-              const dt = new Date(metricsNow.getFullYear(), metricsNow.getMonth() - m, 1);
-              metricDates.push(dt.toISOString().split("T")[0]);
-            }
-            for (let i = 0; i < metricDates.length; i += 10) {
+            for (let i = 0; i < metricDates.length; i += 30) {
               await Promise.all(
-                metricDates.slice(i, i + 10).map((date) =>
+                metricDates.slice(i, i + 30).map((date) =>
                   db.rpc("upsert_pms_derived_metrics", { p_tenant_id: tenantId, p_date: date }).then(() => {}, () => {})
                 )
               );

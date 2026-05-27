@@ -111,26 +111,21 @@ export default async function handler(req: Request) {
         }
       }
 
-      // ── Derived metrics: daily for last 90 days, monthly for historical context ─
-      // Batched conservatively (10 concurrent) to avoid overwhelming the DB connection pool.
+      // ── Derived metrics: daily for last 90 days only ─────────────────
+      // Run in 3 batches of 30 (was 14 batches of 10 + 45 historical months).
+      // Historical monthly metrics removed — nothing reads further than 90 days back.
       try {
         const metricsNow = new Date();
         const metricDates: string[] = [];
-        // Daily — last 90 days (covers the AI's default 90-day analytics window)
         for (let d = 0; d < 90; d++) {
           const dt = new Date(metricsNow);
           dt.setDate(dt.getDate() - d);
           metricDates.push(dt.toISOString().split("T")[0]);
         }
-        // Monthly — months 4–48 ago (bridge from 90-day daily window back 4 years)
-        for (let m = 4; m <= 48; m++) {
-          const dt = new Date(metricsNow.getFullYear(), metricsNow.getMonth() - m, 1);
-          metricDates.push(dt.toISOString().split("T")[0]);
-        }
         let metricErrors = 0;
-        for (let i = 0; i < metricDates.length; i += 10) {
+        for (let i = 0; i < metricDates.length; i += 30) {
           await Promise.all(
-            metricDates.slice(i, i + 10).map((date) =>
+            metricDates.slice(i, i + 30).map((date) =>
               db
                 .rpc("upsert_pms_derived_metrics", { p_tenant_id: tenantId, p_date: date })
                 .then(
