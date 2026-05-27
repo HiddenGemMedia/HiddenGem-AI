@@ -1,7 +1,7 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
-import { Check, Loader2, ToggleLeft, ToggleRight, FileText, Trash2, X, Plus, RefreshCw, Key, Eye, EyeOff, Zap, LogIn, Infinity, Link2, Unlink, AlertCircle, Pencil, Mail, Phone, User, ClipboardList } from "lucide-react";
+import React, { useState, useEffect, useCallback } from "react";
+import { Check, Loader2, ToggleLeft, ToggleRight, FileText, Trash2, X, Plus, RefreshCw, Key, Eye, EyeOff, Zap, LogIn, Infinity, Link2, Unlink, AlertCircle, Pencil, Mail, Phone, User, ClipboardList, Settings, BookOpen, Database, Target, BarChart2, Users, Headphones } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type ClientRecord = {
@@ -24,12 +24,16 @@ function formatDate(d: string | null) { return d ? new Date(d).toLocaleDateStrin
 function formatDateTime(d: string | null) { return d ? new Date(d).toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null; }
 
 type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences" | "account-manager" | "account-assistance";
-const TABS: { id: Tab; label: string }[] = [
-  { id: "general", label: "General" }, { id: "knowledge", label: "Knowledge Base" },
-  { id: "pms", label: "PMS Data" }, { id: "meta", label: "Meta Ads" },
-  { id: "ghl", label: "GoHighLevel" },
-  { id: "performance", label: "Performance" }, { id: "audiences", label: "Audiences" },
-  { id: "account-manager", label: "Account Manager" }, { id: "account-assistance", label: "Account Assistance" },
+const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
+  { id: "general",            label: "General",           icon: Settings },
+  { id: "knowledge",          label: "Knowledge Base",    icon: BookOpen },
+  { id: "pms",                label: "PMS Data",          icon: Database },
+  { id: "meta",               label: "Meta Ads",          icon: Target },
+  { id: "ghl",                label: "GoHighLevel",       icon: Zap },
+  { id: "performance",        label: "Performance",       icon: BarChart2 },
+  { id: "audiences",          label: "Audiences",         icon: Users },
+  { id: "account-manager",    label: "Account Manager",   icon: User },
+  { id: "account-assistance", label: "Account Assistance",icon: Headphones },
 ];
 
 const field = "w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
@@ -1211,37 +1215,42 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
         </span>
       </div>
 
-      <div role="tablist" aria-label="Client settings" className="flex items-center border-b border-[var(--border)] mb-5 flex-shrink-0 overflow-x-auto">
-        {TABS.map((tab, idx) => (
-          <button
-            key={tab.id}
-            role="tab"
-            aria-selected={activeTab === tab.id}
-            onClick={() => setActiveTab(tab.id)}
-            onKeyDown={(e) => {
-              if (e.key === "ArrowRight") { e.preventDefault(); setActiveTab(TABS[(idx + 1) % TABS.length].id); }
-              if (e.key === "ArrowLeft")  { e.preventDefault(); setActiveTab(TABS[(idx - 1 + TABS.length) % TABS.length].id); }
-              if (e.key === "Home")       { e.preventDefault(); setActiveTab(TABS[0].id); }
-              if (e.key === "End")        { e.preventDefault(); setActiveTab(TABS[TABS.length - 1].id); }
-            }}
-            className={cn("text-[12px] px-3 py-2.5 whitespace-nowrap border-b-2 transition-colors font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-inset",
-              activeTab === tab.id ? "text-[var(--brand)] border-[var(--brand)]" : "text-slate-500 hover:text-slate-800 border-transparent")}
-          >
-            {tab.label}
-          </button>
-        ))}
-      </div>
+      <div className="flex flex-1 gap-0 overflow-hidden">
+        {/* Left nav */}
+        <nav className="flex w-[152px] flex-shrink-0 flex-col gap-0.5 border-r border-[var(--border)] pr-2 pt-1 overflow-y-auto">
+          {TABS.map((tab) => {
+            const Icon = tab.icon;
+            const isActive = activeTab === tab.id;
+            return (
+              <button
+                key={tab.id}
+                onClick={() => setActiveTab(tab.id)}
+                className={cn(
+                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)]",
+                  isActive
+                    ? "bg-[rgba(47,102,229,0.08)] text-[var(--brand)] font-semibold"
+                    : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
+                )}
+              >
+                <Icon size={13} strokeWidth={isActive ? 2.2 : 1.75} className="shrink-0" />
+                <span className="truncate">{tab.label}</span>
+              </button>
+            );
+          })}
+        </nav>
 
-      <div className="flex-1 overflow-y-auto">
-        {activeTab === "general"              && <GeneralTab client={client} onUpdate={onUpdate} onDelete={onDelete} />}
-        {activeTab === "knowledge"            && <KnowledgeTab clientId={client.id} />}
-        {activeTab === "pms"                  && <PmsTab clientId={client.id} />}
-        {activeTab === "meta"                 && <MetaTab clientId={client.id} />}
-        {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
-        {activeTab === "performance"          && <PerformanceTab clientId={client.id} />}
-        {activeTab === "audiences"            && <AudiencesTab />}
-        {activeTab === "account-manager"      && <AccountManagerTab clientId={client.id} />}
-        {activeTab === "account-assistance"   && <AccountAssistanceTab clientId={client.id} />}
+        {/* Content */}
+        <div className="flex-1 overflow-y-auto pl-4">
+          {activeTab === "general"              && <GeneralTab client={client} onUpdate={onUpdate} onDelete={onDelete} />}
+          {activeTab === "knowledge"            && <KnowledgeTab clientId={client.id} />}
+          {activeTab === "pms"                  && <PmsTab clientId={client.id} />}
+          {activeTab === "meta"                 && <MetaTab clientId={client.id} />}
+          {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
+          {activeTab === "performance"          && <PerformanceTab clientId={client.id} />}
+          {activeTab === "audiences"            && <AudiencesTab />}
+          {activeTab === "account-manager"      && <AccountManagerTab clientId={client.id} />}
+          {activeTab === "account-assistance"   && <AccountAssistanceTab clientId={client.id} />}
+        </div>
       </div>
     </div>
   );
