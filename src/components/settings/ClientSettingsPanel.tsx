@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useCallback } from "react";
-import { Check, Loader2, ToggleLeft, ToggleRight, FileText, Trash2, X, Plus, RefreshCw, Key, Eye, EyeOff, Zap, LogIn, Infinity, Link2, Unlink, AlertCircle, Pencil, Mail, Phone, User, ClipboardList, Settings, BookOpen, Database, Target, BarChart2, Users, Headphones } from "lucide-react";
+import { Check, Loader2, ToggleLeft, ToggleRight, FileText, Trash2, X, Plus, RefreshCw, Key, Eye, EyeOff, Zap, LogIn, Infinity, Link2, Unlink, AlertCircle, Pencil, Mail, Phone, User, ClipboardList, Settings, BookOpen, Database, Target, BarChart2, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 export type ClientRecord = {
@@ -23,7 +23,7 @@ function toSlug(n: string) { return n.toLowerCase().replace(/[^a-z0-9\s-]/g, "")
 function formatDate(d: string | null) { return d ? new Date(d).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : null; }
 function formatDateTime(d: string | null) { return d ? new Date(d).toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null; }
 
-type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences" | "account-manager" | "account-assistance";
+type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences";
 const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "general",            label: "General",           icon: Settings },
   { id: "knowledge",          label: "Knowledge Base",    icon: BookOpen },
@@ -32,8 +32,6 @@ const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "ghl",                label: "GoHighLevel",       icon: Zap },
   { id: "performance",        label: "Performance",       icon: BarChart2 },
   { id: "audiences",          label: "Audiences",         icon: Users },
-  { id: "account-manager",    label: "Account Manager",   icon: User },
-  { id: "account-assistance", label: "Account Assistance",icon: Headphones },
 ];
 
 const field = "w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
@@ -1248,8 +1246,6 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
           {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
           {activeTab === "performance"          && <PerformanceTab clientId={client.id} />}
           {activeTab === "audiences"            && <AudiencesTab />}
-          {activeTab === "account-manager"      && <AccountManagerTab clientId={client.id} />}
-          {activeTab === "account-assistance"   && <AccountAssistanceTab clientId={client.id} />}
         </div>
       </div>
     </div>
