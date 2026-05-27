@@ -302,7 +302,7 @@ function PmsTab({ clientId }: { clientId: string }) {
       if (!conn) { setForm(true); return; }
       if (conn.sync_status === "running") {
         // Auto-reset if running longer than Netlify's 15-min background function limit
-        const ageMs = conn.last_sync_at ? Date.now() - new Date(conn.last_sync_at).getTime() : Infinity;
+        const ageMs = conn.last_sync_at ? Date.now() - new Date(conn.last_sync_at).getTime() : Number.POSITIVE_INFINITY;
         if (ageMs > 20 * 60 * 1000) {
           await fetch(`/api/v1/clients/${clientId}/pms`, { method: "PATCH", headers: { "X-Dashboard-Session": "1" } });
           const r2 = await fetch(`/api/v1/clients/${clientId}/pms`, { headers: { "X-Dashboard-Session": "1" } });
