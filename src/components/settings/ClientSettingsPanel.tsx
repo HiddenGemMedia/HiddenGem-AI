@@ -297,10 +297,21 @@ function PmsTab({ clientId }: { clientId: string }) {
       const r = await fetch(`/api/v1/clients/${clientId}/pms`, { headers: { "X-Dashboard-Session": "1" } });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
-      setCon(j.connection);
-      if (!j.connection) setForm(true);
-      // If the connection is already stuck running (from a previous session), show the stalled banner
-      if (j.connection?.sync_status === "running") setSyncStalled(true);
+      const conn = j.connection;
+      setCon(conn);
+      if (!conn) { setForm(true); return; }
+      if (conn.sync_status === "running") {
+        // Auto-reset if running longer than Netlify's 15-min background function limit
+        const ageMs = conn.last_sync_at ? Date.now() - new Date(conn.last_sync_at).getTime() : Infinity;
+        if (ageMs > 20 * 60 * 1000) {
+          await fetch(`/api/v1/clients/${clientId}/pms`, { method: "PATCH", headers: { "X-Dashboard-Session": "1" } });
+          const r2 = await fetch(`/api/v1/clients/${clientId}/pms`, { headers: { "X-Dashboard-Session": "1" } });
+          const j2 = await r2.json();
+          setCon(j2.connection);
+        } else {
+          setSyncStalled(true);
+        }
+      }
     }
     catch (e) { setErr(e instanceof Error ? e.message : "Failed to load"); } finally { setLoading(false); }
   }, [clientId]);
