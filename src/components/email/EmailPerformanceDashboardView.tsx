@@ -280,8 +280,13 @@ export default function EmailPerformanceDashboardView({ clientName }: { clientNa
     return (
       <div className="h-full overflow-y-auto bg-[#eef4fd]">
         <div className="mx-auto max-w-[1320px] px-4 py-5 sm:px-8 md:px-12 lg:px-16">
-          <Surface className="rounded-[24px] p-8 text-center text-[13px] text-slate-500">
-            No email data is available yet for this client.
+          <Surface className="rounded-[24px] p-8 text-center space-y-2">
+            <p className="text-[13px] text-slate-500">No email data found for <span className="font-semibold text-slate-700">{clientName}</span>.</p>
+            {allClients.length > 0 && (
+              <p className="text-[12px] text-slate-400">
+                Available in sheet: {allClients.join(" · ")}
+              </p>
+            )}
           </Surface>
         </div>
       </div>
