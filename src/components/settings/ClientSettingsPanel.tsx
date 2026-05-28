@@ -1259,10 +1259,12 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
     fetch("/api/v1/email-performance", { headers: { "X-Dashboard-Session": "1" } })
       .then((r) => r.json())
       .then((j) => {
+        if (j.error) { setErr(`Sheet error: ${j.error}`); return; }
         const clients: string[] = [...new Set<string>((j.rows ?? []).map((r: { client: string }) => r.client))].sort() as string[];
+        if (clients.length === 0) setErr("No clients found in sheet — check the API route.");
         setSheetClients(clients);
       })
-      .catch(() => {})
+      .catch((e) => setErr(`Failed to load: ${e.message}`))
       .finally(() => setLoading(false));
   }, []);
 

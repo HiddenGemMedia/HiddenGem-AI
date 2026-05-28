@@ -40,7 +40,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  const res = await fetch(CSV_URL, { next: { revalidate: 3600 } });
+  const res = await fetch(CSV_URL, { cache: "no-store" });
   if (!res.ok) {
     return NextResponse.json({ error: `Sheet fetch failed: HTTP ${res.status}` }, { status: 502 });
   }
