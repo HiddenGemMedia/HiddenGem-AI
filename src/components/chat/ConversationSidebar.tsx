@@ -120,7 +120,7 @@ export default function ConversationSidebar({
         />
         {/* Account contact pills */}
         {selectedClient && (selectedClient.account_manager || selectedClient.marketing_assistant) && (
-          <div className="mt-2 flex flex-wrap gap-1.5 px-1">
+          <div className="mt-2 flex flex-col gap-1.5 px-1">
             {selectedClient.account_manager && (
               <span className="inline-flex items-center rounded-full border border-[rgba(47,102,229,0.14)] bg-[rgba(47,102,229,0.06)] px-3 py-1 text-[13px] font-medium text-slate-600">
                 <span className="mr-1 font-semibold text-slate-700">AM:</span>
