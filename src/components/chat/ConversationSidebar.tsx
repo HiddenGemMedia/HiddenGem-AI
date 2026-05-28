@@ -100,6 +100,9 @@ export default function ConversationSidebar({
             >
               HiddenGem AI
             </span>
+            <span className="mt-1 text-[12px] font-medium text-slate-500">
+              Welcome Nicole
+            </span>
           </div>
         </div>
         <div className="mx-0 mb-2 mt-3 border-t border-[var(--border)]" />
