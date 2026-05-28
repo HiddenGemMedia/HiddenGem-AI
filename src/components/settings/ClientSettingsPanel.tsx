@@ -7,6 +7,7 @@ import { cn } from "@/lib/utils";
 export type ClientRecord = {
   id: string; name: string; slug: string;
   system_prompt: string | null; is_active: boolean; created_at: string;
+  account_manager?: string | null; marketing_assistant?: string | null;
 };
 
 type Props = { client: ClientRecord; clientIndex: number; onUpdate: (updated: ClientRecord) => void; onDelete?: (id: string) => void };
@@ -45,6 +46,53 @@ function StatusBadge({ status }: { status: string }) {
   if (status === "ready")  return <span className="text-[12px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">ready</span>;
   if (status === "error")  return <span className="text-[12px] px-2 py-0.5 rounded-full bg-red-50 text-red-500 border border-red-200">error</span>;
   return <span className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)]"><Loader2 size={10} className="animate-spin" />{status}</span>;
+}
+
+function SheetSyncSection({ clientName, accountManager, marketingAssistant }: { clientName: string; accountManager?: string | null; marketingAssistant?: string | null }) {
+  const [syncing, setSyncing] = useState(false);
+  const [result, setResult] = useState<{ matched: string[]; unmatched: string[] } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+
+  async function syncSheet() {
+    setSyncing(true); setErr(null); setResult(null);
+    try {
+      const res = await fetch("/api/v1/admin/sync-sheet", { method: "POST", headers: { "X-Dashboard-Session": "1" } });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error ?? "Sync failed");
+      setResult(j);
+    } catch (e) { setErr(e instanceof Error ? e.message : "Sync failed"); }
+    finally { setSyncing(false); }
+  }
+
+  const thisClientMatched = result?.matched.some((n) => n.toLowerCase() === clientName.toLowerCase());
+
+  return (
+    <div className="pt-4 mt-2 border-t border-[var(--border)] space-y-3">
+      <div>
+        <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600 mb-2">Staff Assignment</p>
+        <div className="flex flex-wrap gap-2">
+          {accountManager
+            ? <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(47,102,229,0.18)] bg-[rgba(47,102,229,0.07)] px-3 py-1 text-[12px] font-medium text-slate-700"><span className="font-semibold text-slate-500">AM</span>{accountManager}</span>
+            : <span className="text-[12px] text-slate-400 italic">No AM assigned</span>}
+          {marketingAssistant && (
+            <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(47,102,229,0.18)] bg-[rgba(47,102,229,0.07)] px-3 py-1 text-[12px] font-medium text-slate-700"><span className="font-semibold text-slate-500">MA</span>{marketingAssistant}</span>
+          )}
+        </div>
+      </div>
+      <div className="flex items-center gap-3 flex-wrap">
+        <button onClick={syncSheet} disabled={syncing} className={cn(btn, "text-[12px]")}>
+          {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
+          {syncing ? "Syncing…" : "Sync from Google Sheet"}
+        </button>
+        {result && (
+          <p className={cn("text-[12px] font-medium", thisClientMatched ? "text-[#30d158]" : "text-amber-500")}>
+            {thisClientMatched ? "Updated." : "Not matched in sheet."} ({result.matched.length} clients updated)
+          </p>
+        )}
+      </div>
+      {err && <p className="text-[12px] text-red-500">{err}</p>}
+    </div>
+  );
 }
 
 function GeneralTab({ client, onUpdate, onDelete }: { client: ClientRecord; onUpdate: (c: ClientRecord) => void; onDelete?: (id: string) => void }) {
@@ -104,6 +152,9 @@ function GeneralTab({ client, onUpdate, onDelete }: { client: ClientRecord; onUp
           <span className="text-[12px] text-amber-500 font-medium">Unsaved changes</span>
         )}
       </div>
+
+      {/* Staff assignments */}
+      <SheetSyncSection clientName={client.name} accountManager={client.account_manager} marketingAssistant={client.marketing_assistant} />
 
       {/* Danger zone */}
       <div className="pt-4 mt-2 border-t border-[var(--border)]">

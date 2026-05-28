@@ -1164,10 +1164,12 @@ export type Database = {
       }
       tenants: {
         Row: {
+          account_manager: string | null
           agency_id: string
           created_at: string | null
           id: string
           is_active: boolean | null
+          marketing_assistant: string | null
           name: string
           settings: Json | null
           slug: string
@@ -1175,10 +1177,12 @@ export type Database = {
           updated_at: string | null
         }
         Insert: {
+          account_manager?: string | null
           agency_id: string
           created_at?: string | null
           id?: string
           is_active?: boolean | null
+          marketing_assistant?: string | null
           name: string
           settings?: Json | null
           slug: string
@@ -1186,10 +1190,12 @@ export type Database = {
           updated_at?: string | null
         }
         Update: {
+          account_manager?: string | null
           agency_id?: string
           created_at?: string | null
           id?: string
           is_active?: boolean | null
+          marketing_assistant?: string | null
           name?: string
           settings?: Json | null
           slug?: string

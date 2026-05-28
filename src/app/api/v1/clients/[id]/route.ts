@@ -19,7 +19,7 @@ export async function PUT(
     .from("tenants")
     .update({ name, slug, system_prompt, is_active })
     .eq("id", id)
-    .select("id, name, slug, system_prompt, is_active, created_at")
+    .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

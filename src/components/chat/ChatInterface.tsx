@@ -19,6 +19,8 @@ export type Client = {
   id: string;
   name: string;
   slug: string;
+  account_manager?: string | null;
+  marketing_assistant?: string | null;
 };
 
 export type Conversation = {
