@@ -49,18 +49,20 @@ export async function GET(req: NextRequest) {
   const lines = csv.split("\n").map((l) => l.replace(/\r$/, ""));
   const rows: { client: string; week: string; size: number; open: number; ctr: number; seg: string; subj: string }[] = [];
 
-  // Row 0 = header, Row 1 = alignment — skip both
-  for (let i = 2; i < lines.length; i++) {
+  // Row 0 = header, data starts at row 1
+  // col[0]=empty, col[1]=Client, col[3]=Date Sent, col[6]=Subject Line,
+  // col[7]=Audience Segment, col[8]=Audience Size, col[9]=Open Rate, col[10]=CTR
+  for (let i = 1; i < lines.length; i++) {
     const cols = parseCSVRow(lines[i]);
-    if (cols.length < 9) continue;
+    if (cols.length < 10) continue;
 
-    const client = cols[0]?.trim();
-    const dateSent = cols[2]?.trim();
-    const subj = cols[5]?.trim();
-    const seg = cols[6]?.trim();
-    const size = parseSize(cols[7]);
-    const open = parsePct(cols[8]);
-    const ctr = parsePct(cols[9]);
+    const client = cols[1]?.trim();
+    const dateSent = cols[3]?.trim();
+    const subj = cols[6]?.trim();
+    const seg = cols[7]?.trim();
+    const size = parseSize(cols[8]);
+    const open = parsePct(cols[9]);
+    const ctr = parsePct(cols[10]);
 
     if (!client || !dateSent) continue;
     if (SKIP.some((s) => client.toLowerCase().includes(s))) continue;
