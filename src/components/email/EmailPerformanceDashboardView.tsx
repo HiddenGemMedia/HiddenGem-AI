@@ -1,14 +1,14 @@
 "use client";
 
-import { useState, useMemo } from "react";
+import { useState, useMemo, useEffect } from "react";
 
 // ── TYPES ─────────────────────────────────────────────────────────────────────
 type Row = { client: string; week: string; size: number; open: number; ctr: number; seg: string; subj: string };
 type SortField = "week" | "openRate" | "ctr";
 type SegFilter = "all" | "engagers" | "contacts" | "past";
 
-// ── DATA ──────────────────────────────────────────────────────────────────────
-const RAW: Row[] = [
+// ── STATIC SEED (shown on first render while live fetch is in flight) ──────────
+const SEED_ROWS: Row[] = [
   {client:"Paradise Pointe",week:"Jul 3, 2025",size:636,open:60.55,ctr:1.14,seg:"Recent Engagers",subj:"A Dreamy Summer Day, Already Mapped Out for You"},
   {client:"Riveria Stays",week:"Jul 3, 2025",size:935,open:58.31,ctr:1.55,seg:"Recent Engagers",subj:"Open to Explore: The Perfect Weekend Escape"},
   {client:"The Cohost Company",week:"Jul 3, 2025",size:237,open:47.81,ctr:0.88,seg:"Recent Engagers",subj:"Unlock the Magic of Joshua Tree This Summer"},
@@ -182,9 +182,12 @@ const RAW: Row[] = [
 ];
 
 const PALETTE = ["#2563EB","#D97706","#16A34A","#DC2626","#7C3AED","#0891B2","#DB2777","#65A30D","#EA580C","#0369A1","#9333EA","#B45309","#059669","#E11D48","#4F46E5"];
-const ALL_CLIENTS = [...new Set(RAW.map(d => d.client))].sort();
-const CLIENT_COLOR: Record<string, string> = {};
-ALL_CLIENTS.forEach((c, i) => { CLIENT_COLOR[c] = PALETTE[i % PALETTE.length]; });
+
+function buildClientColor(allClients: string[]): Record<string, string> {
+  const map: Record<string, string> = {};
+  allClients.forEach((c, i) => { map[c] = PALETTE[i % PALETTE.length]; });
+  return map;
+}
 const EMAIL_BLUE = "#2f66e5";
 const EMAIL_BLUE_SOFT = "#5a7cf0";
 const EMAIL_VIOLET = "#7c4df3";
@@ -228,11 +231,49 @@ function Surface({ children, className = "" }: { children: React.ReactNode; clas
 }
 
 export default function EmailPerformanceDashboardView({ clientName }: { clientName: string }) {
+  const [allRows, setAllRows] = useState<Row[]>(SEED_ROWS);
+  const [loading, setLoading] = useState(true);
+  const [fetchErr, setFetchErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/v1/email-performance", { headers: { "X-Dashboard-Session": "1" } })
+      .then((r) => r.json())
+      .then((j) => {
+        if (j.error) throw new Error(j.error);
+        setAllRows(j.rows ?? []);
+      })
+      .catch((e) => setFetchErr(e.message))
+      .finally(() => setLoading(false));
+  }, []);
+
+  if (loading) {
+    return (
+      <div className="h-full overflow-y-auto bg-[#eef4fd] flex items-center justify-center">
+        <div className="flex items-center gap-2 text-[13px] text-slate-500">
+          <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent" />
+          Loading email data…
+        </div>
+      </div>
+    );
+  }
+
+  if (fetchErr) {
+    return (
+      <div className="h-full overflow-y-auto bg-[#eef4fd]">
+        <div className="mx-auto max-w-[1320px] px-4 py-5 sm:px-8 md:px-12 lg:px-16">
+          <Surface className="rounded-[24px] p-8 text-center text-[13px] text-red-500">{fetchErr}</Surface>
+        </div>
+      </div>
+    );
+  }
+
+  const allClients = [...new Set(allRows.map((d) => d.client))].sort();
+  const clientColor = buildClientColor(allClients);
+
   const selectedClient =
-    ALL_CLIENTS.find((c) => c.toLowerCase() === clientName.toLowerCase()) ??
-    ALL_CLIENTS.find((c) => c.toLowerCase().includes(clientName.toLowerCase())) ??
-    ALL_CLIENTS.find((c) => clientName.toLowerCase().includes(c.toLowerCase())) ??
-    ALL_CLIENTS[0] ??
+    allClients.find((c) => c.toLowerCase() === clientName.toLowerCase()) ??
+    allClients.find((c) => c.toLowerCase().includes(clientName.toLowerCase())) ??
+    allClients.find((c) => clientName.toLowerCase().includes(c.toLowerCase())) ??
     null;
 
   if (!selectedClient) {
@@ -247,10 +288,28 @@ export default function EmailPerformanceDashboardView({ clientName }: { clientNa
     );
   }
 
-  return <EmailDashboardClientView key={selectedClient} selectedClient={selectedClient} clientName={clientName} />;
+  return (
+    <EmailDashboardClientView
+      key={selectedClient}
+      selectedClient={selectedClient}
+      clientName={clientName}
+      allRows={allRows}
+      clientColor={clientColor}
+    />
+  );
 }
 
-function EmailDashboardClientView({ selectedClient, clientName }: { selectedClient: string; clientName: string }) {
+function EmailDashboardClientView({
+  selectedClient,
+  clientName,
+  allRows,
+  clientColor,
+}: {
+  selectedClient: string;
+  clientName: string;
+  allRows: Row[];
+  clientColor: Record<string, string>;
+}) {
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
   const [segFilter, setSegFilter] = useState<SegFilter>("all");
   const [activeTheme, setActiveTheme] = useState<string | null>(null);
@@ -258,8 +317,8 @@ function EmailDashboardClientView({ selectedClient, clientName }: { selectedClie
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
   const clientRows = useMemo(
-    () => (!selectedClient ? [] : RAW.filter(d => d.client === selectedClient)),
-    [selectedClient]
+    () => (!selectedClient ? [] : allRows.filter(d => d.client === selectedClient)),
+    [selectedClient, allRows]
   );
 
   const baseRows = useMemo(() => {
