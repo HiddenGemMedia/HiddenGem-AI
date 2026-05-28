@@ -40,13 +40,14 @@ function toSlug(name: string) {
 // Wizard types & constants
 // ─────────────────────────────────────────────────────────────
 
-type WizardStep = 0 | 1 | 2 | 3 | 4;
+type WizardStep = 0 | 1 | 2 | 3 | 4 | 5;
 
 const WIZARD_STEPS = [
   { label: "Basics",    subtitle: "Enter the basics to get started." },
   { label: "Knowledge", subtitle: "Add Google Drive documents the AI can reference." },
   { label: "PMS Data",  subtitle: "Connect a property management system." },
   { label: "Meta Ads",  subtitle: "Connect your Meta advertising account." },
+  { label: "Email",     subtitle: "Map this client to their email performance data." },
   { label: "Done",      subtitle: "Your client is set up and ready to use." },
 ] as const;
 
@@ -176,6 +177,10 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
   const [savingPms, setSavingPms]     = useState(false);
   const [pmsError, setPmsError]       = useState<string | null>(null);
 
+  const [emailSheetClients, setEmailSheetClients] = useState<string[]>([]);
+  const [emailSheetClient, setEmailSheetClient]   = useState("");
+  const [savingEmail, setSavingEmail]             = useState(false);
+
   function handleNameChange(v: string) { setName(v); setSlug(toSlug(v)); }
 
   async function handleCreate() {
@@ -239,7 +244,21 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
     finally { setSavingPms(false); }
   }
 
-  function advance() { setStep((s) => Math.min(s + 1, 4) as WizardStep); }
+  function advance() {
+    setStep((s) => {
+      const next = Math.min(s + 1, 5) as WizardStep;
+      if (next === 4 && emailSheetClients.length === 0) {
+        fetch("/api/v1/email-performance", { headers: { "X-Dashboard-Session": "1" } })
+          .then((r) => r.json())
+          .then((j) => {
+            const clients: string[] = [...new Set<string>((j.rows ?? []).map((r: { client: string }) => r.client))].sort() as string[];
+            setEmailSheetClients(clients);
+          })
+          .catch(() => {});
+      }
+      return next;
+    });
+  }
   function back()    { setStep((s) => Math.max(s - 1, 0) as WizardStep); }
 
   const { label: stepLabel, subtitle: stepSubtitle } = WIZARD_STEPS[step];
@@ -349,8 +368,27 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
           </div>
         )}
 
-        {/* Step 4: Done */}
+        {/* Step 4: Email mapping */}
         {step === 4 && createdClient && (
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-5 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+            <p className="text-[12px] text-slate-500 leading-relaxed">Select which name this client appears under in the email performance sheet so the Email tab shows the right data.</p>
+            {emailSheetClients.length === 0 ? (
+              <p className="text-[12px] text-slate-400 italic">Loading sheet clients…</p>
+            ) : (
+              <select
+                value={emailSheetClient}
+                onChange={(e) => setEmailSheetClient(e.target.value)}
+                className={fieldClass}
+              >
+                <option value="">— skip for now —</option>
+                {emailSheetClients.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            )}
+          </div>
+        )}
+
+        {/* Step 5: Done */}
+        {step === 5 && createdClient && (
           <>
             <div className="flex items-center gap-3 p-4 rounded-2xl bg-[rgba(48,209,88,0.06)] border border-[rgba(48,209,88,0.2)]">
               <div className="w-8 h-8 rounded-full bg-[rgba(48,209,88,0.15)] flex items-center justify-center flex-shrink-0">
@@ -402,10 +440,31 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
         )}
         {step === 3 && (
           <button onClick={advance} className={primaryBtn}>
-            Finish setup <ChevronRight size={12} />
+            Next <ChevronRight size={12} />
           </button>
         )}
-        {step === 4 && createdClient && (
+        {step === 4 && (
+          <button
+            onClick={async () => {
+              if (emailSheetClient && createdClient) {
+                setSavingEmail(true);
+                await fetch(`/api/v1/clients/${createdClient.id}`, {
+                  method: "PUT",
+                  headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+                  body: JSON.stringify({ email_sheet_client: emailSheetClient }),
+                }).catch(() => {});
+                setSavingEmail(false);
+              }
+              advance();
+            }}
+            disabled={savingEmail}
+            className={primaryBtn}
+          >
+            {savingEmail ? <Loader2 size={11} className="animate-spin" /> : null}
+            {emailSheetClient ? "Save & continue" : "Skip"} <ChevronRight size={12} />
+          </button>
+        )}
+        {step === 5 && createdClient && (
           <>
             <div />
             <button onClick={() => onSaved(createdClient)} className={primaryBtn}>
