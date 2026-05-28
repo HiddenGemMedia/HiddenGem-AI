@@ -126,9 +126,9 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
 
       <div
         className={cn(
-          "flex items-end gap-2 rounded-[1.6rem] border border-[var(--border)] bg-[rgba(255,255,255,0.84)] px-3 py-3 backdrop-blur-xl",
-          "shadow-[0_4px_24px_rgba(15,23,42,0.08),0_1px_3px_rgba(15,23,42,0.04)]",
-          "focus-within:border-[rgba(41,151,255,0.4)] focus-within:shadow-[0_4px_24px_rgba(41,151,255,0.1),0_1px_3px_rgba(15,23,42,0.04)]",
+          "flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-white px-3 py-3",
+          "shadow-[0_2px_12px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)]",
+          "focus-within:border-[rgba(47,102,229,0.4)] focus-within:shadow-[0_2px_12px_rgba(47,102,229,0.08),0_1px_3px_rgba(15,23,42,0.04)]",
           "transition-all duration-150",
           disabled && "opacity-50 cursor-not-allowed"
         )}
@@ -138,7 +138,7 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
           disabled={disabled}
           onClick={() => fileInputRef.current?.click()}
           aria-label="Attach file"
-          className="mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+          className="mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2 disabled:cursor-not-allowed"
         >
           <Plus size={16} strokeWidth={2} />
         </button>
@@ -165,9 +165,9 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
           disabled={!canSend}
           aria-label="Send message"
           className={cn(
-            "mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2",
+            "mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
             canSend
-              ? "bg-[#2997ff] text-white shadow-[0_4px_12px_rgba(41,151,255,0.35)] hover:bg-[#1579d6] active:scale-95"
+              ? "bg-[#1a1a1a] text-white hover:bg-[#333] active:scale-95"
               : "cursor-not-allowed bg-slate-100 text-slate-400"
           )}
         >
@@ -175,8 +175,8 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
         </button>
       </div>
 
-      <p className="hidden sm:flex items-center gap-1.5 mt-1.5 text-[11px] text-slate-400 select-none" aria-hidden="true">
-        <kbd className="inline-flex items-center gap-0.5 rounded border border-[var(--border)] bg-white px-1 py-0.5 font-sans text-[10px] text-slate-500 shadow-[0_1px_0_rgba(15,23,42,0.1)]">⌘ ↵</kbd>
+      <p className="hidden sm:flex items-center gap-1 mt-1.5 text-[11px] text-slate-400 select-none" aria-hidden="true">
+        <kbd className="inline-flex items-center gap-0.5 font-sans">↵</kbd>
         <span>to send</span>
       </p>
     </div>
