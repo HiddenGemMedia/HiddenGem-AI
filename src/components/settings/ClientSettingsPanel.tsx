@@ -8,6 +8,7 @@ export type ClientRecord = {
   id: string; name: string; slug: string;
   system_prompt: string | null; is_active: boolean; created_at: string;
   account_manager?: string | null; marketing_assistant?: string | null;
+  email_sheet_client?: string | null;
 };
 
 type Props = { client: ClientRecord; clientIndex: number; onUpdate: (updated: ClientRecord) => void; onDelete?: (id: string) => void };
@@ -24,7 +25,7 @@ function toSlug(n: string) { return n.toLowerCase().replace(/[^a-z0-9\s-]/g, "")
 function formatDate(d: string | null) { return d ? new Date(d).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : null; }
 function formatDateTime(d: string | null) { return d ? new Date(d).toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null; }
 
-type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences";
+type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences" | "email";
 const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "general",            label: "General",           icon: Settings },
   { id: "knowledge",          label: "Knowledge Base",    icon: BookOpen },
@@ -32,6 +33,7 @@ const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "meta",               label: "Meta Ads",          icon: Target },
   { id: "ghl",                label: "GoHighLevel",       icon: Zap },
   { id: "performance",        label: "Performance",       icon: BarChart2 },
+  { id: "email",              label: "Email",             icon: Mail },
   { id: "audiences",          label: "Audiences",         icon: Users },
 ];
 
@@ -1245,6 +1247,75 @@ function AccountAssistanceTab({ clientId }: { clientId: string }) {
   );
 }
 
+function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentSheetClient?: string | null }) {
+  const [sheetClients, setSheetClients] = useState<string[]>([]);
+  const [selected, setSelected] = useState(currentSheetClient ?? "");
+  const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [ok, setOk] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetch("/api/v1/email-performance", { headers: { "X-Dashboard-Session": "1" } })
+      .then((r) => r.json())
+      .then((j) => {
+        const clients: string[] = [...new Set<string>((j.rows ?? []).map((r: { client: string }) => r.client))].sort() as string[];
+        setSheetClients(clients);
+      })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, []);
+
+  async function save() {
+    setSaving(true); setErr(null); setOk(false);
+    try {
+      const res = await fetch(`/api/v1/clients/${clientId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+        body: JSON.stringify({ email_sheet_client: selected || null }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      setOk(true); setTimeout(() => setOk(false), 2000);
+    } catch (e) { setErr(e instanceof Error ? e.message : "Failed to save"); }
+    finally { setSaving(false); }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-[14px] font-semibold text-slate-900">Email Performance</h3>
+        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+          Select which name this client appears under in the email performance sheet. This is used to match the correct data in the Email tab.
+        </p>
+      </div>
+
+      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+        <label className={lbl}>Sheet client name</label>
+        {loading ? (
+          <div className="flex items-center gap-2 text-[12px] text-slate-400"><Loader2 size={12} className="animate-spin" />Loading sheet clients…</div>
+        ) : (
+          <select
+            value={selected}
+            onChange={(e) => setSelected(e.target.value)}
+            className={cn(field, "appearance-none cursor-pointer")}
+          >
+            <option value="">— not mapped —</option>
+            {sheetClients.map((c) => (
+              <option key={c} value={c}>{c}</option>
+            ))}
+          </select>
+        )}
+        {err && <p className="text-[12px] text-red-500">{err}</p>}
+        <button onClick={save} disabled={saving || loading} className={cn(btn, "text-[12px]")}>
+          {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
+          {saving ? "Saving…" : ok ? "Saved!" : "Save"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function AudiencesTab() {
   return (
     <div className="space-y-5">
@@ -1307,6 +1378,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
           {activeTab === "meta"                 && <MetaTab clientId={client.id} />}
           {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
           {activeTab === "performance"          && <PerformanceTab clientId={client.id} />}
+          {activeTab === "email"               && <EmailTab clientId={client.id} currentSheetClient={client.email_sheet_client} />}
           {activeTab === "audiences"            && <AudiencesTab />}
         </div>
       </div>

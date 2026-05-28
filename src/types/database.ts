@@ -1167,6 +1167,7 @@ export type Database = {
           account_manager: string | null
           agency_id: string
           created_at: string | null
+          email_sheet_client: string | null
           id: string
           is_active: boolean | null
           marketing_assistant: string | null
@@ -1180,6 +1181,7 @@ export type Database = {
           account_manager?: string | null
           agency_id: string
           created_at?: string | null
+          email_sheet_client?: string | null
           id?: string
           is_active?: boolean | null
           marketing_assistant?: string | null
@@ -1193,6 +1195,7 @@ export type Database = {
           account_manager?: string | null
           agency_id?: string
           created_at?: string | null
+          email_sheet_client?: string | null
           id?: string
           is_active?: boolean | null
           marketing_assistant?: string | null

@@ -12,14 +12,23 @@ export async function PUT(
   if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
-  const { name, slug, system_prompt, is_active } = await req.json();
+  const { name, slug, system_prompt, is_active, email_sheet_client } = await req.json();
+
+  // Build update object — only include defined fields so partial saves work
+  type TenantUpdate = { name?: string; slug?: string; system_prompt?: string | null; is_active?: boolean; email_sheet_client?: string | null };
+  const updates: TenantUpdate = {};
+  if (name !== undefined) updates.name = name;
+  if (slug !== undefined) updates.slug = slug;
+  if (system_prompt !== undefined) updates.system_prompt = system_prompt;
+  if (is_active !== undefined) updates.is_active = is_active;
+  if (email_sheet_client !== undefined) updates.email_sheet_client = email_sheet_client;
 
   const db = getServiceClient();
   const { data, error } = await db
     .from("tenants")
-    .update({ name, slug, system_prompt, is_active })
+    .update(updates)
     .eq("id", id)
-    .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant")
+    .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant, email_sheet_client")
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

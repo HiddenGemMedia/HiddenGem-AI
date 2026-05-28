@@ -230,7 +230,7 @@ function Surface({ children, className = "" }: { children: React.ReactNode; clas
   );
 }
 
-export default function EmailPerformanceDashboardView({ clientName }: { clientName: string }) {
+export default function EmailPerformanceDashboardView({ clientName, emailSheetClient }: { clientName: string; emailSheetClient?: string | null }) {
   const [allRows, setAllRows] = useState<Row[]>(SEED_ROWS);
   const [loading, setLoading] = useState(true);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
@@ -270,11 +270,15 @@ export default function EmailPerformanceDashboardView({ clientName }: { clientNa
   const allClients = [...new Set(allRows.map((d) => d.client))].sort();
   const clientColor = buildClientColor(allClients);
 
-  const selectedClient =
-    allClients.find((c) => c.toLowerCase() === clientName.toLowerCase()) ??
-    allClients.find((c) => c.toLowerCase().includes(clientName.toLowerCase())) ??
-    allClients.find((c) => clientName.toLowerCase().includes(c.toLowerCase())) ??
-    null;
+  // Use the explicit sheet mapping if set, otherwise fall back to fuzzy name match
+  const selectedClient = emailSheetClient
+    ? (allClients.find((c) => c === emailSheetClient) ?? null)
+    : (
+        allClients.find((c) => c.toLowerCase() === clientName.toLowerCase()) ??
+        allClients.find((c) => c.toLowerCase().includes(clientName.toLowerCase())) ??
+        allClients.find((c) => clientName.toLowerCase().includes(c.toLowerCase())) ??
+        null
+      );
 
   if (!selectedClient) {
     return (
