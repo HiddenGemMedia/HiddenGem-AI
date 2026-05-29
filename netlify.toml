@@ -20,6 +20,9 @@
 [functions."sheet-sync"]
   schedule = "0 */4 * * *"
 
+[functions."meta-sync"]
+  schedule = "0 */4 * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # ANTHROPIC_API_KEY
 # NEXT_PUBLIC_SUPABASE_URL

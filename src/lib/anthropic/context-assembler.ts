@@ -66,6 +66,48 @@ export async function assembleSystemPrompt(tenantId: string): Promise<string> {
     .order("date_sent", { ascending: false })
     .limit(20);
 
+  // Meta Ads: recent 30-day spend + top campaigns
+  const since30d = new Date(Date.now() - 30 * 86400000).toISOString().split("T")[0];
+  const { data: metaInsights } = await db
+    .from("meta_ad_insights")
+    .select("spend, impressions, clicks, roas, ctr, date_start")
+    .eq("tenant_id", tenantId)
+    .gte("date_start", since30d)
+    .order("date_start", { ascending: false })
+    .limit(60);
+
+  const { data: metaCampaigns } = await db
+    .from("meta_campaigns")
+    .select("name, status, objective")
+    .eq("tenant_id", tenantId)
+    .order("synced_at", { ascending: false })
+    .limit(10);
+
+  // PMS: recent occupancy/ADR/RevPAR
+  const since90d = new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
+  const { data: pmsMetrics } = await db
+    .from("performance_metrics")
+    .select("metric_date, metric_type, metric_value")
+    .eq("tenant_id", tenantId)
+    .in("metric_type", ["occupancy_rate", "adr", "revpar", "total_revenue"])
+    .gte("metric_date", since90d)
+    .order("metric_date", { ascending: false })
+    .limit(400);
+
+  // Monthly performance (last 6 months)
+  const { data: monthlyPerf } = await db
+    .from("monthly_performance")
+    .select("month_date, total_booking_revenue, direct_booking_revenue, direct_booking_split_pct, new_leads, ttl_followers, total_views, ad_spend, notes")
+    .eq("tenant_id", tenantId)
+    .order("month_date", { ascending: false })
+    .limit(6);
+
+  // GHL: contact count
+  const { count: ghlContactCount } = await db
+    .from("client_contacts")
+    .select("id", { count: "exact", head: true })
+    .eq("tenant_id", tenantId);
+
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -104,11 +146,13 @@ You are not a generic marketing assistant. You operate within the short-term ren
 You have access to the following tools and live data for this client:
 - **Knowledge Base**: ${docCount ?? 0} document(s) indexed and searchable — use the search-knowledge tool
 - **Property Data**: ${propertyCount ?? 0} properties${pmsConn ? ` via ${pmsConn.provider} (last synced: ${pmsConn.last_sync_at ? new Date(pmsConn.last_sync_at).toLocaleDateString() : "never"})` : " (no PMS connected)"} — use the get-pms-data tool
-- **Meta Ads**: ${metaConn ? `Account connected (last synced: ${metaConn.last_sync_at ? new Date(metaConn.last_sync_at).toLocaleDateString() : "never"})` : "not connected"} — use the get-meta-ads tool
+- **Meta Ads**: ${metaConn ? `Account connected (last synced: ${metaConn.last_sync_at ? new Date(metaConn.last_sync_at).toLocaleDateString() : "never"}) — ${metaCampaigns?.length ?? 0} campaigns synced` : "not connected"} — use the get-meta-ads tool
 - **Performance Metrics**: Social reach, followers, leads, revenue, direct booking split — use the get-performance tool
 - **Audience Assets**: Meta custom/lookalike audiences and campaign history — use the get-audience-assets tool
-- **GoHighLevel CRM**: ${ghlConn ? `Connected (${ghlConn.location_name ?? ghlConn.location_id}) — use GoHighLevel MCP tools to look up contacts, conversations, opportunities, appointments, and payments` : "not connected"}
+- **GoHighLevel CRM**: ${ghlConn ? `Connected (${ghlConn.location_name ?? ghlConn.location_id}${ghlContactCount ? `, ${ghlContactCount} contacts` : ""}) — use GoHighLevel MCP tools to look up contacts, conversations, opportunities, appointments, and payments` : "not connected"}
 - **Email Campaigns**: ${emailCampaigns && emailCampaigns.length > 0 ? `${emailCampaigns.length} recent campaigns synced (see injected data below)` : "no email data synced yet"}
+- **Monthly Performance**: ${monthlyPerf && monthlyPerf.length > 0 ? `${monthlyPerf.length} months of KPI data synced (see injected data below)` : "not configured — set up in Settings → Performance"}
+- **Pricing Data**: ${propertyCount ? `${propertyCount} properties with booking history available via get-pms-data tool` : "no PMS connected"}
 
 Always use tools to retrieve data before answering data-specific questions. When data is unavailable, explain what connection or sync is needed. For any support requests or technical issues you cannot resolve, direct the user to contact Leshan at leshan@hiddengem.media.
 
@@ -336,11 +380,58 @@ Use the client's own historical data first — these serve as context when the c
     emailSection = `\n\n## Recent Email Campaigns\nAvg open rate: ${avgOpen}% | Avg CTR: ${avgCtr}%\nBest performing: "${best?.subject_line}" (${best?.open_rate}% open)\n\nLast 10 sends:\n${recentLines}`;
   }
 
+  // Meta Ads 30-day summary
+  let metaSection = "";
+  if (metaInsights && metaInsights.length > 0) {
+    const totalSpend = metaInsights.reduce((s, r) => s + (r.spend ?? 0), 0);
+    const totalClicks = metaInsights.reduce((s, r) => s + (r.clicks ?? 0), 0);
+    const totalImpressions = metaInsights.reduce((s, r) => s + (r.impressions ?? 0), 0);
+    const avgRoas = metaInsights.filter((r) => r.roas).reduce((s, r, _, a) => s + (r.roas ?? 0) / a.length, 0);
+    const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions * 100) : 0;
+    const campaignList = metaCampaigns?.slice(0, 5).map((c) => `- ${c.name} (${c.status}, ${c.objective})`).join("\n") ?? "";
+    metaSection = `\n\n## Meta Ads — Last 30 Days\nSpend: $${totalSpend.toFixed(2)} | Clicks: ${totalClicks.toLocaleString()} | Impressions: ${totalImpressions.toLocaleString()} | Avg CTR: ${avgCtr.toFixed(2)}% | Avg ROAS: ${avgRoas.toFixed(2)}x\n\nActive campaigns:\n${campaignList || "None found"}\n\nUse the get-meta-ads tool for detailed campaign-level or date-range breakdowns.`;
+  }
+
+  // PMS recent metrics summary
+  let pmsMetricsSection = "";
+  if (pmsMetrics && pmsMetrics.length > 0) {
+    const byType: Record<string, number[]> = {};
+    for (const m of pmsMetrics) {
+      if (!byType[m.metric_type]) byType[m.metric_type] = [];
+      if (m.metric_value != null) byType[m.metric_type].push(m.metric_value);
+    }
+    const avg = (arr: number[]) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
+    const occ = avg(byType["occupancy_rate"] ?? []);
+    const adr = avg(byType["adr"] ?? []);
+    const revpar = avg(byType["revpar"] ?? []);
+    const rev = (byType["total_revenue"] ?? []).reduce((a, b) => a + b, 0);
+    if (occ != null || adr != null) {
+      pmsMetricsSection = `\n\n## PMS — Last 90 Days Summary\nAvg occupancy: ${occ != null ? occ.toFixed(1) + "%" : "—"} | Avg ADR: ${adr != null ? "$" + adr.toFixed(0) : "—"} | Avg RevPAR: ${revpar != null ? "$" + revpar.toFixed(0) : "—"} | Total revenue: ${rev > 0 ? "$" + rev.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "—"}\n\nUse the get-pms-data tool with data_type "bookings", "revenue_summary", or "occupancy" for detailed breakdowns.`;
+    }
+  }
+
+  // Monthly performance (Google Sheet KPIs)
+  let monthlyPerfSection = "";
+  if (monthlyPerf && monthlyPerf.length > 0) {
+    const rows = [...monthlyPerf].reverse(); // chronological
+    const lines = rows.map((r) => {
+      const month = new Date(r.month_date + "T00:00:00").toLocaleString("default", { month: "short", year: "numeric" });
+      const rev = r.total_booking_revenue != null ? `$${Math.round(r.total_booking_revenue).toLocaleString()}` : "—";
+      const direct = r.direct_booking_split_pct != null ? `${r.direct_booking_split_pct.toFixed(0)}% direct` : "";
+      const leads = r.new_leads != null ? `${r.new_leads} leads` : "";
+      const followers = r.ttl_followers != null ? `${r.ttl_followers.toLocaleString()} followers` : "";
+      const spend = r.ad_spend != null ? `$${r.ad_spend.toFixed(0)} spend` : "";
+      const parts = [rev, direct, leads, followers, spend].filter(Boolean).join(" | ");
+      return `- ${month}: ${parts}${r.notes ? ` — ${r.notes}` : ""}`;
+    }).join("\n");
+    monthlyPerfSection = `\n\n## Monthly Performance KPIs (from tracking sheet)\n${lines}\n\nThese are the primary STR marketing metrics. Use them for revenue analysis, direct booking split trends, lead growth, and audience growth questions.`;
+  }
+
   let summarySection = "";
   if (recentConvs && recentConvs.length > 0) {
     const summaries = recentConvs.map((c, i) => `${i + 1}. ${c.summary}`).join("\n");
     summarySection = `\n\n## Recent Conversation Summaries\n${summaries}`;
   }
 
-  return basePrompt + memorySection + emailSection + summarySection + customPrompt;
+  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + summarySection + customPrompt;
 }
