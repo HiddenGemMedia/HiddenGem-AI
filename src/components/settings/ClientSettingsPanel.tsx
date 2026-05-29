@@ -990,7 +990,9 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
       });
       const syncJ = await syncRes.json();
       if (!syncRes.ok) throw new Error(syncJ.error ?? "Sync failed");
-      const rows = syncJ.results?.[0]?.rows ?? syncJ.totalInserted ?? 0;
+      const result = syncJ.results?.[0];
+      const rows = result?.rows ?? syncJ.totalInserted ?? 0;
+      if (result?.error) throw new Error(result.error);
       setSyncResult(`✓ ${rows} months synced`);
       setOk2(true);
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
