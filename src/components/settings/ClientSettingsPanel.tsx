@@ -1271,18 +1271,27 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
   }, []);
 
   async function save() {
-    setSaving(true); setErr(null); setOk(false);
+    if (!selected) return;
+    setSaving(true); setErr(null); setOk(false); setSyncResult(null);
     try {
+      // 1. Save the mapping
       const res = await fetch(`/api/v1/clients/${clientId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
-        body: JSON.stringify({ email_sheet_client: selected || null }),
+        body: JSON.stringify({ email_sheet_client: selected }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
-      setOk(true); setTimeout(() => setOk(false), 2000);
+
+      // 2. Automatically sync email data now that mapping is set
+      setSyncing(true);
+      const syncRes = await fetch("/api/v1/admin/sync-email-campaigns", { method: "POST", headers: { "X-Dashboard-Session": "1" } });
+      const syncJ = await syncRes.json();
+      if (!syncRes.ok) throw new Error(syncJ.error ?? "Sync failed");
+      setSyncResult(`✓ ${syncJ.inserted} campaigns synced`);
+      setOk(true);
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed to save"); }
-    finally { setSaving(false); }
+    finally { setSaving(false); setSyncing(false); }
   }
 
   return (
@@ -1290,7 +1299,7 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
       <div>
         <h3 className="text-[14px] font-semibold text-slate-900">Email Performance</h3>
         <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
-          Select which name this client appears under in the email performance sheet. This is used to match the correct data in the Email tab.
+          Select which name this client appears under in the email performance sheet. Data syncs automatically every 4 hours.
         </p>
       </div>
 
@@ -1311,32 +1320,11 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
           </select>
         )}
         {err && <p className="text-[12px] text-red-500">{err}</p>}
-        <div className="flex items-center gap-3 flex-wrap">
-          <button onClick={save} disabled={saving || loading} className={cn(btn, "text-[12px]")}>
-            {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
-            {saving ? "Saving…" : ok ? "Saved!" : "Save mapping"}
-          </button>
-          {selected && (
-            <button
-              onClick={async () => {
-                setSyncing(true); setSyncResult(null);
-                try {
-                  const res = await fetch("/api/v1/admin/sync-email-campaigns", { method: "POST", headers: { "X-Dashboard-Session": "1" } });
-                  const j = await res.json();
-                  if (!res.ok) throw new Error(j.error ?? "Sync failed");
-                  setSyncResult(`✓ ${j.inserted} campaigns synced`);
-                } catch (e) { setSyncResult(`Error: ${e instanceof Error ? e.message : "Sync failed"}`); }
-                finally { setSyncing(false); }
-              }}
-              disabled={syncing}
-              className={cn(btn, "text-[12px] bg-slate-700 hover:bg-slate-900")}
-            >
-              {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
-              {syncing ? "Syncing…" : "Sync email data to DB"}
-            </button>
-          )}
-        </div>
-        {syncResult && <p className={cn("text-[12px] font-medium", syncResult.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{syncResult}</p>}
+        {syncResult && <p className="text-[12px] font-medium text-[#30d158]">{syncResult}</p>}
+        <button onClick={save} disabled={saving || syncing || loading || !selected} className={cn(btn, "text-[12px]")}>
+          {(saving || syncing) ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
+          {saving ? "Saving…" : syncing ? "Syncing data…" : ok ? "Saved!" : "Save"}
+        </button>
       </div>
     </div>
   );
