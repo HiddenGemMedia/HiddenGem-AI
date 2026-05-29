@@ -11,6 +11,7 @@ import {
   ChevronRight,
   FileText,
   Trash2,
+  Search,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClientSettingsPanel, { type ClientRecord } from "./ClientSettingsPanel";
@@ -371,9 +372,11 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
         {/* Step 4: Email mapping */}
         {step === 4 && createdClient && (
           <div className="rounded-2xl border border-[var(--border)] bg-white p-5 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
-            <p className="text-[12px] text-slate-500 leading-relaxed">Select which name this client appears under in the email performance sheet so the Email tab shows the right data.</p>
+            <p className="text-[12px] text-slate-500 leading-relaxed">Select which name this client appears under in the email performance sheet so the Email tab shows the right data. You can also set this later in Settings → Email.</p>
             {emailSheetClients.length === 0 ? (
-              <p className="text-[12px] text-slate-400 italic">Loading sheet clients…</p>
+              <div className="flex items-center gap-2 text-[12px] text-slate-400">
+                <Loader2 size={12} className="animate-spin flex-shrink-0" /> Loading sheet clients…
+              </div>
             ) : (
               <select
                 value={emailSheetClient}
@@ -453,6 +456,11 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
                   headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
                   body: JSON.stringify({ email_sheet_client: emailSheetClient }),
                 }).catch(() => {});
+                // Auto-sync campaign data after mapping
+                await fetch("/api/v1/admin/sync-email-campaigns", {
+                  method: "POST",
+                  headers: { "X-Dashboard-Session": "1" },
+                }).catch(() => {});
                 setSavingEmail(false);
               }
               advance();
@@ -461,7 +469,7 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
             className={primaryBtn}
           >
             {savingEmail ? <Loader2 size={11} className="animate-spin" /> : null}
-            {emailSheetClient ? "Save & continue" : "Skip"} <ChevronRight size={12} />
+            {emailSheetClient ? "Save & sync" : "Skip"} <ChevronRight size={12} />
           </button>
         )}
         {step === 5 && createdClient && (
@@ -614,13 +622,16 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
 
           {/* Search */}
           <div className="px-3 pb-2 flex-shrink-0">
-            <input
-              type="text"
-              value={clientSearch}
-              onChange={(e) => setClientSearch(e.target.value)}
-              placeholder="Search clients…"
-              className="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-1.5 text-[12px] text-slate-700 placeholder:text-slate-400 outline-none focus:border-[rgba(47,102,229,0.4)] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all"
-            />
+            <div className="relative">
+              <Search size={12} strokeWidth={2.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
+              <input
+                type="text"
+                value={clientSearch}
+                onChange={(e) => setClientSearch(e.target.value)}
+                placeholder="Search clients…"
+                className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-[rgba(247,250,255,0.8)] pl-8 pr-3 py-2 text-[12px] font-medium text-slate-700 placeholder:text-slate-400 outline-none focus:border-[rgba(47,102,229,0.35)] focus:bg-white focus:shadow-[0_0_0_3px_rgba(47,102,229,0.08)] transition-all"
+              />
+            </div>
           </div>
 
           {/* Client list */}

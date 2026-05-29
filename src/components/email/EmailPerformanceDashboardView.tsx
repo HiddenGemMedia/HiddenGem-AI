@@ -506,7 +506,7 @@ function EmailDashboardClientView({
         </header>
 
         {stats && (
-          <div className="grid gap-3 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 xl:grid-cols-4">
             {[
               { label: "Avg Open Rate", value: `${stats.avgOpen.toFixed(1)}%`, note: `${baseRows.length} campaigns`, tone: openColor(stats.avgOpen) },
               { label: "Avg CTR", value: `${stats.avgCTR.toFixed(2)}%`, note: "click-through", tone: "var(--brand)" },
@@ -526,10 +526,10 @@ function EmailDashboardClientView({
 
         <div className="space-y-4">
           <Surface className="rounded-[24px] px-5 py-5">
-            <div className="flex items-start justify-between gap-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
               <div>
                 <div className="text-[22px] font-semibold tracking-[-0.03em] text-slate-900">Open Rate by Month</div>
-                <div className="mt-1 text-[13px] text-slate-500">Click a bar to filter, then refine by segment or theme below.</div>
+                <div className="mt-1 text-[13px] text-slate-500">Tap a bar to filter, then refine by segment or theme below.</div>
               </div>
               <div className="flex flex-wrap items-center gap-2">
                 {([["all", "All"], ["engagers", "Engagers"], ["past", "Past Guests"], ["contacts", "All Contacts"]] as const).map(([val, label]) => (
@@ -593,7 +593,7 @@ function EmailDashboardClientView({
           </Surface>
 
           <Surface className="overflow-hidden rounded-[24px]">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dbe6f3] px-5 py-4">
+            <div className="flex flex-col gap-3 border-b border-[#dbe6f3] px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div>
                 <div className="text-[20px] font-semibold tracking-[-0.02em] text-slate-900">
                   {activeTheme ? `${activeTheme} Emails` : activeMonth ?? "All Campaigns"}
@@ -643,7 +643,8 @@ function EmailDashboardClientView({
               </div>
             </div>
 
-            <div className="grid border-b border-[#dbe6f3] px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500" style={{ gridTemplateColumns: "minmax(0,1fr) 132px 150px 92px 78px" }}>
+            {/* Desktop table header */}
+            <div className="hidden sm:grid border-b border-[#dbe6f3] px-5 py-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500" style={{ gridTemplateColumns: "minmax(0,1fr) 132px 150px 92px 78px" }}>
               <span>Subject Line</span>
               <span>Date</span>
               <span>Segment</span>
@@ -658,36 +659,51 @@ function EmailDashboardClientView({
                 filteredRows.map((row, index) => {
                   const tone = openColor(row.open);
                   const theme = classifyTheme(row.subj);
+                  const segLabel = row.seg === "Recent Engagers" ? "Engagers" : row.seg === "Past Guests" ? "Past Guests" : "All Contacts";
+                  const segStyle = row.seg === "Recent Engagers"
+                    ? { background: `${color}14`, color }
+                    : row.seg === "Past Guests"
+                      ? { background: "rgba(90,124,240,0.12)", color: EMAIL_BLUE_SOFT }
+                      : { background: "rgba(124,77,243,0.1)", color: EMAIL_VIOLET };
                   return (
-                    <div key={`${row.week}-${index}`} className="grid items-start border-b border-[#eef3fb] px-5 py-3 hover:bg-[#f8fbff]" style={{ gridTemplateColumns: "minmax(0,1fr) 132px 150px 92px 78px" }}>
-                      <div className="min-w-0">
+                    <div key={`${row.week}-${index}`} className="border-b border-[#eef3fb] hover:bg-[#f8fbff]">
+                      {/* Mobile card */}
+                      <div className="sm:hidden px-4 py-3 space-y-2">
                         <div className="text-[13px] font-medium leading-[1.45] text-slate-900">{row.subj}</div>
-                        <span className="mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tone}12`, color: tone }}>
-                          {theme}
-                        </span>
-                      </div>
-                      <div className="pt-0.5 text-[12px] font-medium text-slate-600">{row.week}</div>
-                      <div className="pt-0.5">
-                        <span
-                          className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold"
-                          style={
-                            row.seg === "Recent Engagers"
-                              ? { background: `${color}14`, color }
-                              : row.seg === "Past Guests"
-                                ? { background: "rgba(90,124,240,0.12)", color: EMAIL_BLUE_SOFT }
-                                : { background: "rgba(124,77,243,0.1)", color: EMAIL_VIOLET }
-                          }
-                        >
-                          {row.seg === "Recent Engagers" ? "Engagers" : row.seg === "Past Guests" ? "Past Guests" : "All Contacts"}
-                        </span>
-                      </div>
-                      <div>
-                        <div className="text-[13px] font-bold" style={{ color: tone }}>{row.open.toFixed(1)}%</div>
-                        <div className="mt-1 h-[3px] w-12 rounded-full bg-slate-100">
-                          <div className="h-full rounded-full" style={{ width: `${Math.min(row.open, 100)}%`, background: tone }} />
+                        <div className="flex flex-wrap items-center gap-2">
+                          <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tone}12`, color: tone }}>{theme}</span>
+                          <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={segStyle}>{segLabel}</span>
+                          <span className="text-[12px] text-slate-500">{row.week}</span>
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <div>
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Open</span>
+                            <div className="text-[15px] font-bold" style={{ color: tone }}>{row.open.toFixed(1)}%</div>
+                          </div>
+                          <div>
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">CTR</span>
+                            <div className="text-[15px] font-bold" style={{ color }}>{row.ctr.toFixed(2)}%</div>
+                          </div>
                         </div>
                       </div>
-                      <div className="pt-0.5 text-[13px] font-semibold" style={{ color }}>{row.ctr.toFixed(2)}%</div>
+                      {/* Desktop row */}
+                      <div className="hidden sm:grid items-start px-5 py-3" style={{ gridTemplateColumns: "minmax(0,1fr) 132px 150px 92px 78px" }}>
+                        <div className="min-w-0">
+                          <div className="text-[13px] font-medium leading-[1.45] text-slate-900">{row.subj}</div>
+                          <span className="mt-1 inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tone}12`, color: tone }}>{theme}</span>
+                        </div>
+                        <div className="pt-0.5 text-[12px] font-medium text-slate-600">{row.week}</div>
+                        <div className="pt-0.5">
+                          <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={segStyle}>{segLabel}</span>
+                        </div>
+                        <div>
+                          <div className="text-[13px] font-bold" style={{ color: tone }}>{row.open.toFixed(1)}%</div>
+                          <div className="mt-1 h-[3px] w-12 rounded-full bg-slate-100">
+                            <div className="h-full rounded-full" style={{ width: `${Math.min(row.open, 100)}%`, background: tone }} />
+                          </div>
+                        </div>
+                        <div className="pt-0.5 text-[13px] font-semibold" style={{ color }}>{row.ctr.toFixed(2)}%</div>
+                      </div>
                     </div>
                   );
                 })
@@ -699,7 +715,7 @@ function EmailDashboardClientView({
                 Showing {filteredRows.length} of {scopedRows.length} campaigns
                 {activeTheme ? ` · ${activeTheme}` : activeMonth ? ` · ${activeMonth}` : ""}
               </span>
-              <span>Click headers to sort</span>
+              <span className="hidden sm:inline">Click headers to sort</span>
             </div>
           </Surface>
 

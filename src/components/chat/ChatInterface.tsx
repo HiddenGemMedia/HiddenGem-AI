@@ -73,6 +73,7 @@ export default function ChatInterface({ initialClients }: Props) {
   const [activeView, setActiveView] = useState<WorkspaceView>("chat");
   const [hasKnowledgeBase, setHasKnowledgeBase] = useState(false);
   const [hasCampaigns, setHasCampaigns] = useState(false);
+  const [hasEmailData, setHasEmailData] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const refreshClients = useCallback(() => {
@@ -149,6 +150,21 @@ export default function ChatInterface({ initialClients }: Props) {
         if (!hasKB) setActiveView((v) => v === "knowledge" ? "chat" : v);
       })
       .catch(() => setHasKnowledgeBase(false));
+  }, [selectedClient]);
+
+  // Check if the selected client has email data in Supabase
+  useEffect(() => {
+    if (!selectedClient) { setHasEmailData(false); return; }
+    fetch(`/api/v1/email-performance?tenant_id=${selectedClient.id}`, {
+      headers: { "X-Dashboard-Session": "1" },
+    })
+      .then((r) => r.json())
+      .then((j) => {
+        const has = Array.isArray(j.rows) && j.rows.length > 0;
+        setHasEmailData(has);
+        if (!has) setActiveView((v) => v === "email" ? "chat" : v);
+      })
+      .catch(() => setHasEmailData(false));
   }, [selectedClient]);
 
   // Check if the selected client has a Meta Ads account assigned
@@ -420,6 +436,7 @@ export default function ChatInterface({ initialClients }: Props) {
           onNavigate={setActiveView}
           hasKnowledgeBase={hasKnowledgeBase}
           hasCampaigns={hasCampaigns}
+          hasEmailData={hasEmailData}
           onFilterApply={(_month, _year) => { /* filter wired — dashboards will consume when live data is added */ }}
         />
       </div>
