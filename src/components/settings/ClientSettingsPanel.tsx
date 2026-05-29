@@ -9,6 +9,7 @@ export type ClientRecord = {
   system_prompt: string | null; is_active: boolean; created_at: string;
   account_manager?: string | null; marketing_assistant?: string | null;
   email_sheet_client?: string | null;
+  performance_sheet_gid?: string | null;
 };
 
 type Props = { client: ClientRecord; clientIndex: number; onUpdate: (updated: ClientRecord) => void; onDelete?: (id: string) => void };
@@ -953,7 +954,79 @@ type PerfStatus = {
   meta: { connected: boolean; has_insights: boolean; account_name: string | null; last_sync_at: string | null };
 } | null;
 
-function PerformanceTab({ clientId }: { clientId: string }) {
+function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; currentSheetGid?: string | null }) {
+  const [gid, setGid] = useState(currentSheetGid ?? "");
+  const [saving, setSaving] = useState(false);
+  const [syncing, setSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState<string | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [ok2, setOk2] = useState(false);
+
+  async function save() {
+    if (!gid.trim()) return;
+    setSaving(true); setErr(null); setSyncResult(null);
+    try {
+      const res = await fetch(`/api/v1/clients/${clientId}`, {
+        method: "PUT",
+        headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+        body: JSON.stringify({ performance_sheet_gid: gid.trim() }),
+      });
+      const j = await res.json();
+      if (!res.ok) throw new Error(j.error);
+      setSyncing(true);
+      const syncRes = await fetch("/api/v1/admin/sync-performance", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+        body: JSON.stringify({ tenant_id: clientId }),
+      });
+      const syncJ = await syncRes.json();
+      if (!syncRes.ok) throw new Error(syncJ.error ?? "Sync failed");
+      const rows = syncJ.results?.[0]?.rows ?? syncJ.totalInserted ?? 0;
+      setSyncResult(`✓ ${rows} months synced`);
+      setOk2(true);
+    } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
+    finally { setSaving(false); setSyncing(false); }
+  }
+
+  return (
+    <div className="space-y-5">
+      <div>
+        <h3 className="text-[14px] font-semibold text-slate-900">Performance Data</h3>
+        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+          Connect this client to their tab in the HiddenGem performance tracking spreadsheet. Paste the <code className="font-mono text-slate-700">gid</code> from the tab URL (the number after <code className="font-mono text-slate-700">#gid=</code>). Data syncs automatically every 4 hours.
+        </p>
+      </div>
+
+      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+        <label className={lbl}>Sheet tab GID</label>
+        <input
+          value={gid}
+          onChange={(e) => setGid(e.target.value)}
+          placeholder="e.g. 2141548798"
+          className={field}
+        />
+        <p className="text-[11px] text-slate-400 leading-relaxed">
+          Find it in the sheet URL: <code className="font-mono">.../edit?gid=<strong>2141548798</strong>#gid=<strong>2141548798</strong></code>
+        </p>
+        {err && <p className="text-[12px] text-red-500">{err}</p>}
+        {syncResult && <p className="text-[12px] font-medium text-[#30d158]">{syncResult}</p>}
+        <button onClick={save} disabled={saving || syncing || !gid.trim()} className={cn(btn, "text-[12px]")}>
+          {(saving || syncing) ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
+          {saving ? "Saving…" : syncing ? "Syncing data…" : ok2 ? "Saved!" : "Save & sync"}
+        </button>
+      </div>
+
+      <div className="rounded-xl border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.04)] px-4 py-3">
+        <p className="text-[12px] text-slate-600 leading-relaxed">
+          The spreadsheet ID is fixed — only the tab GID changes per client. All clients share the same Google Sheet, one tab each.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+// Legacy status-only tab (kept for reference, replaced above)
+function _PerformanceTabLegacy({ clientId }: { clientId: string }) {
   const [status, setStatus] = useState<PerfStatus>(null);
   const [loading, setLoading] = useState(true);
 
@@ -1544,7 +1617,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
           {activeTab === "pms"                  && <PmsTab clientId={client.id} />}
           {activeTab === "meta"                 && <MetaTab clientId={client.id} />}
           {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
-          {activeTab === "performance"          && <PerformanceTab clientId={client.id} />}
+          {activeTab === "performance"          && <PerformanceTab clientId={client.id} currentSheetGid={client.performance_sheet_gid} />}
           {activeTab === "email"               && <EmailTab clientId={client.id} currentSheetClient={client.email_sheet_client} />}
           {activeTab === "audiences"            && <AudiencesTab />}
           {activeTab === "api-keys"             && <ApiKeysTab clientId={client.id} />}

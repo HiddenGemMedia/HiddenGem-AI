@@ -650,7 +650,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
                 return (
                   <button
                     key={client.id}
-                    onClick={() => { setSelectedClientId(client.id); setShowAddForm(false); setMobileShowDetail(true); }}
+                    onClick={() => { setSelectedClientId(client.id); setShowAddForm(false); setShowApiDocs(false); setMobileShowDetail(true); }}
                     className={cn(
                       "flex items-center gap-2.5 w-full px-2.5 py-2 rounded-xl text-left transition-colors mb-0.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
                       isSelected ? "border-[rgba(47,102,229,0.38)] bg-[rgba(47,102,229,0.14)] shadow-[0_8px_20px_rgba(47,102,229,0.12)]" : "border-transparent hover:bg-white hover:border-[var(--border)]"

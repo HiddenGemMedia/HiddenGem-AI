@@ -22,6 +22,7 @@ export type Client = {
   account_manager?: string | null;
   marketing_assistant?: string | null;
   email_sheet_client?: string | null;
+  performance_sheet_gid?: string | null;
 };
 
 export type Conversation = {
@@ -481,7 +482,7 @@ export default function ChatInterface({ initialClients }: Props) {
         {/* Messages */}
         <div className="flex-1 overflow-y-auto bg-transparent">
           {activeView === "performance" ? (
-            <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} />
+            <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id} />
           ) : activeView === "email" ? (
             <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} emailSheetClient={selectedClient?.email_sheet_client} clientId={selectedClient?.id} />
           ) : activeView === "knowledge" && selectedClient ? (

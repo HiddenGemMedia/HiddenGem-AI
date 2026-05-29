@@ -300,6 +300,39 @@ export type Database = {
           },
         ]
       }
+      monthly_performance: {
+        Row: {
+          id: string; tenant_id: string; month_date: string;
+          ly_total_booking_revenue: number | null; ly_direct_booking_revenue: number | null; ly_direct_booking_split_pct: number | null;
+          total_booking_revenue: number | null; direct_booking_revenue: number | null; direct_booking_split_pct: number | null;
+          website_traffic: number | null; ad_spend: number | null; cost_per_follower: number | null; cost_per_lead: number | null; cost_per_booking: number | null;
+          new_leads: number | null; ttl_leads: number | null; lead_growth_pct: number | null;
+          ig_followers: number | null; fb_followers: number | null; tiktok_followers: number | null; ttl_followers: number | null; follower_growth_pct: number | null;
+          ig_views: number | null; fb_views: number | null; tiktok_views: number | null; total_views: number | null; total_view_growth: number | null;
+          notes: string | null; synced_at: string | null;
+        }
+        Insert: {
+          id?: string; tenant_id: string; month_date: string;
+          ly_total_booking_revenue?: number | null; ly_direct_booking_revenue?: number | null; ly_direct_booking_split_pct?: number | null;
+          total_booking_revenue?: number | null; direct_booking_revenue?: number | null; direct_booking_split_pct?: number | null;
+          website_traffic?: number | null; ad_spend?: number | null; cost_per_follower?: number | null; cost_per_lead?: number | null; cost_per_booking?: number | null;
+          new_leads?: number | null; ttl_leads?: number | null; lead_growth_pct?: number | null;
+          ig_followers?: number | null; fb_followers?: number | null; tiktok_followers?: number | null; ttl_followers?: number | null; follower_growth_pct?: number | null;
+          ig_views?: number | null; fb_views?: number | null; tiktok_views?: number | null; total_views?: number | null; total_view_growth?: number | null;
+          notes?: string | null; synced_at?: string | null;
+        }
+        Update: {
+          id?: string; tenant_id?: string; month_date?: string;
+          ly_total_booking_revenue?: number | null; ly_direct_booking_revenue?: number | null; ly_direct_booking_split_pct?: number | null;
+          total_booking_revenue?: number | null; direct_booking_revenue?: number | null; direct_booking_split_pct?: number | null;
+          website_traffic?: number | null; ad_spend?: number | null; cost_per_follower?: number | null; cost_per_lead?: number | null; cost_per_booking?: number | null;
+          new_leads?: number | null; ttl_leads?: number | null; lead_growth_pct?: number | null;
+          ig_followers?: number | null; fb_followers?: number | null; tiktok_followers?: number | null; ttl_followers?: number | null; follower_growth_pct?: number | null;
+          ig_views?: number | null; fb_views?: number | null; tiktok_views?: number | null; total_views?: number | null; total_view_growth?: number | null;
+          notes?: string | null; synced_at?: string | null;
+        }
+        Relationships: [{ foreignKeyName: "monthly_performance_tenant_id_fkey"; columns: ["tenant_id"]; referencedRelation: "tenants"; referencedColumns: ["id"] }]
+      }
       email_campaigns: {
         Row: {
           audience_segment: string | null
@@ -1212,6 +1245,7 @@ export type Database = {
           id: string
           is_active: boolean | null
           marketing_assistant: string | null
+          performance_sheet_gid: string | null
           name: string
           settings: Json | null
           slug: string
@@ -1227,6 +1261,7 @@ export type Database = {
           is_active?: boolean | null
           marketing_assistant?: string | null
           name: string
+          performance_sheet_gid?: string | null
           settings?: Json | null
           slug: string
           system_prompt?: string | null
@@ -1240,6 +1275,7 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           marketing_assistant?: string | null
+          performance_sheet_gid?: string | null
           name?: string
           settings?: Json | null
           slug?: string

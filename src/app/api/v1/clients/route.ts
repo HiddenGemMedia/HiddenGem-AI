@@ -14,7 +14,7 @@ export async function GET(req: NextRequest) {
   const includeAll = req.nextUrl.searchParams.get("all") === "1";
   let query = db
     .from("tenants")
-    .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant, email_sheet_client")
+    .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant, email_sheet_client, performance_sheet_gid")
     .order("name");
   if (!includeAll) query = query.eq("is_active", true);
   const { data, error } = await query;
@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       agency_id: AGENCY_ID,
       system_prompt: system_prompt?.trim() || null,
     })
-    .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant, email_sheet_client")
+    .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant, email_sheet_client, performance_sheet_gid")
     .single();
 
   if (error) {

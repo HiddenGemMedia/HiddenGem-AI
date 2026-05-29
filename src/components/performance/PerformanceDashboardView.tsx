@@ -1,6 +1,6 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
@@ -490,20 +490,95 @@ function DonutChart({ series, labels, colors, height = 220 }: {
   return <Chart type="donut" options={options} series={series} height={height} width="100%" />;
 }
 
-// ── page ───────────────────────────────────────────────────────────────────
-export default function PerformanceDashboardView({ clientName }: { clientName: string }) {
-  const months3 = ["Feb '26", "Mar '26", "Apr '26"];
-  const monthOptions = ["All", "February 2026", "March 2026", "April 2026"];
-  const kFmt = (v: number) => v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(v);
-  const [selectedMonth, setSelectedMonth] = useState("All");
-  void clientName;
 
-  const comparisonLabel = useMemo(() => {
-    if (selectedMonth === "February 2026") return "December 2025 - February 2026";
-    if (selectedMonth === "March 2026") return "January 2026 - March 2026";
-    if (selectedMonth === "April 2026") return "February 2026 - April 2026";
-    return "February 2026 - April 2026";
-  }, [selectedMonth]);
+// ── page (dynamic) ─────────────────────────────────────────────────────────
+type PerfRow = {
+  id: string; tenant_id: string; month_date: string;
+  ly_total_booking_revenue: number | null; ly_direct_booking_revenue: number | null; ly_direct_booking_split_pct: number | null;
+  total_booking_revenue: number | null; direct_booking_revenue: number | null; direct_booking_split_pct: number | null;
+  website_traffic: number | null; ad_spend: number | null; cost_per_follower: number | null;
+  cost_per_lead: number | null; cost_per_booking: number | null;
+  new_leads: number | null; ttl_leads: number | null; lead_growth_pct: number | null;
+  ig_followers: number | null; fb_followers: number | null; tiktok_followers: number | null; ttl_followers: number | null; follower_growth_pct: number | null;
+  ig_views: number | null; fb_views: number | null; tiktok_views: number | null; total_views: number | null; total_view_growth: number | null;
+  notes: string | null;
+};
+
+function fmt(v: number | null | undefined, prefix = "", suffix = "", decimals = 0): string {
+  if (v == null) return "—";
+  const n = decimals > 0 ? v.toFixed(decimals) : Math.round(v).toLocaleString();
+  return `${prefix}${n}${suffix}`;
+}
+function fmtK(v: number | null | undefined): string {
+  if (v == null) return "—";
+  return v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(Math.round(v));
+}
+function monthLabel(d: string): string {
+  const dt = new Date(d + "T00:00:00");
+  return dt.toLocaleString("default", { month: "long", year: "numeric" });
+}
+function shortMonth(d: string): string {
+  const dt = new Date(d + "T00:00:00");
+  return dt.toLocaleString("default", { month: "short" }) + " \'" + String(dt.getFullYear()).slice(2);
+}
+
+export default function PerformanceDashboardView({ clientName, clientId }: { clientName: string; clientId?: string }) {
+  const [rows, setRows] = useState<PerfRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [selectedMonth, setSelectedMonth] = useState("All");
+
+  useEffect(() => {
+    if (!clientId) { setLoading(false); return; }
+    fetch(`/api/v1/clients/${clientId}/performance-data`, { headers: { "X-Dashboard-Session": "1" } })
+      .then((r) => r.json())
+      .then((j) => { setRows(j.rows ?? []); })
+      .catch(() => {})
+      .finally(() => setLoading(false));
+  }, [clientId]);
+
+  const monthOptions = useMemo(() => ["All", ...rows.map((r) => monthLabel(r.month_date))], [rows]);
+
+  const filtered = useMemo(() => {
+    if (selectedMonth === "All") return rows;
+    return rows.filter((r) => monthLabel(r.month_date) === selectedMonth);
+  }, [rows, selectedMonth]);
+
+  const latest = filtered[filtered.length - 1] ?? rows[rows.length - 1] ?? null;
+
+  const kpis = latest ? [
+    { label: "Total Revenue", value: fmt(latest.total_booking_revenue, "$"), note: monthLabel(latest.month_date) },
+    { label: "Direct Revenue", value: fmt(latest.direct_booking_revenue, "$"), note: monthLabel(latest.month_date) },
+    { label: "Direct Split", value: fmt(latest.direct_booking_split_pct, "", "%"), note: "of total bookings" },
+    { label: "New Leads", value: fmt(latest.new_leads), note: monthLabel(latest.month_date) },
+    { label: "TTL Followers", value: fmtK(latest.ttl_followers), note: "total audience" },
+    { label: "Total Views", value: fmtK(latest.total_views), note: monthLabel(latest.month_date) },
+  ] : [];
+
+  if (loading) {
+    return (
+      <div className="h-full flex items-center justify-center bg-[#eef4fd]">
+        <div className="flex items-center gap-2 text-[13px] text-slate-500">
+          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent inline-block" />
+          Loading performance data…
+        </div>
+      </div>
+    );
+  }
+
+  if (!clientId || rows.length === 0) {
+    return (
+      <div className="h-full overflow-y-auto bg-[#eef4fd]">
+        <div className="mx-auto max-w-2xl px-6 py-16 text-center space-y-4">
+          <p className="text-[22px] font-semibold text-slate-800">No performance data yet</p>
+          <p className="text-[13px] text-slate-500 leading-relaxed">
+            To enable this dashboard, go to <strong>Settings → this client → Performance</strong> and enter the Google Sheet tab GID for {clientName}.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  const months = filtered.map((r) => shortMonth(r.month_date));
 
   return (
     <div
@@ -512,312 +587,150 @@ export default function PerformanceDashboardView({ clientName }: { clientName: s
         background: `
           radial-gradient(circle at top right, rgba(47, 102, 229, 0.12), transparent 32%),
           radial-gradient(circle at bottom left, rgba(191, 90, 242, 0.09), transparent 28%),
-          radial-gradient(circle at 72% 76%, rgba(255, 159, 10, 0.07), transparent 24%),
-          #eef4fd
-        `,
+          #eef4fd`,
       }}
     >
-
-      <div className="relative z-10 mx-auto max-w-[1420px] px-[38px] pb-24 pt-6 sm:px-[48px] lg:px-[72px] xl:px-[88px]">
-        <header className="mb-8 pt-6">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="min-w-0">
-              <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
-                Performance Report
-              </h1>
-              <div className="mt-2">
-                <span className="inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[13px] font-semibold tracking-[-0.01em] text-[var(--brand)]">
-                  {comparisonLabel}
-                </span>
-              </div>
-            </div>
-
-            <div className="flex flex-col items-start gap-1 sm:items-end">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
-                Month
-              </span>
-              <select
-                value={selectedMonth}
-                onChange={(event) => setSelectedMonth(event.target.value)}
-                className="min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
-              >
-                {monthOptions.map((month) => (
-                  <option key={month} value={month}>
-                    {month}
-                  </option>
-                ))}
-              </select>
-            </div>
+      <div className="relative z-10 mx-auto max-w-[1320px] px-4 pb-16 pt-6 sm:px-8 md:px-12">
+        {/* Header */}
+        <header className="mb-6 pt-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900">{clientName} — Performance</h1>
+            <span className="mt-2 inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[13px] font-semibold text-[var(--brand)]">
+              {selectedMonth === "All"
+                ? `${rows[0] ? monthLabel(rows[0].month_date) : ""} – ${latest ? monthLabel(latest.month_date) : ""}`
+                : selectedMonth}
+            </span>
+          </div>
+          <div className="flex flex-col items-start gap-1 sm:items-end">
+            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
+            <select
+              value={selectedMonth}
+              onChange={(e) => setSelectedMonth(e.target.value)}
+              className="min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2 text-[13px] font-semibold text-slate-700 outline-none focus:border-[var(--brand)]">
+              {monthOptions.map((m) => <option key={m} value={m}>{m}</option>)}
+            </select>
           </div>
         </header>
 
-        <Surface className="mb-10 overflow-hidden rounded-[32px] border-[rgba(211,223,244,0.92)] shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
-          <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
-            {summaryStats.map((item, index) => (
-              <div
-                key={item.label}
-                className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${
-                  index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t" : ""
-                }`}
-              >
-                <div className="text-[10px] font-semibold uppercase tracking-[0.16em] text-slate-400">{item.label}</div>
-                <div className="mt-4 text-[clamp(28px,2.1vw,42px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
-                <div className="mt-4 text-[12px] font-medium tracking-[-0.01em] text-slate-500">{item.note}</div>
-              </div>
-            ))}
-          </div>
-        </Surface>
-
-        <section className="mb-8">
-          <SectionRail number="01" title="Full Funnel Summary" accent="bg-[#2f66e5]" />
-          <div className="grid gap-3 lg:grid-cols-2">
-            <Surface className="rounded-[28px] px-9 pb-9 pt-9">
-              <h2 className="text-[22px] font-bold tracking-[-0.03em] text-slate-900">Conversion Funnel</h2>
-              <div className="mt-10 space-y-5">
-                {funnelRows.map((row, index) => (
-                  <div key={row.label}>
-                    <div className="grid items-center gap-4 grid-cols-[124px_1fr_72px] sm:grid-cols-[160px_1fr_80px]">
-                      <div className="text-right text-[13px] font-medium text-slate-500">{row.label}</div>
-                      <div className="h-[10px] overflow-hidden rounded-full bg-[rgba(148,163,184,0.14)] shadow-[inset_0_0_0_1px_rgba(148,163,184,0.08)]">
-                        <div className={`h-full rounded-full ${row.color}`} style={{ width: row.width }} />
-                      </div>
-                      <div className={`text-right text-[14px] font-semibold ${index === funnelRows.length - 1 ? "text-[#63d26d]" : "text-slate-500"}`}>{row.value}</div>
-                    </div>
-                    {index < funnelRows.length - 1 && (
-                      <div className="pb-1 pt-2 text-center text-[12px] font-semibold text-slate-400">
-                        {index === 0 ? "↓ 2.3% to followers" : index === 1 ? "↓ 57.9% to website sessions" : index === 2 ? "↓ 4.6% to leads" : "↓ revenue"}
-                      </div>
-                    )}
-                  </div>
-                ))}
-              </div>
+        {/* KPI grid */}
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6 mb-6">
+          {kpis.map((k) => (
+            <Surface key={k.label} className="rounded-[20px] px-4 py-4">
+              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{k.label}</div>
+              <div className="mt-2 text-[26px] font-semibold leading-none tracking-[-0.03em] text-[var(--brand)]">{k.value}</div>
+              <div className="mt-1.5 text-[11px] text-slate-500">{k.note}</div>
             </Surface>
-            <div className="rounded-[28px] border border-[rgba(41,151,255,0.2)] bg-[linear-gradient(145deg,rgba(41,151,255,0.12)_0%,rgba(191,90,242,0.08)_100%)] px-9 pb-8 pt-8 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-              <h2 className="text-[22px] font-bold tracking-[-0.03em] text-slate-900">Key Takeaways</h2>
-              <div className="mt-4">
-                {takeaways.map((item) => (
-                  <div key={item} className="border-b border-[rgba(211,223,244,0.92)] py-4 text-[14px] leading-[1.5] text-slate-500 last:border-b-0">
-                    {item}
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        </section>
+          ))}
+        </div>
 
-        <section className="mb-8">
-          <SectionRail number="02" title="Awareness" accent="bg-[#ff9f0a]" />
-          <div className="space-y-[10px]">
-            <Surface className="grid items-end gap-5 px-[26px] py-[22px] md:grid-cols-[minmax(0,1fr)_auto]">
-              <div>
-                <div className="text-[13px] font-medium uppercase tracking-[0.04em] text-slate-400">Total Content Views</div>
-                <div className="mt-2 text-[clamp(48px,8vw,88px)] font-normal leading-none tracking-[-0.04em] text-slate-900">318.6K</div>
-              </div>
-              <div className="text-right">
-                <div className="mt-2 text-[17px] font-normal tracking-[-0.01em] text-slate-500">Across all platforms, April 2026</div>
-                <div className="mt-3 flex justify-end">
-                  <span className="inline-flex rounded-full bg-[rgba(255,159,10,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#ff9f0a]">
-                    Apr current 318.6K
-                  </span>
-                </div>
-              </div>
+        <div className="space-y-4">
+          {/* Revenue */}
+          <Surface className="rounded-[24px] px-5 py-5">
+            <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Booking Revenue</div>
+            <LineAreaChart
+              series={[
+                { name: "Total Revenue", data: filtered.map((r) => r.total_booking_revenue ?? 0) },
+                { name: "Direct Revenue", data: filtered.map((r) => r.direct_booking_revenue ?? 0) },
+              ]}
+              categories={months}
+              colors={["#2f66e5", "#8a56f0"]}
+              yFormatter={(v) => `$${Math.round(v).toLocaleString()}`}
+              height={200}
+            />
+          </Surface>
+
+          {/* Direct split + Leads side by side */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Surface className="rounded-[24px] px-5 py-5">
+              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Direct Booking Split %</div>
+              <LineAreaChart
+                series={[{ name: "Direct Split", data: filtered.map((r) => r.direct_booking_split_pct ?? 0) }]}
+                categories={months}
+                colors={["#30d158"]}
+                yFormatter={(v) => `${v.toFixed(0)}%`}
+                height={160}
+                markers
+              />
             </Surface>
-            <div className="grid gap-[10px] md:grid-cols-3">
-              <Surface className="px-7 py-6">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">IG Views</div>
-                <div className="mt-3 text-[28px] font-[450] leading-none tracking-[-0.03em] text-slate-900">171,320</div>
-                <div className="mt-3">
-                  <span className="inline-flex rounded-full bg-[rgba(41,151,255,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#2997ff]">54% of total</span>
-                </div>
-              </Surface>
-              <Surface className="px-7 py-6">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">FB Views</div>
-                <div className="mt-3 text-[28px] font-[450] leading-none tracking-[-0.03em] text-slate-900">136,420</div>
-                <div className="mt-3">
-                  <span className="inline-flex rounded-full bg-[rgba(255,159,10,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#ff9f0a]">43% of total</span>
-                </div>
-              </Surface>
-              <Surface className="px-7 py-6">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">TikTok Views</div>
-                <div className="mt-3 text-[28px] font-[450] leading-none tracking-[-0.03em] text-slate-900">10,900</div>
-                <div className="mt-3 text-[13px] text-slate-500">April 2026 current</div>
-              </Surface>
-            </div>
+            <Surface className="rounded-[24px] px-5 py-5">
+              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">New Leads</div>
+              <BarChart
+                series={[{ name: "New Leads", data: filtered.map((r) => r.new_leads ?? 0) }]}
+                categories={months}
+                colors={["#2f66e5"]}
+                yFormatter={(v) => String(Math.round(v))}
+                height={160}
+              />
+            </Surface>
           </div>
-        </section>
 
-        <section className="mb-8">
-          <SectionRail number="03" title="Audience" accent="bg-[#2f66e5]" />
-          <div className="grid gap-[12px] md:grid-cols-2 xl:grid-cols-4">
-            {audienceCards.map((item) => (
-              <Surface key={item.label} className="min-h-[178px] rounded-[28px] px-6 pb-[22px] pt-[22px]">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
-                <div className="mt-[3px] text-[10px] font-medium tracking-[0.02em] text-[#a3b1c6]">{item.sub}</div>
-                <div className="mt-4 text-[33px] font-[450] leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
-                <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold ${item.badgeColor}`}>{item.badge}</span>
-                <div className="my-3 h-px bg-[rgba(211,223,244,0.92)]" />
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-[11px] font-medium text-slate-400">{item.footerA}</div>
-                    <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.valueA}</div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-[11px] font-medium text-slate-400">{item.footerB}</div>
-                    <div className="mt-1 text-[15px] font-semibold text-[#63d26d]">{item.valueB}</div>
-                  </div>
-                </div>
-              </Surface>
-            ))}
-          </div>
-          <div className="mt-[12px] grid gap-[12px] lg:grid-cols-2">
-            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
-              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Follower Growth</div>
-              <div className="mt-1 text-[12px] font-normal text-slate-500">Monthly cumulative · all platforms</div>
+          {/* Followers + Views side by side */}
+          <div className="grid gap-4 md:grid-cols-2">
+            <Surface className="rounded-[24px] px-5 py-5">
+              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Total Followers</div>
+              <LineAreaChart
+                series={[
+                  { name: "IG", data: filtered.map((r) => r.ig_followers ?? 0) },
+                  { name: "FB", data: filtered.map((r) => r.fb_followers ?? 0) },
+                  { name: "TikTok", data: filtered.map((r) => r.tiktok_followers ?? 0) },
+                ]}
+                categories={months}
+                colors={["#2f66e5", "#3b82f6", "#8a56f0"]}
+                yFormatter={(v) => fmtK(v)}
+                height={160}
+                markers={false}
+              />
+            </Surface>
+            <Surface className="rounded-[24px] px-5 py-5">
+              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Content Views</div>
               <BarChart
                 series={[
-                  { name: "Instagram", data: [5100, 5500, 4890] },
-                  { name: "Facebook", data: [1900, 2060, 2230] },
-                  { name: "TikTok", data: [180, 235, 290] },
+                  { name: "IG", data: filtered.map((r) => r.ig_views ?? 0) },
+                  { name: "FB", data: filtered.map((r) => r.fb_views ?? 0) },
                 ]}
-                categories={months3}
-                colors={[CHART_BLUE, "#f1b34d", "#5abf84"]}
-                yFormatter={kFmt}
-                height={250}
+                categories={months}
+                colors={["#2f66e5", "#93c5fd"]}
+                yFormatter={(v) => fmtK(v)}
+                height={160}
               />
-              <div className="mt-4 flex flex-wrap justify-center gap-6 text-[12px] font-bold text-slate-500">
-                <span className="inline-flex items-center gap-2"><span className="h-5 w-5 rounded-[2px] bg-[#2f66e5]" />Instagram</span>
-                <span className="inline-flex items-center gap-2"><span className="h-5 w-5 rounded-[2px] bg-[#f1b34d]" />Facebook</span>
-                <span className="inline-flex items-center gap-2"><span className="h-5 w-5 rounded-[2px] bg-[#5abf84]" />TikTok</span>
-              </div>
-            </Surface>
-            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
-              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Platform Distribution</div>
-              <div className="mt-1 text-[12px] font-normal text-slate-500">April 2026 snapshot</div>
-              <DonutChart
-                series={[4890, 2230, 290]}
-                labels={["Instagram", "Facebook", "TikTok"]}
-                colors={[CHART_BLUE, "#f1b34d", "#5abf84"]}
-                height={310}
-              />
-              <div className="mt-3 flex flex-wrap justify-center gap-5 text-[12px] font-bold text-slate-500">
-                <span className="inline-flex items-center gap-2"><span className="h-5 w-5 rounded-full bg-[#2f66e5]" />Instagram</span>
-                <span className="inline-flex items-center gap-2"><span className="h-5 w-5 rounded-full bg-[#f1b34d]" />Facebook</span>
-                <span className="inline-flex items-center gap-2"><span className="h-5 w-5 rounded-full bg-[#5abf84]" />TikTok</span>
-              </div>
             </Surface>
           </div>
-        </section>
 
-        <section className="mb-8">
-          <SectionRail number="04" title="Lead Generation" accent="bg-[#63d26d]" />
-          <div className="grid gap-[12px] lg:grid-cols-3">
-            {leadCards.map((item) => (
-              <Surface key={item.label} className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
-                <div className="mt-2.5 text-[33px] font-[450] leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
-                <div className="mt-2.5 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">{item.note}</div>
-              </Surface>
-            ))}
-          </div>
-          <div className="mt-[12px] grid gap-[12px] lg:grid-cols-2">
-            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
-              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">New Leads per Month</div>
-              <div className="mt-1 text-[12px] font-normal text-slate-500">April 2026 peak · 196 leads</div>
-              <BarChart
-                series={[{ name: "New Leads", data: [100, 169, 196] }]}
-                categories={months3}
-                colors={["#f1b34d"]}
-              />
-            </Surface>
-            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
-              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Pipeline Growth</div>
-              <div className="mt-1 text-[12px] font-normal text-slate-500">Cumulative leads · 840 → 1,189</div>
-              <LineAreaChart
-                series={[{ name: "Pipeline", data: [840, 993, 1189] }]}
-                categories={months3}
-                colors={["#56b983"]}
-              />
-            </Surface>
-          </div>
-        </section>
-
-        <section className="mb-8">
-          <SectionRail number="05" title="Website Traffic" accent="bg-[#75c3f7]" />
-          <div className="grid gap-[12px] lg:grid-cols-[1fr_2fr]">
-            <div className="space-y-3">
-              <Surface className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">Total Sessions</div>
-                <div className="mt-2.5 text-[33px] font-[450] leading-none tracking-[-0.03em] text-slate-900">11.1K</div>
-                <div className="mt-2.5 text-[13px] text-slate-400">Selected-month range total</div>
-              </Surface>
-              <Surface className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">Apr 2026 Peak</div>
-                <div className="mt-2.5 text-[33px] font-[450] leading-none tracking-[-0.03em] text-slate-900">4,288</div>
-                <div className="mt-2.5 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">Highest month</div>
-              </Surface>
-              <Surface className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">Total Ad Spend</div>
-                <div className="mt-2.5 text-[33px] font-[450] leading-none tracking-[-0.03em] text-slate-900">$8,802</div>
-                <div className="mt-2.5 text-[13px] text-slate-400">Full selected period</div>
-              </Surface>
-            </div>
-            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
-              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Traffic Trend</div>
-              <div className="mt-1 text-[12px] font-normal text-slate-500">Monthly sessions · bell curve peaking Apr 2026</div>
-              <TrafficTrendChart />
-            </Surface>
-          </div>
-        </section>
-
-        <section>
-          <SectionRail number="06" title="Revenue & Bookings" accent="bg-[#b260f4]" />
-          <div className="grid gap-[12px] lg:grid-cols-3">
-            {revenueCards.map((item) => (
-              <Surface key={item.label} className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-medium uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
-                <div className="mt-3 text-[33px] font-[450] leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
-                <div className="mt-3 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">{item.badge}</div>
-                <div className="my-3 h-px bg-[rgba(211,223,244,0.92)]" />
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-[11px] font-medium text-slate-400">{item.leftLabel}</div>
-                    <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.leftValue}</div>
+          {/* Ad efficiency */}
+          {filtered.some((r) => r.ad_spend) && (
+            <Surface className="rounded-[24px] px-5 py-5">
+              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Ad Efficiency</div>
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+                {[
+                  { label: "Ad Spend", value: fmt(filtered.reduce((s, r) => s + (r.ad_spend ?? 0), 0), "$") },
+                  { label: "Cost / Follower", value: fmt(latest?.cost_per_follower, "$", "", 2) },
+                  { label: "Cost / Lead", value: fmt(latest?.cost_per_lead, "$", "", 2) },
+                  { label: "Cost / Booking", value: fmt(latest?.cost_per_booking, "$", "", 0) },
+                ].map((s) => (
+                  <div key={s.label}>
+                    <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{s.label}</p>
+                    <p className="mt-1.5 text-[22px] font-semibold tracking-[-0.03em] text-slate-800">{s.value}</p>
                   </div>
-                  <div className="text-right">
-                    <div className="text-[11px] font-medium text-slate-400">{item.rightLabel}</div>
-                    <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.rightValue}</div>
-                  </div>
-                </div>
-              </Surface>
-            ))}
-          </div>
-          <div className="mt-[12px] grid gap-[12px] lg:grid-cols-2">
-            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
-              <div className="text-[15px] font-extrabold text-slate-900">Total vs Direct Revenue</div>
-              <div className="mt-1 text-[12px] font-medium text-slate-500">April 2026 peak · $264,780</div>
-              <RevenueComparisonChart />
-              <div className="mt-4 flex flex-wrap justify-center gap-6 text-[12px] font-bold text-slate-600">
-                <span className="inline-flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full bg-[#2f66e5]" />Total Revenue</span>
-                <span className="inline-flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full bg-[#7c4df3]" />Direct Revenue</span>
+                ))}
               </div>
             </Surface>
-            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
-              <div className="text-[15px] font-extrabold text-slate-900">Direct Booking Split</div>
-              <div className="mt-1 text-[12px] font-medium text-slate-500">Monthly % · direct bookings</div>
-              <RevenueSplitChart />
+          )}
+
+          {/* Notes */}
+          {filtered.filter((r) => r.notes).length > 0 && (
+            <Surface className="rounded-[24px] px-5 py-5">
+              <div className="mb-3 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Notes & Insights</div>
+              <div className="space-y-3">
+                {filtered.filter((r) => r.notes).map((r) => (
+                  <div key={r.id} className="flex gap-3">
+                    <span className="text-[11px] font-semibold text-slate-400 flex-shrink-0 pt-0.5 min-w-[80px]">{shortMonth(r.month_date)}</span>
+                    <p className="text-[13px] text-slate-700 leading-relaxed">{r.notes}</p>
+                  </div>
+                ))}
+              </div>
             </Surface>
-          </div>
-          <Surface className="mt-[12px] rounded-[28px] px-7 pb-6 pt-7">
-            <div className="text-[15px] font-extrabold text-slate-900">Monthly Revenue Performance</div>
-            <div className="mt-1 text-[12px] font-medium text-slate-500">Compares total revenue, direct booking revenue, and last year&apos;s total revenue across all available client months</div>
-            <MonthlyRevenuePerformanceChart />
-            <div className="mt-4 flex flex-wrap justify-center gap-6 text-[12px] font-bold text-slate-600">
-              <span className="inline-flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full bg-[#2f66e5]" />Total Revenue</span>
-              <span className="inline-flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full bg-[#8a56f0]" />Direct Booking Revenue</span>
-              <span className="inline-flex items-center gap-2"><span className="h-3.5 w-3.5 rounded-full bg-[#b7bdc9]" />LY Revenue</span>
-            </div>
-          </Surface>
-        </section>
+          )}
+        </div>
       </div>
     </div>
   );
