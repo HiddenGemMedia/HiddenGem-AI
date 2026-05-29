@@ -71,7 +71,7 @@ export async function POST(
     .upsert(
       {
         tenant_id: id,
-        provider: body.provider as "guesty" | "hostaway" | "lodgify" | "custom",
+        provider: body.provider as PMSProvider,
         credentials: encryptedCredentials,
         is_active: true,
         sync_status: "idle",

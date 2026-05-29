@@ -98,7 +98,7 @@ export class SmoobuAdapter implements PMSAdapter {
         status,
         checkIn: String(res.arrival ?? res.checkIn ?? ""),
         checkOut: String(res.departure ?? res.checkOut ?? ""),
-        guests: Number(res.adults ?? 0) + Number(res.children ?? 0),
+        guests: Number(res.adults ?? 0) + Number(res.children ?? 0) || Number(res.guestCount ?? res.guests ?? 1),
         totalRevenue: Number(res.price ?? res.totalPrice ?? 0),
         platform,
         rawData: res,
