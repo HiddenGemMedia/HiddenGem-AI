@@ -59,6 +59,13 @@ export async function assembleSystemPrompt(tenantId: string): Promise<string> {
     .eq("tenant_id", tenantId)
     .eq("status", "ready");
 
+  const { data: emailCampaigns } = await db
+    .from("email_campaigns")
+    .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr")
+    .eq("tenant_id", tenantId)
+    .order("date_sent", { ascending: false })
+    .limit(20);
+
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
     year: "numeric",
@@ -78,6 +85,7 @@ You have access to tools to retrieve:
 - **Performance Metrics**: Occupancy, ADR, RevPAR, revenue trends
 - **Audience Assets**: Meta custom/lookalike audiences and campaign history
 - **GoHighLevel CRM**: ${ghlConn ? `Connected (${ghlConn.location_name ?? ghlConn.location_id}) — use GoHighLevel MCP tools to look up contacts, conversations, opportunities, appointments, and payments` : "not connected"}
+- **Email Campaigns**: ${emailCampaigns && emailCampaigns.length > 0 ? `${emailCampaigns.length} recent campaigns synced` : "no email data synced yet"}
 
 ## Behavior Guidelines
 - Always use tools to retrieve data before answering data-specific questions
@@ -104,11 +112,22 @@ You have access to tools to retrieve:
     memorySection = `\n\n## What You Remember About This Client\n${lines}`;
   }
 
+  let emailSection = "";
+  if (emailCampaigns && emailCampaigns.length > 0) {
+    const avgOpen = (emailCampaigns.reduce((s, r) => s + (r.open_rate ?? 0), 0) / emailCampaigns.length).toFixed(1);
+    const avgCtr = (emailCampaigns.reduce((s, r) => s + (r.ctr ?? 0), 0) / emailCampaigns.length).toFixed(2);
+    const best = [...emailCampaigns].sort((a, b) => (b.open_rate ?? 0) - (a.open_rate ?? 0))[0];
+    const recentLines = emailCampaigns.slice(0, 10).map((r) =>
+      `- ${r.date_sent} | ${r.audience_segment ?? "?"} | ${r.audience_size?.toLocaleString() ?? "?"} sent | ${r.open_rate ?? "?"}% open | ${r.ctr ?? "?"}% CTR | "${r.subject_line ?? ""}"`
+    ).join("\n");
+    emailSection = `\n\n## Recent Email Campaigns\nAvg open rate: ${avgOpen}% | Avg CTR: ${avgCtr}%\nBest performing: "${best?.subject_line}" (${best?.open_rate}% open)\n\nLast 10 sends:\n${recentLines}`;
+  }
+
   let summarySection = "";
   if (recentConvs && recentConvs.length > 0) {
     const summaries = recentConvs.map((c, i) => `${i + 1}. ${c.summary}`).join("\n");
     summarySection = `\n\n## Recent Conversation Summaries\n${summaries}`;
   }
 
-  return basePrompt + memorySection + summarySection + customPrompt;
+  return basePrompt + memorySection + emailSection + summarySection + customPrompt;
 }

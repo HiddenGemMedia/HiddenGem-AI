@@ -1254,6 +1254,8 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
   const [saving, setSaving] = useState(false);
   const [ok, setOk] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState(false);
+  const [syncResult, setSyncResult] = useState<string | null>(null);
 
   useEffect(() => {
     fetch("/api/v1/email-performance", { headers: { "X-Dashboard-Session": "1" } })
@@ -1309,10 +1311,32 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
           </select>
         )}
         {err && <p className="text-[12px] text-red-500">{err}</p>}
-        <button onClick={save} disabled={saving || loading} className={cn(btn, "text-[12px]")}>
-          {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
-          {saving ? "Saving…" : ok ? "Saved!" : "Save"}
-        </button>
+        <div className="flex items-center gap-3 flex-wrap">
+          <button onClick={save} disabled={saving || loading} className={cn(btn, "text-[12px]")}>
+            {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
+            {saving ? "Saving…" : ok ? "Saved!" : "Save mapping"}
+          </button>
+          {selected && (
+            <button
+              onClick={async () => {
+                setSyncing(true); setSyncResult(null);
+                try {
+                  const res = await fetch("/api/v1/admin/sync-email-campaigns", { method: "POST", headers: { "X-Dashboard-Session": "1" } });
+                  const j = await res.json();
+                  if (!res.ok) throw new Error(j.error ?? "Sync failed");
+                  setSyncResult(`✓ ${j.inserted} campaigns synced`);
+                } catch (e) { setSyncResult(`Error: ${e instanceof Error ? e.message : "Sync failed"}`); }
+                finally { setSyncing(false); }
+              }}
+              disabled={syncing}
+              className={cn(btn, "text-[12px] bg-slate-700 hover:bg-slate-900")}
+            >
+              {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
+              {syncing ? "Syncing…" : "Sync email data to DB"}
+            </button>
+          )}
+        </div>
+        {syncResult && <p className={cn("text-[12px] font-medium", syncResult.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{syncResult}</p>}
       </div>
     </div>
   );

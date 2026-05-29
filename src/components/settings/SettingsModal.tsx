@@ -488,6 +488,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
   const [showAddForm, setShowAddForm] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
+  const [clientSearch, setClientSearch] = useState("");
 
   useEffect(() => {
     if (!open) return;
@@ -611,6 +612,17 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
             </button>
           </div>
 
+          {/* Search */}
+          <div className="px-3 pb-2 flex-shrink-0">
+            <input
+              type="text"
+              value={clientSearch}
+              onChange={(e) => setClientSearch(e.target.value)}
+              placeholder="Search clients…"
+              className="w-full rounded-xl border border-[var(--border)] bg-white px-3 py-1.5 text-[12px] text-slate-700 placeholder:text-slate-400 outline-none focus:border-[rgba(47,102,229,0.4)] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all"
+            />
+          </div>
+
           {/* Client list */}
           <nav className="flex-1 overflow-y-auto px-2 pb-2" aria-label="Clients">
             {loading ? (
@@ -618,7 +630,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
                 <Loader2 size={14} className="text-[var(--brand)] animate-spin" />
               </div>
             ) : (
-              clients.map((client, idx) => {
+              clients.filter((c) => !clientSearch || c.name.toLowerCase().includes(clientSearch.toLowerCase())).map((client, idx) => {
                 const isSelected = selectedClientId === client.id && !showAddForm;
                 const swatch = SWATCH_COLORS[idx % SWATCH_COLORS.length];
                 return (

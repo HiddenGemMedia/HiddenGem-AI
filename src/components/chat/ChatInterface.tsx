@@ -466,7 +466,7 @@ export default function ChatInterface({ initialClients }: Props) {
           {activeView === "performance" ? (
             <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} />
           ) : activeView === "email" ? (
-            <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} emailSheetClient={selectedClient?.email_sheet_client} />
+            <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} emailSheetClient={selectedClient?.email_sheet_client} clientId={selectedClient?.id} />
           ) : activeView === "knowledge" && selectedClient ? (
             <KnowledgeBaseView clientId={selectedClient.id} clientName={selectedClient.name} onDocsChange={(count) => setHasKnowledgeBase(count > 0)} />
           ) : activeView === "pricing" && selectedClient ? (

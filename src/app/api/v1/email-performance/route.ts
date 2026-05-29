@@ -1,10 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { getServiceClient } from "@/lib/supabase/service";
 
 const SHEET_ID = "119dqewo4ozPhqFX54SpEJxiGgbxaoSUsamY3oaJpQXY";
 const SHEET_GID = "547280617";
 const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`;
 
-// Minimal CSV row parser — handles quoted fields with commas
 function parseCSVRow(line: string): string[] {
   const fields: string[] = [];
   let cur = "";
@@ -25,13 +25,8 @@ function parseCSVRow(line: string): string[] {
   return fields;
 }
 
-function parsePct(s: string): number {
-  return parseFloat(s.replace("%", "")) || 0;
-}
-
-function parseSize(s: string): number {
-  return parseInt(s.replace(/[^0-9]/g, ""), 10) || 0;
-}
+function parsePct(s: string): number { return parseFloat(s.replace("%", "")) || 0; }
+function parseSize(s: string): number { return parseInt(s.replace(/[^0-9]/g, ""), 10) || 0; }
 
 const SKIP = ["lily phanthavong", "vicky si", "kristal puguan", "created by", "client name", "reels managed"];
 
@@ -40,22 +35,46 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
+  const tenantId = req.nextUrl.searchParams.get("tenant_id");
+
+  // If a tenant_id is provided, read from Supabase (fast, AI-accessible)
+  if (tenantId) {
+    const db = getServiceClient();
+    const { data, error } = await db
+      .from("email_campaigns")
+      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor")
+      .eq("tenant_id", tenantId)
+      .order("date_sent", { ascending: false })
+      .limit(500);
+
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+    const rows = (data ?? []).map((r) => ({
+      client: "", // not needed when queried by tenant
+      week: r.date_sent,
+      size: r.audience_size ?? 0,
+      open: r.open_rate ?? 0,
+      ctr: r.ctr ?? 0,
+      seg: r.audience_segment ?? "",
+      subj: r.subject_line ?? "",
+    }));
+
+    return NextResponse.json({ rows, source: "supabase" });
+  }
+
+  // No tenant_id — fall back to full sheet fetch (used by the dropdown to list all clients)
   const res = await fetch(CSV_URL, { cache: "no-store" });
   if (!res.ok) {
     return NextResponse.json({ error: `Sheet fetch failed: HTTP ${res.status}` }, { status: 502 });
   }
   const csv = await res.text();
-
   const lines = csv.split("\n").map((l) => l.replace(/\r$/, ""));
+
   const rows: { client: string; week: string; size: number; open: number; ctr: number; seg: string; subj: string }[] = [];
 
-  // Row 0 = header, data starts at row 1
-  // col[0]=empty, col[1]=Client, col[3]=Date Sent, col[6]=Subject Line,
-  // col[7]=Audience Segment, col[8]=Audience Size, col[9]=Open Rate, col[10]=CTR
   for (let i = 1; i < lines.length; i++) {
     const cols = parseCSVRow(lines[i]);
     if (cols.length < 10) continue;
-
     const client = cols[1]?.trim();
     const dateSent = cols[3]?.trim();
     const subj = cols[6]?.trim();
@@ -66,10 +85,10 @@ export async function GET(req: NextRequest) {
 
     if (!client || !dateSent) continue;
     if (SKIP.some((s) => client.toLowerCase().includes(s))) continue;
-    if (!open && !ctr && !size) continue; // skip blank data rows
+    if (!open && !ctr && !size) continue;
 
     rows.push({ client, week: dateSent, size, open, ctr, seg: seg || "Unknown", subj: subj || "" });
   }
 
-  return NextResponse.json({ rows });
+  return NextResponse.json({ rows, source: "sheet" });
 }

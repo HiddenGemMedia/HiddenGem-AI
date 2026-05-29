@@ -300,6 +300,47 @@ export type Database = {
           },
         ]
       }
+      email_campaigns: {
+        Row: {
+          audience_segment: string | null
+          audience_size: number | null
+          ctr: number | null
+          ctor: number | null
+          date_sent: string
+          id: string
+          open_rate: number | null
+          subject_line: string | null
+          synced_at: string | null
+          tenant_id: string
+        }
+        Insert: {
+          audience_segment?: string | null
+          audience_size?: number | null
+          ctr?: number | null
+          ctor?: number | null
+          date_sent: string
+          id?: string
+          open_rate?: number | null
+          subject_line?: string | null
+          synced_at?: string | null
+          tenant_id: string
+        }
+        Update: {
+          audience_segment?: string | null
+          audience_size?: number | null
+          ctr?: number | null
+          ctor?: number | null
+          date_sent?: string
+          id?: string
+          open_rate?: number | null
+          subject_line?: string | null
+          synced_at?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          { foreignKeyName: "email_campaigns_tenant_id_fkey"; columns: ["tenant_id"]; referencedRelation: "tenants"; referencedColumns: ["id"] }
+        ]
+      }
       conversations: {
         Row: {
           created_at: string | null

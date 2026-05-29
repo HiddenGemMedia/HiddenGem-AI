@@ -230,21 +230,27 @@ function Surface({ children, className = "" }: { children: React.ReactNode; clas
   );
 }
 
-export default function EmailPerformanceDashboardView({ clientName, emailSheetClient }: { clientName: string; emailSheetClient?: string | null }) {
+export default function EmailPerformanceDashboardView({ clientName, emailSheetClient, clientId }: { clientName: string; emailSheetClient?: string | null; clientId?: string }) {
   const [allRows, setAllRows] = useState<Row[]>(SEED_ROWS);
   const [loading, setLoading] = useState(true);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
 
   useEffect(() => {
-    fetch("/api/v1/email-performance", { headers: { "X-Dashboard-Session": "1" } })
+    // Prefer Supabase (fast, AI-accessible) when client is mapped
+    const url = clientId
+      ? `/api/v1/email-performance?tenant_id=${clientId}`
+      : "/api/v1/email-performance";
+    fetch(url, { headers: { "X-Dashboard-Session": "1" } })
       .then((r) => r.json())
       .then((j) => {
         if (j.error) throw new Error(j.error);
-        setAllRows(j.rows ?? []);
+        // When reading from Supabase, inject the sheet client name so matching works
+        const rows = (j.rows ?? []).map((r: Row) => ({ ...r, client: emailSheetClient ?? clientName }));
+        setAllRows(rows.length > 0 ? rows : SEED_ROWS);
       })
       .catch((e) => setFetchErr(e.message))
       .finally(() => setLoading(false));
-  }, []);
+  }, [clientId, clientName, emailSheetClient]);
 
   if (loading) {
     return (
