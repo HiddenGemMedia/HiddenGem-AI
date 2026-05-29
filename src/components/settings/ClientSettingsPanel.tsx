@@ -1409,12 +1409,6 @@ type ApiKey = { id: string; name: string; key_prefix: string; scopes: string[]; 
 function ApiKeysTab({ clientId }: { clientId: string }) {
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [loading, setLoading] = useState(true);
-  const [creating, setCreating] = useState(false);
-  const [newKeyName, setNewKeyName] = useState("");
-  const [revealedKey, setRevealedKey] = useState<string | null>(null);
-  const [showForm, setShowForm] = useState(false);
-  const [err, setErr] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     fetch(`/api/v1/clients/${clientId}/api-keys`, { headers: { "X-Dashboard-Session": "1" } })
@@ -1424,69 +1418,23 @@ function ApiKeysTab({ clientId }: { clientId: string }) {
       .finally(() => setLoading(false));
   }, [clientId]);
 
-  async function createKey() {
-    if (!newKeyName.trim()) return;
-    setCreating(true); setErr(null);
-    try {
-      const res = await fetch(`/api/v1/clients/${clientId}/api-keys`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
-        body: JSON.stringify({ name: newKeyName.trim(), scopes: ["chat", "read"], rate_limit: 60 }),
-      });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error);
-      setRevealedKey(j.key.raw_key);
-      setKeys((prev) => [j.key, ...prev]);
-      setNewKeyName(""); setShowForm(false);
-    } catch (e) { setErr(e instanceof Error ? e.message : "Failed to create key"); }
-    finally { setCreating(false); }
-  }
-
-  async function revokeKey(keyId: string) {
-    await fetch(`/api/v1/clients/${clientId}/api-keys/${keyId}`, { method: "DELETE", headers: { "X-Dashboard-Session": "1" } });
-    setKeys((prev) => prev.filter((k) => k.id !== keyId));
-    if (revealedKey) setRevealedKey(null);
-  }
-
-  function copyKey(text: string) {
-    navigator.clipboard.writeText(text).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); });
-  }
-
   return (
     <div className="space-y-5">
       <div>
         <h3 className="text-[14px] font-semibold text-slate-900">API Keys</h3>
         <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
-          API keys authenticate external requests to the HiddenGem API for this client. Each key is shown only once — store it securely immediately after creation.
+          Keys assigned to this client. To create or revoke keys, go to the{" "}
+          <a href="/admin" target="_blank" rel="noreferrer" className="text-[var(--brand)] hover:underline font-medium">
+            API Admin page
+          </a>.
         </p>
       </div>
 
-      {/* Revealed key banner */}
-      {revealedKey && (
-        <div className="rounded-2xl border border-[rgba(48,209,88,0.25)] bg-[rgba(48,209,88,0.06)] p-4 space-y-2">
-          <div className="flex items-center justify-between">
-            <p className="text-[12px] font-semibold text-[#30d158]">Key created — copy it now. It won't be shown again.</p>
-            <button onClick={() => setRevealedKey(null)} className="text-slate-400 hover:text-slate-600 transition-colors"><X size={14} /></button>
-          </div>
-          <div className="flex items-center gap-2">
-            <code className="flex-1 rounded-xl border border-[rgba(48,209,88,0.2)] bg-white px-3 py-2 text-[12px] font-mono text-slate-800 break-all select-all">{revealedKey}</code>
-            <button
-              onClick={() => copyKey(revealedKey)}
-              className={cn("flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl text-[12px] font-semibold transition-colors", copied ? "bg-[rgba(48,209,88,0.12)] text-[#30d158]" : "bg-slate-800 text-white hover:bg-slate-900")}
-            >
-              {copied ? <Check size={12} strokeWidth={2.5} /> : <Eye size={12} strokeWidth={2} />}
-              {copied ? "Copied!" : "Copy"}
-            </button>
-          </div>
-        </div>
-      )}
-
-      {/* Existing keys */}
       <div className="bg-white border border-[var(--border)] rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.04)] overflow-hidden">
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 size={16} className="text-[var(--brand)] animate-spin" /></div>
         ) : keys.length === 0 ? (
-          <div className="px-5 py-8 text-center text-[12px] text-slate-400">No API keys yet. Create one below.</div>
+          <div className="px-5 py-8 text-center text-[12px] text-slate-400">No API keys for this client yet.</div>
         ) : (
           keys.map((k, i) => (
             <div key={k.id} className={cn("flex items-center gap-3 px-4 py-3", i < keys.length - 1 && "border-b border-[var(--border)]")}>
@@ -1501,57 +1449,24 @@ function ApiKeysTab({ clientId }: { clientId: string }) {
                   <span className="text-[11px] text-slate-400">{k.last_used_at ? `Last used ${new Date(k.last_used_at).toLocaleDateString()}` : "Never used"}</span>
                 </div>
               </div>
-              <div className="flex items-center gap-2 flex-shrink-0">
+              <div className="flex items-center gap-1.5 flex-shrink-0">
                 {k.scopes?.map((s) => (
                   <span key={s} className="text-[11px] font-mono px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[var(--brand)]">{s}</span>
                 ))}
-                <button
-                  onClick={() => { if (confirm(`Revoke "${k.name}"? This cannot be undone.`)) revokeKey(k.id); }}
-                  className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 transition-colors"
-                  title="Revoke key"
-                >
-                  <Trash2 size={13} />
-                </button>
+                <span className={cn("text-[11px] px-2 py-0.5 rounded-full border font-medium",
+                  k.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#30d158] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-400 border-slate-200")}>
+                  {k.is_active ? "active" : "disabled"}
+                </span>
               </div>
             </div>
           ))
         )}
       </div>
 
-      {/* Create form */}
-      {showForm ? (
-        <div className="space-y-3">
-          <label className={lbl}>Key name</label>
-          <input
-            value={newKeyName}
-            onChange={(e) => setNewKeyName(e.target.value)}
-            onKeyDown={(e) => e.key === "Enter" && createKey()}
-            placeholder="e.g. My integration, Zapier, n8n"
-            className={field}
-            autoFocus
-          />
-          {err && <p className="text-[12px] text-red-500">{err}</p>}
-          <div className="flex items-center gap-3">
-            <button onClick={createKey} disabled={creating || !newKeyName.trim()} className={cn(btn, "text-[12px]")}>
-              {creating ? <Loader2 size={12} className="animate-spin" /> : <Key size={12} strokeWidth={2.5} />}
-              {creating ? "Generating…" : "Generate key"}
-            </button>
-            <button onClick={() => { setShowForm(false); setNewKeyName(""); setErr(null); }} className="text-[12px] text-slate-400 hover:text-slate-600 underline underline-offset-2 transition-colors">
-              Cancel
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button onClick={() => setShowForm(true)} className={cn(btn, "text-[12px]")}>
-          <Plus size={12} strokeWidth={2.5} /> New API key
-        </button>
-      )}
-
-      <div className="rounded-xl border border-[rgba(255,159,10,0.2)] bg-[rgba(255,159,10,0.05)] px-4 py-3">
-        <p className="text-[12px] text-amber-700 leading-relaxed">
-          Keys have access to <strong>chat</strong> and <strong>read</strong> scopes by default. Revoking a key immediately invalidates all requests using it. See <strong>Settings → API Reference</strong> for endpoint documentation.
-        </p>
-      </div>
+      <a href="/admin" target="_blank" rel="noreferrer"
+        className={cn(btn, "text-[12px] inline-flex no-underline")}>
+        <Key size={12} strokeWidth={2.5} /> Manage keys in Admin
+      </a>
     </div>
   );
 }
