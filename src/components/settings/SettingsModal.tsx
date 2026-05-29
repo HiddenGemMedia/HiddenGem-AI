@@ -12,7 +12,9 @@ import {
   FileText,
   Trash2,
   Search,
+  Code2,
 } from "lucide-react";
+import ApiReferencePage from "./ApiReferencePage";
 import { cn } from "@/lib/utils";
 import ClientSettingsPanel, { type ClientRecord } from "./ClientSettingsPanel";
 
@@ -494,6 +496,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
   const [clients, setClients] = useState<ClientRecord[]>([]);
   const [selectedClientId, setSelectedClientId] = useState<string | null>(null);
   const [showAddForm, setShowAddForm] = useState(false);
+  const [showApiDocs, setShowApiDocs] = useState(false);
   const [loading, setLoading] = useState(true);
   const [mobileShowDetail, setMobileShowDetail] = useState(false);
   const [clientSearch, setClientSearch] = useState("");
@@ -668,8 +671,19 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
             )}
           </nav>
 
-          {/* Close button */}
-          <div className="px-3 py-3 border-t border-[var(--border)] flex-shrink-0">
+          {/* API docs + Close */}
+          <div className="px-3 py-3 border-t border-[var(--border)] flex-shrink-0 space-y-0.5">
+            <button
+              onClick={() => { setShowApiDocs((v) => !v); setSelectedClientId(null); setShowAddForm(false); setMobileShowDetail(true); }}
+              className={cn(
+                "flex items-center gap-1.5 w-full text-[12px] font-semibold px-2.5 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
+                showApiDocs
+                  ? "bg-[rgba(47,102,229,0.1)] text-[var(--brand)]"
+                  : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"
+              )}
+            >
+              <Code2 size={12} strokeWidth={2} /> API Reference
+            </button>
             <button onClick={onClose} className="flex items-center gap-1.5 w-full text-[12px] text-slate-500 hover:text-slate-600 px-2.5 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
               <X size={12} /> Close
             </button>
@@ -679,9 +693,19 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
         {/* Right pane */}
         <div className={cn(
           "flex-1 flex flex-col min-w-0 overflow-hidden bg-white",
-          !showAddForm && !mobileShowDetail && "hidden sm:flex"
+          !showAddForm && !mobileShowDetail && !showApiDocs && "hidden sm:flex"
         )}>
-          {showAddForm ? (
+          {showApiDocs ? (
+            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5">
+              <button
+                onClick={() => { setShowApiDocs(false); setMobileShowDetail(false); }}
+                className="flex sm:hidden items-center gap-1 mb-4 text-[12px] text-slate-500 hover:text-slate-700 transition-colors"
+              >
+                <ChevronLeft size={13} strokeWidth={2.5} /> Settings
+              </button>
+              <ApiReferencePage />
+            </div>
+          ) : showAddForm ? (
             <>
               {/* Mobile-only close button (sidebar is hidden during wizard) */}
               <div className="flex sm:hidden items-center justify-between px-4 pt-3 pb-0 flex-shrink-0">
