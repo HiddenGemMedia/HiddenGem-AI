@@ -955,21 +955,31 @@ type PerfStatus = {
 } | null;
 
 function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; currentSheetGid?: string | null }) {
-  const [gid, setGid] = useState(currentSheetGid ?? "");
+  const [sheetName, setSheetName] = useState(currentSheetGid ?? "");
+  const [options, setOptions] = useState<{ name: string; am: string }[]>([]);
+  const [loadingOptions, setLoadingOptions] = useState(true);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
   const [syncResult, setSyncResult] = useState<string | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [ok2, setOk2] = useState(false);
 
+  useEffect(() => {
+    fetch("/api/v1/admin/performance-sheets", { headers: { "X-Dashboard-Session": "1" } })
+      .then((r) => r.json())
+      .then((j) => setOptions(j.clients ?? []))
+      .catch(() => {})
+      .finally(() => setLoadingOptions(false));
+  }, []);
+
   async function save() {
-    if (!gid.trim()) return;
+    if (!sheetName.trim()) return;
     setSaving(true); setErr(null); setSyncResult(null);
     try {
       const res = await fetch(`/api/v1/clients/${clientId}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
-        body: JSON.stringify({ performance_sheet_gid: gid.trim() }),
+        body: JSON.stringify({ performance_sheet_gid: sheetName.trim() }),
       });
       const j = await res.json();
       if (!res.ok) throw new Error(j.error);
@@ -993,33 +1003,28 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
       <div>
         <h3 className="text-[14px] font-semibold text-slate-900">Performance Data</h3>
         <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
-          Connect this client to their tab in the HiddenGem performance tracking spreadsheet. Paste the <code className="font-mono text-slate-700">gid</code> from the tab URL (the number after <code className="font-mono text-slate-700">#gid=</code>). Data syncs automatically every 4 hours.
+          Select which tab in the HiddenGem performance spreadsheet belongs to this client. Data syncs automatically every 4 hours.
         </p>
       </div>
 
       <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
-        <label className={lbl}>Sheet tab GID</label>
-        <input
-          value={gid}
-          onChange={(e) => setGid(e.target.value)}
-          placeholder="e.g. 2141548798"
-          className={field}
-        />
-        <p className="text-[11px] text-slate-400 leading-relaxed">
-          Find it in the sheet URL: <code className="font-mono">.../edit?gid=<strong>2141548798</strong>#gid=<strong>2141548798</strong></code>
-        </p>
+        <label className={lbl}>Client sheet</label>
+        {loadingOptions ? (
+          <div className="flex items-center gap-2 text-[12px] text-slate-400"><Loader2 size={12} className="animate-spin" />Loading sheet clients…</div>
+        ) : (
+          <select value={sheetName} onChange={(e) => setSheetName(e.target.value)} className={cn(field, "appearance-none cursor-pointer")}>
+            <option value="">— select a sheet tab —</option>
+            {options.map((o) => (
+              <option key={o.name} value={o.name}>{o.name} {o.am ? `(AM: ${o.am})` : ""}</option>
+            ))}
+          </select>
+        )}
         {err && <p className="text-[12px] text-red-500">{err}</p>}
         {syncResult && <p className="text-[12px] font-medium text-[#30d158]">{syncResult}</p>}
-        <button onClick={save} disabled={saving || syncing || !gid.trim()} className={cn(btn, "text-[12px]")}>
+        <button onClick={save} disabled={saving || syncing || !sheetName.trim() || loadingOptions} className={cn(btn, "text-[12px]")}>
           {(saving || syncing) ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
           {saving ? "Saving…" : syncing ? "Syncing data…" : ok2 ? "Saved!" : "Save & sync"}
         </button>
-      </div>
-
-      <div className="rounded-xl border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.04)] px-4 py-3">
-        <p className="text-[12px] text-slate-600 leading-relaxed">
-          The spreadsheet ID is fixed — only the tab GID changes per client. All clients share the same Google Sheet, one tab each.
-        </p>
       </div>
     </div>
   );

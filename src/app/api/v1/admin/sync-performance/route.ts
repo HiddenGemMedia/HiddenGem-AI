@@ -4,8 +4,9 @@ import { getServiceClient } from "@/lib/supabase/service";
 
 const SHEET_ID = "1VnojM0GKQV7RpAvqmrU3WsEFCkA9bMqU5uOtNu4NZaY";
 
-function csvUrl(gid: string) {
-  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${gid}`;
+// Sheet tabs are named after the client — use the name directly
+function csvUrl(sheetName: string) {
+  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&sheet=${encodeURIComponent(sheetName)}`;
 }
 
 function parseCSVRow(line: string): string[] {
@@ -109,7 +110,7 @@ export async function POST(req: NextRequest) {
 
   for (const tenant of tenants) {
     try {
-      const res = await fetch(csvUrl(tenant.performance_sheet_gid!), { cache: "no-store" });
+      const res = await fetch(csvUrl(tenant.performance_sheet_gid!), { cache: "no-store" }); // performance_sheet_gid stores the tab name
       if (!res.ok) throw new Error(`Sheet fetch failed: HTTP ${res.status}`);
       const csv = await res.text();
       const lines = csv.split("\n").map((l) => l.replace(/\r$/, ""));

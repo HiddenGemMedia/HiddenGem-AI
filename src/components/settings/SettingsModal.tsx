@@ -184,6 +184,17 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
   const [emailSheetClient, setEmailSheetClient]   = useState("");
   const [savingEmail, setSavingEmail]             = useState(false);
 
+  const [perfSheetOptions, setPerfSheetOptions]   = useState<{ name: string; am: string }[]>([]);
+  const [perfSheetName, setPerfSheetName]         = useState("");
+
+  // Load performance sheet options on mount
+  useEffect(() => {
+    fetch("/api/v1/admin/performance-sheets", { headers: { "X-Dashboard-Session": "1" } })
+      .then((r) => r.json())
+      .then((j) => setPerfSheetOptions(j.clients ?? []))
+      .catch(() => {});
+  }, []);
+
   function handleNameChange(v: string) { setName(v); setSlug(toSlug(v)); }
 
   async function handleCreate() {
@@ -198,6 +209,20 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
       const json = await res.json();
       if (!res.ok) throw new Error(json.error);
       setCreatedClient(json.client);
+      // If a performance sheet was selected, save it and sync in the background
+      if (perfSheetName && json.client?.id) {
+        fetch(`/api/v1/clients/${json.client.id}`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+          body: JSON.stringify({ performance_sheet_gid: perfSheetName }),
+        }).then(() =>
+          fetch("/api/v1/admin/sync-performance", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+            body: JSON.stringify({ tenant_id: json.client.id }),
+          })
+        ).catch(() => {});
+      }
       setStep(1);
     } catch (e) { setCreateError(e instanceof Error ? e.message : "Failed to create client"); }
     finally { setCreating(false); }
@@ -288,6 +313,16 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
             <div>
               <label className={labelClass}>Client name</label>
               <input value={name} onChange={(e) => handleNameChange(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !creating && name.trim()) handleCreate(); }} placeholder="e.g. Paradise Point" className={fieldClass} autoFocus />
+            </div>
+            <div>
+              <label className={labelClass}>Performance sheet tab <span className="text-slate-400 font-normal normal-case tracking-normal">(optional)</span></label>
+              <select value={perfSheetName} onChange={(e) => setPerfSheetName(e.target.value)} className={cn(fieldClass, "appearance-none cursor-pointer")}>
+                <option value="">— select if available —</option>
+                {perfSheetOptions.map((o) => (
+                  <option key={o.name} value={o.name}>{o.name}{o.am ? ` (AM: ${o.am})` : ""}</option>
+                ))}
+              </select>
+              <p className="mt-1 text-[11px] text-slate-400">Maps this client to their performance data tab. Can be set later in Settings → Performance.</p>
             </div>
             {createError && <p className="text-[12px] text-red-500">{createError}</p>}
           </>
