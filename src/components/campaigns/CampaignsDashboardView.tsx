@@ -298,19 +298,26 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [range, setRange] = useState<DateRange>("30d");  // default to 30D window
   const [openId, setOpenId] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
     try {
       const res = await fetch(`/api/v1/clients/${clientId}/campaigns`, {
-        headers: { "X-Dashboard-Session": "1" },
+        headers: { "X-Dashboard-Session": "1" }, signal,
       });
       if (res.ok) setData(await res.json());
+    } catch (e) {
+      if (e instanceof Error && e.name === "AbortError") return;
     } finally {
       setLoading(false);
     }
   }, [clientId]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    setData(null); setOpenId(null); setSyncError(null);
+    const ac = new AbortController();
+    load(ac.signal);
+    return () => ac.abort();
+  }, [load]);
 
   async function syncNow() {
     if (!data?.assignment) return;

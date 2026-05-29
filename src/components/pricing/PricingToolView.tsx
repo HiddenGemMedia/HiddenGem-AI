@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Loader2, ChevronDown, ChevronUp } from "lucide-react";
 
 type WindowKey = "30" | "60" | "90";
@@ -83,24 +83,21 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
   const [openRowId, setOpenRowId] = useState<string>("");
   const [detailWindowByRow, setDetailWindowByRow] = useState<Record<string, WindowKey>>({});
 
-  const load = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetch(`/api/v1/clients/${clientId}/pricing`, {
-        headers: { "X-Dashboard-Session": "1" },
-      });
-      const j = await res.json();
-      if (!res.ok) throw new Error(j.error ?? "Failed to load");
-      setProperties(j.properties ?? []);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Failed to load");
-    } finally {
-      setLoading(false);
-    }
+  useEffect(() => {
+    if (!clientId) return;
+    setProperties([]); setError(null); setLoading(true);
+    setOpenRowId(""); setDetailWindowByRow({});
+    const ac = new AbortController();
+    fetch(`/api/v1/clients/${clientId}/pricing`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
+      .then((r) => r.json())
+      .then((j) => {
+        if (!j || j.error) throw new Error(j?.error ?? "Failed to load");
+        setProperties(j.properties ?? []);
+      })
+      .catch((e) => { if (e.name !== "AbortError") setError(e.message); })
+      .finally(() => setLoading(false));
+    return () => ac.abort();
   }, [clientId]);
-
-  useEffect(() => { load(); }, [load]);
 
   const summary = useMemo(() => summaryForWindow(properties, activeWindow), [properties, activeWindow]);
   const avgOccupancy = properties.length > 0 ? Math.round(summary.totalOccupancy / properties.length) : 0;

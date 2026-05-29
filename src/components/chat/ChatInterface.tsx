@@ -121,12 +121,21 @@ export default function ChatInterface({ initialClients }: Props) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingMessage]);
 
-  // Fetch conversations whenever the selected client changes
+  // Batch all per-client checks into one effect — prevents 5 concurrent race conditions
   useEffect(() => {
-    if (!selectedClient) { setConversations([]); return; }
-    fetch(`/api/v1/clients/${selectedClient.id}/conversations`, {
-      headers: { "X-Dashboard-Session": "1" },
-    })
+    const id = selectedClient?.id;
+    if (!id) {
+      setConversations([]);
+      setHasKnowledgeBase(false);
+      setHasEmailData(false);
+      setHasPerformanceData(false);
+      setHasCampaigns(false);
+      return;
+    }
+    const ac = new AbortController();
+    const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
+
+    fetch(`/api/v1/clients/${id}/conversations`, h)
       .then((r) => r.json())
       .then((j) => {
         const convs: Conversation[] = j.conversations ?? [];
@@ -136,68 +145,46 @@ export default function ChatInterface({ initialClients }: Props) {
           if (convs.length > 0) setHistoryOpen(true);
         }
       })
-      .catch(() => setConversations([]));
-  }, [selectedClient]);
+      .catch(() => {});
 
-  // Check if the selected client has any knowledge base documents
-  useEffect(() => {
-    if (!selectedClient) { setHasKnowledgeBase(false); return; }
-    fetch(`/api/v1/clients/${selectedClient.id}/knowledge`, {
-      headers: { "X-Dashboard-Session": "1" },
-    })
+    fetch(`/api/v1/clients/${id}/knowledge`, h)
       .then((r) => r.json())
       .then((j) => {
-        const hasKB = Array.isArray(j.docs) && j.docs.length > 0;
-        setHasKnowledgeBase(hasKB);
-        if (!hasKB) setActiveView((v) => v === "knowledge" ? "chat" : v);
+        const has = Array.isArray(j.docs) && j.docs.length > 0;
+        setHasKnowledgeBase(has);
+        if (!has) setActiveView((v) => v === "knowledge" ? "chat" : v);
       })
-      .catch(() => setHasKnowledgeBase(false));
-  }, [selectedClient]);
+      .catch(() => {});
 
-  // Check if the selected client has email data in Supabase
-  useEffect(() => {
-    if (!selectedClient) { setHasEmailData(false); return; }
-    fetch(`/api/v1/email-performance?tenant_id=${selectedClient.id}`, {
-      headers: { "X-Dashboard-Session": "1" },
-    })
+    fetch(`/api/v1/email-performance?tenant_id=${id}`, h)
       .then((r) => r.json())
       .then((j) => {
         const has = Array.isArray(j.rows) && j.rows.length > 0;
         setHasEmailData(has);
         if (!has) setActiveView((v) => v === "email" ? "chat" : v);
       })
-      .catch(() => setHasEmailData(false));
-  }, [selectedClient]);
+      .catch(() => {});
 
-  // Check if the selected client has performance data in Supabase
-  useEffect(() => {
-    if (!selectedClient) { setHasPerformanceData(false); return; }
-    fetch(`/api/v1/clients/${selectedClient.id}/performance-data`, {
-      headers: { "X-Dashboard-Session": "1" },
-    })
+    fetch(`/api/v1/clients/${id}/performance-data`, h)
       .then((r) => r.json())
       .then((j) => {
         const has = Array.isArray(j.rows) && j.rows.length > 0;
         setHasPerformanceData(has);
         if (!has) setActiveView((v) => v === "performance" ? "chat" : v);
       })
-      .catch(() => setHasPerformanceData(false));
-  }, [selectedClient]);
+      .catch(() => {});
 
-  // Check if the selected client has a Meta Ads account assigned
-  useEffect(() => {
-    if (!selectedClient) { setHasCampaigns(false); return; }
-    fetch(`/api/v1/clients/${selectedClient.id}/campaigns`, {
-      headers: { "X-Dashboard-Session": "1" },
-    })
+    fetch(`/api/v1/clients/${id}/campaigns`, h)
       .then((r) => r.json())
       .then((j) => {
         const has = j.assignment != null;
         setHasCampaigns(has);
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
       })
-      .catch(() => setHasCampaigns(false));
-  }, [selectedClient]);
+      .catch(() => {});
+
+    return () => ac.abort();
+  }, [selectedClient?.id]);
 
   const handleNewConversation = useCallback(() => {
     setSelectedConversationId(null);

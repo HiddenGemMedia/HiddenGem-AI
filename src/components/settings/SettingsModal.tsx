@@ -623,7 +623,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
       {/* Panel */}
       <div
         ref={panelRef}
-        className="relative z-10 w-full max-w-4xl h-full max-h-[92vh] sm:max-h-[700px] flex rounded-2xl overflow-hidden bg-white border border-[var(--border)] shadow-[0_32px_80px_rgba(15,23,42,0.18)] animate-fade-in"
+        className="relative z-10 w-full max-w-[95vw] sm:max-w-4xl h-full max-h-[92vh] sm:max-h-[700px] flex rounded-2xl overflow-hidden bg-white border border-[var(--border)] shadow-[0_32px_80px_rgba(15,23,42,0.18)] animate-fade-in"
       >
         {/* Left sidebar — hidden on mobile during wizard */}
         <div className={cn(

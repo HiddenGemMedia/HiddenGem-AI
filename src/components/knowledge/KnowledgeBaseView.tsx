@@ -27,23 +27,28 @@ export default function KnowledgeBaseView({ clientId, clientName, onDocsChange }
   const [loading, setLoading] = useState(true);
   const [err, setErr] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setErr(null);
     try {
-      const r = await fetch(`/api/v1/clients/${clientId}/knowledge`, { headers: { "X-Dashboard-Session": "1" } });
+      const r = await fetch(`/api/v1/clients/${clientId}/knowledge`, { headers: { "X-Dashboard-Session": "1" }, signal });
       const j = await r.json();
       if (!r.ok) throw new Error(j.error);
       const loaded: KDoc[] = j.docs ?? [];
       setDocs(loaded);
       onDocsChange?.(loaded.length);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : "Failed to load");
+      if (e instanceof Error && e.name !== "AbortError") setErr(e.message);
     } finally {
       setLoading(false);
     }
   }, [clientId, onDocsChange]);
 
-  useEffect(() => { load(); }, [load]);
+  useEffect(() => {
+    const ac = new AbortController();
+    setDocs([]); setErr(null);
+    load(ac.signal);
+    return () => ac.abort();
+  }, [load]);
 
   // Poll while any doc is still processing/pending
   useEffect(() => {

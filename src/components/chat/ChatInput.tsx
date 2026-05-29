@@ -43,14 +43,16 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
 
   function addFiles(files: FileList) {
     const next: AttachedFile[] = [];
+    const skipped: string[] = [];
     for (const file of Array.from(files)) {
-      if (file.size > MAX_MB * 1024 * 1024) continue;
+      if (file.size > MAX_MB * 1024 * 1024) { skipped.push(file.name); continue; }
       next.push({
         file,
         preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : undefined,
       });
     }
-    setAttachments((prev) => [...prev, ...next]);
+    if (skipped.length > 0) alert(`File${skipped.length > 1 ? "s" : ""} too large (max ${MAX_MB}MB): ${skipped.join(", ")}`);
+    if (next.length > 0) setAttachments((prev) => [...prev, ...next]);
   }
 
   function remove(i: number) {

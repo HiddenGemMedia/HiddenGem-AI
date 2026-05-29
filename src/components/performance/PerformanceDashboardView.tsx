@@ -528,12 +528,15 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const [selectedMonth, setSelectedMonth] = useState("All");
 
   useEffect(() => {
+    setRows([]); setSelectedMonth("All"); setLoading(true);
     if (!clientId) { setLoading(false); return; }
-    fetch(`/api/v1/clients/${clientId}/performance-data`, { headers: { "X-Dashboard-Session": "1" } })
+    const ac = new AbortController();
+    fetch(`/api/v1/clients/${clientId}/performance-data`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
       .then((r) => r.json())
       .then((j) => { setRows(j.rows ?? []); })
       .catch(() => {})
       .finally(() => setLoading(false));
+    return () => ac.abort();
   }, [clientId]);
 
   const monthOptions = useMemo(() => ["All", ...rows.map((r) => monthLabel(r.month_date))], [rows]);

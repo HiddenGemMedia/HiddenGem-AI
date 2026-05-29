@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import {
   Gem,
   MessageSquare,
@@ -58,6 +58,7 @@ export default function ConversationSidebar({
   onFilterApply: _onFilterApply,
 }: Props) {
   const [helpOpen, setHelpOpen] = useState(false);
+  const helpCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [helpType, setHelpType] = useState<"ticket" | "feedback">("ticket");
   const [helpSubject, setHelpSubject] = useState("");
   const [helpMessage, setHelpMessage] = useState("");
@@ -84,6 +85,7 @@ export default function ConversationSidebar({
     window.location.href = `mailto:leshan@hiddengem.media?subject=${subject}&body=${body}`;
     setHelpSent(true);
     setHelpSending(false);
+    helpCloseTimer.current = setTimeout(() => setHelpOpen(false), 3000);
   }
 
 

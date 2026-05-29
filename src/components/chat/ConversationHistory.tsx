@@ -1,5 +1,6 @@
 "use client";
 
+import { useMemo } from "react";
 import { Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "./ChatInterface";
@@ -63,7 +64,7 @@ export default function ConversationHistory({
   onSelect,
   onNew,
 }: Props) {
-  const groups = groupConversations(conversations);
+  const groups = useMemo(() => groupConversations(conversations), [conversations]);
 
   return (
     <aside

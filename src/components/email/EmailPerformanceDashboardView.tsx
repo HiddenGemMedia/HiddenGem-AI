@@ -236,20 +236,21 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
   const [fetchErr, setFetchErr] = useState<string | null>(null);
 
   useEffect(() => {
-    // Prefer Supabase (fast, AI-accessible) when client is mapped
+    setAllRows(SEED_ROWS); setFetchErr(null); setLoading(true);
+    const ac = new AbortController();
     const url = clientId
       ? `/api/v1/email-performance?tenant_id=${clientId}`
       : "/api/v1/email-performance";
-    fetch(url, { headers: { "X-Dashboard-Session": "1" } })
+    fetch(url, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
       .then((r) => r.json())
       .then((j) => {
         if (j.error) throw new Error(j.error);
-        // When reading from Supabase, inject the sheet client name so matching works
         const rows = (j.rows ?? []).map((r: Row) => ({ ...r, client: emailSheetClient ?? clientName }));
         setAllRows(rows.length > 0 ? rows : SEED_ROWS);
       })
-      .catch((e) => setFetchErr(e.message))
+      .catch((e) => { if (e.name !== "AbortError") setFetchErr(e.message); })
       .finally(() => setLoading(false));
+    return () => ac.abort();
   }, [clientId, clientName, emailSheetClient]);
 
   if (loading) {
