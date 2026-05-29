@@ -4,168 +4,154 @@ import { getServiceClient } from "@/lib/supabase/service";
 
 const SHEET_ID = "1VnojM0GKQV7RpAvqmrU3WsEFCkA9bMqU5uOtNu4NZaY";
 
-// Sheet tabs are named after the client — use the name directly
-function csvUrl(sheetName: string) {
-  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&sheet=${encodeURIComponent(sheetName)}`;
+function gvizUrl(sheetName: string) {
+  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
 }
 
-function parseCSVRow(line: string): string[] {
-  const fields: string[] = [];
-  let cur = "";
-  let inQuote = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
-    if (ch === '"') {
-      if (inQuote && line[i + 1] === '"') { cur += '"'; i++; }
-      else { inQuote = !inQuote; }
-    } else if (ch === "," && !inQuote) {
-      fields.push(cur.trim());
-      cur = "";
-    } else {
-      cur += ch;
-    }
-  }
-  fields.push(cur.trim());
-  return fields;
+// Parse Google's "Date(2025,2,1)" format → "2025-03-01" (month is 0-indexed)
+function parseGvizDate(v: unknown): string | null {
+  if (!v || typeof v !== "string") return null;
+  const m = v.match(/Date\((\d+),(\d+),(\d+)\)/);
+  if (!m) return null;
+  const year = m[1];
+  const month = String(parseInt(m[2]) + 1).padStart(2, "0");
+  const day = m[3].padStart(2, "0");
+  return `${year}-${month}-${day}`;
 }
 
-// Strip $ , % and parse as float. Returns null for empty/unknown
-function parseMoney(s: string): number | null {
-  const clean = s.replace(/[$,\s]/g, "");
-  if (!clean || clean === "?") return null;
-  const v = parseFloat(clean);
-  return isNaN(v) ? null : v;
+function getNum(v: unknown): number | null {
+  if (v == null) return null;
+  if (typeof v === "number") return v;
+  // Some cells come as strings with commas
+  const n = parseFloat(String(v).replace(/[$,%,\s]/g, ""));
+  return isNaN(n) ? null : n;
 }
 
-function parsePct(s: string): number | null {
-  const clean = s.replace(/[%\s]/g, "");
-  if (!clean || clean === "?") return null;
-  const v = parseFloat(clean);
-  return isNaN(v) ? null : v;
-}
-
-function parseInt2(s: string): number | null {
-  const clean = s.replace(/[,\s]/g, "");
-  if (!clean || clean === "?") return null;
-  const v = parseInt(clean, 10);
-  return isNaN(v) ? null : v;
-}
-
-// Parse "March 2025" → "2025-03-01"
-function parseMonthDate(s: string): string | null {
-  const months: Record<string, string> = {
-    january: "01", february: "02", march: "03", april: "04",
-    may: "05", june: "06", july: "07", august: "08",
-    september: "09", october: "10", november: "11", december: "12",
-  };
-  const parts = s.trim().toLowerCase().split(" ");
-  if (parts.length < 2) return null;
-  const month = months[parts[0]];
-  const year = parts[1];
-  if (!month || !year) return null;
-  return `${year}-${month}-01`;
-}
-
-// Column indices (0-based) from the sheet header
+// Columns (0-indexed) in the Paradise Pointe/client tabs
+// Confirmed via gviz tq?tqx=out:json&sheet=NAME
 const COL = {
-  timeline: 1,
-  ly_total: 4, ly_direct: 5, ly_split: 6,
-  total: 7, direct: 8, split: 9,
-  website: 10,
-  // 11-30: retargeting + discovery — SKIPPED per "avoid these metrics"
-  ad_spend: 30, cpf: 31, cpl: 32, cpb: 33,
-  new_leads: 34, ttl_leads: 35, lead_growth: 36,
-  ig_followers: 37, fb_followers: 38, tiktok_followers: 39, ttl_followers: 40, follower_growth: 41,
-  ig_views: 42, fb_views: 43, tiktok_views: 44, total_views: 45, total_view_growth: 46,
-  notes: 47,
+  timeline: 1,            // date
+  ly_total: 4,            // number
+  ly_direct: 5,           // number
+  ly_split: 6,            // decimal (0.29 = 29%)
+  total: 7,               // number
+  direct: 8,              // number
+  split: 9,               // decimal (0.33 = 33%)
+  website: 10,            // number
+  // 11–29: retargeting + discovery — SKIPPED
+  ad_spend: 30,           // number
+  cpf: 31,                // number
+  cpl: 32,                // number
+  cpb: 33,                // number
+  new_leads: 34,          // number
+  ttl_leads: 35,          // number
+  lead_growth: 36,        // number (stored as absolute or percent — keep as-is)
+  ig_followers: 37,       // number
+  fb_followers: 38,       // number
+  tiktok_followers: 39,   // number
+  ttl_followers: 40,      // number
+  follower_growth: 41,    // decimal (0.02 = 2%)
+  ig_views: 42,           // number (may have commas as string)
+  fb_views: 43,           // string with commas
+  tiktok_views: 44,       // string
+  total_views: 45,        // string with commas
+  total_view_growth: 46,  // decimal
+  notes: 47,              // string
 };
+
+function cell(row: { c: ({ v: unknown } | null)[] }, idx: number): unknown {
+  return row.c[idx]?.v ?? null;
+}
 
 export async function POST(req: NextRequest) {
   if (req.headers.get("X-Dashboard-Session") !== "1") {
     return error("UNAUTHORIZED", "Dashboard session required");
   }
 
-  // Accept optional tenant_id to sync just one client, or sync all mapped clients
   let body: { tenant_id?: string } = {};
   try { body = await req.json(); } catch { body = {}; }
 
   const db = getServiceClient();
-  const { data: tenants } = await db
+  const query = db
     .from("tenants")
     .select("id, name, performance_sheet_gid")
     .not("performance_sheet_gid", "is", null)
-    .eq("is_active", true)
-    .then((r) => body.tenant_id
-      ? { ...r, data: r.data?.filter((t) => t.id === body.tenant_id) }
-      : r
-    );
+    .eq("is_active", true);
 
-  if (!tenants?.length) {
-    return error("INTERNAL_ERROR", "No tenants have a performance_sheet_gid configured. Set it in Settings → Performance tab first.");
+  const { data: tenants } = await query;
+  const filtered = body.tenant_id
+    ? (tenants ?? []).filter((t) => t.id === body.tenant_id)
+    : tenants ?? [];
+
+  if (!filtered.length) {
+    return error("INTERNAL_ERROR", "No tenants have a performance sheet configured. Set it in Settings → Performance tab first.");
   }
 
   const now = new Date().toISOString();
   let totalInserted = 0;
   const results: { name: string; rows: number; error?: string }[] = [];
 
-  for (const tenant of tenants) {
+  for (const tenant of filtered) {
     try {
-      const res = await fetch(csvUrl(tenant.performance_sheet_gid!), { cache: "no-store" }); // performance_sheet_gid stores the tab name
+      const res = await fetch(gvizUrl(tenant.performance_sheet_gid!), { cache: "no-store" });
       if (!res.ok) throw new Error(`Sheet fetch failed: HTTP ${res.status}`);
-      const csv = await res.text();
-      const lines = csv.split("\n").map((l) => l.replace(/\r$/, ""));
+      const text = await res.text();
 
-      // Row 0 = header, data from row 1
-      const rows = [];
-      for (let i = 1; i < lines.length; i++) {
-        const cols = parseCSVRow(lines[i]);
-        if (cols.length < 10) continue;
-        const timeline = cols[COL.timeline]?.trim();
-        if (!timeline) continue;
-        const monthDate = parseMonthDate(timeline);
+      // Strip JSONP wrapper: /*O_o*/\ngoogle.visualization.Query.setResponse({...});
+      const json = JSON.parse(text.replace(/^[^(]+\(/, "").replace(/\);\s*$/, ""));
+      const rows: { c: ({ v: unknown } | null)[] }[] = json?.table?.rows ?? [];
+
+      if (!rows.length) throw new Error("Sheet returned 0 rows — check that the tab name matches exactly.");
+
+      const upsertRows = [];
+      for (const row of rows) {
+        if (!row.c || row.c.length < 10) continue;
+        const rawDate = cell(row, COL.timeline);
+        const monthDate = parseGvizDate(rawDate);
         if (!monthDate) continue;
 
-        rows.push({
+        upsertRows.push({
           tenant_id: tenant.id,
           month_date: monthDate,
-          ly_total_booking_revenue: parseMoney(cols[COL.ly_total] ?? ""),
-          ly_direct_booking_revenue: parseMoney(cols[COL.ly_direct] ?? ""),
-          ly_direct_booking_split_pct: parsePct(cols[COL.ly_split] ?? ""),
-          total_booking_revenue: parseMoney(cols[COL.total] ?? ""),
-          direct_booking_revenue: parseMoney(cols[COL.direct] ?? ""),
-          direct_booking_split_pct: parsePct(cols[COL.split] ?? ""),
-          website_traffic: parseInt2(cols[COL.website] ?? ""),
-          ad_spend: parseMoney(cols[COL.ad_spend] ?? ""),
-          cost_per_follower: parseMoney(cols[COL.cpf] ?? ""),
-          cost_per_lead: parseMoney(cols[COL.cpl] ?? ""),
-          cost_per_booking: parseMoney(cols[COL.cpb] ?? ""),
-          new_leads: parseInt2(cols[COL.new_leads] ?? ""),
-          ttl_leads: parseInt2(cols[COL.ttl_leads] ?? ""),
-          lead_growth_pct: parsePct(cols[COL.lead_growth] ?? ""),
-          ig_followers: parseInt2(cols[COL.ig_followers] ?? ""),
-          fb_followers: parseInt2(cols[COL.fb_followers] ?? ""),
-          tiktok_followers: parseInt2(cols[COL.tiktok_followers] ?? ""),
-          ttl_followers: parseInt2(cols[COL.ttl_followers] ?? ""),
-          follower_growth_pct: parsePct(cols[COL.follower_growth] ?? ""),
-          ig_views: parseInt2(cols[COL.ig_views] ?? ""),
-          fb_views: parseInt2(cols[COL.fb_views] ?? ""),
-          tiktok_views: parseInt2(cols[COL.tiktok_views] ?? ""),
-          total_views: parseInt2(cols[COL.total_views] ?? ""),
-          total_view_growth: parsePct(cols[COL.total_view_growth] ?? ""),
-          notes: cols[COL.notes]?.trim() || null,
+          ly_total_booking_revenue: getNum(cell(row, COL.ly_total)),
+          ly_direct_booking_revenue: getNum(cell(row, COL.ly_direct)),
+          // stored as decimal (0.29) → multiply by 100 for percentage
+          ly_direct_booking_split_pct: getNum(cell(row, COL.ly_split)) != null ? (getNum(cell(row, COL.ly_split))! * 100) : null,
+          total_booking_revenue: getNum(cell(row, COL.total)),
+          direct_booking_revenue: getNum(cell(row, COL.direct)),
+          direct_booking_split_pct: getNum(cell(row, COL.split)) != null ? (getNum(cell(row, COL.split))! * 100) : null,
+          website_traffic: getNum(cell(row, COL.website)),
+          ad_spend: getNum(cell(row, COL.ad_spend)),
+          cost_per_follower: getNum(cell(row, COL.cpf)),
+          cost_per_lead: getNum(cell(row, COL.cpl)),
+          cost_per_booking: getNum(cell(row, COL.cpb)),
+          new_leads: getNum(cell(row, COL.new_leads)),
+          ttl_leads: getNum(cell(row, COL.ttl_leads)),
+          lead_growth_pct: getNum(cell(row, COL.lead_growth)),
+          ig_followers: getNum(cell(row, COL.ig_followers)),
+          fb_followers: getNum(cell(row, COL.fb_followers)),
+          tiktok_followers: getNum(cell(row, COL.tiktok_followers)),
+          ttl_followers: getNum(cell(row, COL.ttl_followers)),
+          follower_growth_pct: getNum(cell(row, COL.follower_growth)) != null ? (getNum(cell(row, COL.follower_growth))! * 100) : null,
+          ig_views: getNum(cell(row, COL.ig_views)),
+          fb_views: getNum(cell(row, COL.fb_views)),
+          tiktok_views: getNum(cell(row, COL.tiktok_views)),
+          total_views: getNum(cell(row, COL.total_views)),
+          total_view_growth: getNum(cell(row, COL.total_view_growth)) != null ? (getNum(cell(row, COL.total_view_growth))! * 100) : null,
+          notes: cell(row, COL.notes) ? String(cell(row, COL.notes)) : null,
           synced_at: now,
         });
       }
 
-      if (rows.length > 0) {
+      if (upsertRows.length > 0) {
         const { error: upsertErr } = await db
           .from("monthly_performance")
-          .upsert(rows, { onConflict: "tenant_id,month_date" });
+          .upsert(upsertRows, { onConflict: "tenant_id,month_date" });
         if (upsertErr) throw new Error(upsertErr.message);
       }
 
-      totalInserted += rows.length;
-      results.push({ name: tenant.name, rows: rows.length });
+      totalInserted += upsertRows.length;
+      results.push({ name: tenant.name, rows: upsertRows.length });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       results.push({ name: tenant.name, rows: 0, error: msg });
