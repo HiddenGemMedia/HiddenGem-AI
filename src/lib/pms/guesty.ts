@@ -192,21 +192,24 @@ export class GuestyAdapter implements PMSAdapter {
 
   private async getAll<T>(path: string, params: Record<string, string> = {}): Promise<T[]> {
     const PAGE = 100;
-    let skip = 0;
-    const all: T[] = [];
-    while (true) {
-      const data = await this.get<{ results: T[]; count: number }>(path, {
-        ...params,
-        limit: String(PAGE),
-        skip: String(skip),
-      });
-      const results = data.results ?? [];
-      all.push(...results);
-      if (all.length >= data.count || results.length < PAGE) break;
-      skip += PAGE;
-      await new Promise((r) => setTimeout(r, 150));
-    }
-    return all;
+    // First page — also tells us the total count
+    const first = await this.get<{ results: T[]; count: number }>(path, {
+      ...params, limit: String(PAGE), skip: "0",
+    });
+    const total = first.count ?? 0;
+    const all: T[] = [...(first.results ?? [])];
+    if (all.length >= total || all.length < PAGE) return all;
+
+    // Fetch remaining pages in parallel (Guesty allows ~100 req/min, we stay well under)
+    const pages = Math.ceil((total - PAGE) / PAGE);
+    const rest = await Promise.all(
+      Array.from({ length: pages }, (_, i) =>
+        this.get<{ results: T[] }>(path, {
+          ...params, limit: String(PAGE), skip: String((i + 1) * PAGE),
+        }).then((d) => d.results ?? [])
+      )
+    );
+    return all.concat(...rest);
   }
 
   async testConnection() {
