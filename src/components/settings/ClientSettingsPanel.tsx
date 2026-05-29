@@ -26,7 +26,7 @@ function toSlug(n: string) { return n.toLowerCase().replace(/[^a-z0-9\s-]/g, "")
 function formatDate(d: string | null) { return d ? new Date(d).toLocaleDateString("en-AU", { day: "numeric", month: "short", year: "numeric" }) : null; }
 function formatDateTime(d: string | null) { return d ? new Date(d).toLocaleString("en-AU", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : null; }
 
-type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences" | "email" | "api-keys";
+type Tab = "general" | "knowledge" | "pms" | "meta" | "ghl" | "performance" | "audiences" | "email";
 const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "general",            label: "General",           icon: Settings },
   { id: "knowledge",          label: "Knowledge Base",    icon: BookOpen },
@@ -36,7 +36,6 @@ const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "performance",        label: "Performance",       icon: BarChart2 },
   { id: "email",              label: "Email",             icon: Mail },
   { id: "audiences",          label: "Audiences",         icon: Users },
-  { id: "api-keys",           label: "API Keys",          icon: Key },
 ];
 
 const field = "w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
@@ -1540,7 +1539,6 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
           {activeTab === "performance"          && <PerformanceTab clientId={client.id} currentSheetGid={client.performance_sheet_gid} />}
           {activeTab === "email"               && <EmailTab clientId={client.id} currentSheetClient={client.email_sheet_client} />}
           {activeTab === "audiences"            && <AudiencesTab />}
-          {activeTab === "api-keys"             && <ApiKeysTab clientId={client.id} />}
         </div>
       </div>
     </div>
