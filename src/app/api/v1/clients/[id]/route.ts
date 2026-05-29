@@ -56,7 +56,7 @@ export async function DELETE(
   const { data: props } = await db.from("pms_properties").select("id").eq("tenant_id", id);
   if (props?.length) {
     await db.from("pms_bookings").delete().in("property_id", props.map((p) => p.id));
-    await db.from("pms_reviews").delete().in("property_external_id", props.map((p) => p.id)).eq("tenant_id", id);
+    await db.from("pms_reviews").delete().in("property_id", props.map((p) => p.id));
   }
   await db.from("pms_bookings").delete().eq("tenant_id", id);
   await db.from("pms_reviews").delete().eq("tenant_id", id);

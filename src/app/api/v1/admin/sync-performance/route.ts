@@ -101,14 +101,15 @@ export async function POST(req: NextRequest) {
       const json = JSON.parse(text.replace(/^[^(]+\(/, "").replace(/\);\s*$/, ""));
       const rows: { c: ({ v: unknown } | null)[] }[] = json?.table?.rows ?? [];
 
-      if (!rows.length) throw new Error("Sheet returned 0 rows — check that the tab name matches exactly.");
+      if (!rows.length) throw new Error(`Sheet returned 0 data rows for "${tenant.performance_sheet_gid}" — verify the tab name matches exactly in the Google Sheet.`);
 
       const upsertRows = [];
+      const skipped: string[] = [];
       for (const row of rows) {
-        if (!row.c || row.c.length < 10) continue;
+        if (!row.c || row.c.length < 10) { skipped.push("short-row"); continue; }
         const rawDate = cell(row, COL.timeline);
         const monthDate = parseGvizDate(rawDate);
-        if (!monthDate) continue;
+        if (!monthDate) { skipped.push(String(rawDate ?? "null")); continue; }
 
         upsertRows.push({
           tenant_id: tenant.id,
@@ -151,7 +152,10 @@ export async function POST(req: NextRequest) {
       }
 
       totalInserted += upsertRows.length;
-      results.push({ name: tenant.name, rows: upsertRows.length });
+      const debug = upsertRows.length === 0 && skipped.length > 0
+        ? `Parsed 0/${rows.length} rows. Skipped dates: ${skipped.slice(0,5).join(", ")}`
+        : undefined;
+      results.push({ name: tenant.name, rows: upsertRows.length, ...(debug ? { error: debug } : {}) });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       results.push({ name: tenant.name, rows: 0, error: msg });
