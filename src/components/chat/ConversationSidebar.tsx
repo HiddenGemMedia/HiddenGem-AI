@@ -31,6 +31,7 @@ type Props = {
   hasKnowledgeBase?: boolean;
   hasCampaigns?: boolean;
   hasEmailData?: boolean;
+  hasPerformanceData?: boolean;
   onFilterApply?: (month: number, year: number) => void;
 };
 
@@ -53,6 +54,7 @@ export default function ConversationSidebar({
   hasKnowledgeBase = false,
   hasCampaigns = false,
   hasEmailData = false,
+  hasPerformanceData = false,
   onFilterApply: _onFilterApply,
 }: Props) {
   const [helpOpen, setHelpOpen] = useState(false);
@@ -152,6 +154,7 @@ export default function ConversationSidebar({
             if (item.view === "knowledge" && !hasKnowledgeBase) return false;
             if (item.view === "campaigns" && !hasCampaigns) return false;
             if (item.view === "email" && !hasEmailData) return false;
+            if (item.view === "performance" && !hasPerformanceData) return false;
             return true;
           }).map((item) => {
             const isInteractive = "view" in item;
