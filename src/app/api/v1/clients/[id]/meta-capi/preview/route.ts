@@ -1,0 +1,127 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceClient } from "@/lib/supabase/service";
+
+function isDashboard(req: NextRequest) {
+  return req.headers.get("X-Dashboard-Session") === "1";
+}
+
+function extractGuestData(raw: Record<string, unknown>) {
+  const guest = (raw.guest ?? {}) as Record<string, unknown>;
+  const email = String(raw.email ?? raw.guestEmail ?? guest.email ?? "").trim() || null;
+  const rawPhone = String(guest.phone ?? raw.phone ?? raw.guestPhone ?? "").trim();
+  const phone = rawPhone.replace(/\D/g, "") || null;
+  const name = String(
+    guest.fullName ?? [guest.firstName, guest.lastName].filter(Boolean).join(" ") ??
+    raw.guestName ?? raw._guestName ?? ""
+  ).trim() || null;
+  const reservationDateRaw = raw.reservationDate ?? raw.createdAt ?? raw.insertedOn ?? null;
+  const reservationTs = reservationDateRaw
+    ? Math.floor(new Date(String(reservationDateRaw)).getTime() / 1000)
+    : null;
+  return { email, phone, name, reservationTs };
+}
+
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    const { id } = await params;
+    const db = getServiceClient();
+
+    const { data: assignment } = await db
+      .from("meta_client_assignments")
+      .select("pixel_id, capi_last_sent_at")
+      .eq("tenant_id", id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (!assignment?.pixel_id) {
+      return NextResponse.json({ error: "No Pixel ID configured" }, { status: 400 });
+    }
+
+    const { data: bookings } = await db
+      .from("pms_bookings")
+      .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
+      .eq("tenant_id", id)
+      .in("status", ["confirmed", "checked_in", "checked_out"])
+      .is("capi_sent_at", null)
+      .not("total_revenue", "is", null)
+      .gt("total_revenue", 0)
+      .order("check_in", { ascending: false })
+      .limit(100);
+
+    const { data: ghlContacts } = await db
+      .from("client_contacts")
+      .select("phone, email, name")
+      .eq("tenant_id", id)
+      .not("ghl_contact_id", "is", null);
+
+    const phoneMap = new Map<string, { email: string | null; name: string | null }>();
+    const nameMap  = new Map<string, { email: string | null; phone: string | null }>();
+    for (const c of ghlContacts ?? []) {
+      const p = c.phone ? String(c.phone).replace(/\D/g, "") : "";
+      const n = c.name  ? String(c.name).trim().toLowerCase().replace(/\s+/g, " ") : "";
+      if (p) phoneMap.set(p, { email: c.email, name: c.name });
+      if (n) nameMap.set(n, { email: c.email, phone: p });
+    }
+
+    const now = Math.floor(Date.now() / 1000);
+
+    const preview = (bookings ?? []).map((b) => {
+      const raw = (b.raw_data ?? {}) as Record<string, unknown>;
+      const { email, phone, name, reservationTs } = extractGuestData(raw);
+      const propertyName = (b.property as { name?: string } | null)?.name ?? "";
+
+      const phoneMatch = phone ? phoneMap.get(phone) : null;
+      const guestNameNorm = name ? name.toLowerCase().replace(/\s+/g, " ") : "";
+      const nameMatch = (!phoneMatch && guestNameNorm) ? nameMap.get(guestNameNorm) : null;
+      const ghlMatch = phoneMatch ?? nameMatch ?? null;
+
+      const enrichedEmail = email || ghlMatch?.email || null;
+      const enrichedPhone = phone || nameMatch?.phone || null;
+      const matchedVia = phoneMatch ? "phone" : nameMatch ? "name" : null;
+
+      const eventTime = reservationTs ?? (b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : now);
+
+      const signals: string[] = [];
+      if (enrichedEmail) signals.push("email");
+      if (enrichedPhone) signals.push("phone");
+      if (name)          signals.push("first_name");
+
+      return {
+        booking_id:    b.external_id,
+        property:      propertyName,
+        check_in:      b.check_in,
+        check_out:     b.check_out,
+        revenue:       b.total_revenue,
+        status:        b.status,
+        event_time:    new Date(eventTime * 1000).toISOString(),
+        guest: {
+          name:          name ?? "Unknown",
+          email_found:   !!enrichedEmail,
+          phone_found:   !!enrichedPhone,
+          ghl_match:     matchedVia,
+          email_preview: enrichedEmail ? `${enrichedEmail.slice(0, 3)}***@${enrichedEmail.split("@")[1]}` : null,
+          phone_preview: enrichedPhone ? `***${enrichedPhone.slice(-4)}` : null,
+        },
+        signals_to_send: signals,
+        match_quality: signals.includes("email") && signals.includes("phone")
+          ? "high" : signals.length > 0 ? "medium" : "none",
+      };
+    });
+
+    return NextResponse.json({
+      pixel_id: assignment.pixel_id,
+      last_sent: assignment.capi_last_sent_at,
+      pending_count: preview.length,
+      match_summary: {
+        high:   preview.filter(p => p.match_quality === "high").length,
+        medium: preview.filter(p => p.match_quality === "medium").length,
+        none:   preview.filter(p => p.match_quality === "none").length,
+      },
+      events: preview,
+    });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}
