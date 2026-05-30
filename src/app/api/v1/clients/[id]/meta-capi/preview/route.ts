@@ -1,3 +1,4 @@
+import { OTA_PLATFORM_FILTER } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .is("capi_sent_at", null)
       .not("total_revenue", "is", null)
       .gt("total_revenue", 0)
-        .not("platform", "in", "(airbnb2,airbnb,VRBO,Booking.com,HomeAway US,HomeAway CA,Uploaded_vrbo,tripadvisor,expedia)")
+        .not("platform", "in", OTA_PLATFORM_FILTER)
       .order("check_in", { ascending: false });
 
     const [firstPageResult, ghlResult, totalCountResult] = await Promise.all([
@@ -62,7 +63,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         .is("capi_sent_at", null)
         .not("total_revenue", "is", null)
         .gt("total_revenue", 0)
-        .not("platform", "in", "(airbnb2,airbnb,VRBO,Booking.com,HomeAway US,HomeAway CA,Uploaded_vrbo,tripadvisor,expedia)"),
+        .not("platform", "in", OTA_PLATFORM_FILTER),
     ]);
 
     // Fetch remaining pages (if total > 1000) — now with GHL contacts already loaded
