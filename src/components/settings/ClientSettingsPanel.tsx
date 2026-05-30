@@ -483,7 +483,7 @@ type MetaStatus = {
   token_expires_at?: string | null;
   accounts: Array<{ id: string; name: string }>;
 };
-type MetaAssignment = { ad_account_id: string; account_name: string | null; last_sync_at: string | null; is_active: boolean } | null;
+type MetaAssignment = { ad_account_id: string; account_name: string | null; last_sync_at: string | null; is_active: boolean; pixel_id?: string | null; capi_last_sent_at?: string | null } | null;
 
 function MetaTab({ clientId }: { clientId: string }) {
   const [statusLoading, setStatusLoading] = useState(true);
@@ -493,6 +493,11 @@ function MetaTab({ clientId }: { clientId: string }) {
   const [assigning, setAssigning]         = useState(false);
   const [syncing, setSyncing]             = useState(false);
   const [syncOk, setSyncOk]               = useState(false);
+  const [pixelId, setPixelId]             = useState("");
+  const [savingPixel, setSavingPixel]     = useState(false);
+  const [pixelOk, setPixelOk]             = useState(false);
+  const [capiSyncing, setCapiSyncing]     = useState(false);
+  const [capiResult, setCapiResult]       = useState<string | null>(null);
   const [err, setErr]                     = useState<string | null>(null);
   const [showTokenInput, setShowTokenInput] = useState(false);
   const [systemToken, setSystemToken]       = useState("");
@@ -703,6 +708,65 @@ function MetaTab({ clientId }: { clientId: string }) {
                       <Check size={13} strokeWidth={2.5} /> Sync completed successfully.
                     </div>
                   )}
+
+                  {/* Conversions API */}
+                  <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-3">
+                    <div>
+                      <p className="text-[12px] font-semibold text-slate-700">Meta Conversions API (CAPI)</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Send confirmed bookings from the PMS directly to your Meta Pixel to improve ad attribution and ROAS accuracy.</p>
+                    </div>
+                    <div>
+                      <label className={lbl}>Pixel ID</label>
+                      <div className="flex gap-2">
+                        <input
+                          value={pixelId || assignment.pixel_id || ""}
+                          onChange={(e) => setPixelId(e.target.value)}
+                          placeholder="e.g. 1234567890"
+                          className={cn(field, "flex-1")}
+                        />
+                        <button
+                          onClick={async () => {
+                            const pid = pixelId || assignment.pixel_id || "";
+                            if (!pid) return;
+                            setSavingPixel(true);
+                            const r = await fetch(`/api/v1/meta-ads/assign`, {
+                              method: "POST",
+                              headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+                              body: JSON.stringify({ tenant_id: clientId, ad_account_id: assignment.ad_account_id, pixel_id: pid }),
+                            });
+                            if (r.ok) { setPixelOk(true); setAssignment((prev) => prev ? { ...prev, pixel_id: pid } : prev); setTimeout(() => setPixelOk(false), 2000); }
+                            setSavingPixel(false);
+                          }}
+                          disabled={savingPixel}
+                          className={cn(btn, "text-[12px] flex-shrink-0")}
+                        >
+                          {savingPixel ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
+                          {pixelOk ? "Saved!" : "Save"}
+                        </button>
+                      </div>
+                    </div>
+                    {(assignment.pixel_id || pixelId) && (
+                      <div className="flex items-center gap-3 flex-wrap">
+                        <button
+                          onClick={async () => {
+                            setCapiSyncing(true); setCapiResult(null);
+                            const r = await fetch(`/api/v1/clients/${clientId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
+                            const j = await r.json();
+                            if (r.ok) setCapiResult(`✓ ${j.sent} booking events sent to Meta`);
+                            else setCapiResult(`Error: ${j.error}`);
+                            setCapiSyncing(false);
+                          }}
+                          disabled={capiSyncing}
+                          className={cn(btn, "text-[12px]")}
+                        >
+                          {capiSyncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
+                          {capiSyncing ? "Sending…" : "Send bookings to CAPI"}
+                        </button>
+                        {assignment.capi_last_sent_at && <span className="text-[11px] text-slate-400">Last sent: {formatDateTime(assignment.capi_last_sent_at)}</span>}
+                      </div>
+                    )}
+                    {capiResult && <p className={cn("text-[12px] font-medium", capiResult.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{capiResult}</p>}
+                  </div>
                 </div>
               ) : (
                 <div className="space-y-3">

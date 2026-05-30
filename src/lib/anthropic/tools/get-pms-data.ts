@@ -68,7 +68,7 @@ export async function executeGetPmsData(
 
       // Supabase has a server-side max_rows cap (usually 1000). Paginate in batches to get all bookings.
       const PAGE = 1000;
-      const allBookings: { total_revenue: number | null; check_in: string; platform: string | null }[] = [];
+      const allBookings: { total_revenue: number | null; check_in: string | null; platform: string | null }[] = [];
       let offset = 0;
 
       while (true) {

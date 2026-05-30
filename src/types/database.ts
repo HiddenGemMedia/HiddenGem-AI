@@ -893,28 +893,34 @@ export type Database = {
         Row: {
           account_name: string | null
           ad_account_id: string
+          capi_last_sent_at: string | null
           created_at: string | null
           id: string
           is_active: boolean | null
           last_sync_at: string | null
+          pixel_id: string | null
           tenant_id: string
         }
         Insert: {
           account_name?: string | null
           ad_account_id: string
+          capi_last_sent_at?: string | null
           created_at?: string | null
           id?: string
           is_active?: boolean | null
           last_sync_at?: string | null
+          pixel_id?: string | null
           tenant_id: string
         }
         Update: {
           account_name?: string | null
           ad_account_id?: string
+          capi_last_sent_at?: string | null
           created_at?: string | null
           id?: string
           is_active?: boolean | null
           last_sync_at?: string | null
+          pixel_id?: string | null
           tenant_id?: string
         }
         Relationships: [
@@ -1017,6 +1023,7 @@ export type Database = {
       }
       pms_bookings: {
         Row: {
+          capi_sent_at: string | null
           check_in: string | null
           check_out: string | null
           external_id: string
@@ -1031,6 +1038,7 @@ export type Database = {
           total_revenue: number | null
         }
         Insert: {
+          capi_sent_at?: string | null
           check_in?: string | null
           check_out?: string | null
           external_id: string
@@ -1046,6 +1054,7 @@ export type Database = {
         }
         Update: {
           check_in?: string | null
+          capi_sent_at?: string | null
           check_out?: string | null
           external_id?: string
           guests?: number | null

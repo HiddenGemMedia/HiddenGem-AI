@@ -20,7 +20,7 @@ export async function GET(req: NextRequest) {
   const db = getServiceClient();
   const { data } = await db
     .from("meta_client_assignments")
-    .select("ad_account_id, account_name, last_sync_at, is_active")
+    .select("ad_account_id, account_name, last_sync_at, is_active, pixel_id, capi_last_sent_at")
     .eq("tenant_id", tenantId)
     .maybeSingle();
 
@@ -35,7 +35,7 @@ export async function POST(req: NextRequest) {
     if (!auth) return error("UNAUTHORIZED", "Invalid or missing API key");
   }
 
-  let body: { tenant_id?: string; ad_account_id?: string; account_name?: string };
+  let body: { tenant_id?: string; ad_account_id?: string; account_name?: string; pixel_id?: string };
   try {
     body = await req.json();
   } catch {
@@ -55,6 +55,7 @@ export async function POST(req: NextRequest) {
         ad_account_id: body.ad_account_id,
         account_name: body.account_name ?? null,
         is_active: true,
+        ...(body.pixel_id !== undefined ? { pixel_id: body.pixel_id } : {}),
       },
       { onConflict: "tenant_id" }
     )
