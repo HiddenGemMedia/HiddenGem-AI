@@ -72,7 +72,8 @@ export default async function handler(req: Request) {
       const { data: storedProps } = await db
         .from("pms_properties")
         .select("id, external_id")
-        .eq("tenant_id", tenantId);
+        .eq("tenant_id", tenantId)
+        .limit(5000);
       const propIdMap: Record<string, string> = Object.fromEntries(
         (storedProps ?? []).map((p: { id: string; external_id: string }) => [p.external_id, p.id])
       );
@@ -89,6 +90,11 @@ export default async function handler(req: Request) {
       console.log(`[pms-sync-bg] ${conn.provider} ${conn.id} — fetched ${bookings.length} bookings`);
 
       if (bookings.length > 0) {
+        const unmatched = bookings.filter((b) => !propIdMap[b.propertyExternalId]);
+        if (unmatched.length > 0) {
+          const sample = [...new Set(unmatched.slice(0, 5).map((b) => b.propertyExternalId))];
+          console.warn(`[pms-sync-bg] ${conn.provider} — ${unmatched.length}/${bookings.length} bookings have unmatched propertyExternalId. Sample: ${sample.join(", ")}`);
+        }
         const bookingRows = bookings
           .filter((b) => propIdMap[b.propertyExternalId])
           .map((b) => ({

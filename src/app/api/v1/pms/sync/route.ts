@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
             }
             totalProperties += properties.length;
           }
-          const { data: storedProps } = await db.from("pms_properties").select("id, external_id").eq("tenant_id", tenantId);
+          const { data: storedProps } = await db.from("pms_properties").select("id, external_id").eq("tenant_id", tenantId).limit(5000);
           const propIdMap: Record<string, string> = Object.fromEntries((storedProps ?? []).map((p) => [p.external_id, p.id]));
           const syncNow = new Date();
           const from3m = new Date(syncNow); from3m.setMonth(from3m.getMonth() - 3);
