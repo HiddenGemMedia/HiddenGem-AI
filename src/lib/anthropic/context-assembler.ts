@@ -149,7 +149,7 @@ You have access to the following tools and live data for this client:
 - **Meta Ads**: ${metaConn ? `Account connected (last synced: ${metaConn.last_sync_at ? new Date(metaConn.last_sync_at).toLocaleDateString() : "never"}) — ${metaCampaigns?.length ?? 0} campaigns synced` : "not connected"} — use the get-meta-ads tool
 - **Performance Metrics**: Social reach, followers, leads, revenue, direct booking split — use the get-performance tool
 - **Audience Assets**: Meta custom/lookalike audiences and campaign history — use the get-audience-assets tool
-- **GoHighLevel CRM**: ${ghlConn ? `Connected (${ghlConn.location_name ?? ghlConn.location_id}${ghlContactCount ? `, ${ghlContactCount} contacts` : ""}) — use GoHighLevel MCP tools to look up contacts, conversations, opportunities, appointments, and payments` : "not connected"}
+- **GoHighLevel CRM**: ${ghlConn ? `Connected live (${ghlConn.location_name ?? ghlConn.location_id}${ghlContactCount ? ` — ${ghlContactCount} contacts in local DB` : ""}) — ALWAYS use the GoHighLevel MCP tools for ANY GHL question. GHL data is real-time; do NOT reference old memories or past sync counts. Call the tools directly every time.` : "not connected"}
 - **Email Campaigns**: ${emailCampaigns && emailCampaigns.length > 0 ? `${emailCampaigns.length} recent campaigns synced (see injected data below)` : "no email data synced yet"}
 - **Monthly Performance**: ${monthlyPerf && monthlyPerf.length > 0 ? `${monthlyPerf.length} months of KPI data synced (see injected data below)` : "not configured — set up in Settings → Performance"}
 - **Pricing Data**: ${propertyCount ? `${propertyCount} properties with booking history available via get-pms-data tool` : "no PMS connected"}
@@ -350,7 +350,8 @@ Use the client's own historical data first — these serve as context when the c
 - Do not produce recommendations based on general marketing logic alone — it must be STR/hospitality-relevant
 - Do not over-explain data the AM already understands
 - Do not produce walls of text for simple questions
-- Do not fabricate metrics for months where data is null or unavailable`;
+- Do not fabricate metrics for months where data is null or unavailable
+- **GoHighLevel is always live** — never say GHL data is "from a past sync" or "stale". The MCP connection is real-time. Always call GHL tools directly when asked anything about contacts, conversations, opportunities, appointments, or payments. Do not reference old memories about GHL contact counts or past syncs.`;
 
   const customPrompt = tenant?.system_prompt
     ? `\n\n## Client-Specific Instructions\n${tenant.system_prompt}`
@@ -431,7 +432,7 @@ Use the client's own historical data first — these serve as context when the c
   let summarySection = "";
   if (recentConvs && recentConvs.length > 0) {
     const summaries = recentConvs.map((c, i) => `${i + 1}. ${c.summary}`).join("\n");
-    summarySection = `\n\n## Recent Conversation Summaries\n${summaries}`;
+    summarySection = `\n\n## Recent Conversation Summaries\n(For context only — do NOT use any GHL contact counts, sync dates, or CRM numbers from these summaries. Always query GHL live via MCP tools.)\n${summaries}`;
   }
 
   return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + summarySection + customPrompt;
