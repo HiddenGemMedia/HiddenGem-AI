@@ -50,38 +50,10 @@ function isMcpConnectionError(err: unknown): boolean {
     msg.includes("mcp server") || msg.includes("MCP server");
 }
 
-async function getGhlMcpServer(tenantId: string): Promise<BetaRequestMCPServerURLDefinition | null> {
-  try {
-    const db = getServiceClient();
-    const { data } = await db
-      .from("ghl_connections")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (!data) return null;
-
-    const siteUrl = process.env.URL ?? process.env.NEXT_PUBLIC_SITE_URL;
-    // Fall back to ANTHROPIC_API_KEY as internal secret — always present
-    const internalSecret = process.env.CRON_SECRET ?? process.env.ANTHROPIC_API_KEY;
-
-    if (!siteUrl) {
-      console.warn("[ghl-mcp] Skipping GHL MCP: URL / NEXT_PUBLIC_SITE_URL is not set");
-      return null;
-    }
-    if (!internalSecret) {
-      console.warn("[ghl-mcp] Skipping GHL MCP: no internal secret available");
-      return null;
-    }
-
-    // GHL tokens are permanent and do not expire — no liveness check needed.
-    // If the token is invalid the MCP call will fail gracefully during the conversation.
-    return {
-      type: "url",
-      name: "gohighlevel",
-      url: `${siteUrl}/api/mcp/ghl/${tenantId}`,
-      authorization_token: internalSecret,
-    };
+// GHL data is served from the local database via the query_ghl_contacts tool.
+// The MCP integration is disabled — it caused 504 timeouts and is unreliable.
+async function getGhlMcpServer(_tenantId: string): Promise<BetaRequestMCPServerURLDefinition | null> {
+  return null; // Always return null — GHL queries use query_ghl_contacts DB tool instead.
   } catch (err) {
     console.error("[ghl-mcp] getGhlMcpServer error:", err);
     return null;
