@@ -60,11 +60,11 @@ function summaryForWindow(properties: PropertyData[], windowKey: WindowKey) {
   return properties.reduce(
     (s, p) => {
       const w = p.windows[windowKey];
-      s.totalOccupancy += w.occupancyRate;
+      s.occupancySum += w.occupancyRate;   // sum of per-property occupancy %; divide by count for avg
       s.totalRevenue += w.totalRevenue;
       return s;
     },
-    { totalOccupancy: 0, totalRevenue: 0 }
+    { occupancySum: 0, totalRevenue: 0 }
   );
 }
 
@@ -100,7 +100,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
   }, [clientId]);
 
   const summary = useMemo(() => summaryForWindow(properties, activeWindow), [properties, activeWindow]);
-  const avgOccupancy = properties.length > 0 ? Math.round(summary.totalOccupancy / properties.length) : 0;
+  const avgOccupancy = properties.length > 0 ? Math.round(summary.occupancySum / properties.length) : 0;
 
   const visibleProperties = useMemo(() => {
     return [...properties]

@@ -154,7 +154,8 @@ export class HostawayAdapter implements PMSAdapter {
 
       return {
         externalId: String(listing.id ?? ""),
-        name: String(listing.name ?? ""),
+        // Prefer internalName/nickname (human-friendly home name) over the raw listing name
+        name: String(listing.internalName ?? listing.nickname ?? listing.name ?? ""),
         address: {
           street: String(listing.address ?? ""),
           city: String(listing.city ?? ""),

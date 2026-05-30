@@ -386,7 +386,8 @@ Use the client's own historical data first — these serve as context when the c
     const totalSpend = metaInsights.reduce((s, r) => s + (r.spend ?? 0), 0);
     const totalClicks = metaInsights.reduce((s, r) => s + (r.clicks ?? 0), 0);
     const totalImpressions = metaInsights.reduce((s, r) => s + (r.impressions ?? 0), 0);
-    const avgRoas = metaInsights.filter((r) => r.roas).reduce((s, r, _, a) => s + (r.roas ?? 0) / a.length, 0);
+    const roasRows = metaInsights.filter((r) => r.roas != null && r.roas > 0);
+    const avgRoas = roasRows.length > 0 ? roasRows.reduce((s, r) => s + r.roas!, 0) / roasRows.length : 0;
     const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions * 100) : 0;
     const campaignList = metaCampaigns?.slice(0, 5).map((c) => `- ${c.name} (${c.status}, ${c.objective})`).join("\n") ?? "";
     metaSection = `\n\n## Meta Ads — Last 30 Days\nSpend: $${totalSpend.toFixed(2)} | Clicks: ${totalClicks.toLocaleString()} | Impressions: ${totalImpressions.toLocaleString()} | Avg CTR: ${avgCtr.toFixed(2)}% | Avg ROAS: ${avgRoas.toFixed(2)}x\n\nActive campaigns:\n${campaignList || "None found"}\n\nUse the get-meta-ads tool for detailed campaign-level or date-range breakdowns.`;

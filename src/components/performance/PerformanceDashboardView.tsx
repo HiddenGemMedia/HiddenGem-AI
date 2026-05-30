@@ -506,12 +506,18 @@ type PerfRow = {
 
 function fmt(v: number | null | undefined, prefix = "", suffix = "", decimals = 0): string {
   if (v == null) return "—";
-  const n = decimals > 0 ? v.toFixed(decimals) : Math.round(v).toLocaleString();
+  // Always use toLocaleString so thousands separators are consistent regardless of decimals
+  const n = v.toLocaleString("en-US", {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals,
+  });
   return `${prefix}${n}${suffix}`;
 }
 function fmtK(v: number | null | undefined): string {
   if (v == null) return "—";
-  return v >= 1000 ? (v / 1000).toFixed(1) + "K" : String(Math.round(v));
+  if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
+  if (v >= 1000) return (v / 1000).toFixed(1) + "K";
+  return Math.round(v).toLocaleString("en-US");
 }
 function monthLabel(d: string): string {
   const dt = new Date(d + "T00:00:00");
