@@ -84,6 +84,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         .is("capi_sent_at", null)
         .not("total_revenue", "is", null)
         .gt("total_revenue", 0)
+        .not("platform", "in", "(airbnb2,airbnb,VRBO,Booking.com,HomeAway US,HomeAway CA,Uploaded_vrbo,tripadvisor,expedia)")
         .order("check_in", { ascending: false })
         .range(offset, offset + 999);
       if (!page?.length) break;
