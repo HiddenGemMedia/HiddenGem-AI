@@ -23,6 +23,9 @@
 [functions."meta-sync"]
   schedule = "0 */4 * * *"
 
+[functions."ghl-sync"]
+  schedule = "0 */4 * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) — override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6
 #                           defaults to claude-opus-4-8 if not set
