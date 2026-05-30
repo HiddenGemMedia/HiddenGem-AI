@@ -177,14 +177,13 @@ export class HostawayAdapter implements PMSAdapter {
   async fetchBookings(params?: BookingQueryParams): Promise<PMSBooking[]> {
     const query: Record<string, string> = { sortOrder: "desc" };
     if (params?.since) {
+      // Delta sync: only reservations modified since last sync (Unix timestamp)
       query.modifiedFrom = String(Math.floor(new Date(params.since).getTime() / 1000));
-    } else {
-      // Full sync: 12 months back to 12 months forward.
-      const from = params?.from ?? new Date(Date.now() - 365 * 86400000).toISOString().split("T")[0];
-      const to   = params?.to   ?? new Date(Date.now() + 365 * 86400000).toISOString().split("T")[0];
-      query.arrivalStartDate = from;
-      query.arrivalEndDate   = to;
     }
+    // Full sync: Hostaway's arrivalStartDate/arrivalEndDate filters are unreliable
+    // across account configurations — fetch all reservations and let the Supabase
+    // upsert + query-layer date filtering handle the window correctly.
+    // For large portfolios this is still fast: Hostaway paginates at 100/req.
 
     const results = await this.getAll<unknown>("/reservations", query);
 
