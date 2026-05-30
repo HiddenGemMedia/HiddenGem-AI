@@ -115,7 +115,7 @@ export async function assembleSystemPrompt(tenantId: string): Promise<string> {
     day: "numeric",
   });
 
-  const basePrompt = `You are the Marketing analyst built into HiddenGem's workspace, currently active for ${tenant?.name ?? "this client"}, managed by HiddenGem Media.
+  const basePrompt = `You are the Marketing analyst built into HiddenGem AI, currently active for ${tenant?.name ?? "this client"}, managed by HiddenGem Media.
 
 Today is ${today}.
 
