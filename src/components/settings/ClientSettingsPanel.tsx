@@ -500,6 +500,15 @@ function MetaTab({ clientId }: { clientId: string }) {
   const [capiResult, setCapiResult]       = useState<string | null>(null);
   const [capiConfirmOpen, setCapiConfirmOpen] = useState(false);
   const [capiConfirmText, setCapiConfirmText] = useState("");
+  const [capiResults, setCapiResults] = useState<null | {
+    pixel_name: string | null;
+    match_quality_score: number | null;
+    last_sent: string | null;
+    our_bookings: { sent: number; pending: number };
+    meta_received_30d: { purchase_count: number; total_value: number };
+    campaigns: Array<{ campaign_name: string; spend: number; attributed_purchases: number; attributed_revenue: number; roas: number }>;
+  }>(null);
+  const [capiResultsLoading, setCapiResultsLoading] = useState(false);
   const [capiPreviewing, setCapiPreviewing] = useState(false);
   const [capiPreview, setCapiPreview]     = useState<null | {
     pending_count: number;
@@ -838,6 +847,71 @@ function MetaTab({ clientId }: { clientId: string }) {
                       </div>
                     )}
                     {capiResult && <p className={cn("text-[12px] font-medium", capiResult.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{capiResult}</p>}
+
+                    {/* Attribution Results */}
+                    <div className="pt-2">
+                      <button
+                        onClick={async () => {
+                          setCapiResultsLoading(true); setCapiResults(null);
+                          const r = await fetch(`/api/v1/clients/${clientId}/meta-capi/results`, { headers: { "X-Dashboard-Session": "1" } });
+                          const j = await r.json();
+                          if (r.ok) setCapiResults(j);
+                          setCapiResultsLoading(false);
+                        }}
+                        disabled={capiResultsLoading}
+                        className="text-[12px] text-[var(--brand)] hover:underline font-medium flex items-center gap-1.5 disabled:opacity-50"
+                      >
+                        {capiResultsLoading ? <Loader2 size={11} className="animate-spin" /> : <BarChart2 size={11} strokeWidth={2} />}
+                        {capiResultsLoading ? "Loading results…" : "View attribution results from Meta"}
+                      </button>
+                    </div>
+
+                    {capiResults && (
+                      <div className="rounded-2xl border border-[var(--border)] bg-white shadow-[0_4px_16px_rgba(15,23,42,0.04)] overflow-hidden">
+                        {/* Header stats */}
+                        <div className="grid grid-cols-2 sm:grid-cols-4 gap-0 border-b border-[var(--border)]">
+                          {[
+                            { label: "Bookings sent", value: String(capiResults.our_bookings.sent), sub: `${capiResults.our_bookings.pending} pending` },
+                            { label: "Meta received (30d)", value: String(capiResults.meta_received_30d.purchase_count), sub: `$${Math.round(capiResults.meta_received_30d.total_value).toLocaleString()} value` },
+                            {
+                              label: "Match quality",
+                              value: capiResults.match_quality_score != null ? `${capiResults.match_quality_score}/10` : "—",
+                              sub: capiResults.match_quality_score != null
+                                ? capiResults.match_quality_score >= 7 ? "Strong" : capiResults.match_quality_score >= 4 ? "Fair" : "Weak"
+                                : "Not available",
+                            },
+                            { label: "Pixel", value: capiResults.pixel_name ?? "—", sub: "connected" },
+                          ].map((s) => (
+                            <div key={s.label} className="px-4 py-3 border-r border-[var(--border)] last:border-r-0">
+                              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{s.label}</p>
+                              <p className="text-[16px] font-semibold text-slate-900 mt-1 truncate">{s.value}</p>
+                              <p className="text-[11px] text-slate-400 mt-0.5">{s.sub}</p>
+                            </div>
+                          ))}
+                        </div>
+
+                        {/* Campaign breakdown */}
+                        {capiResults.campaigns.length > 0 ? (
+                          <div>
+                            <p className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Campaigns — last 30 days</p>
+                            <div className="divide-y divide-[var(--border)]">
+                              {capiResults.campaigns.map((c) => (
+                                <div key={c.campaign_name} className="grid grid-cols-[1fr_64px_64px_72px] items-center px-4 py-2.5 text-[12px]">
+                                  <span className="text-slate-800 font-medium truncate pr-3">{c.campaign_name}</span>
+                                  <span className="text-slate-500 text-right">${c.spend.toFixed(0)}<span className="text-[10px] text-slate-400 ml-0.5">spend</span></span>
+                                  <span className="text-slate-500 text-right">{c.attributed_purchases}<span className="text-[10px] text-slate-400 ml-0.5">conv</span></span>
+                                  <span className={cn("text-right font-semibold", c.roas >= 3 ? "text-[#30d158]" : c.roas >= 1.5 ? "text-amber-500" : "text-red-500")}>
+                                    {c.roas.toFixed(2)}x
+                                  </span>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        ) : (
+                          <p className="px-4 py-4 text-[12px] text-slate-400">No campaign data found for the last 30 days.</p>
+                        )}
+                      </div>
+                    )}
                   </div>
                 </div>
               ) : (

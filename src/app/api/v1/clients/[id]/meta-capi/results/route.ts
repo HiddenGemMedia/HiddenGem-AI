@@ -1,0 +1,128 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceClient } from "@/lib/supabase/service";
+import { decryptToken } from "@/lib/crypto/credentials";
+
+const GRAPH = "https://graph.facebook.com/v19.0";
+
+function isDashboard(req: NextRequest) {
+  return req.headers.get("X-Dashboard-Session") === "1";
+}
+
+async function graphGet(path: string, token: string, params: Record<string, string> = {}) {
+  const url = new URL(`${GRAPH}${path}`);
+  url.searchParams.set("access_token", token);
+  Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
+  const text = await res.text();
+  if (!res.ok) throw new Error(`Meta API ${res.status}: ${text.slice(0, 200)}`);
+  return JSON.parse(text);
+}
+
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  try {
+    const { id } = await params;
+    const db = getServiceClient();
+
+    const { data: assignment } = await db
+      .from("meta_client_assignments")
+      .select("pixel_id, ad_account_id, capi_last_sent_at")
+      .eq("tenant_id", id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (!assignment?.pixel_id) {
+      return NextResponse.json({ error: "No Pixel ID configured" }, { status: 400 });
+    }
+
+    const { data: metaConn } = await db
+      .from("meta_connections")
+      .select("access_token")
+      .eq("is_active", true)
+      .limit(1)
+      .maybeSingle();
+
+    if (!metaConn) return NextResponse.json({ error: "No Meta connection" }, { status: 404 });
+    const token = await decryptToken(metaConn.access_token);
+
+    const since30d = Math.floor(Date.now() / 1000) - 30 * 86400;
+
+    // 1. Pixel event stats — how many Purchase events Meta received
+    const pixelStats = await graphGet(`/${assignment.pixel_id}/stats`, token, {
+      start_time: String(since30d),
+      aggregation: "event_name",
+    }).catch(() => null);
+
+    const purchaseEvents = (pixelStats?.data ?? []).find(
+      (e: { event_name: string }) => e.event_name === "Purchase"
+    );
+
+    // 2. Pixel info + match quality score
+    const pixelInfo = await graphGet(`/${assignment.pixel_id}`, token, {
+      fields: "name,event_match_quality_score",
+    }).catch(() => null);
+
+    // 3. Ads Insights — attributed purchases and ROAS by campaign (last 30 days)
+    let campaigns: unknown[] = [];
+    if (assignment.ad_account_id) {
+      const insights = await graphGet(`/act_${assignment.ad_account_id}/insights`, token, {
+        fields: "campaign_name,spend,purchase_roas,actions,action_values,impressions,clicks",
+        date_preset: "last_30d",
+        level: "campaign",
+        limit: "20",
+      }).catch(() => null);
+
+      campaigns = (insights?.data ?? []).map((row: Record<string, unknown>) => {
+        const actions = (row.actions as Array<{ action_type: string; value: string }> | undefined) ?? [];
+        const actionValues = (row.action_values as Array<{ action_type: string; value: string }> | undefined) ?? [];
+        const purchases = actions.find((a) => a.action_type === "purchase")?.value ?? "0";
+        const purchaseValue = actionValues.find((a) => a.action_type === "purchase")?.value ?? "0";
+        const roas = (row.purchase_roas as Array<{ value: string }> | undefined)?.[0]?.value ?? "0";
+
+        return {
+          campaign_name: row.campaign_name,
+          spend: parseFloat(String(row.spend ?? 0)),
+          impressions: parseInt(String(row.impressions ?? 0)),
+          clicks: parseInt(String(row.clicks ?? 0)),
+          attributed_purchases: parseInt(purchases),
+          attributed_revenue: parseFloat(purchaseValue),
+          roas: parseFloat(roas),
+        };
+      }).filter((c: { attributed_purchases: number; spend: number }) => c.spend > 0);
+    }
+
+    // 4. How many bookings we've sent from our DB
+    const { count: sentCount } = await db
+      .from("pms_bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", id)
+      .not("capi_sent_at", "is", null);
+
+    const { count: pendingCount } = await db
+      .from("pms_bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", id)
+      .in("status", ["confirmed", "checked_in", "checked_out"])
+      .is("capi_sent_at", null)
+      .not("total_revenue", "is", null)
+      .gt("total_revenue", 0);
+
+    return NextResponse.json({
+      pixel_id: assignment.pixel_id,
+      pixel_name: pixelInfo?.name ?? null,
+      match_quality_score: pixelInfo?.event_match_quality_score ?? null,
+      last_sent: assignment.capi_last_sent_at,
+      our_bookings: { sent: sentCount ?? 0, pending: pendingCount ?? 0 },
+      meta_received_30d: {
+        purchase_count: purchaseEvents?.count ?? 0,
+        total_value: purchaseEvents?.usd_amount ?? 0,
+      },
+      campaigns: campaigns.sort((a, b) => (b as { roas: number }).roas - (a as { roas: number }).roas),
+    });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("[meta-capi/results]", msg);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
+}
