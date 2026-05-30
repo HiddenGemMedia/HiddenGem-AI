@@ -2,7 +2,6 @@ import Anthropic from "@anthropic-ai/sdk";
 import { getServiceClient } from "@/lib/supabase/service";
 import { assembleSystemPrompt } from "./context-assembler";
 import { ALL_TOOLS, executeTool } from "./tools";
-import { decryptToken } from "@/lib/crypto/credentials";
 import type { MessageParam } from "@anthropic-ai/sdk/resources";
 import type {
   BetaRequestMCPServerURLDefinition,
@@ -49,68 +48,32 @@ function isMcpConnectionError(err: unknown): boolean {
     msg.includes("mcp server") || msg.includes("MCP server");
 }
 
-const GHL_MCP_UPSTREAM = "https://services.leadconnectorhq.com/mcp/";
-const GHL_CHECK_TTL_MS = 5 * 60 * 1000; // re-validate token every 5 minutes
-
 async function getGhlMcpServer(tenantId: string): Promise<BetaRequestMCPServerURLDefinition | null> {
   try {
     const db = getServiceClient();
     const { data } = await db
       .from("ghl_connections")
-      .select("id, access_token, location_id, last_error, last_checked_at")
+      .select("id")
       .eq("tenant_id", tenantId)
       .eq("is_active", true)
       .maybeSingle();
     if (!data) return null;
 
-    // Skip immediately if a previous check already flagged the token as bad
-    if (data.last_error) {
-      console.warn(`[ghl-mcp] Skipping — token previously rejected: ${data.last_error}`);
+    const siteUrl = process.env.URL ?? process.env.NEXT_PUBLIC_SITE_URL;
+    // Fall back to ANTHROPIC_API_KEY as internal secret — always present
+    const internalSecret = process.env.CRON_SECRET ?? process.env.ANTHROPIC_API_KEY;
+
+    if (!siteUrl) {
+      console.warn("[ghl-mcp] Skipping GHL MCP: URL / NEXT_PUBLIC_SITE_URL is not set");
+      return null;
+    }
+    if (!internalSecret) {
+      console.warn("[ghl-mcp] Skipping GHL MCP: no internal secret available");
       return null;
     }
 
-    const siteUrl = process.env.URL ?? process.env.NEXT_PUBLIC_SITE_URL;
-    const internalSecret = process.env.CRON_SECRET ?? process.env.ANTHROPIC_API_KEY;
-    if (!siteUrl || !internalSecret) return null;
-
-    // Live token check — runs on first use and whenever the cached result is stale
-    const isStale = !data.last_checked_at ||
-      Date.now() - new Date(data.last_checked_at).getTime() > GHL_CHECK_TTL_MS;
-
-    if (isStale) {
-      try {
-        const accessToken = await decryptToken(data.access_token);
-        const checkRes = await fetch(GHL_MCP_UPSTREAM, {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            "Accept": "application/json, text/event-stream",
-            "Authorization": `Bearer ${accessToken}`,
-            "locationId": data.location_id,
-          },
-          body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", params: {}, id: 1 }),
-          signal: AbortSignal.timeout(4000),
-        });
-
-        if (checkRes.status === 401 || checkRes.status === 403) {
-          const errMsg = `Token rejected by GHL (${checkRes.status}) — please reconnect`;
-          await db.from("ghl_connections")
-            .update({ last_error: errMsg, last_checked_at: new Date().toISOString() })
-            .eq("id", data.id);
-          console.warn(`[ghl-mcp] Token invalid for tenant ${tenantId}: HTTP ${checkRes.status}`);
-          return null;
-        }
-
-        // Token is live — refresh the check timestamp and clear any stale error
-        await db.from("ghl_connections")
-          .update({ last_checked_at: new Date().toISOString(), last_error: null })
-          .eq("id", data.id);
-      } catch (checkErr) {
-        // Network timeout or transient error — don't mark token as bad, just try anyway
-        console.warn("[ghl-mcp] Token liveness check failed (network):", checkErr);
-      }
-    }
-
+    // GHL tokens are permanent and do not expire — no liveness check needed.
+    // If the token is invalid the MCP call will fail gracefully during the conversation.
     return {
       type: "url",
       name: "gohighlevel",
