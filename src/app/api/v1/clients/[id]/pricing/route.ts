@@ -14,10 +14,17 @@ type BookingRow = {
   status: string | null;
 };
 
+// Always parse as UTC midnight so all date arithmetic is timezone-consistent.
+// Netlify functions run in UTC; using local time would cause 1-day drift for
+// users whose server locale differs.
 function parseDate(s: string): Date {
-  // Handle ISO timestamps and plain YYYY-MM-DD
-  const d = new Date(s.length === 10 ? `${s}T00:00:00` : s);
+  const d = new Date(s.length === 10 ? `${s}T00:00:00Z` : s);
   return isNaN(d.getTime()) ? new Date(0) : d;
+}
+
+// Count nights between two UTC-midnight dates without floating-point DST risk.
+function nightsBetween(start: Date, end: Date): number {
+  return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
 
 function computeWindows(bookings: BookingRow[], today: Date) {
@@ -30,35 +37,39 @@ function computeWindows(bookings: BookingRow[], today: Date) {
   }>;
 
   for (const days of [30, 60, 90] as const) {
-    // Forward-looking: next N days of upcoming bookings
     const windowEnd = new Date(today.getTime());
-    windowEnd.setDate(today.getDate() + days);
+    windowEnd.setUTCDate(today.getUTCDate() + days);
+
     let bookedNights = 0;
     let totalRevenue = 0;
 
     for (const b of bookings) {
       if (!b.check_in || !b.check_out) continue;
       const s = (b.status ?? "").toLowerCase();
+      // Exclude cancellations and unconfirmed inquiries; keep blocked/owner stays
+      // (they're unavailable nights and correctly show as occupied with $0 revenue)
       if (s === "cancelled" || s === "canceled" || s === "inquiry") continue;
 
       const bStart = parseDate(b.check_in);
       const bEnd = parseDate(b.check_out);
-      // Overlap between [today, windowEnd] and [bStart, bEnd]
-      const overlapStart = Math.max(today.getTime(), bStart.getTime());
-      const overlapEnd = Math.min(windowEnd.getTime(), bEnd.getTime());
+      if (bEnd <= bStart) continue; // guard against invalid/same-day dates
 
-      if (overlapEnd > overlapStart) {
-        const nights = Math.round((overlapEnd - overlapStart) / 86400000);
-        const totalNights = Math.max(1, Math.round((bEnd.getTime() - bStart.getTime()) / 86400000));
-        bookedNights += nights;
-        totalRevenue += (b.total_revenue ?? 0) * (nights / totalNights);
-      }
+      const overlapMs = Math.min(windowEnd.getTime(), bEnd.getTime())
+                      - Math.max(today.getTime(), bStart.getTime());
+      if (overlapMs <= 0) continue; // no overlap with window
+
+      const overlapNights = Math.round(overlapMs / 86400000);
+      const totalNights = nightsBetween(bStart, bEnd);
+
+      bookedNights += overlapNights;
+      // Pro-rate revenue by nights within the window vs total stay nights
+      totalRevenue += (b.total_revenue ?? 0) * (overlapNights / totalNights);
     }
 
     result[String(days) as WindowKey] = {
       totalDays: days,
       bookedNights,
-      availableNights: days - bookedNights,
+      availableNights: Math.max(0, days - bookedNights),
       occupancyRate: Math.min(100, Math.round((bookedNights / days) * 100)),
       totalRevenue: Math.round(totalRevenue),
     };
@@ -101,7 +112,7 @@ export async function GET(
   if (propErr) return NextResponse.json({ error: propErr.message }, { status: 500 });
 
   const today = new Date();
-  today.setHours(0, 0, 0, 0);
+  today.setUTCHours(0, 0, 0, 0);
 
   const byProperty: Record<string, BookingRow[]> = {};
   for (const b of bookings ?? []) {
