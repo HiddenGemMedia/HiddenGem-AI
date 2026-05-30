@@ -854,8 +854,11 @@ function MetaTab({ clientId }: { clientId: string }) {
                         onClick={async () => {
                           setCapiResultsLoading(true); setCapiResults(null);
                           const r = await fetch(`/api/v1/clients/${clientId}/meta-capi/results`, { headers: { "X-Dashboard-Session": "1" } });
-                          const j = await r.json();
-                          if (r.ok) setCapiResults(j);
+                          const text = await r.text();
+                          let j: Record<string, unknown> = {};
+                          try { j = JSON.parse(text); } catch { j = { error: text || "Empty response" }; }
+                          if (r.ok && !j.error) setCapiResults(j as typeof capiResults);
+                          else setCapiResult(`Error loading results: ${j.error ?? `HTTP ${r.status}`}`);
                           setCapiResultsLoading(false);
                         }}
                         disabled={capiResultsLoading}

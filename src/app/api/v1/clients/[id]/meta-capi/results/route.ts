@@ -37,13 +37,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const { data: metaConn } = await db
-      .from("meta_connections")
+      .from("meta_agency_tokens")
       .select("access_token")
-      .eq("is_active", true)
       .limit(1)
       .maybeSingle();
 
-    if (!metaConn) return NextResponse.json({ error: "No Meta connection" }, { status: 404 });
+    if (!metaConn) return NextResponse.json({ error: "No Meta agency token — connect Meta Ads in Settings" }, { status: 404 });
     const token = await decryptToken(metaConn.access_token);
 
     const since30d = Math.floor(Date.now() / 1000) - 30 * 86400;

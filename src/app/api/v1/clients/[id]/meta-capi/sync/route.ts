@@ -63,13 +63,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!assignment.pixel_id) return NextResponse.json({ error: "No Pixel ID — add it in Settings → Meta Ads" }, { status: 400 });
 
     const { data: metaConn } = await db
-      .from("meta_connections")
+      .from("meta_agency_tokens")
       .select("access_token")
-      .eq("is_active", true)
       .limit(1)
       .maybeSingle();
 
-    if (!metaConn) return NextResponse.json({ error: "No Meta connection found" }, { status: 404 });
+    if (!metaConn) return NextResponse.json({ error: "No Meta agency token found — connect Meta Ads in Settings" }, { status: 404 });
     const accessToken = await decryptToken(metaConn.access_token);
 
     // Fetch unsent confirmed bookings with raw_data for guest extraction
