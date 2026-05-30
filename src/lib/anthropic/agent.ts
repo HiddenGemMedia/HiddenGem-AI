@@ -151,10 +151,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   });
 
   // Assemble system prompt (uses prompt caching for the static portion)
-  const [systemPrompt, model] = await Promise.all([
-    assembleSystemPrompt(tenantId),
-    resolveModel(),
-  ]);
+  const systemPrompt = await assembleSystemPrompt(tenantId);
 
   // Check for active GHL connection → use beta MCP API (mutable: cleared on MCP failure)
   let ghlMcpServer = await getGhlMcpServer(tenantId);
