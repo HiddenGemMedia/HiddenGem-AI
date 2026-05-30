@@ -39,33 +39,45 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "No Pixel ID configured" }, { status: 400 });
     }
 
-    // Paginate to bypass Supabase's server-side max_rows cap (default 1000)
     type BookingPreviewRow = { id: string; external_id: string; check_in: string | null; check_out: string | null; total_revenue: number | null; guests: number | null; status: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
-    const allBookings: BookingPreviewRow[] = [];
-    let offset = 0;
-    while (true) {
-      const { data: page } = await db
-        .from("pms_bookings")
-        .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
+
+    // Fetch first page of bookings + GHL contacts in parallel for speed
+    const baseQuery = () => db
+      .from("pms_bookings")
+      .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
+      .eq("tenant_id", id)
+      .in("status", ["confirmed", "checked_in", "checked_out"])
+      .is("capi_sent_at", null)
+      .not("total_revenue", "is", null)
+      .gt("total_revenue", 0)
+      .order("check_in", { ascending: false });
+
+    const [firstPageResult, ghlResult, totalCountResult] = await Promise.all([
+      baseQuery().range(0, 999),
+      db.from("client_contacts").select("phone, email, name").eq("tenant_id", id).not("ghl_contact_id", "is", null),
+      db.from("pms_bookings").select("id", { count: "exact", head: true })
         .eq("tenant_id", id)
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .is("capi_sent_at", null)
         .not("total_revenue", "is", null)
-        .gt("total_revenue", 0)
-        .order("check_in", { ascending: false })
-        .range(offset, offset + 999);
-      if (!page?.length) break;
-      allBookings.push(...(page as unknown as BookingPreviewRow[]));
-      if (page.length < 1000) break;
-      offset += 1000;
+        .gt("total_revenue", 0),
+    ]);
+
+    // Fetch remaining pages (if total > 1000) — now with GHL contacts already loaded
+    const totalPending = totalCountResult.count ?? 0;
+    const allBookings: BookingPreviewRow[] = [...(firstPageResult.data ?? []) as unknown as BookingPreviewRow[]];
+    if (totalPending > 1000) {
+      const remainingPages = Math.ceil((totalPending - 1000) / 1000);
+      await Promise.all(
+        Array.from({ length: remainingPages }, (_, i) =>
+          baseQuery().range(1000 + i * 1000, 1999 + i * 1000).then(({ data }) => {
+            if (data) allBookings.push(...(data as unknown as BookingPreviewRow[]));
+          })
+        )
+      );
     }
     const bookings = allBookings;
-
-    const { data: ghlContacts } = await db
-      .from("client_contacts")
-      .select("phone, email, name")
-      .eq("tenant_id", id)
-      .not("ghl_contact_id", "is", null);
+    const { data: ghlContacts } = ghlResult;
 
     const phoneMap = new Map<string, { email: string | null; name: string | null }>();
     const nameMap  = new Map<string, { email: string | null; phone: string | null }>();
