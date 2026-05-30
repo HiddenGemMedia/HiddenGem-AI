@@ -39,7 +39,7 @@ function buildUserContent(text: string, attachments: AgentAttachment[] = []): Me
 }
 
 const MAX_TOOL_ITERATIONS = 10;
-const MODEL = "claude-sonnet-4-6";
+const MODEL = "claude-opus-4-8";
 const GHL_MCP_BETA = "mcp-client-2025-11-20" as const;
 
 function isMcpConnectionError(err: unknown): boolean {

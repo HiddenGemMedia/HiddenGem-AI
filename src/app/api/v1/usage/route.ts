@@ -24,9 +24,9 @@ export async function GET(req: NextRequest) {
   const inputTokens = rows.reduce((s, r) => s + (r.input_tokens ?? 0), 0);
   const outputTokens = rows.reduce((s, r) => s + (r.output_tokens ?? 0), 0);
 
-  // Estimate cost: claude-sonnet-4-6 pricing
-  const inputCost = (inputTokens / 1_000_000) * 3.0;
-  const outputCost = (outputTokens / 1_000_000) * 15.0;
+  // Estimate cost: claude-opus-4-8 pricing ($15/M input, $75/M output)
+  const inputCost = (inputTokens / 1_000_000) * 15.0;
+  const outputCost = (outputTokens / 1_000_000) * 75.0;
 
   return ok({
     period_days: periodDays,
