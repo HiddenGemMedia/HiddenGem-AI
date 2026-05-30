@@ -84,22 +84,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .order("check_in", { ascending: false })
       .limit(100);
 
-    // Build a phone → email map from GHL contacts (enriches CAPI match rate)
-    // GHL often has guest emails even when PMS APIs redact them
+    // Load ALL GHL contacts for cross-signal matching
+    // Guests often use different phones when booking vs. inquiry form.
+    // We match by phone first, then fall back to name matching.
     const { data: ghlContacts } = await db
       .from("client_contacts")
-      .select("phone, email")
+      .select("phone, email, name")
       .eq("tenant_id", id)
-      .not("ghl_contact_id", "is", null)
-      .not("phone", "is", null)
-      .not("email", "is", null);
+      .not("ghl_contact_id", "is", null);
 
-    const phoneToEmail = new Map<string, string>();
+    // phone (normalized) → { email, name }
+    const phoneMap = new Map<string, { email: string | null; name: string | null }>();
+    // normalized name → { email, phone }
+    const nameMap  = new Map<string, { email: string | null; phone: string | null }>();
+
     for (const c of ghlContacts ?? []) {
-      if (c.phone && c.email) {
-        const normalized = String(c.phone).replace(/\D/g, "");
-        if (normalized) phoneToEmail.set(normalized, c.email);
-      }
+      const phone = c.phone ? String(c.phone).replace(/\D/g, "") : "";
+      const name  = c.name  ? String(c.name).trim().toLowerCase().replace(/\s+/g, " ") : "";
+      if (phone) phoneMap.set(phone, { email: c.email, name: c.name });
+      if (name)  nameMap.set(name,   { email: c.email, phone });
     }
 
     if (!bookings?.length) {
@@ -113,14 +116,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const { email, phone, reservationTs } = extractGuestData(raw);
       const propertyName = (b.property as { name?: string } | null)?.name ?? "";
 
-      // Enrich email via GHL contact match on phone number
-      // GHL captures guest emails from inquiry forms even when PMS APIs redact them
-      const enrichedEmail = email || (phone ? (phoneToEmail.get(phone) ?? null) : null);
+      // 1. Try phone match (most reliable)
+      const phoneMatch = phone ? phoneMap.get(phone) : null;
+      // 2. Fallback: name match (covers guests who used a different phone number)
+      const guestNameNorm = name ? name.toLowerCase().replace(/\s+/g, " ") : "";
+      const nameMatch = (!phoneMatch && guestNameNorm) ? nameMap.get(guestNameNorm) : null;
+      const ghlMatch = phoneMatch ?? nameMatch ?? null;
 
-      // Build user_data for matching — more fields = better match rate
+      const enrichedEmail = email || ghlMatch?.email || null;
+      // If name-matched, we may also recover a phone the PMS didn't have
+      const enrichedPhone = phone || (nameMatch?.phone ?? null);
+
+      // Build user_data — send every signal we have; Meta tries each independently
       const userData: Record<string, unknown> = {};
-      if (enrichedEmail) userData.em = [sha256(enrichedEmail)];
-      if (phone) userData.ph = [sha256(phone)];
+      if (enrichedEmail)  userData.em = [sha256(enrichedEmail)];
+      if (enrichedPhone)  userData.ph = [sha256(enrichedPhone)];
+      if (name)           userData.fn = [sha256(name.split(" ")[0] ?? "")];  // first name
 
       // event_time: reservation creation > check-in > now
       // Using reservation creation time gives Meta the correct attribution window
