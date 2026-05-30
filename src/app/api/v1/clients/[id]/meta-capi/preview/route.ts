@@ -48,7 +48,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .not("total_revenue", "is", null)
       .gt("total_revenue", 0)
       .order("check_in", { ascending: false })
-      .limit(100);
+      .limit(10000);
 
     const { data: ghlContacts } = await db
       .from("client_contacts")

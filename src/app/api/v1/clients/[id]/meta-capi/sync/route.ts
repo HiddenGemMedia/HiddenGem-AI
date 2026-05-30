@@ -71,17 +71,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!metaConn) return NextResponse.json({ error: "No Meta agency token found — connect Meta Ads in Settings" }, { status: 404 });
     const accessToken = await decryptToken(metaConn.access_token);
 
-    // Fetch unsent confirmed bookings with raw_data for guest extraction
-    const { data: bookings } = await db
-      .from("pms_bookings")
-      .select("id, external_id, check_in, total_revenue, guests, raw_data, property:pms_properties(name)")
-      .eq("tenant_id", id)
-      .in("status", ["confirmed", "checked_in", "checked_out"])
-      .is("capi_sent_at", null)
-      .not("total_revenue", "is", null)
-      .gt("total_revenue", 0)
-      .order("check_in", { ascending: false })
-      .limit(100);
+    // Fetch ALL unsent bookings (paginate to bypass Supabase 1000-row cap)
+    type BookingRow = { id: string; external_id: string; check_in: string | null; total_revenue: number | null; guests: number | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
+    const allBookings: BookingRow[] = [];
+    let offset = 0;
+    while (true) {
+      const { data: page } = await db
+        .from("pms_bookings")
+        .select("id, external_id, check_in, total_revenue, guests, raw_data, property:pms_properties(name)")
+        .eq("tenant_id", id)
+        .in("status", ["confirmed", "checked_in", "checked_out"])
+        .is("capi_sent_at", null)
+        .not("total_revenue", "is", null)
+        .gt("total_revenue", 0)
+        .order("check_in", { ascending: false })
+        .range(offset, offset + 999);
+      if (!page?.length) break;
+      allBookings.push(...(page as unknown as BookingRow[]));
+      if (page.length < 1000) break;
+      offset += 1000;
+    }
+    const bookings = allBookings;
 
     // Load ALL GHL contacts for cross-signal matching
     // Guests often use different phones when booking vs. inquiry form.
@@ -155,21 +165,31 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       };
     });
 
+    // Send to Meta in batches of 1000 (API limit per request)
     const capiUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${assignment.pixel_id}/events`;
-    const capiRes = await fetch(capiUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ data: events, access_token: accessToken }),
-      signal: AbortSignal.timeout(15000),
-    });
+    let totalReceived = 0;
+    const BATCH = 1000;
 
-    const capiBody = await capiRes.json();
-    if (!capiRes.ok) {
-      return NextResponse.json({ error: `Meta CAPI error: ${JSON.stringify(capiBody)}` }, { status: 502 });
+    for (let i = 0; i < events.length; i += BATCH) {
+      const batch = events.slice(i, i + BATCH);
+      const capiRes = await fetch(capiUrl, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ data: batch, access_token: accessToken }),
+        signal: AbortSignal.timeout(20000),
+      });
+      const capiBody = await capiRes.json();
+      if (!capiRes.ok) {
+        return NextResponse.json({ error: `Meta CAPI error on batch ${Math.floor(i/BATCH)+1}: ${JSON.stringify(capiBody)}` }, { status: 502 });
+      }
+      totalReceived += capiBody.events_received ?? 0;
     }
 
     const sentAt = new Date().toISOString();
-    await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", bookings.map((b) => b.id));
+    // Mark in batches of 500 (Supabase IN clause limit)
+    for (let i = 0; i < bookings.length; i += 500) {
+      await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", bookings.slice(i, i + 500).map((b) => b.id));
+    }
     await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
 
     const withPhone = events.filter((e) => e.user_data?.ph).length;
@@ -178,8 +198,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     return NextResponse.json({
       sent: events.length,
-      events_received: capiBody.events_received,
-      fbtrace_id: capiBody.fbtrace_id,
+      events_received: totalReceived,
       match_quality: {
         with_phone_and_email: withBoth,
         with_phone_only: withPhone - withBoth,
