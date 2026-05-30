@@ -51,13 +51,9 @@ function isMcpConnectionError(err: unknown): boolean {
 }
 
 // GHL data is served from the local database via the query_ghl_contacts tool.
-// The MCP integration is disabled — it caused 504 timeouts and is unreliable.
+// MCP disabled — caused 504 timeouts. DB tool is fast and always available.
 async function getGhlMcpServer(_tenantId: string): Promise<BetaRequestMCPServerURLDefinition | null> {
-  return null; // Always return null — GHL queries use query_ghl_contacts DB tool instead.
-  } catch (err) {
-    console.error("[ghl-mcp] getGhlMcpServer error:", err);
-    return null;
-  }
+  return null;
 }
 
 export type AgentAttachment = {
