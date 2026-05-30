@@ -498,6 +498,8 @@ function MetaTab({ clientId }: { clientId: string }) {
   const [pixelOk, setPixelOk]             = useState(false);
   const [capiSyncing, setCapiSyncing]     = useState(false);
   const [capiResult, setCapiResult]       = useState<string | null>(null);
+  const [capiConfirmOpen, setCapiConfirmOpen] = useState(false);
+  const [capiConfirmText, setCapiConfirmText] = useState("");
   const [capiPreviewing, setCapiPreviewing] = useState(false);
   const [capiPreview, setCapiPreview]     = useState<null | {
     pending_count: number;
@@ -585,6 +587,7 @@ function MetaTab({ clientId }: { clientId: string }) {
   }
 
   return (
+    <>
     <div className="space-y-5">
       <div>
         <h3 className="text-[14px] font-semibold text-slate-900">Meta Advertising Account</h3>
@@ -776,19 +779,12 @@ function MetaTab({ clientId }: { clientId: string }) {
                             {capiPreviewing ? "Loading…" : "Preview before sending"}
                           </button>
                           <button
-                            onClick={async () => {
-                              setCapiSyncing(true); setCapiResult(null); setCapiPreview(null);
-                              const r = await fetch(`/api/v1/clients/${clientId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
-                              const j = await r.json();
-                              if (r.ok) setCapiResult(`✓ ${j.sent} booking events sent to Meta. ${j.match_quality?.with_phone_and_email ?? 0} high-quality matches.`);
-                              else setCapiResult(`Error: ${j.error}`);
-                              setCapiSyncing(false);
-                            }}
+                            onClick={() => { setCapiConfirmOpen(true); setCapiConfirmText(""); }}
                             disabled={capiSyncing || capiPreviewing}
                             className={cn(btn, "text-[12px]")}
                           >
-                            {capiSyncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
-                            {capiSyncing ? "Sending…" : "Send to Meta"}
+                            <RefreshCw size={12} strokeWidth={2.5} />
+                            Send to Meta
                           </button>
                           {assignment.capi_last_sent_at && <span className="text-[11px] text-slate-400">Last sent: {formatDateTime(assignment.capi_last_sent_at)}</span>}
                         </div>
@@ -885,6 +881,62 @@ function MetaTab({ clientId }: { clientId: string }) {
         </>
       )}
     </div>
+
+    {/* CAPI send confirmation modal */}
+    {capiConfirmOpen && (
+      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) { setCapiConfirmOpen(false); setCapiConfirmText(""); } }}>
+        <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={() => { setCapiConfirmOpen(false); setCapiConfirmText(""); }} />
+        <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.2)] border border-[var(--border)] p-6 space-y-4">
+          <div className="space-y-1">
+            <p className="text-[15px] font-semibold text-slate-900">Send bookings to Meta?</p>
+            <p className="text-[12px] text-slate-500 leading-relaxed">
+              This sends confirmed PMS bookings as Purchase events to Meta Pixel <span className="font-mono text-slate-700">{assignment?.pixel_id}</span>. Events cannot be deleted after sending.
+            </p>
+          </div>
+          <div className="rounded-xl border border-[rgba(255,159,10,0.3)] bg-[rgba(255,159,10,0.06)] px-3 py-2.5">
+            <p className="text-[12px] text-amber-700">Use the Preview first to verify the bookings and contact data look correct before proceeding.</p>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-[12px] font-semibold text-slate-600 block">Type <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">SEND</span> to confirm</label>
+            <input
+              autoFocus
+              value={capiConfirmText}
+              onChange={(e) => setCapiConfirmText(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Enter" && capiConfirmText === "SEND") {
+                setCapiConfirmOpen(false);
+                setCapiSyncing(true); setCapiResult(null); setCapiPreview(null);
+                fetch(`/api/v1/clients/${clientId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } })
+                  .then(r => r.json()).then(j => {
+                    setCapiResult(j.sent != null ? `✓ ${j.sent} booking events sent to Meta.` : `Error: ${j.error}`);
+                  }).finally(() => setCapiSyncing(false));
+              }}}
+              placeholder="SEND"
+              className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-[13px] font-mono text-slate-900 outline-none focus:border-[rgba(47,102,229,0.5)] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all"
+            />
+          </div>
+          <div className="flex gap-3">
+            <button onClick={() => { setCapiConfirmOpen(false); setCapiConfirmText(""); }} className="flex-1 py-2 rounded-xl border border-[var(--border)] text-[13px] text-slate-600 hover:bg-slate-50 transition-colors">
+              Cancel
+            </button>
+            <button
+              disabled={capiConfirmText !== "SEND"}
+              onClick={() => {
+                setCapiConfirmOpen(false); setCapiConfirmText("");
+                setCapiSyncing(true); setCapiResult(null); setCapiPreview(null);
+                fetch(`/api/v1/clients/${clientId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } })
+                  .then(r => r.json()).then(j => {
+                    setCapiResult(j.sent != null ? `✓ ${j.sent} booking events sent to Meta.` : `Error: ${j.error}`);
+                  }).finally(() => setCapiSyncing(false));
+              }}
+              className="flex-1 py-2 rounded-xl bg-[var(--brand)] text-white text-[13px] font-semibold hover:bg-[#1f54cf] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+            >
+              {capiSyncing ? <Loader2 size={13} className="animate-spin mx-auto" /> : "Confirm send"}
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+  </>
   );
 }
 
