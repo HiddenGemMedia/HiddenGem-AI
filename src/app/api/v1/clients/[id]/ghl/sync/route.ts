@@ -9,78 +9,106 @@ function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }
 
-async function ghlGet(path: string, token: string) {
-  const res = await fetch(`${GHL_BASE}${path}`, {
+async function ghlGet(path: string, token: string): Promise<Record<string, unknown>> {
+  const url = path.startsWith("http") ? path : `${GHL_BASE}${path}`;
+  const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}`, Version: GHL_VERSION },
   });
+
+  // Read body as text first — some GHL responses are empty even on success
+  const text = await res.text().catch(() => "");
   if (!res.ok) {
-    const text = await res.text().catch(() => "");
     throw new Error(`GHL API ${res.status}: ${text.slice(0, 200)}`);
   }
-  return res.json();
+  if (!text.trim()) return {};
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new Error(`GHL returned non-JSON (${res.status}): ${text.slice(0, 200)}`);
+  }
+}
+
+function safeNextUrl(meta: Record<string, unknown>): string | null {
+  const raw = meta.nextPageUrl ?? meta.nextPage ?? null;
+  if (!raw || typeof raw !== "string") return null;
+  try {
+    // GHL sometimes returns a full URL, sometimes a relative path
+    const u = raw.startsWith("http") ? new URL(raw) : null;
+    return u ? u.pathname + u.search : raw;
+  } catch {
+    return null;
+  }
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const { id } = await params;
-  const db = getServiceClient();
-
-  // Get GHL connection
-  const { data: conn } = await db
-    .from("ghl_connections")
-    .select("access_token, location_id")
-    .eq("tenant_id", id)
-    .eq("is_active", true)
-    .maybeSingle();
-
-  if (!conn) return NextResponse.json({ error: "No active GHL connection for this client" }, { status: 404 });
-
-  const token = await decryptToken(conn.access_token);
-  const locationId = conn.location_id;
-
-  // ── Sync contacts ─────────────────────────────────────────────────────────
-  let contactsSynced = 0;
-  let nextPageUrl: string | null = `/contacts/?locationId=${locationId}&limit=100`;
-
-  while (nextPageUrl) {
-    const data = await ghlGet(nextPageUrl, token);
-    const contacts: Record<string, unknown>[] = data.contacts ?? [];
-
-    if (contacts.length > 0) {
-      const rows = contacts.map((c) => ({
-        tenant_id: id,
-        ghl_contact_id: String(c.id ?? ""),
-        name: [c.firstName, c.lastName].filter(Boolean).join(" ") || String(c.name ?? c.email ?? "Unknown"),
-        email: String(c.email ?? "") || null,
-        phone: String(c.phone ?? "") || null,
-        role: Array.isArray(c.tags) && c.tags.length > 0
-          ? (c.tags as string[]).join(", ")
-          : (String(c.type ?? c.contactType ?? "") || null),
-        updated_at: new Date().toISOString(),
-      }));
-
-      // Upsert by (tenant_id, ghl_contact_id) — partial index handles uniqueness
-      for (let i = 0; i < rows.length; i += 100) {
-        const { error } = await db.from("client_contacts").upsert(
-          rows.slice(i, i + 100),
-          { onConflict: "ghl_contact_id" }
-        );
-        if (error) throw new Error(`DB upsert failed: ${error.message}`);
-      }
-      contactsSynced += contacts.length;
-    }
-
-    // GHL pagination: check meta.nextPageUrl
-    const meta = data.meta ?? {};
-    nextPageUrl = meta.nextPageUrl
-      ? new URL(meta.nextPageUrl).pathname + new URL(meta.nextPageUrl).search
-      : null;
+  if (!isDashboard(req)) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
-  // Update last_checked_at on the connection to reflect sync time
-  await db.from("ghl_connections")
-    .update({ last_checked_at: new Date().toISOString(), last_error: null })
-    .eq("tenant_id", id);
+  try {
+    const { id } = await params;
+    const db = getServiceClient();
 
-  return NextResponse.json({ synced: { contacts: contactsSynced } });
+    const { data: conn } = await db
+      .from("ghl_connections")
+      .select("access_token, location_id")
+      .eq("tenant_id", id)
+      .eq("is_active", true)
+      .maybeSingle();
+
+    if (!conn) {
+      return NextResponse.json({ error: "No active GHL connection for this client" }, { status: 404 });
+    }
+
+    const token = await decryptToken(conn.access_token);
+    const locationId = conn.location_id;
+
+    // ── Sync contacts ─────────────────────────────────────────────────────
+    let contactsSynced = 0;
+    let nextPath: string | null = `/contacts/?locationId=${locationId}&limit=100`;
+
+    while (nextPath) {
+      const data = await ghlGet(nextPath, token);
+      const contacts = Array.isArray(data.contacts) ? data.contacts as Record<string, unknown>[] : [];
+
+      if (contacts.length > 0) {
+        const rows = contacts.map((c) => ({
+          tenant_id: id,
+          ghl_contact_id: String(c.id ?? ""),
+          name: [c.firstName, c.lastName].filter(Boolean).join(" ").trim()
+            || String(c.name ?? c.email ?? "Unknown"),
+          email: c.email ? String(c.email) : null,
+          phone: c.phone ? String(c.phone) : null,
+          role: Array.isArray(c.tags) && (c.tags as string[]).length > 0
+            ? (c.tags as string[]).slice(0, 3).join(", ")
+            : (c.type ?? c.contactType ? String(c.type ?? c.contactType) : null),
+          updated_at: new Date().toISOString(),
+        })).filter((r) => r.ghl_contact_id); // skip rows without a GHL ID
+
+        for (let i = 0; i < rows.length; i += 100) {
+          const { error } = await db.from("client_contacts").upsert(
+            rows.slice(i, i + 100),
+            { onConflict: "ghl_contact_id" }
+          );
+          if (error) throw new Error(`DB upsert failed: ${error.message}`);
+        }
+        contactsSynced += contacts.length;
+      }
+
+      // Advance pagination
+      const meta = (data.meta ?? {}) as Record<string, unknown>;
+      nextPath = safeNextUrl(meta);
+    }
+
+    // Mark last sync time
+    await db.from("ghl_connections")
+      .update({ last_checked_at: new Date().toISOString(), last_error: null })
+      .eq("tenant_id", id);
+
+    return NextResponse.json({ synced: { contacts: contactsSynced } });
+  } catch (e) {
+    const msg = e instanceof Error ? e.message : String(e);
+    console.error("[ghl/sync]", msg);
+    return NextResponse.json({ error: msg }, { status: 500 });
+  }
 }
