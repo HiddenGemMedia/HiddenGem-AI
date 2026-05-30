@@ -39,7 +39,9 @@ function buildUserContent(text: string, attachments: AgentAttachment[] = []): Me
 }
 
 const MAX_TOOL_ITERATIONS = 10;
-const MODEL = "claude-opus-4-8";
+// Set CLAUDE_MODEL in Netlify environment variables to change the model without redeploying.
+// e.g. claude-opus-4-8 | claude-sonnet-4-6
+const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-4-8";
 const GHL_MCP_BETA = "mcp-client-2025-11-20" as const;
 
 function isMcpConnectionError(err: unknown): boolean {
@@ -149,7 +151,10 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   });
 
   // Assemble system prompt (uses prompt caching for the static portion)
-  const systemPrompt = await assembleSystemPrompt(tenantId);
+  const [systemPrompt, model] = await Promise.all([
+    assembleSystemPrompt(tenantId),
+    resolveModel(),
+  ]);
 
   // Check for active GHL connection → use beta MCP API (mutable: cleared on MCP failure)
   let ghlMcpServer = await getGhlMcpServer(tenantId);
