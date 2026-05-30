@@ -835,9 +835,11 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
                   setGhlSyncing(true); setGhlSyncResult(null);
                   try {
                     const res = await fetch(`/api/v1/clients/${clientId}/ghl/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
-                    const j = await res.json();
+                    const text = await res.text();
+                    let j: { error?: string; synced?: { contacts: number }; message?: string; partial?: boolean } = {};
+                    try { j = JSON.parse(text); } catch { throw new Error(res.ok ? "Sync timed out — try again" : "Sync failed"); }
                     if (!res.ok) throw new Error(j.error ?? "Sync failed");
-                    setGhlSyncResult(`✓ ${j.synced?.contacts ?? 0} contacts synced`);
+                    setGhlSyncResult(`✓ ${j.message ?? `${j.synced?.contacts ?? 0} contacts synced`}`);
                   } catch (e) { setGhlSyncResult(`Error: ${e instanceof Error ? e.message : "Sync failed"}`); }
                   finally { setGhlSyncing(false); }
                 }}

@@ -4,6 +4,9 @@ import { decryptToken } from "@/lib/crypto/credentials";
 
 const GHL_BASE = "https://services.leadconnectorhq.com";
 const GHL_VERSION = "2021-07-28";
+// Netlify regular functions time out at 10s — leave 3s buffer for DB writes
+const PAGE_TIMEOUT_MS = 5000;
+const DEADLINE_MS = 7000;
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -13,9 +16,9 @@ async function ghlGet(path: string, token: string): Promise<Record<string, unkno
   const url = path.startsWith("http") ? path : `${GHL_BASE}${path}`;
   const res = await fetch(url, {
     headers: { Authorization: `Bearer ${token}`, Version: GHL_VERSION },
+    signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
   });
 
-  // Read body as text first — some GHL responses are empty even on success
   const text = await res.text().catch(() => "");
   if (!res.ok) {
     throw new Error(`GHL API ${res.status}: ${text.slice(0, 200)}`);
@@ -24,7 +27,7 @@ async function ghlGet(path: string, token: string): Promise<Record<string, unkno
   try {
     return JSON.parse(text);
   } catch {
-    throw new Error(`GHL returned non-JSON (${res.status}): ${text.slice(0, 200)}`);
+    throw new Error(`GHL returned non-JSON (${res.status}): ${text.slice(0, 100)}`);
   }
 }
 
@@ -32,9 +35,7 @@ function safeNextUrl(meta: Record<string, unknown>): string | null {
   const raw = meta.nextPageUrl ?? meta.nextPage ?? null;
   if (!raw || typeof raw !== "string") return null;
   try {
-    // GHL sometimes returns a full URL, sometimes a relative path
-    const u = raw.startsWith("http") ? new URL(raw) : null;
-    return u ? u.pathname + u.search : raw;
+    return raw.startsWith("http") ? raw : null;
   } catch {
     return null;
   }
@@ -48,6 +49,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   try {
     const { id } = await params;
     const db = getServiceClient();
+    const start = Date.now();
 
     const { data: conn } = await db
       .from("ghl_connections")
@@ -63,27 +65,37 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const token = await decryptToken(conn.access_token);
     const locationId = conn.location_id;
 
-    // ── Sync contacts ─────────────────────────────────────────────────────
     let contactsSynced = 0;
-    let nextPath: string | null = `/contacts/?locationId=${locationId}&limit=100`;
+    let nextPath: string | null = `${GHL_BASE}/contacts/?locationId=${locationId}&limit=100`;
+    let partial = false;
 
     while (nextPath) {
+      // Stop paging if we're approaching the function deadline
+      if (Date.now() - start > DEADLINE_MS) {
+        partial = true;
+        break;
+      }
+
       const data = await ghlGet(nextPath, token);
-      const contacts = Array.isArray(data.contacts) ? data.contacts as Record<string, unknown>[] : [];
+      const contacts = Array.isArray(data.contacts)
+        ? (data.contacts as Record<string, unknown>[])
+        : [];
 
       if (contacts.length > 0) {
-        const rows = contacts.map((c) => ({
-          tenant_id: id,
-          ghl_contact_id: String(c.id ?? ""),
-          name: [c.firstName, c.lastName].filter(Boolean).join(" ").trim()
-            || String(c.name ?? c.email ?? "Unknown"),
-          email: c.email ? String(c.email) : null,
-          phone: c.phone ? String(c.phone) : null,
-          role: Array.isArray(c.tags) && (c.tags as string[]).length > 0
-            ? (c.tags as string[]).slice(0, 3).join(", ")
-            : (c.type ?? c.contactType ? String(c.type ?? c.contactType) : null),
-          updated_at: new Date().toISOString(),
-        })).filter((r) => r.ghl_contact_id); // skip rows without a GHL ID
+        const rows = contacts
+          .filter((c) => c.id)
+          .map((c) => ({
+            tenant_id: id,
+            ghl_contact_id: String(c.id),
+            name: [c.firstName, c.lastName].filter(Boolean).join(" ").trim()
+              || String(c.name ?? c.email ?? "Unknown"),
+            email: c.email ? String(c.email) : null,
+            phone: c.phone ? String(c.phone) : null,
+            role: Array.isArray(c.tags) && (c.tags as string[]).length > 0
+              ? (c.tags as string[]).slice(0, 3).join(", ")
+              : (c.type ? String(c.type) : null),
+            updated_at: new Date().toISOString(),
+          }));
 
         for (let i = 0; i < rows.length; i += 100) {
           const { error } = await db.from("client_contacts").upsert(
@@ -95,17 +107,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         contactsSynced += contacts.length;
       }
 
-      // Advance pagination
       const meta = (data.meta ?? {}) as Record<string, unknown>;
       nextPath = safeNextUrl(meta);
     }
 
-    // Mark last sync time
     await db.from("ghl_connections")
       .update({ last_checked_at: new Date().toISOString(), last_error: null })
       .eq("tenant_id", id);
 
-    return NextResponse.json({ synced: { contacts: contactsSynced } });
+    return NextResponse.json({
+      synced: { contacts: contactsSynced },
+      partial,
+      message: partial
+        ? `Synced ${contactsSynced} contacts. Run sync again to get remaining contacts.`
+        : `Synced ${contactsSynced} contacts.`,
+    });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("[ghl/sync]", msg);
