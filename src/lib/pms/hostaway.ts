@@ -204,9 +204,10 @@ export class HostawayAdapter implements PMSAdapter {
     return results.map((r: unknown) => {
       const res = r as Record<string, unknown>;
       const rawStatus = String(res.status ?? res.reservationStatus ?? "");
-      // listingId is the standard field; fall back to channelListingId or unitId
+      // Hostaway reservations use listingMapId (= listing.id) to link to a listing.
+      // listingId is null in this API; listingMapId is the correct FK field.
       const propertyExternalId = String(
-        res.listingId ?? res.channelListingId ?? res.unitId ?? res.propertyId ?? ""
+        res.listingMapId ?? res.listingId ?? res.channelListingId ?? res.unitId ?? res.propertyId ?? ""
       );
       return {
         externalId: String(res.id ?? res.reservationId ?? ""),
