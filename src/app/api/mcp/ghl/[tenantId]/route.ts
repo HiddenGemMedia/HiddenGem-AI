@@ -50,18 +50,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const accessToken = await decryptToken(conn.access_token);
 
   const body = await req.text();
-  const ghlRes = await fetch(GHL_MCP_URL, {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-      "Accept": "application/json, text/event-stream",
-      "Authorization": `Bearer ${accessToken}`,
-      "locationId": conn.location_id,
-      // Forward session-continuity headers from Anthropic → GHL
-      ...forwardMcpHeaders(req.headers),
-    },
-    body,
-  });
+  let ghlRes: Response;
+  try {
+    ghlRes = await fetch(GHL_MCP_URL, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "Accept": "application/json, text/event-stream",
+        "Authorization": `Bearer ${accessToken}`,
+        "locationId": conn.location_id,
+        ...forwardMcpHeaders(req.headers),
+      },
+      body,
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "GHL MCP timeout";
+    console.error(`[ghl-mcp proxy] POST failed for tenant ${tenantId}:`, msg);
+    return new Response(JSON.stringify({ error: msg }), { status: 504, headers: { "Content-Type": "application/json" } });
+  }
 
   // If GHL rejects the token, mark the connection so future requests skip it immediately
   if (ghlRes.status === 401 || ghlRes.status === 403) {
@@ -107,15 +114,23 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ tena
   const url = new URL(GHL_MCP_URL);
   req.nextUrl.searchParams.forEach((v, k) => url.searchParams.set(k, v));
 
-  const ghlRes = await fetch(url.toString(), {
-    method: "GET",
-    headers: {
-      "Accept": "application/json, text/event-stream",
-      "Authorization": `Bearer ${accessToken}`,
-      "locationId": conn.location_id,
-      ...forwardMcpHeaders(req.headers),
-    },
-  });
+  let ghlRes: Response;
+  try {
+    ghlRes = await fetch(url.toString(), {
+      method: "GET",
+      headers: {
+        "Accept": "application/json, text/event-stream",
+        "Authorization": `Bearer ${accessToken}`,
+        "locationId": conn.location_id,
+        ...forwardMcpHeaders(req.headers),
+      },
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : "GHL MCP timeout";
+    console.error(`[ghl-mcp proxy] GET failed for tenant ${tenantId}:`, msg);
+    return new Response(JSON.stringify({ error: msg }), { status: 504, headers: { "Content-Type": "application/json" } });
+  }
 
   const contentType = ghlRes.headers.get("Content-Type") ?? "application/json";
   return new Response(ghlRes.body, {
