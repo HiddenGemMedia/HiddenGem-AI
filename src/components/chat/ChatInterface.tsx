@@ -54,11 +54,22 @@ type Props = {
   initialClients: Client[];
 };
 
+const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
+const STORAGE_KEY_VIEW   = "hgm_active_view";
+
+function readStorage(key: string): string | null {
+  try { return localStorage.getItem(key); } catch { return null; }
+}
+function writeStorage(key: string, value: string) {
+  try { localStorage.setItem(key, value); } catch { /* ignore */ }
+}
+
 export default function ChatInterface({ initialClients }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
-  const [selectedClient, setSelectedClient] = useState<Client | null>(
-    initialClients[0] ?? null
-  );
+  const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
+    const saved = readStorage(STORAGE_KEY_CLIENT);
+    return (saved ? initialClients.find((c) => c.id === saved) : null) ?? initialClients[0] ?? null;
+  });
   const [selectedConversationId, setSelectedConversationId] = useState<
     string | null
   >(null);
@@ -71,7 +82,9 @@ export default function ChatInterface({ initialClients }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const initialHistorySet = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activeView, setActiveView] = useState<WorkspaceView>("chat");
+  const [activeView, setActiveView] = useState<WorkspaceView>(
+    (readStorage(STORAGE_KEY_VIEW) as WorkspaceView | null) ?? "chat"
+  );
   const [hasKnowledgeBase, setHasKnowledgeBase] = useState(false);
   const [hasCampaigns, setHasCampaigns] = useState(false);
   const [hasEmailData, setHasEmailData] = useState(false);
@@ -246,6 +259,7 @@ export default function ChatInterface({ initialClients }: Props) {
   const handleClientChange = useCallback(
     (client: Client) => {
       setSelectedClient(client);
+      writeStorage(STORAGE_KEY_CLIENT, client.id);
       handleNewConversation();
     },
     [handleNewConversation]
@@ -452,7 +466,7 @@ export default function ChatInterface({ initialClients }: Props) {
           onClientChange={handleClientChange}
           onSettingsOpen={() => setSettingsOpen(true)}
           activeView={activeView}
-          onNavigate={setActiveView}
+          onNavigate={(view) => { setActiveView(view); writeStorage(STORAGE_KEY_VIEW, view); }}
           hasKnowledgeBase={hasKnowledgeBase}
           hasCampaigns={hasCampaigns}
           hasEmailData={hasEmailData}
