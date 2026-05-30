@@ -39,16 +39,27 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "No Pixel ID configured" }, { status: 400 });
     }
 
-    const { data: bookings } = await db
-      .from("pms_bookings")
-      .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
-      .eq("tenant_id", id)
-      .in("status", ["confirmed", "checked_in", "checked_out"])
-      .is("capi_sent_at", null)
-      .not("total_revenue", "is", null)
-      .gt("total_revenue", 0)
-      .order("check_in", { ascending: false })
-      .limit(10000);
+    // Paginate to bypass Supabase's server-side max_rows cap (default 1000)
+    type BookingPreviewRow = { id: string; external_id: string; check_in: string | null; check_out: string | null; total_revenue: number | null; guests: number | null; status: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
+    const allBookings: BookingPreviewRow[] = [];
+    let offset = 0;
+    while (true) {
+      const { data: page } = await db
+        .from("pms_bookings")
+        .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
+        .eq("tenant_id", id)
+        .in("status", ["confirmed", "checked_in", "checked_out"])
+        .is("capi_sent_at", null)
+        .not("total_revenue", "is", null)
+        .gt("total_revenue", 0)
+        .order("check_in", { ascending: false })
+        .range(offset, offset + 999);
+      if (!page?.length) break;
+      allBookings.push(...(page as unknown as BookingPreviewRow[]));
+      if (page.length < 1000) break;
+      offset += 1000;
+    }
+    const bookings = allBookings;
 
     const { data: ghlContacts } = await db
       .from("client_contacts")
