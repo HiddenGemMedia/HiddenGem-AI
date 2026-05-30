@@ -552,7 +552,15 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     return rows.filter((r) => monthLabel(r.month_date) === selectedMonth);
   }, [rows, selectedMonth]);
 
-  const latest = filtered[filtered.length - 1] ?? rows[rows.length - 1] ?? null;
+  // Use the most recent row that has at least one meaningful value.
+  // The current month is often in the sheet as a template with all nulls —
+  // fall back through rows in reverse until we find populated data.
+  const hasData = (r: PerfRow) =>
+    r.total_booking_revenue != null || r.new_leads != null ||
+    r.ttl_followers != null || r.total_views != null;
+
+  const source = filtered.length > 0 ? filtered : rows;
+  const latest = [...source].reverse().find(hasData) ?? source[source.length - 1] ?? null;
 
   const kpis = latest ? [
     { label: "Total Revenue", value: fmt(latest.total_booking_revenue, "$"), note: monthLabel(latest.month_date) },
@@ -624,6 +632,9 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                 ? `${rows[0] ? monthLabel(rows[0].month_date) : ""} – ${latest ? monthLabel(latest.month_date) : ""}`
                 : selectedMonth}
             </span>
+            {latest && monthLabel(latest.month_date) !== monthLabel(rows[rows.length - 1]?.month_date ?? "") && (
+              <p className="mt-1 text-[12px] text-slate-400">KPIs from {monthLabel(latest.month_date)} — current month data not yet available</p>
+            )}
           </div>
           <div className="flex flex-col items-start gap-1 sm:items-end">
             <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
