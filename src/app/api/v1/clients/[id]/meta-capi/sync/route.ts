@@ -13,6 +13,38 @@ function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
 }
 
+// Extract guest contact info from different PMS raw_data structures
+function extractGuestData(raw: Record<string, unknown>) {
+  const guest = (raw.guest ?? {}) as Record<string, unknown>;
+
+  // Email: try all known locations (often redacted by PMS APIs)
+  const email =
+    String(raw.email ?? raw.guestEmail ?? raw.guest_email ?? guest.email ?? "").trim() || null;
+
+  // Phone: Guesty stores it in raw.guest.phone, Hostaway in raw.phone
+  const rawPhone = String(
+    guest.phone ?? raw.phone ?? raw.guestPhone ?? raw.guest_phone ?? ""
+  ).trim();
+  // Normalize: strip non-digits for hashing
+  const phone = rawPhone.replace(/\D/g, "") || null;
+
+  // Guest name (for possible future matching)
+  const name = String(
+    guest.fullName ?? [guest.firstName, guest.lastName].filter(Boolean).join(" ") ??
+    raw.guestName ?? raw._guestName ?? ""
+  ).trim() || null;
+
+  // Booking creation time (when the guest booked, not when they check in)
+  // This is critical for correct attribution window matching in Meta
+  const reservationDateRaw =
+    raw.reservationDate ?? raw.createdAt ?? raw.insertedOn ?? raw.reservationDate ?? null;
+  const reservationTs = reservationDateRaw
+    ? Math.floor(new Date(String(reservationDateRaw)).getTime() / 1000)
+    : null;
+
+  return { email, phone, name, reservationTs };
+}
+
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
@@ -20,7 +52,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const db = getServiceClient();
 
-    // Get pixel ID + ad account assignment
     const { data: assignment } = await db
       .from("meta_client_assignments")
       .select("pixel_id, capi_last_sent_at, ad_account_id")
@@ -29,9 +60,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .maybeSingle();
 
     if (!assignment) return NextResponse.json({ error: "No active Meta Ads connection" }, { status: 404 });
-    if (!assignment.pixel_id) return NextResponse.json({ error: "No Pixel ID configured — add it in Settings → Meta Ads" }, { status: 400 });
+    if (!assignment.pixel_id) return NextResponse.json({ error: "No Pixel ID — add it in Settings → Meta Ads" }, { status: 400 });
 
-    // Get Meta access token from meta_connections (agency-level)
     const { data: metaConn } = await db
       .from("meta_connections")
       .select("access_token")
@@ -42,61 +72,62 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!metaConn) return NextResponse.json({ error: "No Meta connection found" }, { status: 404 });
     const accessToken = await decryptToken(metaConn.access_token);
 
-    // Get confirmed bookings not yet sent to CAPI
+    // Fetch unsent confirmed bookings with raw_data for guest extraction
     const { data: bookings } = await db
       .from("pms_bookings")
-      .select("id, external_id, check_in, check_out, total_revenue, guests, raw_data, property:pms_properties(name)")
+      .select("id, external_id, check_in, total_revenue, guests, raw_data, property:pms_properties(name)")
       .eq("tenant_id", id)
       .in("status", ["confirmed", "checked_in", "checked_out"])
       .is("capi_sent_at", null)
       .not("total_revenue", "is", null)
       .gt("total_revenue", 0)
       .order("check_in", { ascending: false })
-      .limit(100); // send in batches of 100 (Meta CAPI max per request)
+      .limit(100);
 
     if (!bookings?.length) {
-      return NextResponse.json({ sent: 0, message: "No new bookings to send" });
+      return NextResponse.json({ sent: 0, message: "No new bookings to attribute" });
     }
 
     const now = Math.floor(Date.now() / 1000);
 
-    // Build CAPI events
     const events = bookings.map((b) => {
       const raw = (b.raw_data ?? {}) as Record<string, unknown>;
-      const guestEmail = String(raw.guestEmail ?? raw.guest_email ?? raw.email ?? "");
-      const guestPhone = String(raw.guestPhone ?? raw.guest_phone ?? raw.phone ?? "");
-      const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : now;
+      const { email, phone, reservationTs } = extractGuestData(raw);
       const propertyName = (b.property as { name?: string } | null)?.name ?? "";
 
+      // Build user_data for matching — more fields = better match rate
       const userData: Record<string, unknown> = {};
-      if (guestEmail) userData.em = [sha256(guestEmail)];
-      if (guestPhone) userData.ph = [sha256(guestPhone.replace(/\D/g, ""))];
+      if (email) userData.em = [sha256(email)];
+      if (phone) userData.ph = [sha256(phone)];
+
+      // event_time: reservation creation > check-in > now
+      // Using reservation creation time gives Meta the correct attribution window
+      const eventTime = reservationTs ?? (b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : now);
 
       return {
         event_name: "Purchase",
-        event_time: checkInTs,
+        event_time: eventTime,
         action_source: "website",
-        event_id: `booking_${b.external_id}`, // deduplication key
+        event_id: `booking_${b.external_id}`, // deduplication key (matches pixel event_id if set)
         custom_data: {
           value: Math.round((b.total_revenue ?? 0) * 100) / 100,
           currency: "USD",
           content_name: propertyName,
+          content_category: "vacation_rental",
           content_type: "hotel",
+          content_ids: [b.external_id], // booking ID for catalog matching
           num_items: b.guests ?? 1,
+          order_id: b.external_id, // links to any existing pixel purchase event
         },
-        ...(Object.keys(userData).length > 0 ? { user_data: userData } : {}),
+        user_data: Object.keys(userData).length > 0 ? userData : undefined,
       };
     });
 
-    // Send to Meta CAPI
     const capiUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${assignment.pixel_id}/events`;
     const capiRes = await fetch(capiUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        data: events,
-        access_token: accessToken,
-      }),
+      body: JSON.stringify({ data: events, access_token: accessToken }),
       signal: AbortSignal.timeout(15000),
     });
 
@@ -105,22 +136,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ error: `Meta CAPI error: ${JSON.stringify(capiBody)}` }, { status: 502 });
     }
 
-    // Mark bookings as sent
     const sentAt = new Date().toISOString();
-    await db.from("pms_bookings")
-      .update({ capi_sent_at: sentAt })
-      .in("id", bookings.map((b) => b.id));
+    await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", bookings.map((b) => b.id));
+    await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
 
-    // Update last sent timestamp on assignment
-    await db.from("meta_client_assignments")
-      .update({ capi_last_sent_at: sentAt })
-      .eq("tenant_id", id);
+    const matchedWithPhone = events.filter((e) => e.user_data?.ph).length;
+    const matchedWithEmail = events.filter((e) => e.user_data?.em).length;
 
     return NextResponse.json({
       sent: events.length,
       events_received: capiBody.events_received,
       fbtrace_id: capiBody.fbtrace_id,
-      message: `${events.length} booking events sent to Meta Pixel ${assignment.pixel_id}`,
+      match_quality: {
+        with_phone: matchedWithPhone,
+        with_email: matchedWithEmail,
+        no_contact: events.length - matchedWithPhone - matchedWithEmail,
+      },
+      message: `${events.length} bookings sent to Meta Pixel ${assignment.pixel_id} (${matchedWithPhone} with phone, ${matchedWithEmail} with email)`,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

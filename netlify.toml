@@ -23,6 +23,9 @@
 [functions."meta-sync"]
   schedule = "0 */4 * * *"
 
+[functions."meta-capi-sync"]
+  schedule = "30 */4 * * *"
+
 [functions."ghl-sync"]
   schedule = "0 */4 * * *"
 
