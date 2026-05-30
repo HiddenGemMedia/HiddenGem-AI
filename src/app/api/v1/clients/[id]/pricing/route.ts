@@ -30,9 +30,9 @@ function computeWindows(bookings: BookingRow[], today: Date) {
   }>;
 
   for (const days of [30, 60, 90] as const) {
-    // Backward-looking: last N days of actual occupancy data
-    const windowStart = new Date(today.getTime());
-    windowStart.setDate(today.getDate() - days);
+    // Forward-looking: next N days of upcoming bookings
+    const windowEnd = new Date(today.getTime());
+    windowEnd.setDate(today.getDate() + days);
     let bookedNights = 0;
     let totalRevenue = 0;
 
@@ -43,8 +43,9 @@ function computeWindows(bookings: BookingRow[], today: Date) {
 
       const bStart = parseDate(b.check_in);
       const bEnd = parseDate(b.check_out);
-      const overlapStart = Math.max(windowStart.getTime(), bStart.getTime());
-      const overlapEnd = Math.min(today.getTime(), bEnd.getTime());
+      // Overlap between [today, windowEnd] and [bStart, bEnd]
+      const overlapStart = Math.max(today.getTime(), bStart.getTime());
+      const overlapEnd = Math.min(windowEnd.getTime(), bEnd.getTime());
 
       if (overlapEnd > overlapStart) {
         const nights = Math.round((overlapEnd - overlapStart) / 86400000);
@@ -81,16 +82,18 @@ export async function GET(
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", id)
       .order("name", { ascending: true }),
-    // Filter by check_out so we capture bookings that started before the window
-    // but ended within it (e.g. 100-day stay that overlaps the last 90 days)
+    // Forward-looking: get bookings with check_in in the next 90 days
+    // Also include bookings already checked-in (check_in <= today, check_out > today)
     (() => {
-      const since = new Date();
-      since.setDate(since.getDate() - 90);
+      const future = new Date();
+      future.setDate(future.getDate() + 90);
+      const todayStr = new Date().toISOString().split("T")[0];
       return db
         .from("pms_bookings")
         .select("property_id, check_in, check_out, total_revenue, status")
         .eq("tenant_id", id)
-        .gte("check_out", since.toISOString().split("T")[0])
+        .lte("check_in", future.toISOString().split("T")[0])
+        .gte("check_out", todayStr)
         .limit(10000);
     })(),
   ]);

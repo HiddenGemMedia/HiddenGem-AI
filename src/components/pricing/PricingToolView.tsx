@@ -166,7 +166,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
           <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
             Revenue Intelligence
           </h1>
-          <p className="mt-1 text-[13px] text-slate-500">Occupancy &amp; revenue over the last 30, 60, and 90 days.</p>
+          <p className="mt-1 text-[13px] text-slate-500">Upcoming occupancy &amp; projected revenue over the next 30, 60, and 90 days.</p>
         </section>
 
         {/* Summary + window tabs */}
@@ -212,7 +212,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
         {/* Portfolio heatmap */}
         <section className="mt-4 rounded-[18px] border border-[#dbe6f3] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
           <div className="text-[16px] font-bold tracking-[-0.02em] text-slate-900">Portfolio Occupancy</div>
-          <div className="mt-1 text-[12px] text-slate-400">30D · 60D · 90D occupancy for all {properties.length} properties</div>
+          <div className="mt-1 text-[12px] text-slate-400">Next 30D · 60D · 90D occupancy for all {properties.length} properties</div>
 
           <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
             {[
@@ -309,9 +309,9 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                   <tr className="bg-[rgba(239,246,255,0.9)]">
                     <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Property</th>
                     {WINDOW_KEYS.map((w) => (
-                      <th key={w} className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">{w}D Occ.</th>
+                      <th key={w} className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Next {w}D Occ.</th>
                     ))}
-                    <th className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Revenue ({activeWindow}D)</th>
+                    <th className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Revenue (Next {activeWindow}D)</th>
                     <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Trend</th>
                     <th className="px-4 py-3" />
                   </tr>
