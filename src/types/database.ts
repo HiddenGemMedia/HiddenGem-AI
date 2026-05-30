@@ -228,6 +228,7 @@ export type Database = {
         Row: {
           created_at: string
           email: string | null
+          ghl_contact_id: string | null
           id: string
           name: string
           phone: string | null
@@ -238,6 +239,7 @@ export type Database = {
         Insert: {
           created_at?: string
           email?: string | null
+          ghl_contact_id?: string | null
           id?: string
           name: string
           phone?: string | null
@@ -248,6 +250,7 @@ export type Database = {
         Update: {
           created_at?: string
           email?: string | null
+          ghl_contact_id?: string | null
           id?: string
           name?: string
           phone?: string | null

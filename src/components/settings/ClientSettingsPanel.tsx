@@ -750,6 +750,7 @@ function MetaTab({ clientId }: { clientId: string }) {
 
 type GhlConn = { id: string; location_id: string; location_name: string | null; is_active: boolean; updated_at: string; last_error?: string | null; last_checked_at?: string | null };
 
+
 function GhlTab({ clientId, clientName }: { clientId: string; clientName: string }) {
   const [loading, setLoading]       = useState(true);
   const [conn, setConn]             = useState<GhlConn | null>(null);
@@ -759,6 +760,8 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
   const [showToken, setShowToken]   = useState(false);
   const [saving, setSaving]         = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
+  const [ghlSyncing, setGhlSyncing] = useState(false);
+  const [ghlSyncResult, setGhlSyncResult] = useState<string | null>(null);
   const [err, setErr]               = useState<string | null>(null);
   const [ok, setOk]                 = useState(false);
 
@@ -826,7 +829,24 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
             <p className="text-[12px] text-slate-500">Location ID: <span className="font-mono text-slate-700">{conn.location_id}</span></p>
             <p className="text-[11px] text-slate-400">Connected: {formatDateTime(conn.updated_at)} · Token does not expire</p>
 
-            <div className="pt-1">
+            <div className="pt-1 flex items-center gap-4 flex-wrap">
+              <button
+                onClick={async () => {
+                  setGhlSyncing(true); setGhlSyncResult(null);
+                  try {
+                    const res = await fetch(`/api/v1/clients/${clientId}/ghl/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
+                    const j = await res.json();
+                    if (!res.ok) throw new Error(j.error ?? "Sync failed");
+                    setGhlSyncResult(`✓ ${j.synced?.contacts ?? 0} contacts synced`);
+                  } catch (e) { setGhlSyncResult(`Error: ${e instanceof Error ? e.message : "Sync failed"}`); }
+                  finally { setGhlSyncing(false); }
+                }}
+                disabled={ghlSyncing}
+                className={cn(btn, "text-[12px]")}
+              >
+                {ghlSyncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
+                {ghlSyncing ? "Syncing…" : "Sync GHL data"}
+              </button>
               <button
                 onClick={disconnect}
                 disabled={disconnecting}
@@ -836,6 +856,9 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
                 {disconnecting ? "Disconnecting…" : "Disconnect"}
               </button>
             </div>
+            {ghlSyncResult && (
+              <p className={cn("text-[12px] font-medium", ghlSyncResult.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{ghlSyncResult}</p>
+            )}
           </div>
 
           <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-2 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
