@@ -113,7 +113,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const events = bookings.map((b) => {
       const raw = (b.raw_data ?? {}) as Record<string, unknown>;
-      const { email, phone, reservationTs } = extractGuestData(raw);
+      const { email, phone, name, reservationTs } = extractGuestData(raw);
       const propertyName = (b.property as { name?: string } | null)?.name ?? "";
 
       // 1. Try phone match (most reliable)
@@ -124,14 +124,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const ghlMatch = phoneMatch ?? nameMatch ?? null;
 
       const enrichedEmail = email || ghlMatch?.email || null;
-      // If name-matched, we may also recover a phone the PMS didn't have
-      const enrichedPhone = phone || (nameMatch?.phone ?? null);
+      const enrichedPhone = phone || nameMatch?.phone || null;
+      const firstName = name ? name.split(" ")[0] : null;
 
       // Build user_data — send every signal we have; Meta tries each independently
       const userData: Record<string, unknown> = {};
-      if (enrichedEmail)  userData.em = [sha256(enrichedEmail)];
-      if (enrichedPhone)  userData.ph = [sha256(enrichedPhone)];
-      if (name)           userData.fn = [sha256(name.split(" ")[0] ?? "")];  // first name
+      if (enrichedEmail) userData.em = [sha256(enrichedEmail)];
+      if (enrichedPhone) userData.ph = [sha256(enrichedPhone)];
+      if (firstName)     userData.fn = [sha256(firstName)]; // first name as tiebreaker
 
       // event_time: reservation creation > check-in > now
       // Using reservation creation time gives Meta the correct attribution window
@@ -186,7 +186,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         with_phone_only: withPhone - withBoth,
         with_email_only: withEmail - withBoth,
         no_contact: events.length - Math.max(withPhone, withEmail),
-        ghl_email_enrichments: phoneToEmail.size,
+        ghl_contacts_loaded: phoneMap.size,
       },
       message: `${events.length} bookings sent to Meta Pixel ${assignment.pixel_id} — ${withBoth} with email+phone (best match), ${withPhone - withBoth} phone only`,
     });
