@@ -76,6 +76,7 @@ export default function ChatInterface({ initialClients }: Props) {
   const [hasCampaigns, setHasCampaigns] = useState(false);
   const [hasEmailData, setHasEmailData] = useState(false);
   const [hasPerformanceData, setHasPerformanceData] = useState(false);
+  const [hasPricingData, setHasPricingData] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const refreshClients = useCallback(() => {
@@ -130,6 +131,7 @@ export default function ChatInterface({ initialClients }: Props) {
       setHasEmailData(false);
       setHasPerformanceData(false);
       setHasCampaigns(false);
+      setHasPricingData(false);
       return;
     }
     const ac = new AbortController();
@@ -168,7 +170,11 @@ export default function ChatInterface({ initialClients }: Props) {
     fetch(`/api/v1/clients/${id}/performance-data`, h)
       .then((r) => r.json())
       .then((j) => {
-        const has = Array.isArray(j.rows) && j.rows.length > 0;
+        // Only show the tab if at least one row has meaningful (non-null) metric data
+        const has = Array.isArray(j.rows) && j.rows.some(
+          (r: Record<string, unknown>) =>
+            r.total_booking_revenue != null || r.new_leads != null || r.ttl_followers != null || r.total_views != null
+        );
         setHasPerformanceData(has);
         if (!has) setActiveView((v) => v === "performance" ? "chat" : v);
       })
@@ -180,6 +186,15 @@ export default function ChatInterface({ initialClients }: Props) {
         const has = j.assignment != null;
         setHasCampaigns(has);
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
+      })
+      .catch(() => {});
+
+    fetch(`/api/v1/clients/${id}/pricing`, h)
+      .then((r) => r.json())
+      .then((j) => {
+        const has = Array.isArray(j.properties) && j.properties.length > 0;
+        setHasPricingData(has);
+        if (!has) setActiveView((v) => v === "pricing" ? "chat" : v);
       })
       .catch(() => {});
 
@@ -442,6 +457,7 @@ export default function ChatInterface({ initialClients }: Props) {
           hasCampaigns={hasCampaigns}
           hasEmailData={hasEmailData}
           hasPerformanceData={hasPerformanceData}
+          hasPricingData={hasPricingData}
           onFilterApply={(_month, _year) => { /* filter wired — dashboards will consume when live data is added */ }}
         />
       </div>

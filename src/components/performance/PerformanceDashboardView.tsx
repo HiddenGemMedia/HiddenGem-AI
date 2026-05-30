@@ -568,14 +568,29 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     );
   }
 
-  if (!clientId || rows.length === 0) {
+  // Rows exist but no metric values have been filled in the sheet yet
+  const hasRealData = rows.some(
+    (r) => r.total_booking_revenue != null || r.new_leads != null || r.ttl_followers != null || r.total_views != null
+  );
+
+  if (!clientId || rows.length === 0 || !hasRealData) {
     return (
       <div className="h-full overflow-y-auto bg-[#eef4fd]">
         <div className="mx-auto max-w-2xl px-6 py-16 text-center space-y-4">
-          <p className="text-[22px] font-semibold text-slate-800">No performance data yet</p>
-          <p className="text-[13px] text-slate-500 leading-relaxed">
-            To enable this dashboard, go to <strong>Settings → this client → Performance</strong> and enter the Google Sheet tab GID for {clientName}.
+          <p className="text-[22px] font-semibold text-slate-800">
+            {rows.length > 0 && !hasRealData ? "Metrics not filled in yet" : "No performance data yet"}
           </p>
+          {rows.length > 0 && !hasRealData && (
+            <p className="text-[13px] text-slate-500 leading-relaxed">
+              This client's tab in the performance spreadsheet has been set up but no metric values have been entered yet.
+              Once the team fills in revenue, leads, and follower data, it will appear here automatically.
+            </p>
+          )}
+          {(!rows.length || !clientId) && (
+            <p className="text-[13px] text-slate-500 leading-relaxed">
+              To enable this dashboard, go to <strong>Settings → this client → Performance</strong> and select the client&apos;s sheet tab.
+            </p>
+          )}
         </div>
       </div>
     );
