@@ -84,6 +84,24 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .order("check_in", { ascending: false })
       .limit(100);
 
+    // Build a phone → email map from GHL contacts (enriches CAPI match rate)
+    // GHL often has guest emails even when PMS APIs redact them
+    const { data: ghlContacts } = await db
+      .from("client_contacts")
+      .select("phone, email")
+      .eq("tenant_id", id)
+      .not("ghl_contact_id", "is", null)
+      .not("phone", "is", null)
+      .not("email", "is", null);
+
+    const phoneToEmail = new Map<string, string>();
+    for (const c of ghlContacts ?? []) {
+      if (c.phone && c.email) {
+        const normalized = String(c.phone).replace(/\D/g, "");
+        if (normalized) phoneToEmail.set(normalized, c.email);
+      }
+    }
+
     if (!bookings?.length) {
       return NextResponse.json({ sent: 0, message: "No new bookings to attribute" });
     }
@@ -95,9 +113,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const { email, phone, reservationTs } = extractGuestData(raw);
       const propertyName = (b.property as { name?: string } | null)?.name ?? "";
 
+      // Enrich email via GHL contact match on phone number
+      // GHL captures guest emails from inquiry forms even when PMS APIs redact them
+      const enrichedEmail = email || (phone ? (phoneToEmail.get(phone) ?? null) : null);
+
       // Build user_data for matching — more fields = better match rate
       const userData: Record<string, unknown> = {};
-      if (email) userData.em = [sha256(email)];
+      if (enrichedEmail) userData.em = [sha256(enrichedEmail)];
       if (phone) userData.ph = [sha256(phone)];
 
       // event_time: reservation creation > check-in > now
@@ -140,19 +162,22 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", bookings.map((b) => b.id));
     await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
 
-    const matchedWithPhone = events.filter((e) => e.user_data?.ph).length;
-    const matchedWithEmail = events.filter((e) => e.user_data?.em).length;
+    const withPhone = events.filter((e) => e.user_data?.ph).length;
+    const withEmail = events.filter((e) => e.user_data?.em).length;
+    const withBoth  = events.filter((e) => e.user_data?.ph && e.user_data?.em).length;
 
     return NextResponse.json({
       sent: events.length,
       events_received: capiBody.events_received,
       fbtrace_id: capiBody.fbtrace_id,
       match_quality: {
-        with_phone: matchedWithPhone,
-        with_email: matchedWithEmail,
-        no_contact: events.length - matchedWithPhone - matchedWithEmail,
+        with_phone_and_email: withBoth,
+        with_phone_only: withPhone - withBoth,
+        with_email_only: withEmail - withBoth,
+        no_contact: events.length - Math.max(withPhone, withEmail),
+        ghl_email_enrichments: phoneToEmail.size,
       },
-      message: `${events.length} bookings sent to Meta Pixel ${assignment.pixel_id} (${matchedWithPhone} with phone, ${matchedWithEmail} with email)`,
+      message: `${events.length} bookings sent to Meta Pixel ${assignment.pixel_id} — ${withBoth} with email+phone (best match), ${withPhone - withBoth} phone only`,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
