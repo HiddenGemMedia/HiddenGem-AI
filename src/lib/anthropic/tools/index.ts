@@ -4,6 +4,7 @@ import { getMetaAdsTool, executeGetMetaAds } from "./get-meta-ads";
 import { getPerformanceTool, executeGetPerformance } from "./get-performance";
 import { getAudienceAssetsTool, executeGetAudienceAssets } from "./get-audience-assets";
 import { saveMemoryTool, executeSaveMemory } from "./save-memory";
+import { getGhlContactsTool, executeGetGhlContacts } from "./get-ghl-contacts";
 
 export const ALL_TOOLS = [
   searchKnowledgeTool,
@@ -11,6 +12,7 @@ export const ALL_TOOLS = [
   getMetaAdsTool,
   getPerformanceTool,
   getAudienceAssetsTool,
+  getGhlContactsTool,
   saveMemoryTool,
 ];
 
@@ -30,6 +32,8 @@ export async function executeTool(
       return executeGetPerformance(tenantId, input as Parameters<typeof executeGetPerformance>[1]);
     case "get_audience_assets":
       return executeGetAudienceAssets(tenantId, input as Parameters<typeof executeGetAudienceAssets>[1]);
+    case "query_ghl_contacts":
+      return executeGetGhlContacts(tenantId, input as Parameters<typeof executeGetGhlContacts>[1]);
     case "save_memory":
       return executeSaveMemory(tenantId, input as Parameters<typeof executeSaveMemory>[1]);
     default:

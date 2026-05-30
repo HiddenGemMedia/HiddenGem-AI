@@ -164,7 +164,8 @@ You have access to the following tools. **Call them. Do not guess.**
 - **Meta Ads**: ${metaConn ? `Account connected (last synced: ${metaConn.last_sync_at ? new Date(metaConn.last_sync_at).toLocaleDateString() : "never"}) — ${metaCampaigns?.length ?? 0} campaigns synced` : "not connected"} — use the get-meta-ads tool
 - **Performance Metrics**: use the get-performance tool
 - **Audience Assets**: use the get-audience-assets tool
-- **GoHighLevel CRM**: ${ghlConn ? `Connected live (${ghlConn.location_name ?? ghlConn.location_id}) — use GoHighLevel MCP tools for ALL GHL questions. GHL is real-time. Never state a contact count, conversation count, or any GHL metric from memory — always call the tool.` : "not connected"}
+- **GoHighLevel CRM contacts (database)**: ${ghlContactCount ? `${ghlContactCount} contacts synced locally` : "0 contacts synced yet — run Sync GHL in Settings first"} — use the **query_ghl_contacts** tool to search, filter by tag, or count contacts from the local database. This works even without a live MCP connection.
+- **GoHighLevel CRM (live MCP)**: ${ghlConn ? `Connected (${ghlConn.location_name ?? ghlConn.location_id}) — use GoHighLevel MCP tools for conversations, opportunities, appointments, and real-time data not in the local DB.` : "not connected"}
 - **Email Campaigns**: ${emailCampaigns && emailCampaigns.length > 0 ? `${emailCampaigns.length} recent campaigns in injected data below` : "no email data synced yet"}
 - **Monthly Performance**: ${monthlyPerf && monthlyPerf.length > 0 ? `${monthlyPerf.length} months in injected data below` : "not configured"}
 - **Pricing / Bookings**: use the get-pms-data tool with data_type "revenue_summary" or "occupancy"
