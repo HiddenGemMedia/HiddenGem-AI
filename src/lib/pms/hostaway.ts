@@ -98,6 +98,22 @@ export class HostawayAdapter implements PMSAdapter {
     return json.result ?? json;
   }
 
+  // Extract a result array from various Hostaway response shapes:
+  // { result: [...] }  ← standard
+  // { reservations: [...] }  ← some endpoints
+  // { listings: [...] }  ← some endpoints
+  // [...]  ← bare array
+  private extractArray(response: unknown): unknown[] {
+    if (Array.isArray(response)) return response;
+    if (response && typeof response === "object") {
+      const obj = response as Record<string, unknown>;
+      for (const key of ["result", "reservations", "listings", "bookings", "data", "items"]) {
+        if (Array.isArray(obj[key])) return obj[key] as unknown[];
+      }
+    }
+    return [];
+  }
+
   private async getAll<T>(path: string, params: Record<string, string> = {}): Promise<T[]> {
     const LIMIT = 100;
     let offset = 0;
@@ -110,7 +126,7 @@ export class HostawayAdapter implements PMSAdapter {
         offset: String(offset),
       });
 
-      const results = Array.isArray(page) ? page : [];
+      const results = this.extractArray(page) as T[];
       all.push(...results);
       if (results.length < LIMIT) break;
       offset += LIMIT;
@@ -175,15 +191,13 @@ export class HostawayAdapter implements PMSAdapter {
   }
 
   async fetchBookings(params?: BookingQueryParams): Promise<PMSBooking[]> {
-    const query: Record<string, string> = { sortOrder: "desc" };
+    const query: Record<string, string> = {};
     if (params?.since) {
       // Delta sync: only reservations modified since last sync (Unix timestamp)
       query.modifiedFrom = String(Math.floor(new Date(params.since).getTime() / 1000));
     }
-    // Full sync: Hostaway's arrivalStartDate/arrivalEndDate filters are unreliable
-    // across account configurations — fetch all reservations and let the Supabase
-    // upsert + query-layer date filtering handle the window correctly.
-    // For large portfolios this is still fast: Hostaway paginates at 100/req.
+    // Full sync: fetch ALL reservations — date filters proved unreliable on Hostaway.
+    // The pricing/occupancy route filters by date at query time.
 
     const results = await this.getAll<unknown>("/reservations", query);
 
