@@ -66,19 +66,31 @@ export async function executeGetPmsData(
       const start = input.date_range?.start ?? new Date(Date.now() - 365 * 86400000).toISOString().split("T")[0];
       const end = input.date_range?.end ?? new Date().toISOString().split("T")[0];
 
-      const { data, error } = await db
-        .from("pms_bookings")
-        .select("total_revenue, check_in, platform")
-        .eq("tenant_id", tenantId)
-        .eq("status", "confirmed")
-        .gte("check_in", start)
-        .lte("check_in", end)
-        .limit(50000); // override Supabase's 1,000-row default
+      // Supabase has a server-side max_rows cap (usually 1000). Paginate in batches to get all bookings.
+      const PAGE = 1000;
+      const allBookings: { total_revenue: number | null; check_in: string; platform: string | null }[] = [];
+      let offset = 0;
 
-      if (error) throw new Error(error.message);
-      const bookings = data ?? [];
-      const totalRevenue = bookings.reduce((s, b) => s + (b.total_revenue ?? 0), 0);
-      const byPlatform = bookings.reduce<Record<string, number>>((acc, b) => {
+      while (true) {
+        const { data, error } = await db
+          .from("pms_bookings")
+          .select("total_revenue, check_in, platform")
+          .eq("tenant_id", tenantId)
+          .eq("status", "confirmed")
+          .gte("check_in", start)
+          .lte("check_in", end)
+          .order("check_in", { ascending: true })
+          .range(offset, offset + PAGE - 1);
+
+        if (error) throw new Error(error.message);
+        const page = data ?? [];
+        allBookings.push(...page);
+        if (page.length < PAGE) break; // last page
+        offset += PAGE;
+      }
+
+      const totalRevenue = allBookings.reduce((s, b) => s + (b.total_revenue ?? 0), 0);
+      const byPlatform = allBookings.reduce<Record<string, number>>((acc, b) => {
         const p = b.platform ?? "Unknown";
         acc[p] = (acc[p] ?? 0) + (b.total_revenue ?? 0);
         return acc;
@@ -87,7 +99,7 @@ export async function executeGetPmsData(
       return {
         period: { start, end },
         total_revenue: Math.round(totalRevenue * 100) / 100,
-        booking_count: bookings.length,
+        booking_count: allBookings.length,
         by_platform: byPlatform,
       };
     }
