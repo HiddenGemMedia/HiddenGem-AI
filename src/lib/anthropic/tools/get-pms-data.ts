@@ -37,7 +37,7 @@ export async function executeGetPmsData(
   }
 ) {
   const db = getServiceClient();
-  const limit = input.limit ?? 20;
+  const limit = input.limit ?? 100; // raised from 20 — use revenue_summary for full aggregates
 
   switch (input.data_type) {
     case "bookings": {
@@ -72,7 +72,8 @@ export async function executeGetPmsData(
         .eq("tenant_id", tenantId)
         .eq("status", "confirmed")
         .gte("check_in", start)
-        .lte("check_in", end);
+        .lte("check_in", end)
+        .limit(50000); // override Supabase's 1,000-row default
 
       if (error) throw new Error(error.message);
       const bookings = data ?? [];
