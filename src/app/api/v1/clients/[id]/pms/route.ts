@@ -18,6 +18,25 @@ export async function GET(
 
   const { id } = await params;
   const db = getServiceClient();
+  const dataType = req.nextUrl.searchParams.get("data_type");
+
+  // bookings_range — returns bookings within a date range for the calendar
+  if (dataType === "bookings_range") {
+    const from = req.nextUrl.searchParams.get("from");
+    const to   = req.nextUrl.searchParams.get("to");
+    let query = db
+      .from("pms_bookings")
+      .select("check_in, check_out, status, total_revenue, platform, property:pms_properties(name)")
+      .eq("tenant_id", id)
+      .in("status", ["confirmed", "checked_in", "checked_out", "blocked"])
+      .order("check_in", { ascending: true })
+      .limit(2000);
+    if (from) query = query.gte("check_out", from);
+    if (to)   query = query.lte("check_in",  to);
+    const { data, error } = await query;
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ bookings: data ?? [] });
+  }
 
   const { data, error } = await db
     .from("pms_connections")

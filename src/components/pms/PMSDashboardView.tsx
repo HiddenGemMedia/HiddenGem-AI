@@ -151,30 +151,39 @@ function StayDonut() {
 }
 
 /* ─────────────────────────── CALENDAR ─────────────────────────── */
-function CalendarSection() {
-  const startMonth = 5;
-  const year = 2026;
+function CalendarSection({ bookedDates, gapDates }: { bookedDates: Set<string>; gapDates: Set<string> }) {
+  const today = new Date();
+  const startMonth = today.getMonth();
+  const startYear  = today.getFullYear();
   const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   const dayNames = ["Su","Mo","Tu","We","Th","Fr","Sa"];
 
   const bookingMaps = useMemo(() => {
-    return Array.from({ length: 4 }, (_, m) => {
-      const days = new Date(year, startMonth + m + 1, 0).getDate();
+    return Array.from({ length: 4 }, (_, offset) => {
+      const date = new Date(startYear, startMonth + offset, 1);
+      const year  = date.getFullYear();
+      const month = date.getMonth();
+      const days  = new Date(year, month + 1, 0).getDate();
       const map: Record<number, string> = {};
       for (let d = 1; d <= days; d++) {
-        const seed = (d * 7 + m * 13) % 100;
-        if (seed < 55)      map[d] = "booked";
-        else if (seed < 65) map[d] = "peak";
-        else if (seed < 78) map[d] = "gap";
-        else                map[d] = "available";
+        const iso = `${year}-${String(month + 1).padStart(2,"0")}-${String(d).padStart(2,"0")}`;
+        const dayDate = new Date(iso + "T00:00:00Z");
+        const isPast  = dayDate < new Date(new Date().toISOString().split("T")[0] + "T00:00:00Z");
+        if (bookedDates.has(iso))      map[d] = "booked";
+        else if (gapDates.has(iso))    map[d] = "gap";
+        else if (!isPast) {
+          // Weekends with no adjacent bookings = potential peak
+          const dow = new Date(iso).getDay();
+          if (dow === 5 || dow === 6)  map[d] = "peak";
+          else                         map[d] = "available";
+        } else {
+          map[d] = "available"; // past available = was open
+        }
       }
-      for (let d = 1; d <= days; d++) {
-        const dow = new Date(year, startMonth + m, d).getDay();
-        if ((dow === 5 || dow === 6) && (d * 3 + m) % 2 === 0) map[d] = "peak";
-      }
-      return { days, map, month: startMonth + m };
+      return { days, map, month, year };
     });
-  }, []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bookedDates, gapDates, startMonth, startYear]);
 
   /* Per-user spec */
   const dayStyles: Record<string, React.CSSProperties> = {
@@ -186,10 +195,10 @@ function CalendarSection() {
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 20 }}>
-      {bookingMaps.map(({ days, map, month }) => {
+      {bookingMaps.map(({ days, map, month, year }) => {
         const firstDow = new Date(year, month, 1).getDay();
         return (
-          <div key={month}>
+          <div key={`${year}-${month}`}>
             <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, color: C.ink, letterSpacing: "-0.02em" }}>
               {monthNames[month]} {year}
             </div>
@@ -240,11 +249,14 @@ function Badge({ children, color, bg }: { children: React.ReactNode; color: stri
 /* ─────────────────────────── MAIN COMPONENT ─────────────────────────── */
 type LiveProperty = { id: string; name: string; bedrooms: number | null; windows: Record<"30"|"60"|"90", { bookedNights: number; totalDays: number; occupancyRate: number; totalRevenue: number }> };
 
+type BookingEntry = { check_in: string | null; check_out: string | null; status: string | null; total_revenue: number | null; platform: string | null };
+
 export default function PMSDashboardView({ clientName, clientId }: { clientName?: string; clientId?: string }) {
   const [syncing, setSyncing] = useState(false);
   const [liveProps, setLiveProps] = useState<LiveProperty[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("all");
   const [windowState, setWindowState] = useState<"30"|"60"|"90">("30");
+  const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const maxRevPotential = Math.max(...revData.map(d => d.potential));
 
   // Fetch live property + occupancy data
@@ -253,6 +265,19 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     fetch(`/api/v1/clients/${clientId}/pricing`, { headers: { "X-Dashboard-Session": "1" } })
       .then(r => r.json())
       .then(j => { if (Array.isArray(j.properties)) setLiveProps(j.properties); })
+      .catch(() => {});
+  }, [clientId]);
+
+  // Fetch bookings for calendar (next 4 months + past month for context)
+  useEffect(() => {
+    if (!clientId) return;
+    const from = new Date(); from.setMonth(from.getMonth() - 1);
+    const to = new Date(); to.setMonth(to.getMonth() + 4);
+    const fromStr = from.toISOString().split("T")[0];
+    const toStr = to.toISOString().split("T")[0];
+    fetch(`/api/v1/clients/${clientId}/pms?data_type=bookings_range&from=${fromStr}&to=${toStr}`, { headers: { "X-Dashboard-Session": "1" } })
+      .then(r => r.json())
+      .then(j => { if (Array.isArray(j.bookings)) setBookings(j.bookings); })
       .catch(() => {});
   }, [clientId]);
 
@@ -275,6 +300,53 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const totalAvail  = filteredProps.reduce((s, p) => s + (p.windows[win]?.totalDays ?? 0), 0);
   const avgOcc      = filteredProps.length > 0 ? Math.round(filteredProps.reduce((s, p) => s + (p.windows[win]?.occupancyRate ?? 0), 0) / filteredProps.length) : 74;
   const openNights  = totalAvail - totalBooked || 0;
+
+  // Build a Set of booked ISO date strings from real booking data
+  const bookedDates = useMemo(() => {
+    const set = new Set<string>();
+    for (const b of bookings) {
+      if (!b.check_in || !b.check_out) continue;
+      const s = (b.status ?? "").toLowerCase();
+      if (s === "cancelled" || s === "canceled" || s === "inquiry") continue;
+      const start = new Date(b.check_in + "T00:00:00Z");
+      const end   = new Date(b.check_out + "T00:00:00Z");
+      for (let d = new Date(start); d < end; d.setUTCDate(d.getUTCDate() + 1)) {
+        set.add(d.toISOString().split("T")[0]);
+      }
+    }
+    return set;
+  }, [bookings]);
+
+  // Identify gap nights: single or double available nights between booked blocks
+  const gapDates = useMemo(() => {
+    const gaps = new Set<string>();
+    const today = new Date(); today.setUTCHours(0,0,0,0);
+    const end = new Date(today); end.setUTCMonth(end.getUTCMonth() + 5);
+    for (let d = new Date(today); d < end; d.setUTCDate(d.getUTCDate() + 1)) {
+      const iso = d.toISOString().split("T")[0];
+      if (bookedDates.has(iso)) continue;
+      // Check if both neighbours within 2 days are booked
+      const prev1 = new Date(d); prev1.setUTCDate(d.getUTCDate() - 1);
+      const next1 = new Date(d); next1.setUTCDate(d.getUTCDate() + 1);
+      const next2 = new Date(d); next2.setUTCDate(d.getUTCDate() + 2);
+      const prevBooked = bookedDates.has(prev1.toISOString().split("T")[0]);
+      const nextBooked = bookedDates.has(next1.toISOString().split("T")[0]);
+      const twoNextBooked = bookedDates.has(next2.toISOString().split("T")[0]);
+      if (prevBooked && nextBooked) gaps.add(iso);
+      else if (prevBooked && !nextBooked && twoNextBooked) gaps.add(iso);
+    }
+    return gaps;
+  }, [bookedDates]);
+
+  // Selected property's base price for the pricing strip
+  const selectedPropPrice = useMemo(() => {
+    if (selectedPropertyId === "all") {
+      const prices = liveProps.map(p => p as unknown as { base_price?: number | null }).map(p => p.base_price ?? 0).filter(Boolean);
+      return prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : 285;
+    }
+    const p = liveProps.find(pr => pr.id === selectedPropertyId) as unknown as { base_price?: number | null } | undefined;
+    return p?.base_price ?? 285;
+  }, [liveProps, selectedPropertyId]);
 
   function triggerSync() {
     setSyncing(true);
@@ -516,14 +588,14 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 22 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Multi-Month Availability View</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>4-month rolling calendar — June to September 2026</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>4-month rolling calendar starting {new Date().toLocaleString("default",{month:"long",year:"numeric"})}</div>
             </div>
-            <div style={{ display: "flex", gap: 8 }}>
-              <Badge color="#059669" bg={C.emeraldBg}>■ 74% avg occupancy</Badge>
-              <Badge color={C.red}   bg={C.redBg}>48 open nights</Badge>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <Badge color="#059669" bg={C.emeraldBg}>■ {avgOcc}% avg occupancy</Badge>
+              <Badge color={C.red}   bg={C.redBg}>{openNights} open nights</Badge>
             </div>
           </div>
-          <CalendarSection/>
+          <CalendarSection bookedDates={bookedDates} gapDates={gapDates} />
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 18, fontSize: 11, fontWeight: 600, color: C.sub }}>
             {[
               { bg: "#e2e8f0", label: "Booked",                     color: "#94a3b8", border: "none" },
@@ -552,17 +624,28 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             </div>
           </div>
           <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 8 }}>
-            {pricingDates.map((date, i) => {
-              const t = pricingTypes[i];
-              const chipBg    = t === "high" ? C.amberBg  : t === "low" ? C.emeraldBg : C.offWhite;
-              const chipBdr   = t === "high" ? `1.5px solid rgba(245,158,11,0.30)` : t === "low" ? `1.5px solid rgba(16,185,129,0.25)` : `1.5px solid ${C.border}`;
-              const tagColor  = t === "high" ? "#b45309"  : t === "low" ? "#059669" : C.muted;
-              const valColor  = t === "high" ? "#92400e"  : t === "low" ? "#065f46" : C.ink;
+            {Array.from({ length: 14 }, (_, i) => {
+              const d = new Date(); d.setDate(d.getDate() + i);
+              const iso  = d.toISOString().split("T")[0];
+              const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+              const isBooked = bookedDates.has(iso);
+              const isGap    = !isBooked && gapDates.has(iso);
+              const dow      = d.getDay();
+              const isWeekend = dow === 5 || dow === 6;
+              // Price logic: base + weekend premium - gap discount
+              const basePrice  = selectedPropPrice || 285;
+              const price = isBooked ? basePrice : isGap ? Math.round(basePrice * 0.88) : isWeekend ? Math.round(basePrice * 1.18) : basePrice;
+              const t     = isBooked ? "booked" : isGap ? "low" : isWeekend ? "high" : "";
+              const chipBg  = isBooked ? "#e2e8f0" : t === "high" ? C.amberBg : t === "low" ? C.emeraldBg : C.offWhite;
+              const chipBdr = isBooked ? `1.5px solid #e2e8f0` : t === "high" ? `1.5px solid rgba(245,158,11,0.30)` : t === "low" ? `1.5px solid rgba(16,185,129,0.25)` : `1.5px solid ${C.border}`;
+              const tagColor = isBooked ? "#94a3b8" : t === "high" ? "#b45309" : t === "low" ? "#059669" : C.muted;
+              const valColor = isBooked ? "#94a3b8" : t === "high" ? "#92400e" : t === "low" ? "#065f46" : C.ink;
+              const tag      = isBooked ? "Booked" : isGap ? "Gap Night" : isWeekend ? "Peak" : "Open";
               return (
-                <div key={i} style={{ flexShrink: 0, background: chipBg, border: chipBdr, borderRadius: 12, padding: "10px 14px", textAlign: "center", minWidth: 72, cursor: "pointer" }}>
+                <div key={iso} style={{ flexShrink: 0, background: chipBg, border: chipBdr, borderRadius: 12, padding: "10px 14px", textAlign: "center", minWidth: 72, cursor: isBooked ? "default" : "pointer" }}>
                   <div style={{ fontSize: 9, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>{date}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>${pricingPrices[i]}</div>
-                  <div style={{ fontSize: 9, fontWeight: 700, marginTop: 3, color: tagColor }}>{pricingTags[i] || "Open"}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>{isBooked ? "—" : `$${price}`}</div>
+                  <div style={{ fontSize: 9, fontWeight: 700, marginTop: 3, color: tagColor }}>{tag}</div>
                 </div>
               );
             })}
