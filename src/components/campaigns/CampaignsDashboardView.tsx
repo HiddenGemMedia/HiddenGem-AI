@@ -559,8 +559,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   }, [filtered]);
 
   const recentMonths = useMemo(() => monthlyBuckets.slice(-3), [monthlyBuckets]);
-  const latestMonth = recentMonths[recentMonths.length - 1] ?? null;
-  const portfolioRows = useMemo(() => [...recentMonths].reverse(), [recentMonths]);
+
+  // viewMonths responds to selectedMonth filter
+  const viewMonths = useMemo(() => {
+    if (selectedMonth === "All") return recentMonths;
+    const found = monthlyBuckets.find((b) => b.key === selectedMonth);
+    return found ? [found] : recentMonths;
+  }, [selectedMonth, recentMonths, monthlyBuckets]);
+
+  const latestMonth = viewMonths[viewMonths.length - 1] ?? null;
+  const portfolioRows = useMemo(() => [...viewMonths].reverse(), [viewMonths]);
 
   const channelTotals = useMemo(() => {
     const totals: Record<CampaignTypeKey, TypeMetrics> = {
@@ -744,11 +752,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
               {/* Revenue vs Spend line chart */}
               {(() => {
-                // Use real data where available, pad to 3 months with nearest real values if needed
-                const chartMonths = recentMonths.length >= 3 ? recentMonths.slice(-3) : recentMonths;
+                // breakdown: "3 Months Comparison" = last 3, "Month over Month" = last 2
+                const baseMonths = breakdown === "Month over Month"
+                  ? recentMonths.slice(-2)
+                  : recentMonths.slice(-3);
+                const chartMonths = selectedMonth === "All" ? (baseMonths.length > 0 ? baseMonths : recentMonths) : viewMonths;
                 const perfMap = new Map(perfMetrics.map(m => [m.month_year, m]));
 
-                // Build real data points; fall back to illustrative placeholders so the chart is always readable
                 const spendData = chartMonths.map(b => b.spend > 0 ? b.spend : null);
                 const attrRevData = chartMonths.map(b => b.revenue > 0 ? b.revenue : null);
                 const directRevData = chartMonths.map(b => {
@@ -758,44 +768,63 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     : null;
                 });
 
-                // Use dummy data if we have fewer than 3 months of real meta data
-                const useDummy = chartMonths.length < 3;
-                const dummyLabels  = ["Mar 2026", "Apr 2026", "May 2026"];
-                const dummySpend   = [3800, 4266, 3500];
-                const dummyAttr    = [7200, 3339, 5800];
-                const dummyDirect  = [142000, 125000, 138000];
-
-                const labels       = useDummy ? dummyLabels  : chartMonths.map(b => monthAxisLabel(b.key));
-                const seriesSpend  = useDummy ? dummySpend   : spendData.map((v, i)     => v ?? dummySpend[i]  ?? 0);
-                const seriesAttr   = useDummy ? dummyAttr    : attrRevData.map((v, i)   => v ?? dummyAttr[i]   ?? 0);
-                const seriesDirect = useDummy ? dummyDirect  : directRevData.map((v, i) => v ?? dummyDirect[i] ?? 0);
+                const labels       = chartMonths.map(b => monthAxisLabel(b.key));
+                const seriesSpend  = spendData.map((v) => v ?? 0);
+                const seriesAttr   = attrRevData.map((v) => v ?? 0);
+                const seriesDirect = directRevData.map((v) => v ?? 0);
 
                 return (
                   <div className="mt-5 grid gap-5 xl:grid-cols-2">
-                    {/* Left: Spend vs Revenue line chart */}
+                    {/* Left: Spend vs Revenue — line (3MC) or bar (MoM) */}
                     <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                       <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Spend vs Revenue</div>
-                      <div className="mt-1 text-[12px] font-medium text-slate-500">Ad spend, attributed &amp; direct booking revenue · last 3 months</div>
-                      <Chart
-                        type="line"
-                        height={260}
-                        width="100%"
-                        options={{
-                          ...chartBase,
-                          chart: { ...chartBase.chart, type: "line" },
-                          stroke: { curve: "smooth", width: [3, 3, 3] },
-                          markers: { size: 5, strokeWidth: 3, strokeColors: "#fff", hover: { size: 6 } },
-                          colors: ["#2f66e5", "#7c4df3", "#f3b34c"],
-                          xaxis: { ...chartBase.xaxis, categories: labels },
-                          yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
-                          tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
-                        }}
-                        series={[
-                          { name: "Ad Spend", data: seriesSpend },
-                          { name: "Attributed Revenue", data: seriesAttr },
-                          { name: "Direct Booking Rev", data: seriesDirect },
-                        ]}
-                      />
+                      <div className="mt-1 text-[12px] font-medium text-slate-500">
+                        {breakdown === "Month over Month"
+                          ? "Month-over-month comparison · ad spend & attributed revenue"
+                          : "Ad spend, attributed & direct booking revenue · last 3 months"}
+                      </div>
+                      {breakdown === "Month over Month" ? (
+                        <Chart
+                          type="bar"
+                          height={260}
+                          width="100%"
+                          options={{
+                            ...chartBase,
+                            chart: { ...chartBase.chart, type: "bar", stacked: false },
+                            stroke: { show: false },
+                            colors: ["#2f66e5", "#7c4df3"],
+                            plotOptions: { bar: { columnWidth: "50%", borderRadius: 6 } },
+                            xaxis: { ...chartBase.xaxis, categories: labels },
+                            yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+                            tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
+                          }}
+                          series={[
+                            { name: "Ad Spend", data: seriesSpend },
+                            { name: "Attributed Revenue", data: seriesAttr },
+                          ]}
+                        />
+                      ) : (
+                        <Chart
+                          type="line"
+                          height={260}
+                          width="100%"
+                          options={{
+                            ...chartBase,
+                            chart: { ...chartBase.chart, type: "line" },
+                            stroke: { curve: "smooth", width: [3, 3, 3] },
+                            markers: { size: 5, strokeWidth: 3, strokeColors: "#fff", hover: { size: 6 } },
+                            colors: ["#2f66e5", "#7c4df3", "#f3b34c"],
+                            xaxis: { ...chartBase.xaxis, categories: labels },
+                            yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+                            tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
+                          }}
+                          series={[
+                            { name: "Ad Spend", data: seriesSpend },
+                            { name: "Attributed Revenue", data: seriesAttr },
+                            { name: "Direct Booking Rev", data: seriesDirect },
+                          ]}
+                        />
+                      )}
                     </div>
                     {/* Right: Monthly Revenue by Campaign Type stacked bar */}
                     <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
@@ -810,13 +839,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           chart: { ...chartBase.chart, type: "bar", stacked: true },
                           colors: ["#4f74e0", "#f3b34c"],
                           plotOptions: { bar: { columnWidth: "44%", borderRadius: 8 } },
-                          xaxis: { ...chartBase.xaxis, categories: recentMonths.map((b) => monthAxisLabel(b.key)) },
+                          xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
                           yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
                           tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
                         }}
                         series={[
-                          { name: "Discovery", data: recentMonths.map((b) => b.byType.Discovery.revenue) },
-                          { name: "Retargeting", data: recentMonths.map((b) => b.byType.Retargeting.revenue) },
+                          { name: "Discovery", data: viewMonths.map((b) => b.byType.Discovery.revenue) },
+                          { name: "Retargeting", data: viewMonths.map((b) => b.byType.Retargeting.revenue) },
                         ]}
                       />
                     </div>
@@ -1000,7 +1029,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
               {/* Channel tables — outside the cards, above impressions */}
               {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
-                const channelRows = recentMonths.map((bucket) => ({ bucket, metrics: bucket.byType[type] })).reverse();
+                const channelRows = viewMonths.map((bucket) => ({ bucket, metrics: bucket.byType[type] })).reverse();
                 return (
                   <div key={`table-${type}`} className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
                     <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
@@ -1043,10 +1072,31 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 );
               })}
 
-              <div className="mt-6 grid gap-5 xl:grid-cols-3">
-                <MetaSummaryCard label="Total Impressions" value={n(channelTotals[openChannel].impressions)} />
-                <MetaSummaryCard label="Total Followers" value={n(channelTotals[openChannel].followers)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} - ${latestMonth.monthLong}` : undefined} />
-                <MetaSummaryCard label="Total Page Visits" value={n(channelTotals[openChannel].visits)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} - ${latestMonth.monthLong}` : undefined} />
+              <div className="mt-6">
+                <div className="mb-4 flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Channel view</span>
+                  <div className="flex rounded-xl border border-[#dbe6f3] bg-white p-0.5">
+                    {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setOpenChannel(ch)}
+                        className={`rounded-lg px-4 py-1.5 text-[12px] font-semibold transition-all ${
+                          openChannel === ch
+                            ? "bg-[#2f66e5] text-white shadow-[0_2px_8px_rgba(47,102,229,0.3)]"
+                            : "text-slate-500 hover:text-slate-700"
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+                <div className="grid gap-5 xl:grid-cols-3">
+                  <MetaSummaryCard label="Total Impressions" value={n(channelTotals[openChannel].impressions)} sub={openChannel} />
+                  <MetaSummaryCard label="Total Followers" value={n(channelTotals[openChannel].followers)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} – ${recentMonths[recentMonths.length - 1]?.monthLong ?? ""}` : undefined} />
+                  <MetaSummaryCard label="Total Page Visits" value={n(channelTotals[openChannel].visits)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} – ${recentMonths[recentMonths.length - 1]?.monthLong ?? ""}` : undefined} />
+                </div>
               </div>
 
 
