@@ -716,7 +716,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           {latestMonth && (
             <>
               <div className="overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
-                <div className="grid md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
                   {[
                     ["Ad Spend", $n(latestMonth.spend), latestMonth.monthLong],
                     ["Ad Rev", $n(latestMonth.revenue), latestMonth.monthLong],
@@ -1125,7 +1125,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           <div className="overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
 
             {/* ── Desktop table (md+) ── */}
-            <div className="hidden md:block">
+            <div className="hidden lg:block">
               <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
                 <span>Campaign</span>
                 <span className="text-center">Spend</span>
@@ -1206,7 +1206,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           </span>
                         </div>
                         {/* KPI mini-row */}
-                        <div className="mt-3 grid grid-cols-3 gap-2">
+                        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {[
                             ["Spend", $n(campaign.insights.spend), "text-slate-900"],
                             ["ROAS", roas(campaign.insights.avg_roas), campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"],

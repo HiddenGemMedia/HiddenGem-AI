@@ -185,7 +185,7 @@ function CalendarSection() {
   };
 
   return (
-    <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 20 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 20 }}>
       {bookingMaps.map(({ days, map, month }) => {
         const firstDow = new Date(year, month, 1).getDay();
         return (
@@ -313,7 +313,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>
 
       {/* ── HEADER ── */}
-      <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "0 36px", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
+      <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "0 clamp(16px, 4vw, 36px)", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink }}>
           <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 13, fontWeight: 700 }}>✦</div>
           StayMetrics{clientName ? ` — ${clientName}` : ""}
@@ -332,11 +332,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         </div>
       </header>
 
-      <main style={{ padding: "28px 36px 60px", maxWidth: 1480, margin: "0 auto" }}>
+      <main style={{ padding: "clamp(16px, 4vw, 28px) clamp(16px, 4vw, 36px) 60px", maxWidth: 1480, margin: "0 auto" }}>
 
         {/* ── KPIs ── */}
         <SectionRail num="01" title="Portfolio Overview"/>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
           <KpiCard icon="📅" value={liveProps.length > 0 ? `${avgOcc}%` : "74%"} label="Current Occupancy (30D)" delta={liveProps.length > 0 ? `${liveProps.length} properties` : "▲ +6% vs last month"} deltaUp={true} accent />
           <KpiCard icon="💰" value="$284" label="Avg Daily Rate (ADR)" delta="▲ +$18 vs last month" deltaUp={true} />
           <KpiCard icon="🌙" value={liveProps.length > 0 ? String(totalBooked) : "138"} label="Booked Nights (30D)" delta={liveProps.length > 0 ? `of ${totalAvail} available` : "▲ +12 this week"} deltaUp={true} />
@@ -346,7 +346,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* ── PERFORMANCE BREAKDOWN ── */}
         <SectionRail num="02" title="Performance Breakdown"/>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20 }}>
 
           {/* Occupancy by Property */}
           <div style={card}>
@@ -443,7 +443,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         </div>
 
         {/* ── LEAD TIME + ADR ── */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 20, marginTop: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, marginTop: 20 }}>
           {/* Lead Time */}
           <div style={card}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
