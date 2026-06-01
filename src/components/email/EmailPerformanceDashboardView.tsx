@@ -231,12 +231,12 @@ function Surface({ children, className = "" }: { children: React.ReactNode; clas
 }
 
 export default function EmailPerformanceDashboardView({ clientName, emailSheetClient, clientId }: { clientName: string; emailSheetClient?: string | null; clientId?: string }) {
-  const [allRows, setAllRows] = useState<Row[]>(SEED_ROWS);
+  const [allRows, setAllRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
 
   useEffect(() => {
-    setAllRows(SEED_ROWS); setFetchErr(null); setLoading(true);
+    setAllRows([]); setFetchErr(null); setLoading(true);
     const ac = new AbortController();
     const url = clientId
       ? `/api/v1/email-performance?tenant_id=${clientId}`
@@ -246,7 +246,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
       .then((j) => {
         if (j.error) throw new Error(j.error);
         const rows = (j.rows ?? []).map((r: Row) => ({ ...r, client: emailSheetClient ?? clientName }));
-        setAllRows(rows.length > 0 ? rows : SEED_ROWS);
+        setAllRows(rows);
       })
       .catch((e) => { if (e.name !== "AbortError") setFetchErr(e.message); })
       .finally(() => setLoading(false));
@@ -291,13 +291,14 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
     return (
       <div className="h-full overflow-y-auto bg-[#eef4fd]">
         <div className="mx-auto max-w-[1320px] px-4 py-5 sm:px-8 md:px-12 lg:px-16">
-          <Surface className="rounded-[24px] p-8 text-center space-y-2">
-            <p className="text-[13px] text-slate-500">No email data found for <span className="font-semibold text-slate-700">{clientName}</span>.</p>
-            {allClients.length > 0 && (
-              <p className="text-[12px] text-slate-400">
-                Available in sheet: {allClients.join(" · ")}
-              </p>
-            )}
+          <Surface className="rounded-[24px] p-10 text-center space-y-3">
+            <div className="text-2xl">📧</div>
+            <p className="text-[14px] font-semibold text-slate-800">No email data for {clientName}</p>
+            <p className="text-[12px] text-slate-500 max-w-xs mx-auto">
+              {allRows.length === 0
+                ? "Connect a Google Sheet in Settings → Email to see campaign performance data."
+                : `Client not found in sheet. Available: ${allClients.join(", ")}`}
+            </p>
           </Surface>
         </div>
       </div>

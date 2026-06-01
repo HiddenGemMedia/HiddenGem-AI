@@ -858,7 +858,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   <table className="min-w-full border-collapse">
                     <thead>
                       <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Clicks", "Conversions", "CPM", "CPC", "CTR", "Visits", "New Leads", "Followers", "IG Bio Leads", "Bookings (Email)", "Bookings (FB)", "Cost/Booking"].map((heading) => (
+                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Clicks", "Conversions", "CPM", "CPC", "CTR", "Visits", "New Leads", "Followers (est.)", "IG Bio Leads (est.)", "Bookings Email (est.)", "Bookings FB (est.)", "Cost/Booking"].map((heading) => (
                           <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                             {heading}
                           </th>
