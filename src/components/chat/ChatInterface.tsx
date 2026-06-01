@@ -90,6 +90,7 @@ export default function ChatInterface({ initialClients }: Props) {
   const [hasEmailData, setHasEmailData] = useState(false);
   const [hasPerformanceData, setHasPerformanceData] = useState(false);
   const [hasPricingData, setHasPricingData] = useState(false);
+  const [hasPms, setHasPms] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const refreshClients = useCallback(() => {
@@ -184,7 +185,7 @@ export default function ChatInterface({ initialClients }: Props) {
   }, [selectedClient]);
 
   useEffect(() => {
-    if (!selectedClient) { setHasEmailData(false); setHasPerformanceData(false); setHasPricingData(false); return; }
+    if (!selectedClient) { setHasEmailData(false); setHasPerformanceData(false); setHasPricingData(false); setHasPms(false); return; }
     const id = selectedClient.id;
     fetch(`/api/v1/email-performance?tenant_id=${id}`, { headers: { "X-Dashboard-Session": "1" } })
       .then((r) => r.json()).then((j) => {
@@ -203,7 +204,8 @@ export default function ChatInterface({ initialClients }: Props) {
       .then((r) => r.json()).then((j) => {
         const has = Array.isArray(j.properties) && j.properties.length > 0;
         setHasPricingData(has);
-        if (!has) setActiveView((v) => v === "pricing" ? "chat" : v);
+        setHasPms(has); // PMS tab shows when properties exist
+        if (!has) setActiveView((v) => (v === "pricing" || v === "pms") ? "chat" : v);
       }).catch(() => {});
   }, [selectedClient?.id]);
 
@@ -466,6 +468,7 @@ export default function ChatInterface({ initialClients }: Props) {
           hasEmailData={hasEmailData}
           hasPerformanceData={hasPerformanceData}
           hasPricingData={hasPricingData}
+          hasPms={hasPms}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
         />
       </div>

@@ -255,21 +255,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }, [clientId]);
 
   // Map live API data to the shape Pooja's UI expects
-  const properties = liveProps.length > 0
-    ? liveProps.map((p, i) => ({
-        name: p.name,
-        booked: p.windows["30"]?.bookedNights ?? 0,
-        total: p.windows["30"]?.totalDays ?? 30,
-        color: PROPERTY_COLORS[i % PROPERTY_COLORS.length],
-      }))
-    : [
-        { name: "Villa Palma, Malibu",    booked: 22, total: 30, color: C.brand },
-        { name: "Casa Mar, Miami",         booked: 18, total: 30, color: C.purple },
-        { name: "Alpine Lodge, Aspen",     booked: 26, total: 30, color: C.emerald },
-        { name: "Grove House, Nashville",  booked: 14, total: 30, color: C.amber },
-        { name: "Cove Retreat, OBX",       booked: 20, total: 30, color: "#06b6d4" },
-        { name: "Desert Star, Scottsdale", booked: 10, total: 30, color: C.red },
-      ];
+  const properties = liveProps.map((p, i) => ({
+    name: p.name,
+    booked: p.windows["30"]?.bookedNights ?? 0,
+    total: p.windows["30"]?.totalDays ?? 30,
+    color: PROPERTY_COLORS[i % PROPERTY_COLORS.length],
+  }));
 
   // Aggregate KPIs from live data
   const totalBooked   = liveProps.reduce((s, p) => s + (p.windows["30"]?.bookedNights ?? 0), 0);
@@ -374,7 +365,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 </div>
               ))}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 260, overflowY: "auto", paddingRight: 4 }}>
               {properties.map(p => {
                 const pct = Math.round(p.booked / p.total * 100);
                 return (

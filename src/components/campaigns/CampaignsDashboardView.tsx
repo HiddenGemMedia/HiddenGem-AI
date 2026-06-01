@@ -1097,8 +1097,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
               <div className="mt-6 grid gap-5 xl:grid-cols-3">
                 <MetaSummaryCard label="Total Impressions" value={n(channelTotals[openChannel].impressions)} />
-                <MetaSummaryCard label="Total Followers" value={n(channelTotals[openChannel].followers)} sub={`${recentMonths[0]?.monthLong ?? ""} - ${latestMonth.monthLong}`} />
-                <MetaSummaryCard label="Total Page Visits" value={n(channelTotals[openChannel].visits)} sub={`${recentMonths[0]?.monthLong ?? ""} - ${latestMonth.monthLong}`} />
+                <MetaSummaryCard label="Total Followers" value={n(channelTotals[openChannel].followers)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} - ${latestMonth.monthLong}` : undefined} />
+                <MetaSummaryCard label="Total Page Visits" value={n(channelTotals[openChannel].visits)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} - ${latestMonth.monthLong}` : undefined} />
               </div>
 
 
