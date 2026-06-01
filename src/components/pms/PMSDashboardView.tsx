@@ -243,6 +243,8 @@ type LiveProperty = { id: string; name: string; bedrooms: number | null; windows
 export default function PMSDashboardView({ clientName, clientId }: { clientName?: string; clientId?: string }) {
   const [syncing, setSyncing] = useState(false);
   const [liveProps, setLiveProps] = useState<LiveProperty[]>([]);
+  const [selectedPropertyId, setSelectedPropertyId] = useState<string>("all");
+  const [windowState, setWindowState] = useState<"30"|"60"|"90">("30");
   const maxRevPotential = Math.max(...revData.map(d => d.potential));
 
   // Fetch live property + occupancy data
@@ -255,18 +257,24 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }, [clientId]);
 
   // Map live API data to the shape Pooja's UI expects
-  const properties = liveProps.map((p, i) => ({
+  // Apply property filter and window selection
+  const win = windowState;
+  const filteredProps = selectedPropertyId === "all"
+    ? liveProps
+    : liveProps.filter(p => p.id === selectedPropertyId);
+
+  const properties = filteredProps.map((p, i) => ({
     name: p.name,
-    booked: p.windows["30"]?.bookedNights ?? 0,
-    total: p.windows["30"]?.totalDays ?? 30,
-    color: PROPERTY_COLORS[i % PROPERTY_COLORS.length],
+    booked: p.windows[win]?.bookedNights ?? 0,
+    total: p.windows[win]?.totalDays ?? Number(win),
+    color: PROPERTY_COLORS[liveProps.indexOf(p) % PROPERTY_COLORS.length],
   }));
 
-  // Aggregate KPIs from live data
-  const totalBooked   = liveProps.reduce((s, p) => s + (p.windows["30"]?.bookedNights ?? 0), 0);
-  const totalAvail    = liveProps.reduce((s, p) => s + (p.windows["30"]?.totalDays ?? 0), 0);
-  const avgOcc        = liveProps.length > 0 ? Math.round(liveProps.reduce((s, p) => s + (p.windows["30"]?.occupancyRate ?? 0), 0) / liveProps.length) : 74;
-  const openNights    = totalAvail - totalBooked || 48;
+  // Aggregate KPIs from filtered live data
+  const totalBooked = filteredProps.reduce((s, p) => s + (p.windows[win]?.bookedNights ?? 0), 0);
+  const totalAvail  = filteredProps.reduce((s, p) => s + (p.windows[win]?.totalDays ?? 0), 0);
+  const avgOcc      = filteredProps.length > 0 ? Math.round(filteredProps.reduce((s, p) => s + (p.windows[win]?.occupancyRate ?? 0), 0) / filteredProps.length) : 74;
+  const openNights  = totalAvail - totalBooked || 0;
 
   function triggerSync() {
     setSyncing(true);
@@ -324,11 +332,25 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
             {syncing ? "Syncing…" : "Live sync — just now"}
           </div>
-          {[["🏡 All Properties (6)", "🏡 Villa Palma, Malibu", "🏡 Casa Mar, Miami"], ["Jun–Sep 2026", "Mar–Jun 2026"]].map((opts, i) => (
-            <select key={i} style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}>
-              {opts.map(o => <option key={o}>{o}</option>)}
-            </select>
-          ))}
+          {/* Property filter — live from API */}
+          <select
+            value={selectedPropertyId}
+            onChange={e => setSelectedPropertyId(e.target.value)}
+            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(120px, 30vw, 220px)" }}
+          >
+            <option value="all">🏡 All Properties ({liveProps.length})</option>
+            {liveProps.map(p => <option key={p.id} value={p.id}>🏡 {p.name}</option>)}
+          </select>
+          {/* Window selector — controls 30/60/90D view */}
+          <select
+            value={windowState}
+            onChange={e => setWindowState(e.target.value as "30"|"60"|"90")}
+            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
+          >
+            <option value="30">Next 30 days</option>
+            <option value="60">Next 60 days</option>
+            <option value="90">Next 90 days</option>
+          </select>
         </div>
       </header>
 
@@ -337,10 +359,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         {/* ── KPIs ── */}
         <SectionRail num="01" title="Portfolio Overview"/>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
-          <KpiCard icon="📅" value={liveProps.length > 0 ? `${avgOcc}%` : "74%"} label="Current Occupancy (30D)" delta={liveProps.length > 0 ? `${liveProps.length} properties` : "▲ +6% vs last month"} deltaUp={true} accent />
+          <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "—"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
           <KpiCard icon="💰" value="$284" label="Avg Daily Rate (ADR)" delta="▲ +$18 vs last month" deltaUp={true} />
-          <KpiCard icon="🌙" value={liveProps.length > 0 ? String(totalBooked) : "138"} label="Booked Nights (30D)" delta={liveProps.length > 0 ? `of ${totalAvail} available` : "▲ +12 this week"} deltaUp={true} />
-          <KpiCard icon="🔓" value={liveProps.length > 0 ? String(openNights) : "48"} label="Open Nights (Gap)" delta="⚡ Fill opportunity" deltaUp={null} />
+          <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "—"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
+          <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "—"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : "Fully booked"} deltaUp={null} />
           <KpiCard icon="⏱" value="23d"  label="Avg Booking Lead Time" delta="▼ −4d (last-minute shift)" deltaUp={false} />
         </div>
 
