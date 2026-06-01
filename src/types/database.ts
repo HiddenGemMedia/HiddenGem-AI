@@ -1258,6 +1258,7 @@ export type Database = {
           is_active: boolean | null
           marketing_assistant: string | null
           performance_sheet_gid: string | null
+          pms_property_filter: string | null
           name: string
           settings: Json | null
           slug: string
@@ -1274,6 +1275,7 @@ export type Database = {
           marketing_assistant?: string | null
           name: string
           performance_sheet_gid?: string | null
+          pms_property_filter?: string | null
           settings?: Json | null
           slug: string
           system_prompt?: string | null
@@ -1288,6 +1290,7 @@ export type Database = {
           is_active?: boolean | null
           marketing_assistant?: string | null
           performance_sheet_gid?: string | null
+          pms_property_filter?: string | null
           name?: string
           settings?: Json | null
           slug?: string

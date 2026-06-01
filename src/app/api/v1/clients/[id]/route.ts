@@ -12,10 +12,9 @@ export async function PUT(
   if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { id } = await params;
-  const { name, slug, system_prompt, is_active, email_sheet_client, performance_sheet_gid } = await req.json();
+  const { name, slug, system_prompt, is_active, email_sheet_client, performance_sheet_gid, pms_property_filter } = await req.json();
 
-  // Build update object — only include defined fields so partial saves work
-  type TenantUpdate = { name?: string; slug?: string; system_prompt?: string | null; is_active?: boolean; email_sheet_client?: string | null; performance_sheet_gid?: string | null };
+  type TenantUpdate = { name?: string; slug?: string; system_prompt?: string | null; is_active?: boolean; email_sheet_client?: string | null; performance_sheet_gid?: string | null; pms_property_filter?: string | null };
   const updates: TenantUpdate = {};
   if (name !== undefined) updates.name = name;
   if (slug !== undefined) updates.slug = slug;
@@ -23,6 +22,7 @@ export async function PUT(
   if (is_active !== undefined) updates.is_active = is_active;
   if (email_sheet_client !== undefined) updates.email_sheet_client = email_sheet_client;
   if (performance_sheet_gid !== undefined) updates.performance_sheet_gid = performance_sheet_gid;
+  if (pms_property_filter !== undefined) updates.pms_property_filter = pms_property_filter;
 
   const db = getServiceClient();
   const { data, error } = await db

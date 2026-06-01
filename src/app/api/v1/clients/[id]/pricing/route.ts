@@ -87,12 +87,19 @@ export async function GET(
   const { id } = await params;
   const db = getServiceClient();
 
+  // Check for a property name filter (e.g. Paradise Pointe uses "AL (PP)" to exclude other-site listings)
+  const { data: tenant } = await db.from("tenants").select("pms_property_filter").eq("id", id).maybeSingle();
+  const nameFilter = tenant?.pms_property_filter ?? null;
+
   const [{ data: properties, error: propErr }, { data: bookings }] = await Promise.all([
     db
       .from("pms_properties")
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", id)
-      .order("name", { ascending: true }),
+      .order("name", { ascending: true })
+      .then(r => nameFilter
+        ? { ...r, data: (r.data ?? []).filter(p => p.name?.toLowerCase().includes(nameFilter.toLowerCase())) }
+        : r),
     // Forward-looking: get bookings with check_in in the next 90 days
     // Also include bookings already checked-in (check_in <= today, check_out > today)
     (() => {

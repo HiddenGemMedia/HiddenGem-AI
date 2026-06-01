@@ -603,7 +603,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               <div style={{ fontSize: 12 }}>Use the property filter above to see exact booking dates and gaps for one property</div>
             </div>
           ) : (
-            <CalendarSection bookedDates={bookedDates} gapDates={gapDates} />
+            <CalendarSection key={selectedPropertyId} bookedDates={bookedDates} gapDates={gapDates} />
           )}
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 18, fontSize: 11, fontWeight: 600, color: C.sub }}>
             {[

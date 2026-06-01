@@ -331,6 +331,53 @@ function credFields(p: PmsProvider): { key: string; label: string; type?: string
   }
 }
 
+function PropertyFilterField({ clientId }: { clientId: string }) {
+  const [filter, setFilter] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [ok, setOk] = useState(false);
+
+  useEffect(() => {
+    fetch(`/api/v1/clients/${clientId}`, { headers: { "X-Dashboard-Session": "1" } })
+      .then(r => r.json())
+      .then(j => setFilter(j.client?.pms_property_filter ?? ""))
+      .catch(() => {});
+  }, [clientId]);
+
+  async function save() {
+    setSaving(true);
+    const r = await fetch(`/api/v1/clients/${clientId}`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+      body: JSON.stringify({ pms_property_filter: filter.trim() || null }),
+    });
+    if (r.ok) { setOk(true); setTimeout(() => setOk(false), 2000); }
+    setSaving(false);
+  }
+
+  return (
+    <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-2">
+      <div>
+        <label className={lbl}>Property name filter</label>
+        <p className="text-[11px] text-slate-400 mb-1.5 leading-relaxed">
+          If your PMS pulls from multiple websites, enter a keyword that all your properties share (e.g. <code className="font-mono">AL (PP)</code> for Paradise Pointe). Only matching properties will show in the dashboard.
+        </p>
+      </div>
+      <div className="flex items-center gap-2">
+        <input
+          value={filter}
+          onChange={e => setFilter(e.target.value)}
+          placeholder="Leave blank to show all properties"
+          className={cn(field, "flex-1")}
+        />
+        <button onClick={save} disabled={saving} className={cn(btn, "text-[12px] flex-shrink-0")}>
+          {saving ? <Loader2 size={12} className="animate-spin" /> : ok ? <Check size={12} strokeWidth={2.5} /> : <Check size={12} strokeWidth={2.5} />}
+          {ok ? "Saved!" : "Save"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
 function PmsTab({ clientId }: { clientId: string }) {
   const [con, setCon]       = useState<PmsCon | null>(null);
   const [loading, setLoading] = useState(true);
@@ -452,6 +499,7 @@ function PmsTab({ clientId }: { clientId: string }) {
             <button onClick={() => setForm(true)} className="text-[12px] text-slate-500 hover:text-slate-600 underline underline-offset-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded">Update credentials</button>
           </div>
           {syncOk && <p className="text-[12px] text-[#30d158] font-medium">Sync completed successfully.</p>}
+          <PropertyFilterField clientId={clientId} />
           {syncErr && (
             <div className="space-y-1">
               <p className="text-[12px] text-red-500">{syncErr}</p>
