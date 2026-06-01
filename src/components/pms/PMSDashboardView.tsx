@@ -151,15 +151,16 @@ function StayDonut() {
 }
 
 /* ─────────────────────────── CALENDAR ─────────────────────────── */
-function CalendarSection({ bookedDates, gapDates }: { bookedDates: Set<string>; gapDates: Set<string> }) {
+function CalendarSection({ bookedDates, gapDates, window }: { bookedDates: Set<string>; gapDates: Set<string>; window: "30"|"60"|"90" }) {
   const today = new Date();
   const startMonth = today.getMonth();
   const startYear  = today.getFullYear();
   const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
   const dayNames = ["Su","Mo","Tu","We","Th","Fr","Sa"];
+  const monthCount = window === "30" ? 1 : window === "60" ? 2 : 3;
 
   const bookingMaps = useMemo(() => {
-    return Array.from({ length: 4 }, (_, offset) => {
+    return Array.from({ length: monthCount }, (_, offset) => {
       const date = new Date(startYear, startMonth + offset, 1);
       const year  = date.getFullYear();
       const month = date.getMonth();
@@ -183,7 +184,7 @@ function CalendarSection({ bookedDates, gapDates }: { bookedDates: Set<string>; 
       return { days, map, month, year };
     });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [bookedDates, gapDates, startMonth, startYear]);
+  }, [bookedDates, gapDates, startMonth, startYear, monthCount]);
 
   /* Per-user spec */
   const dayStyles: Record<string, React.CSSProperties> = {
@@ -589,7 +590,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 22, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Multi-Month Availability View</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>4-month rolling calendar starting {new Date().toLocaleString("default",{month:"long",year:"numeric"})}</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>{windowState === "30" ? "1-month" : windowState === "60" ? "2-month" : "3-month"} rolling calendar — next {windowState} days</div>
             </div>
             <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
               {/* Property selector — synced with header dropdown */}
@@ -616,7 +617,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               <div style={{ fontSize: 12 }}>Choose a property from the dropdown above to see exact booking dates</div>
             </div>
           ) : (
-            <CalendarSection key={selectedPropertyId} bookedDates={bookedDates} gapDates={gapDates} />
+            <CalendarSection key={`${selectedPropertyId}-${windowState}`} bookedDates={bookedDates} gapDates={gapDates} window={windowState} />
           )}
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 18, fontSize: 11, fontWeight: 600, color: C.sub }}>
             {[
