@@ -586,21 +586,34 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         {/* ── CALENDAR ── */}
         <SectionRail num="03" title="Availability & Pricing Calendar"/>
         <div style={{ ...card, marginBottom: 20 }}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 22 }}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 22, flexWrap: "wrap" }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Multi-Month Availability View</div>
               <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>4-month rolling calendar starting {new Date().toLocaleString("default",{month:"long",year:"numeric"})}</div>
             </div>
-            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-              <Badge color="#059669" bg={C.emeraldBg}>■ {avgOcc}% avg occupancy</Badge>
-              <Badge color={C.red}   bg={C.redBg}>{openNights} open nights</Badge>
+            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+              {/* Property selector — synced with header dropdown */}
+              <select
+                value={selectedPropertyId}
+                onChange={e => setSelectedPropertyId(e.target.value)}
+                style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(140px, 30vw, 220px)" }}
+              >
+                <option value="all">🏡 All Properties ({liveProps.length})</option>
+                {liveProps.map(p => <option key={p.id} value={p.id}>🏡 {p.name}</option>)}
+              </select>
+              {selectedPropertyId !== "all" && (
+                <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                  <Badge color="#059669" bg={C.emeraldBg}>■ {avgOcc}% occupancy</Badge>
+                  <Badge color={C.red} bg={C.redBg}>{openNights} open nights</Badge>
+                </div>
+              )}
             </div>
           </div>
           {selectedPropertyId === "all" ? (
             <div style={{ padding: "32px 0", textAlign: "center", color: C.sub, fontSize: 13, fontWeight: 500 }}>
               <div style={{ fontSize: 28, marginBottom: 10 }}>🏡</div>
               <div style={{ fontWeight: 700, color: C.ink, marginBottom: 6 }}>Select a property to view availability</div>
-              <div style={{ fontSize: 12 }}>Use the property filter above to see exact booking dates and gaps for one property</div>
+              <div style={{ fontSize: 12 }}>Choose a property from the dropdown above to see exact booking dates</div>
             </div>
           ) : (
             <CalendarSection key={selectedPropertyId} bookedDates={bookedDates} gapDates={gapDates} />
