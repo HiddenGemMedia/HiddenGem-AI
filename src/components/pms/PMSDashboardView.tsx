@@ -416,7 +416,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div onClick={triggerSync}
             style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 99, cursor: "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
             <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
-            {syncing ? "Syncing…" : lastSyncAt ? `Synced ${relativeTime(lastSyncAt)}` : "Sync now"}
+            {syncing ? "Syncing…" : lastSyncAt ? `Synced ${(() => { const d = Date.now() - new Date(lastSyncAt).getTime(), m = Math.floor(d/60000); return m < 2 ? "just now" : m < 60 ? `${m}m ago` : `${Math.floor(m/60)}h ago`; })()}` : "Sync now"}
           </div>
           {/* Property filter — live from API */}
           <select
