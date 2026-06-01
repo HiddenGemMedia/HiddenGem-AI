@@ -254,33 +254,40 @@ type BookingEntry = { check_in: string | null; check_out: string | null; status:
 
 export default function PMSDashboardView({ clientName, clientId }: { clientName?: string; clientId?: string }) {
   const [syncing, setSyncing] = useState(false);
+  const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [liveProps, setLiveProps] = useState<LiveProperty[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("all");
   const [windowState, setWindowState] = useState<"30"|"60"|"90">("30");
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const maxRevPotential = Math.max(...revData.map(d => d.potential));
 
-  // Fetch live property + occupancy data
+  // Fetch live property/occupancy data + last sync time in parallel
   useEffect(() => {
     if (!clientId) return;
-    fetch(`/api/v1/clients/${clientId}/pricing`, { headers: { "X-Dashboard-Session": "1" } })
-      .then(r => r.json())
-      .then(j => { if (Array.isArray(j.properties)) setLiveProps(j.properties); })
-      .catch(() => {});
+    const ac = new AbortController();
+    const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
+    Promise.all([
+      fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => ({})),
+      fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => ({})),
+    ]).then(([priceData, pmsData]) => {
+      if (Array.isArray(priceData.properties)) setLiveProps(priceData.properties);
+      if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
+    });
+    return () => ac.abort();
   }, [clientId]);
 
   // Fetch bookings for calendar — only when a specific property is selected
   useEffect(() => {
     if (!clientId || selectedPropertyId === "all") { setBookings([]); return; }
+    const ac = new AbortController();
     const from = new Date(); from.setDate(from.getDate() - 1);
     const to = new Date(); to.setMonth(to.getMonth() + 4);
-    const fromStr = from.toISOString().split("T")[0];
-    const toStr   = to.toISOString().split("T")[0];
-    const url = `/api/v1/clients/${clientId}/pms?data_type=bookings_range&from=${fromStr}&to=${toStr}&property_id=${selectedPropertyId}`;
-    fetch(url, { headers: { "X-Dashboard-Session": "1" } })
+    const url = `/api/v1/clients/${clientId}/pms?data_type=bookings_range&from=${from.toISOString().split("T")[0]}&to=${to.toISOString().split("T")[0]}&property_id=${selectedPropertyId}`;
+    fetch(url, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
       .then(r => r.json())
       .then(j => { if (Array.isArray(j.bookings)) setBookings(j.bookings); })
       .catch(() => {});
+    return () => ac.abort();
   }, [clientId, selectedPropertyId]);
 
   // Map live API data to the shape Pooja's UI expects
@@ -356,7 +363,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
       body: JSON.stringify({ tenant_id: clientId }),
-    }).catch(() => {}).finally(() => setTimeout(() => setSyncing(false), 1800));
+    }).then(() => {
+      // Refresh last sync time after triggering
+      return fetch(`/api/v1/clients/${clientId}/pms`, { headers: { "X-Dashboard-Session": "1" } });
+    }).then(r => r.json()).then(j => {
+      if (j.connection?.last_sync_at) setLastSyncAt(j.connection.last_sync_at);
+    }).catch(() => {}).finally(() => setSyncing(false));
   }
 
   const pricingDates = useMemo(() => (
@@ -404,7 +416,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div onClick={triggerSync}
             style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 99, cursor: "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
             <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
-            {syncing ? "Syncing…" : "Live sync — just now"}
+            {syncing ? "Syncing…" : lastSyncAt ? `Synced ${relativeTime(lastSyncAt)}` : "Sync now"}
           </div>
           {/* Property filter — live from API */}
           <select
@@ -434,10 +446,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         <SectionRail num="01" title="Portfolio Overview"/>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
           <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "—"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
-          <KpiCard icon="💰" value="$284" label="Avg Daily Rate (ADR)" delta="▲ +$18 vs last month" deltaUp={true} />
+          <KpiCard icon="💰" value={totalBooked > 0 ? `$${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "—"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
           <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "—"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
           <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "—"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : "Fully booked"} deltaUp={null} />
-          <KpiCard icon="⏱" value="23d"  label="Avg Booking Lead Time" delta="▼ −4d (last-minute shift)" deltaUp={false} />
+          <KpiCard icon="⏱" value={bookings.length > 0 ? `${Math.round(bookings.reduce((s,b) => { const created = b.platform ? 0 : 0; const checkin = b.check_in ? new Date(b.check_in).getTime() : 0; const now = Date.now(); return s + (checkin > now ? Math.round((checkin - now) / 86400000) : 0); }, 0) / Math.max(1, bookings.filter(b => b.check_in && new Date(b.check_in) > new Date()).length))}d` : "—"} label="Avg Days Until Check-in" delta="Upcoming bookings" deltaUp={null} />
         </div>
 
         {/* ── PERFORMANCE BREAKDOWN ── */}
@@ -451,10 +463,14 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Occupancy by Property</div>
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booked vs. total bookable nights</div>
               </div>
-              <Badge color="#059669" bg={C.emeraldBg}>June 2026</Badge>
+              <Badge color="#059669" bg={C.emeraldBg}>{`Next ${win}D`}</Badge>
             </div>
             <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
-              {[{ val: "186", lbl: "Booked", color: C.brand }, { val: "252", lbl: "Bookable", color: C.ink }, { val: "66", lbl: "Open", color: C.red }].map(m => (
+              {[
+                { val: String(totalBooked || 0),  lbl: "Booked",   color: C.brand },
+                { val: String(totalAvail  || 0),  lbl: "Bookable", color: C.ink   },
+                { val: String(openNights  || 0),  lbl: "Open",     color: C.red   },
+              ].map(m => (
                 <div key={m.lbl} style={{ flex: 1, background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 12px", textAlign: "center" }}>
                   <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: "-0.04em", color: m.color }}>{m.val}</div>
                   <div style={{ fontSize: 10, color: C.muted, fontWeight: 600, marginTop: 2 }}>{m.lbl}</div>
