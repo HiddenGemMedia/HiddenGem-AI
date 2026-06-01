@@ -268,18 +268,19 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       .catch(() => {});
   }, [clientId]);
 
-  // Fetch bookings for calendar (next 4 months + past month for context)
+  // Fetch bookings for calendar — only when a specific property is selected
   useEffect(() => {
-    if (!clientId) return;
-    const from = new Date(); from.setMonth(from.getMonth() - 1);
+    if (!clientId || selectedPropertyId === "all") { setBookings([]); return; }
+    const from = new Date(); from.setDate(from.getDate() - 1);
     const to = new Date(); to.setMonth(to.getMonth() + 4);
     const fromStr = from.toISOString().split("T")[0];
-    const toStr = to.toISOString().split("T")[0];
-    fetch(`/api/v1/clients/${clientId}/pms?data_type=bookings_range&from=${fromStr}&to=${toStr}`, { headers: { "X-Dashboard-Session": "1" } })
+    const toStr   = to.toISOString().split("T")[0];
+    const url = `/api/v1/clients/${clientId}/pms?data_type=bookings_range&from=${fromStr}&to=${toStr}&property_id=${selectedPropertyId}`;
+    fetch(url, { headers: { "X-Dashboard-Session": "1" } })
       .then(r => r.json())
       .then(j => { if (Array.isArray(j.bookings)) setBookings(j.bookings); })
       .catch(() => {});
-  }, [clientId]);
+  }, [clientId, selectedPropertyId]);
 
   // Map live API data to the shape Pooja's UI expects
   // Apply property filter and window selection
@@ -595,7 +596,15 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               <Badge color={C.red}   bg={C.redBg}>{openNights} open nights</Badge>
             </div>
           </div>
-          <CalendarSection bookedDates={bookedDates} gapDates={gapDates} />
+          {selectedPropertyId === "all" ? (
+            <div style={{ padding: "32px 0", textAlign: "center", color: C.sub, fontSize: 13, fontWeight: 500 }}>
+              <div style={{ fontSize: 28, marginBottom: 10 }}>🏡</div>
+              <div style={{ fontWeight: 700, color: C.ink, marginBottom: 6 }}>Select a property to view availability</div>
+              <div style={{ fontSize: 12 }}>Use the property filter above to see exact booking dates and gaps for one property</div>
+            </div>
+          ) : (
+            <CalendarSection bookedDates={bookedDates} gapDates={gapDates} />
+          )}
           <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 18, fontSize: 11, fontWeight: 600, color: C.sub }}>
             {[
               { bg: "#e2e8f0", label: "Booked",                     color: "#94a3b8", border: "none" },
@@ -623,11 +632,18 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               Real-time
             </div>
           </div>
+          {selectedPropertyId === "all" ? (
+            <div style={{ padding: "20px 0", textAlign: "center", color: C.sub, fontSize: 13 }}>
+              Select a specific property above to see per-night pricing and availability
+            </div>
+          ) : (
           <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 8 }}>
             {Array.from({ length: 14 }, (_, i) => {
-              const d = new Date(); d.setDate(d.getDate() + i);
+              const d = new Date();
+              d.setUTCHours(0, 0, 0, 0);
+              d.setUTCDate(d.getUTCDate() + i);
               const iso  = d.toISOString().split("T")[0];
-              const date = d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+              const date = new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
               const isBooked = bookedDates.has(iso);
               const isGap    = !isBooked && gapDates.has(iso);
               const dow      = d.getDay();
@@ -650,6 +666,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               );
             })}
           </div>
+          )}
         </div>
 
       </main>
