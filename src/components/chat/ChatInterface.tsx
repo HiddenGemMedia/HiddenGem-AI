@@ -520,7 +520,7 @@ export default function ChatInterface({ initialClients }: Props) {
           ) : activeView === "campaigns" && selectedClient ? (
             <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : activeView === "pms" ? (
-            <PMSDashboardView clientName={selectedClient?.name} />
+            <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (
