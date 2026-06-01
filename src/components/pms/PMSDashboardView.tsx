@@ -1,0 +1,531 @@
+"use client";
+
+import React, { useMemo, useState } from "react";
+
+/* ─────────────────────── colour tokens (match Performance page) ─────────────────────── */
+const C = {
+  brand:      "#2f66e5",
+  brandLight: "rgba(47,102,229,0.10)",
+  purple:     "#7c4df3",
+  emerald:    "#10b981",
+  emeraldBg:  "rgba(16,185,129,0.10)",
+  amber:      "#f59e0b",
+  amberBg:    "rgba(245,158,11,0.10)",
+  red:        "#ef4444",
+  redBg:      "rgba(239,68,68,0.10)",
+  ink:        "#0f172a",
+  sub:        "#64748b",
+  muted:      "#94a3b8",
+  border:     "#dbe6f3",
+  bg:         "#eef4fd",
+  surface:    "#ffffff",
+  offWhite:   "#f8fafc",
+};
+
+/* ─────────────────────────── DATA ─────────────────────────── */
+const properties = [
+  { name: "Villa Palma, Malibu",       booked: 22, total: 30, color: C.brand },
+  { name: "Casa Mar, Miami",            booked: 18, total: 30, color: C.purple },
+  { name: "Alpine Lodge, Aspen",        booked: 26, total: 30, color: C.emerald },
+  { name: "Grove House, Nashville",     booked: 14, total: 30, color: C.amber },
+  { name: "Cove Retreat, OBX",          booked: 20, total: 30, color: "#06b6d4" },
+  { name: "Desert Star, Scottsdale",    booked: 10, total: 30, color: C.red },
+];
+
+const revData = [
+  { month: "Jan", booked: 38, potential: 60 },
+  { month: "Feb", booked: 42, potential: 60 },
+  { month: "Mar", booked: 55, potential: 75 },
+  { month: "Apr", booked: 68, potential: 80 },
+  { month: "May", booked: 72, potential: 85 },
+  { month: "Jun", booked: 84, potential: 95 },
+  { month: "Jul", booked: 96, potential: 100 },
+  { month: "Aug", booked: 91, potential: 100 },
+  { month: "Sep", booked: 74, potential: 85 },
+  { month: "Oct", booked: 58, potential: 70 },
+  { month: "Nov", booked: 45, potential: 60 },
+  { month: "Dec", booked: 88, potential: 95 },
+];
+
+const leadData = [
+  { label: "0–7 days (last-minute)", pct: 22, color: C.red },
+  { label: "8–21 days",              pct: 31, color: C.amber },
+  { label: "22–45 days",             pct: 28, color: C.brand },
+  { label: "46–90 days",             pct: 13, color: C.emerald },
+  { label: "90+ days (early bird)",  pct: 6,  color: C.purple },
+];
+
+const stayData = [
+  { label: "1 night",            pct: 8,  color: C.muted },
+  { label: "2 nights (weekend)", pct: 34, color: C.brand },
+  { label: "3–4 nights",         pct: 28, color: C.emerald },
+  { label: "5–7 nights",         pct: 22, color: C.purple },
+  { label: "7+ nights",          pct: 8,  color: C.amber },
+];
+
+const adrData   = [220,235,248,260,272,284,310,318,300,275,250,290];
+const priceData = [230,245,262,275,285,295,330,340,315,285,260,305];
+const months12  = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+const pricingPrices = [295,310,285,340,320,260,255,290,315,330,275,240,380,355];
+const pricingTypes  = ["","high","","high","high","low","low","","high","high","","low","high","high"];
+const pricingTags   = ["","Peak","","High","Peak","Value","Value","","High","Peak","","Value","Peak","High"];
+
+/* ─────────────────────────── SHARED STYLES ─────────────────────────── */
+const card: React.CSSProperties = {
+  background: C.surface,
+  borderRadius: 22,
+  border: `1px solid ${C.border}`,
+  boxShadow: "0 8px 22px rgba(15,23,42,0.04)",
+  padding: 26,
+};
+
+const sectionLabelStyle: React.CSSProperties = {
+  fontSize: 11,
+  fontWeight: 700,
+  letterSpacing: "0.14em",
+  textTransform: "uppercase",
+  color: C.sub,
+  marginBottom: 16,
+  marginTop: 36,
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+};
+
+/* ─────────────────────────── ADR SVG ─────────────────────────── */
+function AdrChart() {
+  const W = 700, H = 120, pad = { t: 20, b: 30, l: 10, r: 10 };
+  const minV = 180, maxV = 360;
+  const xStep = (W - pad.l - pad.r) / (adrData.length - 1);
+  const toY = (v: number) => pad.t + ((maxV - v) / (maxV - minV)) * (H - pad.t - pad.b);
+  const toX = (i: number) => pad.l + i * xStep;
+
+  const adrPath  = adrData.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
+  const prPath   = priceData.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
+  const areaPath = adrPath + ` L${toX(adrData.length - 1)},${H - pad.b} L${toX(0)},${H - pad.b} Z`;
+
+  return (
+    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: "100%", height: 120 }}>
+      <defs>
+        <linearGradient id="adrAreaGrad" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stopColor={C.brand} stopOpacity="0.12"/>
+          <stop offset="100%" stopColor={C.brand} stopOpacity="0"/>
+        </linearGradient>
+        <linearGradient id="adrLineGrad" x1="0" y1="0" x2="1" y2="0">
+          <stop offset="0%" stopColor={C.brand}/>
+          <stop offset="100%" stopColor={C.purple}/>
+        </linearGradient>
+      </defs>
+      <path d={areaPath} fill="url(#adrAreaGrad)"/>
+      <path d={prPath}   fill="none" stroke={C.amber} strokeWidth={2} strokeDasharray="5,4" opacity={0.8}/>
+      <path d={adrPath}  fill="none" stroke="url(#adrLineGrad)" strokeWidth={2.5} strokeLinecap="round"/>
+      {adrData.map((v, i) => (
+        <circle key={i} cx={toX(i)} cy={toY(v)} r={3.5} fill="white" stroke={C.brand} strokeWidth={2.5}/>
+      ))}
+      {months12.map((m, i) => (
+        <text key={m} x={toX(i)} y={H - 6} textAnchor="middle" fontSize={9} fill={C.muted} fontFamily="inherit">{m}</text>
+      ))}
+    </svg>
+  );
+}
+
+/* ─────────────────────────── STAY DONUT SVG ─────────────────────────── */
+function StayDonut() {
+  const cx = 40, cy = 40, r = 32;
+  const total = stayData.reduce((s, d) => s + d.pct, 0);
+  let angle = -90;
+  const slices = stayData.map(d => {
+    const sweep = (d.pct / total) * 360;
+    const rad1 = (angle * Math.PI) / 180;
+    const rad2 = ((angle + sweep) * Math.PI) / 180;
+    const x1 = cx + r * Math.cos(rad1), y1 = cy + r * Math.sin(rad1);
+    const x2 = cx + r * Math.cos(rad2), y2 = cy + r * Math.sin(rad2);
+    const large = sweep > 180 ? 1 : 0;
+    const path = `M${cx},${cy} L${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} Z`;
+    angle += sweep;
+    return { path, color: d.color };
+  });
+  return (
+    <svg width="100%" height={80} viewBox="0 0 200 80">
+      {slices.map((s, i) => <path key={i} d={s.path} fill={s.color} opacity={0.85}/>)}
+      <circle cx={cx} cy={cy} r={r - 8} fill="white"/>
+      <text x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fontFamily="inherit" fontSize={11} fontWeight={700} fill={C.ink}>Stay</text>
+      <text x={cx} y={cy + 12} textAnchor="middle" dominantBaseline="middle" fontFamily="inherit" fontSize={8} fill={C.muted}>Mix</text>
+    </svg>
+  );
+}
+
+/* ─────────────────────────── CALENDAR ─────────────────────────── */
+function CalendarSection() {
+  const startMonth = 5;
+  const year = 2026;
+  const monthNames = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  const dayNames = ["Su","Mo","Tu","We","Th","Fr","Sa"];
+
+  const bookingMaps = useMemo(() => {
+    return Array.from({ length: 4 }, (_, m) => {
+      const days = new Date(year, startMonth + m + 1, 0).getDate();
+      const map: Record<number, string> = {};
+      for (let d = 1; d <= days; d++) {
+        const seed = (d * 7 + m * 13) % 100;
+        if (seed < 55)      map[d] = "booked";
+        else if (seed < 65) map[d] = "peak";
+        else if (seed < 78) map[d] = "gap";
+        else                map[d] = "available";
+      }
+      for (let d = 1; d <= days; d++) {
+        const dow = new Date(year, startMonth + m, d).getDay();
+        if ((dow === 5 || dow === 6) && (d * 3 + m) % 2 === 0) map[d] = "peak";
+      }
+      return { days, map, month: startMonth + m };
+    });
+  }, []);
+
+  /* Per-user spec */
+  const dayStyles: Record<string, React.CSSProperties> = {
+    booked:    { background: "#e2e8f0", color: "#94a3b8", fontWeight: 600 },
+    available: { background: "#22c55e", color: "#ffffff", fontWeight: 700 },
+    peak:      { background: "#e6a92a", color: "#ffffff", fontWeight: 700 },
+    gap:       { background: "#fffbeb", color: "#d97706", fontWeight: 700, border: "1.5px dashed #f59e0b" },
+  };
+
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 20 }}>
+      {bookingMaps.map(({ days, map, month }) => {
+        const firstDow = new Date(year, month, 1).getDay();
+        return (
+          <div key={month}>
+            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, color: C.ink, letterSpacing: "-0.02em" }}>
+              {monthNames[month]} {year}
+            </div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 3 }}>
+              {dayNames.map(dn => (
+                <div key={dn} style={{ fontSize: 9, fontWeight: 700, color: C.muted, textAlign: "center", padding: "2px 0 5px", textTransform: "uppercase", letterSpacing: "0.06em" }}>{dn}</div>
+              ))}
+              {Array(firstDow).fill(null).map((_, i) => <div key={`e${i}`}/>)}
+              {Array.from({ length: days }, (_, i) => {
+                const d = i + 1;
+                const cls = map[d] || "available";
+                return (
+                  <div key={d} title={`${monthNames[month]} ${d}: ${cls}`}
+                    style={{ aspectRatio: "1", borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 600, cursor: "pointer", ...dayStyles[cls] }}>
+                    {d}
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/* ─────────────────────────── SECTION RAIL ─────────────────────────── */
+function SectionRail({ num, title }: { num: string; title: string }) {
+  return (
+    <div style={sectionLabelStyle}>
+      <span style={{ color: C.sub }}>{num}</span>
+      <span style={{ color: C.sub }}>{title}</span>
+      <div style={{ flex: 1, height: 1, background: C.border }}/>
+      <div style={{ width: 24, height: 4, borderRadius: 99, background: C.brand }}/>
+    </div>
+  );
+}
+
+/* ─────────────────────────── BADGE ─────────────────────────── */
+function Badge({ children, color, bg }: { children: React.ReactNode; color: string; bg: string }) {
+  return (
+    <span style={{ fontSize: 11, fontWeight: 700, padding: "4px 12px", borderRadius: 99, color, background: bg, display: "inline-block" }}>
+      {children}
+    </span>
+  );
+}
+
+/* ─────────────────────────── MAIN COMPONENT ─────────────────────────── */
+export default function PMSDashboardView({ clientName }: { clientName?: string }) {
+  const [syncing, setSyncing] = useState(false);
+  const maxRevPotential = Math.max(...revData.map(d => d.potential));
+
+  const pricingDates = useMemo(() => (
+    Array.from({ length: 14 }, (_, i) => {
+      const d = new Date(2026, 5, 1 + i);
+      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+    })
+  ), []);
+
+  /* ── KPI card ── */
+  function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
+    icon: string; value: string; label: string; delta: string; deltaUp?: boolean | null; accent?: boolean;
+  }) {
+    const isAccent = accent;
+    const bg = isAccent ? C.brand : C.surface;
+    const textColor = isAccent ? "#fff" : C.ink;
+    const labelColor = isAccent ? "rgba(255,255,255,0.65)" : C.sub;
+    const iconBg = isAccent ? "rgba(255,255,255,0.15)" : C.offWhite;
+    let badgeBg: string, badgeColor: string;
+    if (isAccent) { badgeBg = "rgba(255,255,255,0.18)"; badgeColor = "#fff"; }
+    else if (deltaUp === true)  { badgeBg = C.emeraldBg; badgeColor = "#059669"; }
+    else if (deltaUp === false) { badgeBg = C.redBg;     badgeColor = C.red; }
+    else                        { badgeBg = C.amberBg;   badgeColor = "#b45309"; }
+
+    return (
+      <div style={{ ...card, background: bg, padding: "22px 20px 18px" }}>
+        <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, marginBottom: 14 }}>{icon}</div>
+        <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>{value}</div>
+        <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 10, color: labelColor }}>{label}</div>
+        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 99, background: badgeBg, color: badgeColor }}>{delta}</span>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>
+
+      {/* ── HEADER ── */}
+      <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "0 36px", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
+        <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink }}>
+          <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 13, fontWeight: 700 }}>✦</div>
+          StayMetrics{clientName ? ` — ${clientName}` : ""}
+        </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          <div onClick={() => { setSyncing(true); setTimeout(() => setSyncing(false), 1800); }}
+            style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 99, cursor: "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
+            <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
+            {syncing ? "Syncing…" : "Live sync — just now"}
+          </div>
+          {[["🏡 All Properties (6)", "🏡 Villa Palma, Malibu", "🏡 Casa Mar, Miami"], ["Jun–Sep 2026", "Mar–Jun 2026"]].map((opts, i) => (
+            <select key={i} style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}>
+              {opts.map(o => <option key={o}>{o}</option>)}
+            </select>
+          ))}
+        </div>
+      </header>
+
+      <main style={{ padding: "28px 36px 60px", maxWidth: 1480, margin: "0 auto" }}>
+
+        {/* ── KPIs ── */}
+        <SectionRail num="01" title="Portfolio Overview"/>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(5,1fr)", gap: 16 }}>
+          <KpiCard icon="📅" value="74%" label="Current Occupancy"     delta="▲ +6% vs last month"        deltaUp={true}  accent />
+          <KpiCard icon="💰" value="$284" label="Avg Daily Rate (ADR)" delta="▲ +$18 vs last month"        deltaUp={true} />
+          <KpiCard icon="🌙" value="138"  label="Booked Nights"         delta="▲ +12 this week"             deltaUp={true} />
+          <KpiCard icon="🔓" value="48"   label="Open Nights (Gap)"     delta="⚡ Fill opportunity"         deltaUp={null} />
+          <KpiCard icon="⏱" value="23d"  label="Avg Booking Lead Time" delta="▼ −4d (last-minute shift)"   deltaUp={false} />
+        </div>
+
+        {/* ── PERFORMANCE BREAKDOWN ── */}
+        <SectionRail num="02" title="Performance Breakdown"/>
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 20 }}>
+
+          {/* Occupancy by Property */}
+          <div style={card}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Occupancy by Property</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booked vs. total bookable nights</div>
+              </div>
+              <Badge color="#059669" bg={C.emeraldBg}>June 2026</Badge>
+            </div>
+            <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
+              {[{ val: "186", lbl: "Booked", color: C.brand }, { val: "252", lbl: "Bookable", color: C.ink }, { val: "66", lbl: "Open", color: C.red }].map(m => (
+                <div key={m.lbl} style={{ flex: 1, background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 12px", textAlign: "center" }}>
+                  <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: "-0.04em", color: m.color }}>{m.val}</div>
+                  <div style={{ fontSize: 10, color: C.muted, fontWeight: 600, marginTop: 2 }}>{m.lbl}</div>
+                </div>
+              ))}
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {properties.map(p => {
+                const pct = Math.round(p.booked / p.total * 100);
+                return (
+                  <div key={p.name} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                      <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{p.name}</span>
+                      <span style={{ fontWeight: 700, color: C.sub }}>{pct}% <span style={{ fontSize: 10, fontWeight: 500 }}>({p.booked}/{p.total})</span></span>
+                    </div>
+                    <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
+                      <div style={{ height: "100%", borderRadius: 99, width: `${pct}%`, background: p.color }}/>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Revenue by Month */}
+          <div style={card}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booked vs. available potential</div>
+              </div>
+            </div>
+            <div style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 12, fontWeight: 600, color: C.sub }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ width: 10, height: 10, borderRadius: 3, background: C.brand }}/> Booked
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ width: 10, height: 10, borderRadius: 3, background: C.border }}/> Potential
+              </div>
+            </div>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, paddingBottom: 22 }}>
+              {revData.map(d => {
+                const bH = Math.round(d.booked / maxRevPotential * 110);
+                const pH = Math.round(d.potential / maxRevPotential * 110);
+                return (
+                  <div key={d.month} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
+                    <div style={{ width: "100%", display: "flex", alignItems: "flex-end", gap: 2, height: 110 }}>
+                      <div style={{ flex: 1, height: pH, background: C.border, borderRadius: "5px 5px 0 0" }}/>
+                      <div style={{ flex: 1, height: bH, background: C.brand, borderRadius: "5px 5px 0 0", opacity: 0.9 }}/>
+                    </div>
+                    <div style={{ fontSize: 9, color: C.muted, fontWeight: 600 }}>{d.month}</div>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Length of Stay */}
+          <div style={card}>
+            <div style={{ marginBottom: 18 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Length of Stay</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booking duration breakdown</div>
+            </div>
+            <div style={{ marginBottom: 16 }}>
+              <StayDonut/>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+              {stayData.map(d => (
+                <div key={d.label} style={{ display: "flex", alignItems: "center", fontSize: 12 }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 120 }}>
+                    <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: d.color, flexShrink: 0 }}/>
+                    <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{d.label}</span>
+                  </div>
+                  <div style={{ flex: 1, margin: "0 10px", height: 5, background: C.border, borderRadius: 99, overflow: "hidden" }}>
+                    <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
+                  </div>
+                  <span style={{ fontWeight: 700, fontSize: 12, width: 30, textAlign: "right", color: d.color }}>{d.pct}%</span>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+
+        {/* ── LEAD TIME + ADR ── */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 20, marginTop: 20 }}>
+          {/* Lead Time */}
+          <div style={card}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Booking Lead Time</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>When guests book before arrival</div>
+              </div>
+              <Badge color="#b45309" bg={C.amberBg}>Key for campaigns</Badge>
+            </div>
+            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+              {leadData.map(d => (
+                <div key={d.label} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                    <span style={{ fontWeight: 600, color: C.ink }}>{d.label}</span>
+                    <span style={{ fontWeight: 700, color: d.color }}>{d.pct}%</span>
+                  </div>
+                  <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
+                    <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          {/* ADR Trend — spans 2 cols */}
+          <div style={{ ...card, gridColumn: "span 2" }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+              <div>
+                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. listed price — last 12 months</div>
+              </div>
+            </div>
+            <AdrChart/>
+            <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 11, fontWeight: 600, color: C.sub }}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                <div style={{ width: 20, height: 3, background: C.amber, borderRadius: 2, opacity: 0.8 }}/> Listed Price
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* ── CALENDAR ── */}
+        <SectionRail num="03" title="Availability & Pricing Calendar"/>
+        <div style={{ ...card, marginBottom: 20 }}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 22 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Multi-Month Availability View</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>4-month rolling calendar — June to September 2026</div>
+            </div>
+            <div style={{ display: "flex", gap: 8 }}>
+              <Badge color="#059669" bg={C.emeraldBg}>■ 74% avg occupancy</Badge>
+              <Badge color={C.red}   bg={C.redBg}>48 open nights</Badge>
+            </div>
+          </div>
+          <CalendarSection/>
+          <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 18, fontSize: 11, fontWeight: 600, color: C.sub }}>
+            {[
+              { bg: "#e2e8f0", label: "Booked",                     color: "#94a3b8", border: "none" },
+              { bg: "#22c55e", label: "Available",                   color: "#16a34a", border: "none" },
+              { bg: "#e6a92a", label: "Peak / High Demand",          color: "#b45309", border: "none" },
+              { bg: "#fffbeb", label: "Gap Night (1-2 nights open)", color: "#d97706", border: "1.5px dashed #f59e0b" },
+            ].map(l => (
+              <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 7 }}>
+                <div style={{ width: 12, height: 12, borderRadius: 4, background: l.bg, border: l.border ?? "none" }}/>
+                <span style={{ color: l.color }}>{l.label}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* ── DYNAMIC PRICING STRIP ── */}
+        <div style={card}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Dynamic Pricing — Next 14 Nights</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Real-time price per available night</div>
+            </div>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 11, fontWeight: 600, padding: "6px 14px", borderRadius: 99, border: `1px solid rgba(16,185,129,0.20)` }}>
+              <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
+              Real-time
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 8 }}>
+            {pricingDates.map((date, i) => {
+              const t = pricingTypes[i];
+              const chipBg    = t === "high" ? C.amberBg  : t === "low" ? C.emeraldBg : C.offWhite;
+              const chipBdr   = t === "high" ? `1.5px solid rgba(245,158,11,0.30)` : t === "low" ? `1.5px solid rgba(16,185,129,0.25)` : `1.5px solid ${C.border}`;
+              const tagColor  = t === "high" ? "#b45309"  : t === "low" ? "#059669" : C.muted;
+              const valColor  = t === "high" ? "#92400e"  : t === "low" ? "#065f46" : C.ink;
+              return (
+                <div key={i} style={{ flexShrink: 0, background: chipBg, border: chipBdr, borderRadius: 12, padding: "10px 14px", textAlign: "center", minWidth: 72, cursor: "pointer" }}>
+                  <div style={{ fontSize: 9, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>{date}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>${pricingPrices[i]}</div>
+                  <div style={{ fontSize: 9, fontWeight: 700, marginTop: 3, color: tagColor }}>{pricingTags[i] || "Open"}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+      </main>
+
+      <style>{`
+        @keyframes pms-pulse {
+          0%,100% { opacity:1; transform:scale(1); }
+          50%      { opacity:0.5; transform:scale(1.3); }
+        }
+      `}</style>
+    </div>
+  );
+}

@@ -14,15 +14,12 @@ import EmailPerformanceDashboardView from "@/components/email/EmailPerformanceDa
 import KnowledgeBaseView from "@/components/knowledge/KnowledgeBaseView";
 import PricingToolView from "@/components/pricing/PricingToolView";
 import CampaignsDashboardView from "@/components/campaigns/CampaignsDashboardView";
+import PMSDashboardView from "@/components/pms/PMSDashboardView";
 
 export type Client = {
   id: string;
   name: string;
   slug: string;
-  account_manager?: string | null;
-  marketing_assistant?: string | null;
-  email_sheet_client?: string | null;
-  performance_sheet_gid?: string | null;
 };
 
 export type Conversation = {
@@ -48,28 +45,17 @@ export type Message = {
   attachments?: MessageAttachment[];
 };
 
-type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns";
+type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms";
 
 type Props = {
   initialClients: Client[];
 };
 
-const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
-const STORAGE_KEY_VIEW   = "hgm_active_view";
-
-function readStorage(key: string): string | null {
-  try { return localStorage.getItem(key); } catch { return null; }
-}
-function writeStorage(key: string, value: string) {
-  try { localStorage.setItem(key, value); } catch { /* ignore */ }
-}
-
 export default function ChatInterface({ initialClients }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
-  const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
-    const saved = readStorage(STORAGE_KEY_CLIENT);
-    return (saved ? initialClients.find((c) => c.id === saved) : null) ?? initialClients[0] ?? null;
-  });
+  const [selectedClient, setSelectedClient] = useState<Client | null>(
+    initialClients[0] ?? null
+  );
   const [selectedConversationId, setSelectedConversationId] = useState<
     string | null
   >(null);
@@ -82,14 +68,9 @@ export default function ChatInterface({ initialClients }: Props) {
   const [historyOpen, setHistoryOpen] = useState(false);
   const initialHistorySet = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activeView, setActiveView] = useState<WorkspaceView>(
-    (readStorage(STORAGE_KEY_VIEW) as WorkspaceView | null) ?? "chat"
-  );
+  const [activeView, setActiveView] = useState<WorkspaceView>("chat");
   const [hasKnowledgeBase, setHasKnowledgeBase] = useState(false);
   const [hasCampaigns, setHasCampaigns] = useState(false);
-  const [hasEmailData, setHasEmailData] = useState(false);
-  const [hasPerformanceData, setHasPerformanceData] = useState(false);
-  const [hasPricingData, setHasPricingData] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
 
   const refreshClients = useCallback(() => {
@@ -135,22 +116,12 @@ export default function ChatInterface({ initialClients }: Props) {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingMessage]);
 
-  // Batch all per-client checks into one effect — prevents 5 concurrent race conditions
+  // Fetch conversations whenever the selected client changes
   useEffect(() => {
-    const id = selectedClient?.id;
-    if (!id) {
-      setConversations([]);
-      setHasKnowledgeBase(false);
-      setHasEmailData(false);
-      setHasPerformanceData(false);
-      setHasCampaigns(false);
-      setHasPricingData(false);
-      return;
-    }
-    const ac = new AbortController();
-    const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
-
-    fetch(`/api/v1/clients/${id}/conversations`, h)
+    if (!selectedClient) { setConversations([]); return; }
+    fetch(`/api/v1/clients/${selectedClient.id}/conversations`, {
+      headers: { "X-Dashboard-Session": "1" },
+    })
       .then((r) => r.json())
       .then((j) => {
         const convs: Conversation[] = j.conversations ?? [];
@@ -160,59 +131,38 @@ export default function ChatInterface({ initialClients }: Props) {
           if (convs.length > 0) setHistoryOpen(true);
         }
       })
-      .catch(() => {});
+      .catch(() => setConversations([]));
+  }, [selectedClient]);
 
-    fetch(`/api/v1/clients/${id}/knowledge`, h)
+  // Check if the selected client has any knowledge base documents
+  useEffect(() => {
+    if (!selectedClient) { setHasKnowledgeBase(false); return; }
+    fetch(`/api/v1/clients/${selectedClient.id}/knowledge`, {
+      headers: { "X-Dashboard-Session": "1" },
+    })
       .then((r) => r.json())
       .then((j) => {
-        const has = Array.isArray(j.docs) && j.docs.length > 0;
-        setHasKnowledgeBase(has);
-        if (!has) setActiveView((v) => v === "knowledge" ? "chat" : v);
+        const hasKB = Array.isArray(j.docs) && j.docs.length > 0;
+        setHasKnowledgeBase(hasKB);
+        if (!hasKB) setActiveView((v) => v === "knowledge" ? "chat" : v);
       })
-      .catch(() => {});
+      .catch(() => setHasKnowledgeBase(false));
+  }, [selectedClient]);
 
-    fetch(`/api/v1/email-performance?tenant_id=${id}`, h)
-      .then((r) => r.json())
-      .then((j) => {
-        const has = Array.isArray(j.rows) && j.rows.length > 0;
-        setHasEmailData(has);
-        if (!has) setActiveView((v) => v === "email" ? "chat" : v);
-      })
-      .catch(() => {});
-
-    fetch(`/api/v1/clients/${id}/performance-data`, h)
-      .then((r) => r.json())
-      .then((j) => {
-        // Only show the tab if at least one row has meaningful (non-null) metric data
-        const has = Array.isArray(j.rows) && j.rows.some(
-          (r: Record<string, unknown>) =>
-            r.total_booking_revenue != null || r.new_leads != null || r.ttl_followers != null || r.total_views != null
-        );
-        setHasPerformanceData(has);
-        if (!has) setActiveView((v) => v === "performance" ? "chat" : v);
-      })
-      .catch(() => {});
-
-    fetch(`/api/v1/clients/${id}/campaigns`, h)
+  // Check if the selected client has a Meta Ads account assigned
+  useEffect(() => {
+    if (!selectedClient) { setHasCampaigns(false); return; }
+    fetch(`/api/v1/clients/${selectedClient.id}/campaigns`, {
+      headers: { "X-Dashboard-Session": "1" },
+    })
       .then((r) => r.json())
       .then((j) => {
         const has = j.assignment != null;
         setHasCampaigns(has);
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
       })
-      .catch(() => {});
-
-    fetch(`/api/v1/clients/${id}/pricing`, h)
-      .then((r) => r.json())
-      .then((j) => {
-        const has = Array.isArray(j.properties) && j.properties.length > 0;
-        setHasPricingData(has);
-        if (!has) setActiveView((v) => v === "pricing" ? "chat" : v);
-      })
-      .catch(() => {});
-
-    return () => ac.abort();
-  }, [selectedClient?.id]);
+      .catch(() => setHasCampaigns(false));
+  }, [selectedClient]);
 
   const handleNewConversation = useCallback(() => {
     setSelectedConversationId(null);
@@ -259,7 +209,6 @@ export default function ChatInterface({ initialClients }: Props) {
   const handleClientChange = useCallback(
     (client: Client) => {
       setSelectedClient(client);
-      writeStorage(STORAGE_KEY_CLIENT, client.id);
       handleNewConversation();
     },
     [handleNewConversation]
@@ -426,6 +375,7 @@ export default function ChatInterface({ initialClients }: Props) {
     activeView === "knowledge" ? "Knowledge Base" :
     activeView === "pricing" ? "Pricing Tool" :
     activeView === "campaigns" ? "Campaigns" :
+    activeView === "pms" ? "PMS Data" :
     currentTitle;
   const showHistory = activeView === "chat";
 
@@ -466,12 +416,9 @@ export default function ChatInterface({ initialClients }: Props) {
           onClientChange={handleClientChange}
           onSettingsOpen={() => setSettingsOpen(true)}
           activeView={activeView}
-          onNavigate={(view) => { setActiveView(view); writeStorage(STORAGE_KEY_VIEW, view); }}
+          onNavigate={setActiveView}
           hasKnowledgeBase={hasKnowledgeBase}
           hasCampaigns={hasCampaigns}
-          hasEmailData={hasEmailData}
-          hasPerformanceData={hasPerformanceData}
-          hasPricingData={hasPricingData}
           onFilterApply={(_month, _year) => { /* filter wired — dashboards will consume when live data is added */ }}
         />
       </div>
@@ -516,15 +463,17 @@ export default function ChatInterface({ initialClients }: Props) {
         {/* Messages */}
         <div className="flex-1 overflow-y-auto bg-transparent">
           {activeView === "performance" ? (
-            <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id} />
+            <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id ?? ""} />
           ) : activeView === "email" ? (
-            <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} emailSheetClient={selectedClient?.email_sheet_client} clientId={selectedClient?.id} />
+            <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} />
           ) : activeView === "knowledge" && selectedClient ? (
             <KnowledgeBaseView clientId={selectedClient.id} clientName={selectedClient.name} onDocsChange={(count) => setHasKnowledgeBase(count > 0)} />
           ) : activeView === "pricing" && selectedClient ? (
             <PricingToolView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : activeView === "campaigns" && selectedClient ? (
             <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} />
+          ) : activeView === "pms" ? (
+            <PMSDashboardView clientName={selectedClient?.name} />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (

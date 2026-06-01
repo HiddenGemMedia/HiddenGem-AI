@@ -32,7 +32,7 @@ export async function GET(
         const since = cutoff.toISOString().split("T")[0];
         return db
           .from("meta_ad_insights")
-          .select("campaign_id, date_start, impressions, clicks, spend, conversions, revenue, ctr, roas")
+          .select("campaign_id, date_start, impressions, reach, clicks, spend, conversions, revenue, cpm, cpc, ctr, roas")
           .eq("tenant_id", id)
           .gte("date_start", since)
           .order("date_start", { ascending: true })
@@ -56,11 +56,12 @@ export async function GET(
       (a, r) => ({
         spend: a.spend + (r.spend ?? 0),
         impressions: a.impressions + (r.impressions ?? 0),
+        reach: a.reach + (r.reach ?? 0),
         clicks: a.clicks + (r.clicks ?? 0),
         conversions: a.conversions + (r.conversions ?? 0),
         revenue: a.revenue + (r.revenue ?? 0),
       }),
-      { spend: 0, impressions: 0, clicks: 0, conversions: 0, revenue: 0 }
+      { spend: 0, impressions: 0, reach: 0, clicks: 0, conversions: 0, revenue: 0 }
     );
     return {
       ...c,
@@ -68,13 +69,19 @@ export async function GET(
         ...totals,
         avg_roas: totals.spend > 0 ? totals.revenue / totals.spend : 0,
         avg_ctr: totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0,
+        avg_cpm: totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : 0,
+        avg_cpc: totals.clicks > 0 ? totals.spend / totals.clicks : 0,
         daily: rows.map((r) => ({
           date: r.date_start,
           spend: r.spend ?? 0,
           impressions: r.impressions ?? 0,
+          reach: r.reach ?? 0,
           clicks: r.clicks ?? 0,
           conversions: r.conversions ?? 0,
           revenue: r.revenue ?? 0,
+          cpm: r.cpm ?? 0,
+          cpc: r.cpc ?? 0,
+          ctr: r.ctr ?? 0,
           roas: r.roas ?? 0,
         })),
       },
