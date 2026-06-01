@@ -400,31 +400,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [breakdown, setBreakdown] = useState<"Month over Month" | "3 Months Comparison">("3 Months Comparison");
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
   const [perfMetrics, setPerfMetrics] = useState<PerfMetricSlim[]>([]);
-  const [fbTab, setFbTab] = useState<"Followers" | "Retargeting" | "New Leads">("Followers");
-
-  // ── dummy promo code data ──
-  const promoCodes = [
-    { code: "WELCOME100",        uses: 28, revenue: 33356.25, active: true  },
-    { code: "WELCOMEBACK10",     uses: 0,  revenue: 0,        active: false },
-    { code: "VIP100",            uses: 14, revenue: 16452.95, active: true  },
-    { code: "DMVEATS10",         uses: 2,  revenue: 1415.65,  active: true  },
-    { code: "FIRSTRESPONDER15",  uses: 4,  revenue: 3224.90,  active: true  },
-    { code: "EDUCATOR15",        uses: 5,  revenue: 4750.47,  active: true  },
-    { code: "VETERAN15",         uses: 7,  revenue: 8419.29,  active: true  },
-    { code: "FIRST24",           uses: 1,  revenue: 598.33,   active: true  },
-    { code: "FLO15BLM20",        uses: 5,  revenue: 4997.74,  active: true  },
-    { code: "CREATOR100",        uses: 1,  revenue: 0,        active: true  },
-    { code: "HEALTHCARE15",      uses: 3,  revenue: 1813.80,  active: true  },
-    { code: "MARC15",            uses: 1,  revenue: 1813.48,  active: true  },
-    { code: "SOC15",             uses: 2,  revenue: 2494.80,  active: true  },
-  ];
-
-  // ── dummy FB campaign stats ──
-  const fbStats: Record<"Followers" | "Retargeting" | "New Leads", { spend: number; impressions: number; reach: number; clicks: number; conversions: number; ctr: number; cpc: number; roas: number }> = {
-    Followers:   { spend: 897.43,  impressions: 105790, reach: 82400,  clicks: 3210, conversions: 148, ctr: 3.03, cpc: 0.28, roas: 0   },
-    Retargeting: { spend: 1243.80, impressions: 64220,  reach: 51800,  clicks: 4870, conversions: 312, ctr: 7.58, cpc: 0.26, roas: 8.4 },
-    "New Leads": { spend: 1580.00, impressions: 198430, reach: 154300, clicks: 5640, conversions: 224, ctr: 2.84, cpc: 0.28, roas: 3.2 },
-  };
+  const [fbTab, setFbTab] = useState<CampaignTypeKey>("Discovery");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -901,38 +877,10 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-                {/* Summary row */}
-                <div className="mb-6 grid grid-cols-3 gap-4">
-                  {[
-                    { label: "Total Uses",    value: String(promoCodes.reduce((s, p) => s + p.uses, 0)) },
-                    { label: "Total Revenue", value: $n(promoCodes.reduce((s, p) => s + p.revenue, 0)) },
-                    { label: "Codes Active",  value: `${promoCodes.filter(p => p.active && p.uses > 0).length} of ${promoCodes.length}` },
-                  ].map(({ label, value }) => (
-                    <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-5 py-4">
-                      <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{label}</div>
-                      <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{value}</div>
-                    </div>
-                  ))}
-                </div>
-                {/* Code chips */}
-                <div className="flex flex-wrap gap-2.5">
-                  {promoCodes.map((p) => (
-                    <div
-                      key={p.code}
-                      className={`inline-flex items-center gap-2 rounded-full px-4 py-2 text-[12px] font-bold tracking-[0.04em] ${
-                        p.uses === 0
-                          ? "border border-[#dbe6f3] bg-white text-slate-400"
-                          : "bg-[#0f1e3c] text-white"
-                      }`}
-                    >
-                      <span>{p.code}</span>
-                      <span className={`${p.uses === 0 ? "text-slate-300" : "text-slate-400"} font-normal`}>
-                        {p.uses === 1 ? "1 use" : `${p.uses} uses`} · {p.revenue > 0 ? $n(p.revenue) : "$0.00"}
-                      </span>
-                    </div>
-                  ))}
-                </div>
+              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
+                <div className="text-[28px]">🏷️</div>
+                <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
+                <div className="text-[12px] text-slate-400 max-w-xs">Promo code tracking is not yet connected. Usage and revenue by code will appear here once integrated.</div>
               </div>
 
               {/* ── 03 Facebook Campaign Stats ── */}
@@ -945,9 +893,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
               <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                 {/* Label + tabs */}
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Facebook Campaign Stats</div>
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Facebook Campaign Stats — Live from Meta Ads</div>
                 <div className="mb-5 flex gap-0 border-b border-[#dbe6f3]">
-                  {(["Followers", "Retargeting", "New Leads"] as const).map((tab) => (
+                  {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((tab) => (
                     <button
                       key={tab}
                       type="button"
@@ -963,9 +911,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   ))}
                 </div>
 
-                {/* Stats grid */}
+                {/* Stats grid — sourced from channelTotals (live campaign data) */}
                 {(() => {
-                  const s = fbStats[fbTab];
+                  const s = channelTotals[fbTab];
                   return (
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
                       {/* Spend — dark card */}
@@ -978,34 +926,34 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Impressions</div>
                         <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.impressions)}</div>
                       </div>
-                      {/* Reach */}
+                      {/* Leads */}
                       <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Reach</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.reach)}</div>
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Leads</div>
+                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.leads)}</div>
                       </div>
-                      {/* Clicks */}
+                      {/* Followers */}
                       <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Clicks</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.clicks)}</div>
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Followers</div>
+                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.followers)}</div>
                       </div>
-                      {/* Conversions */}
+                      {/* Bookings */}
                       <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Conversions</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.conversions)}</div>
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Bookings</div>
+                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.bookings)}</div>
                       </div>
-                      {/* CTR */}
+                      {/* Revenue */}
                       <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">CTR</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{pct(s.ctr)}</div>
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Revenue</div>
+                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$n(s.revenue)}</div>
                       </div>
-                      {/* CPC */}
+                      {/* Cost/Booking */}
                       <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">CPC</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$n(s.cpc)}</div>
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Cost / Booking</div>
+                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{s.costPerBooking != null ? $n(s.costPerBooking) : "—"}</div>
                       </div>
                       {/* ROAS — dark card if has value */}
                       <div className={`rounded-[18px] px-5 py-5 ${s.roas > 0 ? "bg-[#0f1e3c]" : "border border-[#dbe6f3] bg-white"}`}>
-                        <div className={`text-[11px] font-semibold uppercase tracking-[0.08em] ${s.roas > 0 ? "text-slate-400" : "text-slate-400"}`}>ROAS</div>
+                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">ROAS</div>
                         <div className={`mt-1.5 text-[26px] font-bold tracking-[-0.04em] ${s.roas > 0 ? "text-white" : "text-slate-900"}`}>
                           {s.roas > 0 ? roas(s.roas) : "—"}
                         </div>
