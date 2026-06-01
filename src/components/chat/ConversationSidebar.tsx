@@ -16,6 +16,7 @@ import {
   Bug,
   Check,
   Calculator,
+  Building2,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
@@ -26,8 +27,8 @@ type Props = {
   selectedClient: Client | null;
   onClientChange: (client: Client) => void;
   onSettingsOpen: () => void;
-  activeView: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns";
-  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns") => void;
+  activeView: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms";
+  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms") => void;
   hasKnowledgeBase?: boolean;
   hasCampaigns?: boolean;
   hasEmailData?: boolean;
@@ -43,6 +44,7 @@ const NAV_ITEMS = [
   { icon: Mail, label: "Email", view: "email" as const },
   { icon: Calculator, label: "Pricing Tool", view: "pricing" as const },
   { icon: Target, label: "Campaigns", view: "campaigns" as const },
+  { icon: Building2, label: "PMS Data", view: "pms" as const },
 ];
 
 export default function ConversationSidebar({

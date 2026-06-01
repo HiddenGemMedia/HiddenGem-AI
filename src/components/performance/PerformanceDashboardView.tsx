@@ -1,101 +1,106 @@
 "use client";
 
-import { useMemo, useState, useEffect } from "react";
+import { useMemo, useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 type Series = { name: string; data: number[] }[];
 
-const chartBase = (
-  type: NonNullable<ApexCharts.ApexChart["type"]>
-): ApexCharts.ApexOptions => ({
-  chart: {
-    type,
-    toolbar: { show: false },
-    fontFamily: "inherit",
-    animations: { enabled: false },
-    background: "transparent",
-  },
+type PerfMetric = {
+  month_year: string;
+  total_booking_revenue: number | null;
+  direct_booking_revenue: number | null;
+  direct_booking_split: number | null;
+  ly_total_booking_revenue: number | null;
+  ly_direct_booking_revenue: number | null;
+  new_leads: number | null;
+  ttl_leads: number | null;
+  lead_growth: number | null;
+  website_traffic: number | null;
+  ad_spend: number | null;
+  ig_followers: number | null;
+  fb_followers: number | null;
+  tiktok_followers: number | null;
+  ttl_followers: number | null;
+  follower_growth: number | null;
+  ig_views: number | null;
+  fb_views: number | null;
+  tiktok_views: number | null;
+  total_views: number | null;
+  total_view_growth: number | null;
+};
+
+// ── format helpers ─────────────────────────────────────────────────────────
+const n = (v: number | null | undefined): number => v ?? 0;
+
+function kFmt(v: number): string {
+  return Math.round(v).toLocaleString();
+}
+function $fmt(v: number | null): string {
+  if (v === null || v === undefined) return "—";
+  return exactCurrencyFmt(n(v));
+}
+function pctFmt(v: number | null): string {
+  if (v === null || v === undefined) return "—";
+  return Math.round(n(v) * 100) + "%";
+}
+function numFmt(v: number | null): string {
+  if (v === null || v === undefined) return "—";
+  return exactNumFmt(n(v));
+}
+function exactNumFmt(v: number): string {
+  if (Math.abs(v) >= 1000) {
+    return Math.round(v).toLocaleString();
+  }
+  return Number.isInteger(v)
+    ? v.toLocaleString()
+    : v.toLocaleString(undefined, { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+}
+function exactCurrencyFmt(v: number): string {
+  return `$${exactNumFmt(v)}`;
+}
+function monthShort(my: string): string {
+  const [yr, mo] = my.split("-");
+  return ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"][parseInt(mo)-1] + " '" + yr.slice(2);
+}
+function monthLong(my: string): string {
+  const [yr, mo] = my.split("-");
+  return ["January","February","March","April","May","June","July","August","September","October","November","December"][parseInt(mo)-1] + " " + yr;
+}
+const CALENDAR_MONTHS = [
+  { short: "Jan", long: "January", value: "01" },
+  { short: "Feb", long: "February", value: "02" },
+  { short: "Mar", long: "March", value: "03" },
+  { short: "Apr", long: "April", value: "04" },
+  { short: "May", long: "May", value: "05" },
+  { short: "Jun", long: "June", value: "06" },
+  { short: "Jul", long: "July", value: "07" },
+  { short: "Aug", long: "August", value: "08" },
+  { short: "Sep", long: "September", value: "09" },
+  { short: "Oct", long: "October", value: "10" },
+  { short: "Nov", long: "November", value: "11" },
+  { short: "Dec", long: "December", value: "12" },
+] as const;
+
+// ── chart base ─────────────────────────────────────────────────────────────
+const chartBase = (type: NonNullable<ApexCharts.ApexChart["type"]>): ApexCharts.ApexOptions => ({
+  chart: { type, toolbar: { show: false }, fontFamily: "inherit", animations: { enabled: false }, background: "transparent" },
   dataLabels: { enabled: false },
   grid: {
-    show: true,
-    borderColor: "#e2e8f0",
-    strokeDashArray: 0,
-    xaxis: { lines: { show: false } },
-    yaxis: { lines: { show: true } },
+    show: true, borderColor: "#e2e8f0", strokeDashArray: 0,
+    xaxis: { lines: { show: false } }, yaxis: { lines: { show: true } },
     padding: { left: 10, right: 14, top: 8, bottom: 0 },
   },
   tooltip: { theme: "light" },
   xaxis: {
-    axisBorder: { show: true, color: "#e2e8f0" },
-    axisTicks: { show: true, color: "#e2e8f0" },
-    labels: {
-      style: { fontSize: "12px", colors: "#64748b", fontWeight: "700" },
-      offsetY: 6,
-    },
+    axisBorder: { show: true, color: "#e2e8f0" }, axisTicks: { show: true, color: "#e2e8f0" },
+    labels: { style: { fontSize: "12px", colors: "#64748b", fontWeight: "700" }, offsetY: 6 },
   },
-  yaxis: {
-    labels: {
-      style: { fontSize: "12px", colors: "#94a3b8", fontWeight: "700" },
-    },
-  },
+  yaxis: { labels: { style: { fontSize: "12px", colors: "#94a3b8", fontWeight: "700" } } },
 });
 
-const revenueAxisLabel = {
-  fontSize: "12px",
-  colors: "#94a3b8",
-  fontWeight: 700,
-} as const;
-
 const CHART_BLUE = "#2f66e5";
-const CHART_BLUE_DARK = "#2558cf";
-
-// ── data ──────────────────────────────────────────────────────────────────
-const summaryStats = [
-  { label: "Total Revenue", value: "$264.8K", note: "April 2026" },
-  { label: "Direct Revenue", value: "$73.1K", note: "April 2026" },
-  { label: "Direct Split", value: "28%", note: "April 2026" },
-  { label: "New Leads", value: "196", note: "As of April 2026" },
-  { label: "New Followers", value: "615", note: "April 2026" },
-  { label: "Views", value: "318.6K", note: "April 2026" },
-];
-
-const funnelRows = [
-  { label: "Content Views", value: "318.6K", width: "100%", color: "bg-[#f5a332]" },
-  { label: "Total Followers", value: "7.4K", width: "78%", color: "bg-[#2f66e5]" },
-  { label: "Sessions", value: "4.3K", width: "55%", color: "bg-[#75c3f7]" },
-  { label: "New Leads", value: "196", width: "34%", color: "bg-[#63d26d]" },
-  { label: "Revenue", value: "$73.1K", width: "14%", color: "bg-[#b260f4]" },
-];
-
-const takeaways = [
-  "April 2026 delivered the strongest visibility with 318,640 total views.",
-  "Social following grew from 6,280 to 7,410, adding 1,130 net new followers.",
-  "The selected range generated 465 new leads with an average cost per lead of $18.77.",
-  "Website traffic totaled 11,063 sessions while ad spend reached $8,802.",
-  "Direct booking revenue totaled $179,220, representing a 27% direct split.",
-  "April 2026 was the top revenue month at $264,780.",
-];
-
-const audienceCards = [
-  { label: "Total Followers", sub: "(April 2026)", value: "7,410", badge: "▲ 18%", footerA: "Started", footerB: "Net New", valueA: "6,280", valueB: "+1,130", badgeColor: "text-[#2563eb] bg-[rgba(37,99,235,0.12)]" },
-  { label: "Instagram", sub: "(April 2026)", value: "4,890", badge: "▲ 16%", footerA: "Start", footerB: "Net New", valueA: "4,200", valueB: "+690", badgeColor: "text-[#7c3aed] bg-[rgba(124,58,237,0.12)]" },
-  { label: "Facebook", sub: "(April 2026)", value: "2,230", badge: "▲ 17%", footerA: "Start", footerB: "Net New", valueA: "1,900", valueB: "+330", badgeColor: "text-[#2563eb] bg-[rgba(37,99,235,0.12)]" },
-  { label: "TikTok", sub: "(April 2026)", value: "290", badge: "▲ 61%", footerA: "Started", footerB: "Net New", valueA: "180", valueB: "+110", badgeColor: "text-[#14b8a6] bg-[rgba(20,184,166,0.12)]" },
-];
-
-const leadCards = [
-  { label: "New Leads", value: "465", note: "↑ 20% growth" },
-  { label: "Total Pipeline", value: "1189", note: "April 2026 pipeline total" },
-  { label: "Current Lead", value: "196", note: "▲ 69%" },
-];
-
-const revenueCards = [
-  { label: "Total Booking Revenue", value: "$675.5K", badge: "Period total", leftLabel: "Period Avg", leftValue: "$225.2K", rightLabel: "Current Month", rightValue: "$264.8K" },
-  { label: "Direct Booking Revenue", value: "$179.2K", badge: "27% direct split", leftLabel: "Period Share", leftValue: "27%", rightLabel: "Current Month", rightValue: "$73.1K" },
-  { label: "Direct Split Avg", value: "26%", badge: "Apr peak 28%", leftLabel: "Direct Revenue", leftValue: "$179.2K", rightLabel: "Current Month", rightValue: "28%" },
-];
 
 // ── reusable UI ────────────────────────────────────────────────────────────
 function SectionRail({ number, title, accent }: { number: string; title: string; accent: string }) {
@@ -108,7 +113,6 @@ function SectionRail({ number, title, accent }: { number: string; title: string;
     </div>
   );
 }
-
 function Surface({ children, className = "" }: { children: React.ReactNode; className?: string }) {
   return (
     <div className={`rounded-[22px] border border-[#dbe6f3] bg-white shadow-[0_8px_22px_rgba(15,23,42,0.04)] ${className}`}>
@@ -117,13 +121,9 @@ function Surface({ children, className = "" }: { children: React.ReactNode; clas
   );
 }
 
-// ── chart helpers ──────────────────────────────────────────────────────────
-function BarChart({ series, categories, colors, height = 160, yFormatter }: {
-  series: Series;
-  categories: string[];
-  colors: string[];
-  height?: number;
-  yFormatter?: (v: number) => string;
+// ── chart components ───────────────────────────────────────────────────────
+function BarChart({ series, categories, colors, height = 160, yFormatter, yMin, yMax, showLegend = false, tooltipFormatter }: {
+  series: Series; categories: string[]; colors: string[]; height?: number; yFormatter?: (v: number) => string; yMin?: number; yMax?: number; showLegend?: boolean; tooltipFormatter?: (v: number) => string;
 }) {
   const options: ApexCharts.ApexOptions = {
     ...chartBase("bar"),
@@ -131,333 +131,65 @@ function BarChart({ series, categories, colors, height = 160, yFormatter }: {
     colors,
     xaxis: { ...(chartBase("bar").xaxis as object), categories },
     yaxis: {
-      labels: {
-        style: { fontSize: "12px", colors: "#94a3b8", fontWeight: "700" },
-        formatter: yFormatter ?? ((v) => String(v)),
-      },
+      min: yMin,
+      max: yMax,
+      labels: { style: { fontSize: "12px", colors: "#94a3b8", fontWeight: "700" }, formatter: yFormatter ?? ((v) => String(v)) },
     },
-    legend: { show: false },
+    tooltip: {
+      theme: "light",
+      y: { formatter: tooltipFormatter ?? ((v) => exactNumFmt(v)) },
+    },
+    legend: {
+      show: true,
+      position: "bottom",
+      horizontalAlign: "center",
+      fontSize: "12px",
+      fontWeight: 700,
+      labels: { colors: "#64748b" },
+      itemMargin: { horizontal: 14, vertical: 4 },
+      onItemClick: { toggleDataSeries: true },
+      onItemHover: { highlightDataSeries: true },
+    },
   };
   return <Chart type="bar" options={options} series={series} height={height} width="100%" />;
 }
 
-function LineAreaChart({ series, categories, colors, height = 160, yFormatter, curve = "smooth", markers = true }: {
-  series: Series;
-  categories: string[];
-  colors: string[];
-  height?: number;
-  yFormatter?: (v: number) => string;
-  curve?: "smooth" | "straight" | "stepline";
-  markers?: boolean;
+function LineChart({ series, categories, colors, height = 250, yFormatter, dashed, showLegend = false, tooltipFormatter }: {
+  series: Series; categories: string[]; colors: string[]; height?: number; yFormatter?: (v: number) => string; dashed?: boolean[]; showLegend?: boolean; tooltipFormatter?: (v: number) => string;
 }) {
   const options: ApexCharts.ApexOptions = {
     ...chartBase("line"),
-    stroke: { curve, width: 3.25, lineCap: "round" },
-    markers: {
-      size: markers ? 4.5 : 0,
-      strokeWidth: 3,
-      strokeColors: "#ffffff",
-      hover: { size: markers ? 6 : 0 },
-    },
+    stroke: { curve: "smooth", width: 3.25, lineCap: "round", dashArray: dashed ? dashed.map(d => d ? 8 : 0) : 0 },
+    markers: { size: 5, strokeWidth: 3, strokeColors: "#ffffff", hover: { size: 6 } },
     colors,
     xaxis: { ...(chartBase("line").xaxis as object), categories },
-    yaxis: {
-      labels: {
-        style: { fontSize: "12px", colors: "#94a3b8", fontWeight: "700" },
-        formatter: yFormatter ?? ((v) => String(v)),
-      },
+    yaxis: { labels: { style: { fontSize: "12px", colors: "#94a3b8", fontWeight: "700" }, formatter: yFormatter ?? ((v) => String(v)) } },
+    tooltip: {
+      theme: "light",
+      y: { formatter: tooltipFormatter ?? ((v) => exactNumFmt(v)) },
     },
-    legend: { show: false },
+    legend: {
+      show: true,
+      position: "bottom",
+      horizontalAlign: "center",
+      fontSize: "12px",
+      fontWeight: 700,
+      labels: { colors: "#64748b" },
+      itemMargin: { horizontal: 14, vertical: 4 },
+      onItemClick: { toggleDataSeries: true },
+      onItemHover: { highlightDataSeries: true },
+    },
   };
   return <Chart type="line" options={options} series={series} height={height} width="100%" />;
 }
 
-function TrafficTrendChart() {
-  const options: ApexCharts.ApexOptions = {
-    chart: {
-      type: "line",
-      toolbar: { show: false },
-      fontFamily: "inherit",
-      animations: { enabled: false },
-      background: "transparent",
-    },
-    dataLabels: { enabled: false },
-    stroke: {
-      curve: "smooth",
-      width: 4,
-      lineCap: "round",
-    },
-    colors: [CHART_BLUE],
-    markers: {
-      size: 5.5,
-      strokeWidth: 3,
-      strokeColors: "#ffffff",
-      hover: { size: 6.5 },
-    },
-    grid: {
-      show: true,
-      borderColor: "#e2e8f0",
-      strokeDashArray: 0,
-      xaxis: { lines: { show: false } },
-      yaxis: { lines: { show: true } },
-      padding: { left: 10, right: 12, top: 6, bottom: 0 },
-    },
-    legend: { show: false },
-    tooltip: { theme: "light" },
-    xaxis: {
-      categories: ["Feb '26", "Mar '26", "Apr '26"],
-      axisBorder: { show: true, color: "#e2e8f0" },
-      axisTicks: { show: true, color: "#e2e8f0" },
-      labels: {
-        style: {
-          fontSize: "12px",
-          colors: "#64748b",
-          fontWeight: 700,
-        },
-        offsetY: 6,
-      },
-    },
-    yaxis: {
-      min: 3000,
-      max: 4400,
-      tickAmount: 7,
-      labels: {
-        style: {
-          fontSize: "12px",
-          colors: "#94a3b8",
-          fontWeight: 700,
-        },
-        formatter: (value) => `${(value / 1000).toFixed(1)}K`,
-      },
-    },
-  };
-
-  return (
-    <Chart
-      type="line"
-      options={options}
-      series={[{ name: "Sessions", data: [3100, 3660, 4288] }]}
-      height={250}
-      width="100%"
-    />
-  );
-}
-
-function RevenueComparisonChart() {
-  const options: ApexCharts.ApexOptions = {
-    chart: {
-      type: "line",
-      toolbar: { show: false },
-      fontFamily: "inherit",
-      animations: { enabled: false },
-      background: "transparent",
-    },
-    dataLabels: { enabled: false },
-    stroke: {
-      curve: "smooth",
-      width: [3.5, 3.5],
-      dashArray: [0, 8],
-      lineCap: "round",
-    },
-    colors: [CHART_BLUE, "#7c4df3"],
-    markers: {
-      size: 5,
-      strokeWidth: 3,
-      strokeColors: "#ffffff",
-      hover: { size: 6 },
-    },
-    grid: {
-      show: true,
-      borderColor: "#e2e8f0",
-      strokeDashArray: 0,
-      xaxis: { lines: { show: false } },
-      yaxis: { lines: { show: true } },
-      padding: { left: 14, right: 18, top: 10, bottom: 0 },
-    },
-    legend: { show: false },
-    tooltip: { theme: "light" },
-    xaxis: {
-      categories: ["Feb 2026", "Mar 2026", "Apr 2026"],
-      axisBorder: { show: true, color: "#e2e8f0" },
-      axisTicks: { show: true, color: "#e2e8f0" },
-      labels: {
-        style: {
-          fontSize: "12px",
-          colors: "#64748b",
-          fontWeight: 700,
-        },
-        offsetY: 6,
-      },
-    },
-    yaxis: {
-      min: 0,
-      max: 300000,
-      tickAmount: 3,
-      labels: {
-        style: revenueAxisLabel,
-        formatter: (value) => {
-          if (value === 0) return "$0";
-          return `$${Math.round(value / 1000)}K`;
-        },
-      },
-    },
-    series: [
-      { name: "Total Revenue", data: [180000, 230000, 264800] },
-      { name: "Direct Revenue", data: [45000, 61100, 73100] },
-    ],
-  };
-
-  return <Chart type="line" options={options} series={options.series ?? []} height={250} width="100%" />;
-}
-
-function RevenueSplitChart() {
-  const options: ApexCharts.ApexOptions = {
-    chart: {
-      type: "bar",
-      toolbar: { show: false },
-      fontFamily: "inherit",
-      animations: { enabled: false },
-      background: "transparent",
-    },
-    dataLabels: { enabled: false },
-    colors: [CHART_BLUE],
-    plotOptions: {
-      bar: {
-        borderRadius: 8,
-        borderRadiusApplication: "end",
-        columnWidth: "44%",
-      },
-    },
-    grid: {
-      show: true,
-      borderColor: "#e2e8f0",
-      strokeDashArray: 0,
-      xaxis: { lines: { show: false } },
-      yaxis: { lines: { show: true } },
-      padding: { left: 16, right: 24, top: 8, bottom: 4 },
-    },
-    legend: { show: false },
-    tooltip: { theme: "light" },
-    xaxis: {
-      categories: ["Feb '26", "Mar '26", "Apr '26"],
-      axisBorder: { show: true, color: "#e2e8f0" },
-      axisTicks: { show: true, color: "#e2e8f0" },
-      labels: {
-        style: {
-          fontSize: "12px",
-          colors: "#64748b",
-          fontWeight: 700,
-        },
-        offsetY: 6,
-      },
-    },
-    yaxis: {
-      min: 0,
-      max: 30,
-      tickAmount: 3,
-      labels: {
-        style: revenueAxisLabel,
-        formatter: (value) => `${Math.round(value)}%`,
-      },
-    },
-  };
-
-  return (
-    <Chart
-      type="bar"
-      options={options}
-      series={[{ name: "Direct %", data: [24, 26, 28] }]}
-      height={250}
-      width="100%"
-    />
-  );
-}
-
-function MonthlyRevenuePerformanceChart() {
-  const options: ApexCharts.ApexOptions = {
-    chart: {
-      type: "line",
-      toolbar: { show: false },
-      fontFamily: "inherit",
-      animations: { enabled: false },
-      background: "transparent",
-    },
-    dataLabels: { enabled: false },
-    stroke: {
-      curve: "smooth",
-      width: [3.5, 3.5, 3],
-      dashArray: [0, 0, 8],
-      lineCap: "round",
-    },
-    colors: [CHART_BLUE, "#8a56f0", "#b7bdc9"],
-    markers: {
-      size: 4,
-      strokeWidth: 3,
-      strokeColors: "#ffffff",
-      hover: { size: 5 },
-    },
-    grid: {
-      show: true,
-      borderColor: "#e2e8f0",
-      strokeDashArray: 0,
-      xaxis: { lines: { show: false } },
-      yaxis: { lines: { show: true } },
-      padding: { left: 14, right: 18, top: 8, bottom: 0 },
-    },
-    legend: { show: false },
-    tooltip: { theme: "light" },
-    xaxis: {
-      categories: ["Jan 2026", "Feb 2026", "Mar 2026", "Apr 2026"],
-      axisBorder: { show: true, color: "#e2e8f0" },
-      axisTicks: { show: true, color: "#e2e8f0" },
-      labels: {
-        style: {
-          fontSize: "12px",
-          colors: "#64748b",
-          fontWeight: 700,
-        },
-        offsetY: 6,
-      },
-    },
-    yaxis: {
-      min: 0,
-      max: 300000,
-      tickAmount: 4,
-      labels: {
-        style: revenueAxisLabel,
-        formatter: (value) => {
-          if (value === 0) return "$0";
-          return `$${Math.round(value / 1000)}K`;
-        },
-      },
-    },
-  };
-
-  return (
-    <Chart
-      type="line"
-      options={options}
-      series={[
-        { name: "Total Revenue", data: [150000, 180000, 230000, 264800] },
-        { name: "Direct Revenue", data: [38000, 45000, 61100, 73100] },
-        { name: "LY Revenue", data: [140000, 165000, 200000, 230000] },
-      ]}
-      height={260}
-      width="100%"
-    />
-  );
-}
-
-function DonutChart({ series, labels, colors, height = 220 }: {
-  series: number[];
-  labels: string[];
-  colors: string[];
-  height?: number;
+function DonutChart({ series, labels, colors, height = 310, centerLabel, centerValue, showLegend = false }: {
+  series: number[]; labels: string[]; colors: string[]; height?: number; centerLabel: string; centerValue: string; showLegend?: boolean;
 }) {
+  const cv = centerValue;
   const options: ApexCharts.ApexOptions = {
     ...chartBase("donut"),
-    colors,
-    labels,
+    colors, labels,
     stroke: { colors: ["#ffffff"], width: 5 },
     plotOptions: {
       pie: {
@@ -465,152 +197,358 @@ function DonutChart({ series, labels, colors, height = 220 }: {
           size: "70%",
           labels: {
             show: true,
-            value: {
-              show: true,
-              fontSize: "30px",
-              fontWeight: "700",
-              color: "#0f172a",
-              offsetY: 10,
-            },
-            total: {
-              show: true,
-              label: "Apr Followers",
-              fontSize: "16px",
-              fontWeight: "700",
-              color: "#64748b",
-              formatter: () => "7,410",
-            },
+            value: { show: true, fontSize: "26px", fontWeight: "700", color: "#0f172a", offsetY: 8 },
+            total: { show: true, label: centerLabel, fontSize: "13px", fontWeight: "700", color: "#64748b", formatter: () => cv },
           },
         },
       },
     },
-    legend: { show: false },
+    legend: {
+      show: true,
+      position: "bottom",
+      horizontalAlign: "center",
+      fontSize: "12px",
+      fontWeight: 700,
+      labels: { colors: "#64748b" },
+      itemMargin: { horizontal: 14, vertical: 4 },
+      onItemClick: { toggleDataSeries: true },
+      onItemHover: { highlightDataSeries: true },
+    },
     dataLabels: { enabled: false },
   };
   return <Chart type="donut" options={options} series={series} height={height} width="100%" />;
 }
 
-
-// ── page (dynamic) ─────────────────────────────────────────────────────────
-type PerfRow = {
-  id: string; tenant_id: string; month_date: string;
-  ly_total_booking_revenue: number | null; ly_direct_booking_revenue: number | null; ly_direct_booking_split_pct: number | null;
-  total_booking_revenue: number | null; direct_booking_revenue: number | null; direct_booking_split_pct: number | null;
-  website_traffic: number | null; ad_spend: number | null; cost_per_follower: number | null;
-  cost_per_lead: number | null; cost_per_booking: number | null;
-  new_leads: number | null; ttl_leads: number | null; lead_growth_pct: number | null;
-  ig_followers: number | null; fb_followers: number | null; tiktok_followers: number | null; ttl_followers: number | null; follower_growth_pct: number | null;
-  ig_views: number | null; fb_views: number | null; tiktok_views: number | null; total_views: number | null; total_view_growth: number | null;
-  notes: string | null;
-};
-
-function fmt(v: number | null | undefined, prefix = "", suffix = "", decimals = 0): string {
-  if (v == null) return "—";
-  // Always use toLocaleString so thousands separators are consistent regardless of decimals
-  const n = v.toLocaleString("en-US", {
-    minimumFractionDigits: decimals,
-    maximumFractionDigits: decimals,
-  });
-  return `${prefix}${n}${suffix}`;
-}
-function fmtK(v: number | null | undefined): string {
-  if (v == null) return "—";
-  if (v >= 1_000_000) return (v / 1_000_000).toFixed(1) + "M";
-  if (v >= 1000) return (v / 1000).toFixed(1) + "K";
-  return Math.round(v).toLocaleString("en-US");
-}
-function monthLabel(d: string): string {
-  const dt = new Date(d + "T00:00:00");
-  return dt.toLocaleString("default", { month: "long", year: "numeric" });
-}
-function shortMonth(d: string): string {
-  const dt = new Date(d + "T00:00:00");
-  return dt.toLocaleString("default", { month: "short" }) + " \'" + String(dt.getFullYear()).slice(2);
-}
-
-export default function PerformanceDashboardView({ clientName, clientId }: { clientName: string; clientId?: string }) {
-  const [rows, setRows] = useState<PerfRow[]>([]);
+// ── page ───────────────────────────────────────────────────────────────────
+export default function PerformanceDashboardView({ clientName, clientId }: { clientName: string; clientId: string }) {
+  const [allMetrics, setAllMetrics] = useState<PerfMetric[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState("All");
+  const [selectedBreakdown, setSelectedBreakdown] = useState("3 Months Comparison");
+  const [monthPickerOpen, setMonthPickerOpen] = useState(false);
+  const [pickerYear, setPickerYear] = useState("All");
+  const monthPickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    setRows([]); setSelectedMonth("All"); setLoading(true);
-    if (!clientId) { setLoading(false); return; }
-    const ac = new AbortController();
-    fetch(`/api/v1/clients/${clientId}/performance-data`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
-      .then((r) => r.json())
-      .then((j) => { setRows(j.rows ?? []); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-    return () => ac.abort();
+    if (!clientId) return;
+    setLoading(true);
+    fetch(`/api/v1/clients/${clientId}/performance-metrics`, {
+      headers: { "X-Dashboard-Session": "1" },
+    })
+      .then(r => r.json())
+      .then(j => { setAllMetrics(j.metrics ?? []); setLoading(false); })
+      .catch(() => setLoading(false));
   }, [clientId]);
 
-  const monthOptions = useMemo(() => ["All", ...rows.map((r) => monthLabel(r.month_date))], [rows]);
+  useEffect(() => {
+    function handlePointerDown(event: MouseEvent) {
+      if (!monthPickerRef.current?.contains(event.target as Node)) {
+        setMonthPickerOpen(false);
+      }
+    }
 
-  const filtered = useMemo(() => {
-    if (selectedMonth === "All") return rows;
-    return rows.filter((r) => monthLabel(r.month_date) === selectedMonth);
-  }, [rows, selectedMonth]);
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => document.removeEventListener("mousedown", handlePointerDown);
+  }, []);
 
-  // Use the most recent row that has at least one meaningful value.
-  // The current month is often in the sheet as a template with all nulls —
-  // fall back through rows in reverse until we find populated data.
-  const hasData = (r: PerfRow) =>
-    r.total_booking_revenue != null || r.new_leads != null ||
-    r.ttl_followers != null || r.total_views != null;
+  const availableYears = ["All", "2025", "2026"];
+  const availableMonthMap = useMemo(() => {
+    const map = new Set(allMetrics.map(metric => monthLong(metric.month_year)));
+    return map;
+  }, [allMetrics]);
 
-  const source = filtered.length > 0 ? filtered : rows;
-  const latest = [...source].reverse().find(hasData) ?? source[source.length - 1] ?? null;
+  useEffect(() => {
+    if (selectedMonth === "All") {
+      setPickerYear("All");
+      return;
+    }
+    setPickerYear(selectedMonth.slice(-4));
+  }, [selectedMonth]);
 
-  const kpis = latest ? [
-    { label: "Total Revenue", value: fmt(latest.total_booking_revenue, "$"), note: monthLabel(latest.month_date) },
-    { label: "Direct Revenue", value: fmt(latest.direct_booking_revenue, "$"), note: monthLabel(latest.month_date) },
-    { label: "Direct Split", value: fmt(latest.direct_booking_split_pct, "", "%"), note: "of total bookings" },
-    { label: "New Leads", value: fmt(latest.new_leads), note: monthLabel(latest.month_date) },
-    { label: "TTL Followers", value: fmtK(latest.ttl_followers), note: "total audience" },
-    { label: "Total Views", value: fmtK(latest.total_views), note: monthLabel(latest.month_date) },
-  ] : [];
+  // Slice 3 months ending at the selected month (or last 3 if "All")
+  const metrics = useMemo(() => {
+    if (allMetrics.length === 0) {
+      return [];
+    }
+
+    const windowSize = selectedBreakdown === "Month over Month" ? 2 : 3;
+
+    if (selectedMonth === "All") {
+      return allMetrics.slice(-windowSize);
+    }
+
+    const idx = allMetrics.findIndex(m => monthLong(m.month_year) === selectedMonth);
+    if (idx === -1) return allMetrics.slice(-windowSize);
+    const end = idx + 1;
+    const start = Math.max(0, end - windowSize);
+    return allMetrics.slice(start, end);
+  }, [selectedMonth, selectedBreakdown, allMetrics]);
+
+  // Derived data
+  const latest = metrics[metrics.length - 1] ?? null;
+  const prev = metrics[metrics.length - 2] ?? null;
+  const oldest = metrics[0] ?? null;
+
+  const monthLabelsShort = metrics.map(m => monthShort(m.month_year));
+  const monthLabelsLong = metrics.map(m => monthLong(m.month_year));
+  const allMonthLabelsShort = allMetrics.map(m => monthShort(m.month_year));
+  const chartMetrics = selectedMonth === "All" ? allMetrics : metrics;
+  const chartMonthLabelsShort = chartMetrics.map(m => monthShort(m.month_year));
+  const isAllSelection = selectedMonth === "All";
+
+  // Determine which month's data to show in summary
+  const displayMonth: PerfMetric | null = latest;
+  const fullPeriodStart = allMetrics[0] ?? null;
+  const fullPeriodEnd = allMetrics[allMetrics.length - 1] ?? null;
+
+  const comparisonLabel = useMemo(() => {
+    if (isAllSelection && allMetrics.length > 1) {
+      return `${monthLong(allMetrics[0].month_year)} – ${monthLong(allMetrics[allMetrics.length - 1].month_year)}`;
+    }
+    if (metrics.length === 0) return "";
+    if (metrics.length === 1) return monthLong(metrics[0].month_year);
+    return `${monthLong(metrics[0].month_year)} – ${monthLong(metrics[metrics.length - 1].month_year)}`;
+  }, [metrics, isAllSelection, allMetrics]);
+
+  const allTotalRevenue = allMetrics.reduce((sum, metric) => sum + n(metric.total_booking_revenue), 0);
+  const allDirectRevenue = allMetrics.reduce((sum, metric) => sum + n(metric.direct_booking_revenue), 0);
+  const allTotalViews = allMetrics.reduce((sum, metric) => sum + n(metric.total_views), 0);
+  const allIgViews = allMetrics.reduce((sum, metric) => sum + n(metric.ig_views), 0);
+  const allFbViews = allMetrics.reduce((sum, metric) => sum + n(metric.fb_views), 0);
+  const allTiktokViews = allMetrics.reduce((sum, metric) => sum + n(metric.tiktok_views), 0);
+  const allTotalSessions = allMetrics.reduce((sum, metric) => sum + n(metric.website_traffic), 0);
+  const allAdSpend = allMetrics.reduce((sum, metric) => sum + n(metric.ad_spend), 0);
+  const allDirectSplitAvg = allMetrics.length > 0
+    ? allMetrics.reduce((sum, metric) => sum + n(metric.direct_booking_split), 0) / allMetrics.length
+    : 0;
+
+  // Net new followers (latest vs prev)
+  const netNewFollowers = isAllSelection
+    ? (fullPeriodEnd && fullPeriodStart && fullPeriodEnd.ttl_followers !== null && fullPeriodStart.ttl_followers !== null
+        ? fullPeriodEnd.ttl_followers - fullPeriodStart.ttl_followers
+        : null)
+    : (latest && prev && latest.ttl_followers !== null && prev.ttl_followers !== null
+        ? latest.ttl_followers - prev.ttl_followers
+        : null);
+
+  // Normalize lead counts when the raw monthly field appears inflated relative to pipeline totals.
+  const monthlyLeadSeries = useMemo(() => {
+    return metrics.map((metric, index) => {
+      const rawNewLeads = n(metric.new_leads);
+      const pipelineTotal = n(metric.ttl_leads);
+      const prevPipelineTotal = index > 0 ? n(metrics[index - 1]?.ttl_leads) : null;
+
+      if (pipelineTotal > 0 && rawNewLeads > pipelineTotal) {
+        if (prevPipelineTotal !== null) return Math.max(0, pipelineTotal - prevPipelineTotal);
+        return pipelineTotal;
+      }
+
+      return rawNewLeads;
+    });
+  }, [metrics]);
+
+  const chartMonthlyLeadSeries = useMemo(() => {
+    return chartMetrics.map((metric, index) => {
+      const rawNewLeads = n(metric.new_leads);
+      const pipelineTotal = n(metric.ttl_leads);
+      const prevPipelineTotal = index > 0 ? n(chartMetrics[index - 1]?.ttl_leads) : null;
+
+      if (pipelineTotal > 0 && rawNewLeads > pipelineTotal) {
+        if (prevPipelineTotal !== null) return Math.max(0, pipelineTotal - prevPipelineTotal);
+        return pipelineTotal;
+      }
+
+      return rawNewLeads;
+    });
+  }, [chartMetrics]);
+
+  const displayNewLeads = monthlyLeadSeries[monthlyLeadSeries.length - 1] ?? n(displayMonth?.new_leads);
+  const allTotalNewLeads = chartMonthlyLeadSeries.reduce((sum, value) => sum + value, 0);
+  const leadChartMax = useMemo(() => {
+    const maxValue = Math.max(...monthlyLeadSeries, 0);
+    if (maxValue <= 25) return Math.max(20, Math.ceil(maxValue / 5) * 5);
+    if (maxValue <= 100) return Math.ceil(maxValue / 10) * 10;
+    if (maxValue <= 500) return Math.ceil(maxValue / 50) * 50;
+    return Math.ceil(maxValue / 500) * 500;
+  }, [monthlyLeadSeries]);
+  const chartLeadChartMax = useMemo(() => {
+    const maxValue = Math.max(...chartMonthlyLeadSeries, 0);
+    if (maxValue <= 25) return Math.max(20, Math.ceil(maxValue / 5) * 5);
+    if (maxValue <= 100) return Math.ceil(maxValue / 10) * 10;
+    if (maxValue <= 500) return Math.ceil(maxValue / 50) * 50;
+    return Math.ceil(maxValue / 500) * 500;
+  }, [chartMonthlyLeadSeries]);
+
+  const funnelBaseRows = [
+    { label: "Content Views", value: isAllSelection ? numFmt(allTotalViews) : numFmt(displayMonth?.total_views ?? null), raw: isAllSelection ? allTotalViews : n(displayMonth?.total_views), color: "bg-[#f5a332]" },
+    { label: "Total Followers", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_followers : displayMonth?.ttl_followers) ?? null), raw: n((isAllSelection ? fullPeriodEnd?.ttl_followers : displayMonth?.ttl_followers) ?? null), color: "bg-[#2f66e5]" },
+    { label: "Sessions", value: isAllSelection ? numFmt(allTotalSessions) : numFmt(displayMonth?.website_traffic ?? null), raw: isAllSelection ? allTotalSessions : n(displayMonth?.website_traffic), color: "bg-[#75c3f7]" },
+    { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), raw: isAllSelection ? allTotalNewLeads : displayNewLeads, color: "bg-[#63d26d]" },
+    { label: "Revenue", value: isAllSelection ? $fmt(allDirectRevenue) : $fmt(displayMonth?.direct_booking_revenue ?? null), raw: isAllSelection ? allDirectRevenue : n(displayMonth?.direct_booking_revenue), color: "bg-[#b260f4]" },
+  ];
+  const funnelWidths = ["100%", "78%", "55%", "34%", "14%"];
+  const funnelRows = funnelBaseRows.map((row, index) => ({ ...row, width: funnelWidths[index] ?? "100%" }));
+  const funnelTransitions = funnelBaseRows.slice(0, -1).map((row, index) => {
+    const next = funnelBaseRows[index + 1];
+    const ratio = row.raw > 0 && next.raw > 0 ? (next.raw / row.raw) * 100 : null;
+    const destination = next.label.toLowerCase();
+    return ratio !== null && Number.isFinite(ratio)
+      ? `↓ ${ratio.toFixed(1)}% to ${destination} ↓`
+      : `↓ ${destination} ↓`;
+  });
+
+  // ── helpers for audience card growth ───────────────────────────────────────
+  function growthBadge(pct: number | null): string {
+    if (pct === null) return "—";
+    const arrow = pct >= 0 ? "▲" : "▼";
+    return `${arrow} ${Math.abs(pct)}%`;
+  }
+  function netNewLabel(diff: number): string {
+    return diff >= 0 ? `+${kFmt(diff)}` : `-${kFmt(Math.abs(diff))}`;
+  }
+  function badgeColor(pct: number | null, positiveColor: string): string {
+    if (pct === null) return "text-slate-400 bg-[rgba(148,163,184,0.12)]";
+    if (pct < 0) return "text-[#ef4444] bg-[rgba(239,68,68,0.10)]";
+    return positiveColor;
+  }
+
+  const followerGrowthPct = isAllSelection
+    ? (fullPeriodStart?.ttl_followers && fullPeriodEnd?.ttl_followers
+        ? Math.round(((n(fullPeriodEnd.ttl_followers) - n(fullPeriodStart.ttl_followers)) / n(fullPeriodStart.ttl_followers)) * 100)
+        : null)
+    : latest?.follower_growth !== null ? Math.round(n(latest?.follower_growth) * 100) : null;
+  const igGrowthPct = (isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) && (isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)
+    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) - n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) / n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) * 100) : null;
+  const fbGrowthPct = (isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) && (isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)
+    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) - n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) / n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) * 100) : null;
+  const tiktokGrowthPct = (isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) && (isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)
+    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) - n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) / n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) * 100) : null;
+
+  // Audience cards
+  const audienceCards = [
+    {
+      label: "Total Followers", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_followers : latest?.ttl_followers) ?? null),
+      netNew: netNewFollowers !== null ? netNewLabel(netNewFollowers) : "—",
+      started: numFmt((isAllSelection ? fullPeriodStart?.ttl_followers : oldest?.ttl_followers) ?? null),
+      growth: growthBadge(followerGrowthPct),
+      badgeColor: badgeColor(followerGrowthPct, "text-[#2563eb] bg-[rgba(37,99,235,0.12)]"),
+    },
+    {
+      label: "Instagram", value: numFmt((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) ?? null),
+      netNew: ((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) !== null && (isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) - n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) : "—",
+      started: numFmt((isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers) ?? null),
+      growth: growthBadge(igGrowthPct),
+      badgeColor: badgeColor(igGrowthPct, "text-[#7c3aed] bg-[rgba(124,58,237,0.12)]"),
+    },
+    {
+      label: "Facebook", value: numFmt((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) ?? null),
+      netNew: ((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) !== null && (isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) - n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) : "—",
+      started: numFmt((isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers) ?? null),
+      growth: growthBadge(fbGrowthPct),
+      badgeColor: badgeColor(fbGrowthPct, "text-[#2563eb] bg-[rgba(37,99,235,0.12)]"),
+    },
+    {
+      label: "TikTok", value: numFmt((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) ?? null),
+      netNew: ((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) !== null && (isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) - n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) : "—",
+      started: numFmt((isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers) ?? null),
+      growth: growthBadge(tiktokGrowthPct),
+      badgeColor: badgeColor(tiktokGrowthPct, "text-[#14b8a6] bg-[rgba(20,184,166,0.12)]"),
+    },
+  ];
+
+  // Revenue cards
+  const periodMetrics = isAllSelection ? allMetrics : metrics;
+  const periodTotalRev = periodMetrics.reduce((s, m) => s + n(m.total_booking_revenue), 0);
+  const periodTotalDirect = periodMetrics.reduce((s, m) => s + n(m.direct_booking_revenue), 0);
+  const avgRev = periodMetrics.length > 0 ? periodTotalRev / periodMetrics.length : 0;
+  const avgDirectPct = periodMetrics.length > 0
+    ? periodMetrics.reduce((s, m) => s + n(m.direct_booking_split), 0) / periodMetrics.length : 0;
+  const peakMonth = periodMetrics.reduce((best, m) => n(m.total_booking_revenue) > n(best.total_booking_revenue) ? m : best, periodMetrics[0] ?? {} as PerfMetric);
+
+  const revenueCards = [
+    { label: "Total Booking Revenue", value: $fmt(periodTotalRev), badge: "Period total", leftLabel: "Period Avg", leftValue: $fmt(avgRev), rightLabel: isAllSelection ? "Period End Month" : "Latest Month", rightValue: $fmt(latest?.total_booking_revenue ?? null) },
+    { label: "Direct Booking Revenue", value: $fmt(periodTotalDirect), badge: `${Math.round(avgDirectPct * 100)}% avg split`, leftLabel: "Period Share", leftValue: pctFmt(avgDirectPct), rightLabel: isAllSelection ? "Period End Month" : "Latest Month", rightValue: $fmt(latest?.direct_booking_revenue ?? null) },
+    { label: "Direct Split Avg", value: pctFmt(avgDirectPct), badge: `${monthShort(peakMonth?.month_year ?? "")} peak ${pctFmt(peakMonth?.direct_booking_split ?? null)}`, leftLabel: "Direct Revenue", leftValue: $fmt(periodTotalDirect), rightLabel: isAllSelection ? "Period End Month" : "Latest Month", rightValue: pctFmt(latest?.direct_booking_split ?? null) },
+  ];
+
+  // Summary stats
+  const summaryStats = [
+    { label: "Total Revenue", value: isAllSelection ? $fmt(allTotalRevenue) : $fmt(displayMonth?.total_booking_revenue ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
+    { label: "Direct Revenue", value: isAllSelection ? $fmt(allDirectRevenue) : $fmt(displayMonth?.direct_booking_revenue ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
+    { label: "Direct Split", value: isAllSelection ? pctFmt(allDirectSplitAvg) : pctFmt(displayMonth?.direct_booking_split ?? null), note: isAllSelection ? "Period avg split" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
+    { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), note: isAllSelection ? "Period total" : displayMonth ? `As of ${monthLong(displayMonth.month_year)}` : "—" },
+    { label: "New Followers", value: netNewFollowers !== null ? kFmt(netNewFollowers) : "—", note: isAllSelection ? "Period total" : latest ? monthLong(latest.month_year) : "—" },
+    { label: "Views", value: isAllSelection ? numFmt(allTotalViews) : numFmt(displayMonth?.total_views ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
+  ];
+
+  // Lead cards
+  const totalNewLeads = monthlyLeadSeries.reduce((sum, value) => sum + value, 0);
+  const leadCards = [
+    { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), note: isAllSelection ? "Period total" : displayMonth?.lead_growth !== null && displayMonth?.lead_growth !== undefined ? `↑ ${Math.round(n(displayMonth?.lead_growth) * 100)}% growth` : "Latest month" },
+    { label: "Total Pipeline", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_leads : latest?.ttl_leads) ?? null), note: isAllSelection ? "Period-end pipeline total" : latest ? `${monthLong(latest.month_year)} pipeline total` : "—" },
+    { label: "Period New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : kFmt(totalNewLeads), note: isAllSelection ? `Across ${allMetrics.length} months` : `Across ${metrics.length} months` },
+  ];
+
+  // Traffic
+  const totalSessions = periodMetrics.reduce((s, m) => s + n(m.website_traffic), 0);
+  const totalAdSpend = periodMetrics.reduce((s, m) => s + n(m.ad_spend), 0);
+  const peakTrafficMonth = periodMetrics.reduce((best, m) => n(m.website_traffic) > n(best.website_traffic) ? m : best, periodMetrics[0] ?? {} as PerfMetric);
+
+  // Views for latest month
+  const totalViewsDisplay = isAllSelection ? allTotalViews : n(latest?.total_views);
+  const igViewsDisplay = isAllSelection ? allIgViews : n(latest?.ig_views);
+  const fbViewsDisplay = isAllSelection ? allFbViews : n(latest?.fb_views);
+  const tiktokViewsDisplay = isAllSelection ? allTiktokViews : n(latest?.tiktok_views);
+  const igPct = totalViewsDisplay > 0 ? Math.round((igViewsDisplay / totalViewsDisplay) * 100) : 0;
+  const fbPct = totalViewsDisplay > 0 ? Math.round((fbViewsDisplay / totalViewsDisplay) * 100) : 0;
+  const tiktokPct = totalViewsDisplay > 0 ? Math.round((tiktokViewsDisplay / totalViewsDisplay) * 100) : 0;
+  const donutRawSeries = [
+    n((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) ?? null),
+    n((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) ?? null),
+    n((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) ?? null),
+  ];
+  const donutSeries = useMemo(() => {
+    const total = donutRawSeries.reduce((sum, value) => sum + value, 0);
+    if (total <= 0) return donutRawSeries;
+
+    const minVisibleShare = total * 0.04;
+    const adjusted = [...donutRawSeries];
+    let added = 0;
+
+    adjusted.forEach((value, index) => {
+      if (value > 0 && value < minVisibleShare) {
+        added += minVisibleShare - value;
+        adjusted[index] = minVisibleShare;
+      }
+    });
+
+    if (added > 0) {
+      const largestIndex = adjusted.reduce((bestIndex, value, index, array) => (
+        value > array[bestIndex] ? index : bestIndex
+      ), 0);
+      adjusted[largestIndex] = Math.max(adjusted[largestIndex] - added, minVisibleShare);
+    }
+
+    return adjusted;
+  }, [donutRawSeries]);
+
+  const $kFmt = (v: number) => exactCurrencyFmt(v);
 
   if (loading) {
     return (
-      <div className="h-full flex items-center justify-center bg-[#eef4fd]">
-        <div className="flex items-center gap-2 text-[13px] text-slate-500">
-          <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent inline-block" />
-          Loading performance data…
-        </div>
+      <div className="flex h-full min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#2f66e5] border-t-transparent" />
       </div>
     );
   }
 
-  // Rows exist but no metric values have been filled in the sheet yet
-  const hasRealData = rows.some(
-    (r) => r.total_booking_revenue != null || r.new_leads != null || r.ttl_followers != null || r.total_views != null
-  );
-
-  if (!clientId || rows.length === 0 || !hasRealData) {
+  if (metrics.length === 0) {
     return (
-      <div className="h-full overflow-y-auto bg-[#eef4fd]">
-        <div className="mx-auto max-w-2xl px-6 py-16 text-center space-y-4">
-          <p className="text-[22px] font-semibold text-slate-800">
-            {rows.length > 0 && !hasRealData ? "Metrics not filled in yet" : "No performance data yet"}
-          </p>
-          {rows.length > 0 && !hasRealData && (
-            <p className="text-[13px] text-slate-500 leading-relaxed">
-              This client's tab in the performance spreadsheet has been set up but no metric values have been entered yet.
-              Once the team fills in revenue, leads, and follower data, it will appear here automatically.
-            </p>
-          )}
-          {(!rows.length || !clientId) && (
-            <p className="text-[13px] text-slate-500 leading-relaxed">
-              To enable this dashboard, go to <strong>Settings → this client → Performance</strong> and select the client&apos;s sheet tab.
-            </p>
-          )}
-        </div>
+      <div className="flex h-full min-h-[60vh] flex-col items-center justify-center gap-3 text-slate-500">
+        <p className="text-[15px]">No performance data found for {clientName}.</p>
       </div>
     );
   }
-
-  const months = filtered.map((r) => shortMonth(r.month_date));
 
   return (
     <div
@@ -619,153 +557,470 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
         background: `
           radial-gradient(circle at top right, rgba(47, 102, 229, 0.12), transparent 32%),
           radial-gradient(circle at bottom left, rgba(191, 90, 242, 0.09), transparent 28%),
-          #eef4fd`,
+          radial-gradient(circle at 72% 76%, rgba(255, 159, 10, 0.07), transparent 24%),
+          #eef4fd
+        `,
       }}
     >
-      <div className="relative z-10 mx-auto max-w-[1320px] px-4 pb-16 pt-6 sm:px-8 md:px-12">
+      <div className="relative z-10 mx-auto max-w-[1420px] px-[38px] pb-24 pt-6 sm:px-[48px] lg:px-[72px] xl:px-[88px]">
+
         {/* Header */}
-        <header className="mb-6 pt-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-          <div>
-            <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900">{clientName} — Performance</h1>
-            <span className="mt-2 inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[13px] font-semibold text-[var(--brand)]">
-              {selectedMonth === "All"
-                ? `${rows[0] ? monthLabel(rows[0].month_date) : ""} – ${latest ? monthLabel(latest.month_date) : ""}`
-                : selectedMonth}
-            </span>
-            {latest && monthLabel(latest.month_date) !== monthLabel(rows[rows.length - 1]?.month_date ?? "") && (
-              <p className="mt-1 text-[12px] text-slate-400">KPIs from {monthLabel(latest.month_date)} — current month data not yet available</p>
-            )}
-          </div>
-          <div className="flex flex-col items-start gap-1 sm:items-end">
-            <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
-            <select
-              value={selectedMonth}
-              onChange={(e) => setSelectedMonth(e.target.value)}
-              className="min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2 text-[13px] font-semibold text-slate-700 outline-none focus:border-[var(--brand)]">
-              {monthOptions.map((m) => <option key={m} value={m}>{m}</option>)}
-            </select>
+        <header className="mb-8 pt-6">
+          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+            <div className="min-w-0">
+              <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+                {clientName} · Performance
+              </h1>
+              <div className="mt-2">
+                <span className="inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[13px] font-semibold tracking-[-0.01em] text-[var(--brand)]">
+                  {comparisonLabel}
+                </span>
+              </div>
+            </div>
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
+                <select
+                  value={selectedBreakdown}
+                  onChange={e => setSelectedBreakdown(e.target.value)}
+                  className="min-w-[220px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                >
+                  {["Month over Month", "3 Months Comparison"].map(option => (
+                    <option key={option} value={option}>{option}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex flex-col items-start gap-1">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
+                <div ref={monthPickerRef} className="relative">
+                  <button
+                    type="button"
+                    onClick={() => setMonthPickerOpen(open => !open)}
+                    className="relative min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition hover:border-[rgba(47,102,229,0.3)]"
+                  >
+                    <span className="block truncate pr-6">{selectedMonth}</span>
+                    <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[14px] leading-none text-slate-500">⌄</span>
+                  </button>
+                  {monthPickerOpen ? (
+                    <div className="absolute right-0 top-[calc(100%+10px)] z-30 w-[252px] rounded-[24px] border border-[rgba(47,102,229,0.14)] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.12)]">
+                      <div className="mb-3 flex items-center gap-2">
+                        {availableYears.map(year => (
+                          <button
+                            key={year}
+                            type="button"
+                            onClick={() => setPickerYear(year)}
+                            className={`rounded-full px-3 py-1.5 text-[12px] font-semibold transition ${
+                              pickerYear === year
+                                ? "bg-[#2f66e5] text-white shadow-[inset_0_0_0_1px_rgba(15,23,42,0.08)]"
+                                : "bg-[rgba(241,245,249,0.9)] text-slate-600 hover:bg-[rgba(226,232,240,0.95)]"
+                            }`}
+                          >
+                            {year}
+                          </button>
+                        ))}
+                      </div>
+                      {pickerYear === "All" ? (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setSelectedMonth("All");
+                            setMonthPickerOpen(false);
+                          }}
+                          className={`w-full rounded-[18px] border px-4 py-3 text-left text-[14px] font-semibold transition ${
+                            selectedMonth === "All"
+                              ? "border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.08)] text-[var(--brand)]"
+                              : "border-[rgba(226,232,240,0.9)] bg-white text-slate-700 hover:border-[rgba(47,102,229,0.2)]"
+                          }`}
+                        >
+                          All
+                        </button>
+                      ) : (
+                        <div className="grid grid-cols-4 gap-1.5">
+                          {CALENDAR_MONTHS.map(month => {
+                            const monthValue = `${month.long} ${pickerYear}`;
+                            const isAvailable = availableMonthMap.has(monthValue);
+                            const isSelected = selectedMonth === monthValue;
+                            return (
+                              <button
+                                key={`${pickerYear}-${month.value}`}
+                                type="button"
+                                disabled={!isAvailable}
+                                onClick={() => {
+                                  setSelectedMonth(monthValue);
+                                  setMonthPickerOpen(false);
+                                }}
+                                className={`rounded-[14px] border px-0 py-3 text-center text-[13px] font-semibold transition ${
+                                  isSelected
+                                    ? "border-[#1f5ed9] bg-[#2f66e5] text-white shadow-[inset_0_0_0_1px_rgba(255,255,255,0.14)]"
+                                    : isAvailable
+                                      ? "border-transparent bg-white text-slate-800 hover:border-[rgba(47,102,229,0.2)] hover:bg-[rgba(239,246,255,0.8)]"
+                                      : "cursor-not-allowed border-[rgba(226,232,240,0.7)] bg-[rgba(248,250,252,0.95)] text-slate-300"
+                                }`}
+                              >
+                                {month.short}
+                              </button>
+                            );
+                          })}
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
+                </div>
+              </div>
+            </div>
           </div>
         </header>
 
-        {/* KPI grid */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6 mb-6">
-          {kpis.map((k) => (
-            <Surface key={k.label} className="rounded-[20px] px-4 py-4">
-              <div className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{k.label}</div>
-              <div className="mt-2 text-[26px] font-semibold leading-none tracking-[-0.03em] text-[var(--brand)]">{k.value}</div>
-              <div className="mt-1.5 text-[11px] text-slate-500">{k.note}</div>
-            </Surface>
-          ))}
-        </div>
+        {/* Summary stats */}
+        <Surface className="mb-10 overflow-hidden rounded-[32px] border-[rgba(211,223,244,0.92)] shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
+            {summaryStats.map((item, index) => (
+              <div key={item.label} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t" : ""}`}>
+                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{item.label}</div>
+                <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
+                <div className="mt-4 text-[12px] font-semibold tracking-[-0.01em] text-slate-500">{item.note}</div>
+              </div>
+            ))}
+          </div>
+        </Surface>
 
-        <div className="space-y-4">
-          {/* Revenue */}
-          <Surface className="rounded-[24px] px-5 py-5">
-            <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Booking Revenue</div>
-            <LineAreaChart
+        {/* 01 Full Funnel */}
+        <section className="mb-8">
+          <SectionRail number="01" title="Full Funnel Summary" accent="bg-[#2f66e5]" />
+          <div className="grid gap-3 lg:grid-cols-2">
+            <Surface className="rounded-[28px] px-9 pb-9 pt-9">
+              <h2 className="text-[22px] font-bold tracking-[-0.03em] text-slate-900">Conversion Funnel</h2>
+              <div className="mt-10 space-y-6">
+                {funnelRows.map((row, index) => (
+                  <div key={row.label}>
+                    <div className="grid items-center gap-4 grid-cols-[124px_1fr_72px] sm:grid-cols-[160px_1fr_80px]">
+                      <div className="text-right text-[13px] font-semibold text-slate-500">{row.label}</div>
+                      <div className="h-[10px] overflow-hidden rounded-full bg-[rgba(148,163,184,0.14)] shadow-[inset_0_0_0_1px_rgba(148,163,184,0.08)]">
+                        <div className={`h-full rounded-full ${row.color}`} style={{ width: row.width }} />
+                      </div>
+                      <div className={`text-right text-[14px] font-semibold ${index === funnelRows.length - 1 ? "text-[#63d26d]" : "text-slate-500"}`}>{row.value}</div>
+                    </div>
+                    {index < funnelRows.length - 1 && (
+                      <div className="pb-1 pt-3 text-center text-[12px] font-semibold text-slate-400">
+                        {funnelTransitions[index]}
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Surface>
+
+            {/* Key Takeaways */}
+            <div className="rounded-[28px] border border-[rgba(41,151,255,0.2)] bg-[linear-gradient(145deg,rgba(41,151,255,0.12)_0%,rgba(191,90,242,0.08)_100%)] px-9 pb-8 pt-8 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+              <h2 className="text-[22px] font-bold tracking-[-0.03em] text-slate-900">Key Takeaways</h2>
+              <div className="mt-4">
+                {[
+                  isAllSelection
+                    ? allTotalViews > 0 ? `The full period delivered ${numFmt(allTotalViews)} total content views across all platforms.` : null
+                    : latest?.total_views ? `${monthLong(latest.month_year)} delivered ${numFmt(latest.total_views)} total content views across all platforms.` : null,
+                  netNewFollowers !== null && netNewFollowers > 0 ? `Social following grew by ${kFmt(netNewFollowers)} net new followers ${isAllSelection ? "across the full period" : "in the latest month"}.` : null,
+                  isAllSelection
+                    ? allTotalNewLeads ? `${numFmt(allTotalNewLeads)} new leads were generated across the full period.` : null
+                    : displayNewLeads ? `${numFmt(displayNewLeads)} new leads generated in ${monthLong(latest.month_year)}.` : null,
+                  (isAllSelection ? allAdSpend : totalAdSpend) > 0 ? `Total ad spend for the period was ${$fmt(isAllSelection ? allAdSpend : totalAdSpend)}.` : null,
+                  (isAllSelection ? allDirectRevenue : periodTotalDirect) > 0 ? `Direct booking revenue totalled ${$fmt(isAllSelection ? allDirectRevenue : periodTotalDirect)} — ${Math.round((isAllSelection ? allDirectSplitAvg : avgDirectPct) * 100)}% average direct split.` : null,
+                  peakMonth?.month_year ? `${monthLong(peakMonth.month_year)} was the top revenue month at ${$fmt(peakMonth.total_booking_revenue)}.` : null,
+                ].filter(Boolean).map((item, i) => (
+                  <div key={i} className="border-b border-[rgba(211,223,244,0.92)] py-4 text-[14px] font-medium leading-[1.5] text-slate-500 last:border-b-0">
+                    {item}
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* 02 Awareness */}
+        <section className="mb-8">
+          <SectionRail number="02" title="Awareness" accent="bg-[#ff9f0a]" />
+          <div className="space-y-[12px]">
+            <div className="grid gap-[12px] xl:grid-cols-[1.65fr_1fr]">
+              <Surface className="rounded-[28px] px-6 pb-6 pt-6">
+                <div className="text-[13px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Content Views</div>
+                <div className="mt-2 text-[clamp(42px,6vw,72px)] font-medium leading-none tracking-[-0.05em] text-slate-900">{numFmt(totalViewsDisplay)}</div>
+                <div className="mt-3 text-[15px] font-medium tracking-[-0.01em] text-slate-500">
+                  {isAllSelection ? "Across all platforms, period total" : `Across all platforms, ${latest ? monthLong(latest.month_year) : "—"}`}
+                </div>
+
+                <div className="mt-6 space-y-4">
+                  {[
+                    { label: "Instagram", pct: igPct, color: "bg-[#2f66e5]" },
+                    { label: "Facebook", pct: fbPct, color: "bg-[#f5a332]" },
+                    { label: "TikTok", pct: tiktokPct, color: "bg-[#75c3f7]" },
+                  ].map((item) => (
+                    <div key={item.label}>
+                      <div className="mb-1.5 flex items-center justify-between text-[12px] font-bold text-slate-400">
+                        <span>{item.label}</span>
+                        <span>{item.pct}%</span>
+                      </div>
+                      <div className="h-[5px] overflow-hidden rounded-full bg-[rgba(148,163,184,0.14)] shadow-[inset_0_0_0_1px_rgba(148,163,184,0.08)]">
+                        <div className={`h-full rounded-full ${item.color}`} style={{ width: `${item.pct}%` }} />
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="mt-6 flex flex-wrap items-center gap-3">
+                  <span className="inline-flex rounded-full bg-[rgba(255,159,10,0.14)] px-3 py-1 text-[12px] font-semibold text-[#f5a332]">
+                    {isAllSelection ? `Period total ${numFmt(totalViewsDisplay)}` : latest ? `${monthShort(latest.month_year)} current ${numFmt(latest.total_views)}` : "Current month"}
+                  </span>
+                  <span className="text-[13px] font-medium text-slate-400">{isAllSelection ? "Full-period visibility" : "Current month visibility"}</span>
+                </div>
+              </Surface>
+
+              <div className="space-y-[12px]">
+                <Surface className="rounded-[28px] px-6 py-5">
+                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">IG Views</div>
+                  <div className="mt-2.5 text-[22px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(igViewsDisplay)}</div>
+                  <div className="mt-3">
+                    <span className="inline-flex rounded-full bg-[rgba(41,151,255,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#2997ff]">{igPct}% of total</span>
+                  </div>
+                </Surface>
+                <Surface className="rounded-[28px] px-6 py-5">
+                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">FB Views</div>
+                  <div className="mt-2.5 text-[22px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(fbViewsDisplay)}</div>
+                  <div className="mt-3">
+                    <span className="inline-flex rounded-full bg-[rgba(255,159,10,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#ff9f0a]">{fbPct}% of total</span>
+                  </div>
+                </Surface>
+                <Surface className="rounded-[28px] px-6 py-5">
+                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">TikTok Views</div>
+                  <div className="mt-2.5 text-[22px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(tiktokViewsDisplay)}</div>
+                  <div className="mt-3 text-[13px] font-semibold text-slate-500">{isAllSelection ? "Period total" : latest ? `${monthLong(latest.month_year)} current` : "—"}</div>
+                </Surface>
+              </div>
+            </div>
+
+            <Surface className="rounded-[28px] px-6 pb-6 pt-6">
+              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Monthly Content Views</div>
+              <div className="mt-1 text-[12px] font-medium text-slate-500">Platform breakdown · {isAllSelection ? "full period" : latest ? monthLong(latest.month_year) : "Selected period"}</div>
+              <BarChart
+                series={[
+                  { name: "Instagram", data: chartMetrics.map(m => n(m.ig_views)) },
+                  { name: "Facebook", data: chartMetrics.map(m => n(m.fb_views)) },
+                  { name: "TikTok", data: chartMetrics.map(m => n(m.tiktok_views)) },
+                ]}
+                categories={chartMonthLabelsShort}
+                colors={[CHART_BLUE, "#f1b34d", "#5abf84"]}
+                yFormatter={kFmt}
+                height={240}
+                showLegend
+                tooltipFormatter={exactNumFmt}
+              />
+            </Surface>
+          </div>
+        </section>
+
+        {/* 03 Audience */}
+        <section className="mb-8">
+          <SectionRail number="03" title="Audience" accent="bg-[#2f66e5]" />
+          <div className="grid gap-[12px] md:grid-cols-2 xl:grid-cols-4">
+            {audienceCards.map(item => (
+              <Surface key={item.label} className="min-h-[178px] rounded-[28px] px-6 pb-[22px] pt-[22px]">
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
+                <div className="mt-[3px] text-[10px] font-bold tracking-[0.02em] text-[#a3b1c6]">{isAllSelection ? "Period end total" : latest ? monthLong(latest.month_year) : ""}</div>
+                <div className="mt-4 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
+                <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold ${item.badgeColor}`}>{item.growth}</span>
+                <div className="my-3 h-px bg-[rgba(211,223,244,0.92)]" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-400">Started</div>
+                    <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.started}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] font-bold text-slate-400">Net New</div>
+                    <div className="mt-1 text-[15px] font-semibold text-[#63d26d]">{item.netNew}</div>
+                  </div>
+                </div>
+              </Surface>
+            ))}
+          </div>
+          <div className="mt-[12px] grid gap-[12px] lg:grid-cols-2">
+            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
+              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Follower Growth</div>
+              <div className="mt-1 text-[12px] font-normal text-slate-500">Monthly cumulative · all platforms</div>
+              <BarChart
+                series={[
+                  { name: "Instagram", data: chartMetrics.map(m => n(m.ig_followers)) },
+                  { name: "Facebook", data: chartMetrics.map(m => n(m.fb_followers)) },
+                  { name: "TikTok", data: chartMetrics.map(m => n(m.tiktok_followers)) },
+                ]}
+                categories={chartMonthLabelsShort}
+                colors={[CHART_BLUE, "#f1b34d", "#5abf84"]}
+                yFormatter={kFmt}
+                height={250}
+                showLegend
+                tooltipFormatter={exactNumFmt}
+              />
+            </Surface>
+            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
+              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Platform Distribution</div>
+              <div className="mt-1 text-[12px] font-normal text-slate-500">{isAllSelection ? "Period-end snapshot" : latest ? `${monthLong(latest.month_year)} snapshot` : ""}</div>
+              <DonutChart
+                series={donutSeries}
+                labels={["Instagram", "Facebook", "TikTok"]}
+                colors={[CHART_BLUE, "#f1b34d", "#5abf84"]}
+                centerLabel={isAllSelection ? "Period-end Followers" : latest ? monthShort(latest.month_year) + " Followers" : "Followers"}
+                centerValue={numFmt((isAllSelection ? fullPeriodEnd?.ttl_followers : latest?.ttl_followers) ?? null)}
+                height={310}
+                showLegend
+              />
+            </Surface>
+          </div>
+        </section>
+
+        {/* 04 Lead Generation */}
+        <section className="mb-8">
+          <SectionRail number="04" title="Lead Generation" accent="bg-[#63d26d]" />
+          <div className="grid gap-[12px] lg:grid-cols-3">
+            {leadCards.map(item => (
+              <Surface key={item.label} className="rounded-[28px] px-6 pb-5 pt-5">
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
+                <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
+                <div className="mt-2.5 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">{item.note}</div>
+              </Surface>
+            ))}
+          </div>
+          <div className="mt-[12px] grid gap-[12px] lg:grid-cols-2">
+            <Surface className="rounded-[28px] px-7 pb-4 pt-7">
+              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">New Leads per Month</div>
+              <div className="mt-1 text-[12px] font-normal text-slate-500">{isAllSelection ? `Full period · ${numFmt(allTotalNewLeads)} leads` : latest ? `${monthLong(latest.month_year)} · ${numFmt(displayNewLeads)} leads` : ""}</div>
+              <BarChart
+                series={[{ name: "New Leads", data: chartMonthlyLeadSeries }]}
+                categories={chartMonthLabelsShort}
+                colors={["#f1b34d"]}
+                height={230}
+                yMin={0}
+                yMax={chartLeadChartMax}
+                tooltipFormatter={exactNumFmt}
+              />
+            </Surface>
+            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
+              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Pipeline Growth</div>
+              <div className="mt-1 text-[12px] font-normal text-slate-500">Cumulative leads · {numFmt((isAllSelection ? fullPeriodStart?.ttl_leads : oldest?.ttl_leads) ?? null)} → {numFmt((isAllSelection ? fullPeriodEnd?.ttl_leads : latest?.ttl_leads) ?? null)}</div>
+              <LineChart
+                series={[{ name: "Pipeline", data: chartMetrics.map(m => n(m.ttl_leads)) }]}
+                categories={chartMonthLabelsShort}
+                colors={["#56b983"]}
+                tooltipFormatter={exactNumFmt}
+              />
+            </Surface>
+          </div>
+        </section>
+
+        {/* 05 Website Traffic */}
+        <section className="mb-8">
+          <SectionRail number="05" title="Website Traffic" accent="bg-[#75c3f7]" />
+          <div className="grid gap-[12px] lg:grid-cols-[1fr_2fr]">
+            <div className="space-y-3">
+              <Surface className="rounded-[28px] px-6 pb-5 pt-5">
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Sessions</div>
+                <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{kFmt(totalSessions)}</div>
+                <div className="mt-2.5 text-[13px] font-semibold text-slate-400">Period total</div>
+              </Surface>
+              <Surface className="rounded-[28px] px-6 pb-5 pt-5">
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{peakTrafficMonth?.month_year ? monthShort(peakTrafficMonth.month_year) + " Peak" : "Peak Month"}</div>
+                <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(peakTrafficMonth?.website_traffic ?? null)}</div>
+                <div className="mt-2.5 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">Highest month</div>
+              </Surface>
+              <Surface className="rounded-[28px] px-6 pb-5 pt-5">
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Ad Spend</div>
+                <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{totalAdSpend > 0 ? $fmt(totalAdSpend) : "—"}</div>
+                <div className="mt-2.5 text-[13px] font-semibold text-slate-400">Full selected period</div>
+              </Surface>
+            </div>
+            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
+              <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Traffic Trend</div>
+              <div className="mt-1 text-[12px] font-normal text-slate-500">Monthly sessions · {monthLabelsLong.join(" – ")}</div>
+              <LineChart
+                series={[{ name: "Sessions", data: chartMetrics.map(m => n(m.website_traffic)) }]}
+                categories={chartMonthLabelsShort}
+                colors={[CHART_BLUE]}
+                yFormatter={kFmt}
+                tooltipFormatter={exactNumFmt}
+              />
+            </Surface>
+          </div>
+        </section>
+
+        {/* 06 Revenue & Bookings */}
+        <section>
+          <SectionRail number="06" title="Revenue & Bookings" accent="bg-[#b260f4]" />
+          <div className="grid gap-[12px] lg:grid-cols-3">
+            {revenueCards.map(item => (
+              <Surface key={item.label} className="rounded-[28px] px-6 pb-5 pt-5">
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
+                <div className="mt-3 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
+                <div className="mt-3 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">{item.badge}</div>
+                <div className="my-3 h-px bg-[rgba(211,223,244,0.92)]" />
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <div className="text-[11px] font-bold text-slate-400">{item.leftLabel}</div>
+                    <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.leftValue}</div>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-[11px] font-bold text-slate-400">{item.rightLabel}</div>
+                    <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.rightValue}</div>
+                  </div>
+                </div>
+              </Surface>
+            ))}
+          </div>
+          <div className="mt-[12px] grid gap-[12px] lg:grid-cols-2">
+            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
+              <div className="text-[15px] font-extrabold text-slate-900">Total vs Direct Revenue</div>
+              <div className="mt-1 text-[12px] font-medium text-slate-500">{peakMonth?.month_year ? `${monthLong(peakMonth.month_year)} peak · ${$fmt(peakMonth.total_booking_revenue)}` : ""}</div>
+              <LineChart
+                series={[
+                  { name: "Total Revenue", data: chartMetrics.map(m => n(m.total_booking_revenue)) },
+                  { name: "Direct Revenue", data: chartMetrics.map(m => n(m.direct_booking_revenue)) },
+                ]}
+                categories={chartMonthLabelsShort}
+                colors={[CHART_BLUE, "#7c4df3"]}
+                yFormatter={$kFmt}
+                dashed={[false, true]}
+                showLegend
+                tooltipFormatter={exactCurrencyFmt}
+              />
+            </Surface>
+            <Surface className="rounded-[28px] px-7 pb-6 pt-7">
+              <div className="text-[15px] font-extrabold text-slate-900">Direct Booking Split</div>
+              <div className="mt-1 text-[12px] font-medium text-slate-500">Monthly % · direct bookings</div>
+              <BarChart
+                series={[{ name: "Direct %", data: chartMetrics.map(m => Math.round(n(m.direct_booking_split) * 100)) }]}
+                categories={chartMonthLabelsShort}
+                colors={[CHART_BLUE]}
+                yFormatter={v => `${v}%`}
+                height={250}
+                tooltipFormatter={v => `${exactNumFmt(v)}%`}
+              />
+            </Surface>
+          </div>
+          <Surface className="mt-[12px] rounded-[28px] px-7 pb-6 pt-7">
+            <div className="text-[15px] font-extrabold text-slate-900">Monthly Revenue Performance</div>
+            <div className="mt-1 text-[12px] font-medium text-slate-500">Total revenue, direct booking revenue, and last year&apos;s revenue compared</div>
+            <LineChart
               series={[
-                { name: "Total Revenue", data: filtered.map((r) => r.total_booking_revenue ?? 0) },
-                { name: "Direct Revenue", data: filtered.map((r) => r.direct_booking_revenue ?? 0) },
+                { name: "Total Revenue", data: allMetrics.map(m => n(m.total_booking_revenue)) },
+                { name: "Direct Revenue", data: allMetrics.map(m => n(m.direct_booking_revenue)) },
+                { name: "LY Revenue", data: allMetrics.map(m => n(m.ly_total_booking_revenue)) },
               ]}
-              categories={months}
-              colors={["#2f66e5", "#8a56f0"]}
-              yFormatter={(v) => `$${Math.round(v).toLocaleString()}`}
-              height={200}
+              categories={allMonthLabelsShort}
+              colors={[CHART_BLUE, "#8a56f0", "#b7bdc9"]}
+              yFormatter={$kFmt}
+              dashed={[false, false, true]}
+              height={260}
+              showLegend
+              tooltipFormatter={exactCurrencyFmt}
             />
           </Surface>
+        </section>
 
-          {/* Direct split + Leads side by side */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Surface className="rounded-[24px] px-5 py-5">
-              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Direct Booking Split %</div>
-              <LineAreaChart
-                series={[{ name: "Direct Split", data: filtered.map((r) => r.direct_booking_split_pct ?? 0) }]}
-                categories={months}
-                colors={["#30d158"]}
-                yFormatter={(v) => `${v.toFixed(0)}%`}
-                height={160}
-                markers
-              />
-            </Surface>
-            <Surface className="rounded-[24px] px-5 py-5">
-              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">New Leads</div>
-              <BarChart
-                series={[{ name: "New Leads", data: filtered.map((r) => r.new_leads ?? 0) }]}
-                categories={months}
-                colors={["#2f66e5"]}
-                yFormatter={(v) => String(Math.round(v))}
-                height={160}
-              />
-            </Surface>
-          </div>
-
-          {/* Followers + Views side by side */}
-          <div className="grid gap-4 md:grid-cols-2">
-            <Surface className="rounded-[24px] px-5 py-5">
-              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Total Followers</div>
-              <LineAreaChart
-                series={[
-                  { name: "IG", data: filtered.map((r) => r.ig_followers ?? 0) },
-                  { name: "FB", data: filtered.map((r) => r.fb_followers ?? 0) },
-                  { name: "TikTok", data: filtered.map((r) => r.tiktok_followers ?? 0) },
-                ]}
-                categories={months}
-                colors={["#2f66e5", "#3b82f6", "#8a56f0"]}
-                yFormatter={(v) => fmtK(v)}
-                height={160}
-                markers={false}
-              />
-            </Surface>
-            <Surface className="rounded-[24px] px-5 py-5">
-              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Content Views</div>
-              <BarChart
-                series={[
-                  { name: "IG", data: filtered.map((r) => r.ig_views ?? 0) },
-                  { name: "FB", data: filtered.map((r) => r.fb_views ?? 0) },
-                ]}
-                categories={months}
-                colors={["#2f66e5", "#93c5fd"]}
-                yFormatter={(v) => fmtK(v)}
-                height={160}
-              />
-            </Surface>
-          </div>
-
-          {/* Ad efficiency */}
-          {filtered.some((r) => r.ad_spend) && (
-            <Surface className="rounded-[24px] px-5 py-5">
-              <div className="mb-4 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Ad Efficiency</div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-                {[
-                  { label: "Ad Spend", value: fmt(filtered.reduce((s, r) => s + (r.ad_spend ?? 0), 0), "$") },
-                  { label: "Cost / Follower", value: fmt(latest?.cost_per_follower, "$", "", 2) },
-                  { label: "Cost / Lead", value: fmt(latest?.cost_per_lead, "$", "", 2) },
-                  { label: "Cost / Booking", value: fmt(latest?.cost_per_booking, "$", "", 0) },
-                ].map((s) => (
-                  <div key={s.label}>
-                    <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">{s.label}</p>
-                    <p className="mt-1.5 text-[22px] font-semibold tracking-[-0.03em] text-slate-800">{s.value}</p>
-                  </div>
-                ))}
-              </div>
-            </Surface>
-          )}
-
-          {/* Notes */}
-          {filtered.filter((r) => r.notes).length > 0 && (
-            <Surface className="rounded-[24px] px-5 py-5">
-              <div className="mb-3 text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Notes & Insights</div>
-              <div className="space-y-3">
-                {filtered.filter((r) => r.notes).map((r) => (
-                  <div key={r.id} className="flex gap-3">
-                    <span className="text-[11px] font-semibold text-slate-400 flex-shrink-0 pt-0.5 min-w-[80px]">{shortMonth(r.month_date)}</span>
-                    <p className="text-[13px] text-slate-700 leading-relaxed">{r.notes}</p>
-                  </div>
-                ))}
-              </div>
-            </Surface>
-          )}
-        </div>
       </div>
     </div>
   );
