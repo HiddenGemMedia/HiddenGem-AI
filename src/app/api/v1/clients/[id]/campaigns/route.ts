@@ -25,6 +25,7 @@ export async function GET(
         .from("meta_campaigns")
         .select("id, external_id, name, status, objective, budget_type, daily_budget, lifetime_budget, start_time, stop_time")
         .eq("tenant_id", id)
+        .not("status", "eq", "PAUSED")
         .order("name", { ascending: true }),
       (() => {
         const cutoff = new Date();
