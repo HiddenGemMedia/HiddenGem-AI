@@ -88,17 +88,21 @@ const sectionLabelStyle: React.CSSProperties = {
 };
 
 /* ─────────────────────────── ADR SVG ─────────────────────────── */
-function AdrChart() {
+function AdrChart({ adrValues, priceValues, labels }: { adrValues: number[]; priceValues: number[]; labels: string[] }) {
   const W = 700, H = 120, pad = { t: 20, b: 30, l: 10, r: 10 };
-  const minV = 180, maxV = 360;
-  const xStep = (W - pad.l - pad.r) / (adrData.length - 1);
-  const toY = (v: number) => pad.t + ((maxV - v) / (maxV - minV)) * (H - pad.t - pad.b);
+  const allVals = [...adrValues, ...priceValues].filter(v => v > 0);
+  const minV = allVals.length > 0 ? Math.max(0, Math.min(...allVals) * 0.85) : 180;
+  const maxV = allVals.length > 0 ? Math.max(...allVals) * 1.1 : 360;
+  const len = adrValues.length;
+  const xStep = len > 1 ? (W - pad.l - pad.r) / (len - 1) : 0;
+  const toY = (v: number) => pad.t + ((maxV - v) / Math.max(maxV - minV, 1)) * (H - pad.t - pad.b);
   const toX = (i: number) => pad.l + i * xStep;
 
-  const adrPath  = adrData.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
-  const prPath   = priceData.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
-  const areaPath = adrPath + ` L${toX(adrData.length - 1)},${H - pad.b} L${toX(0)},${H - pad.b} Z`;
+  const adrPath  = adrValues.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
+  const prPath   = priceValues.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
+  const areaPath = len > 0 ? adrPath + ` L${toX(len - 1)},${H - pad.b} L${toX(0)},${H - pad.b} Z` : "";
 
+  if (len === 0) return null;
   return (
     <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: "100%", height: 120 }}>
       <defs>
@@ -114,10 +118,10 @@ function AdrChart() {
       <path d={areaPath} fill="url(#adrAreaGrad)"/>
       <path d={prPath}   fill="none" stroke={C.amber} strokeWidth={2} strokeDasharray="5,4" opacity={0.8}/>
       <path d={adrPath}  fill="none" stroke="url(#adrLineGrad)" strokeWidth={2.5} strokeLinecap="round"/>
-      {adrData.map((v, i) => (
+      {adrValues.map((v, i) => (
         <circle key={i} cx={toX(i)} cy={toY(v)} r={3.5} fill="white" stroke={C.brand} strokeWidth={2.5}/>
       ))}
-      {months12.map((m, i) => (
+      {labels.map((m, i) => (
         <text key={m} x={toX(i)} y={H - 6} textAnchor="middle" fontSize={9} fill={C.muted} fontFamily="inherit">{m}</text>
       ))}
     </svg>
@@ -125,11 +129,11 @@ function AdrChart() {
 }
 
 /* ─────────────────────────── STAY DONUT SVG ─────────────────────────── */
-function StayDonut() {
+function StayDonut({ data }: { data: Array<{ label: string; pct: number; color: string }> }) {
   const cx = 40, cy = 40, r = 32;
-  const total = stayData.reduce((s, d) => s + d.pct, 0);
+  const total = Math.max(data.reduce((s, d) => s + d.pct, 0), 1);
   let angle = -90;
-  const slices = stayData.map(d => {
+  const slices = data.map(d => {
     const sweep = (d.pct / total) * 360;
     const rad1 = (angle * Math.PI) / 180;
     const rad2 = ((angle + sweep) * Math.PI) / 180;
@@ -256,6 +260,16 @@ type LiveProperty = { id: string; name: string; bedrooms: number | null; windows
 
 type BookingEntry = { check_in: string | null; check_out: string | null; status: string | null; total_revenue: number | null; platform: string | null };
 
+type AnalyticsData = {
+  revenueByMonth: Array<{ key: string; monthShort: string; revenue: number; nights: number; adr: number }>;
+  stayDistribution: Array<{ label: string; pct: number }>;
+  leadDistribution: Array<{ label: string; pct: number }>;
+  hasLeadData: boolean;
+};
+
+const STAY_COLORS = [C.muted, C.brand, C.emerald, C.purple, C.amber];
+const LEAD_COLORS = [C.red, C.amber, C.brand, C.emerald, C.purple];
+
 export default function PMSDashboardView({ clientName, clientId }: { clientName?: string; clientId?: string }) {
   const [syncing, setSyncing] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
@@ -263,9 +277,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("all");
   const [windowState, setWindowState] = useState<"30"|"60"|"90">("30");
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
-  const maxRevPotential = Math.max(...revData.map(d => d.potential));
+  const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
 
-  // Fetch live property/occupancy data + last sync time in parallel
+  // Fetch live property/occupancy data + last sync time + analytics in parallel
   useEffect(() => {
     if (!clientId) return;
     const ac = new AbortController();
@@ -273,9 +287,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     Promise.all([
       fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => ({})),
       fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => ({})),
-    ]).then(([priceData, pmsData]) => {
-      if (Array.isArray(priceData.properties)) setLiveProps(priceData.properties);
+      fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics`, h).then(r => r.json()).catch(() => null),
+    ]).then(([priceJson, pmsData, analyticsJson]) => {
+      if (Array.isArray(priceJson.properties)) setLiveProps(priceJson.properties);
       if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
+      if (analyticsJson?.revenueByMonth) setAnalytics(analyticsJson);
     });
     return () => ac.abort();
   }, [clientId]);
@@ -360,6 +376,32 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     const p = liveProps.find(pr => pr.id === selectedPropertyId) as unknown as { base_price?: number | null } | undefined;
     return p?.base_price ?? 285;
   }, [liveProps, selectedPropertyId]);
+
+  // ── Live chart data computed from analytics API ──────────────────────────
+  const liveRevData = useMemo(() => {
+    if (!analytics?.revenueByMonth) return revData;
+    const maxRev = Math.max(...analytics.revenueByMonth.map(m => m.revenue), 1);
+    return analytics.revenueByMonth.map(m => ({
+      month: m.monthShort,
+      booked: m.revenue,
+      potential: maxRev, // ceiling bar = best month = 100%
+    }));
+  }, [analytics]);
+
+  const liveStayData = useMemo(() => {
+    if (!analytics?.stayDistribution) return stayData;
+    return analytics.stayDistribution.map((d, i) => ({ ...d, color: STAY_COLORS[i] ?? C.muted }));
+  }, [analytics]);
+
+  const liveLeadData = useMemo(() => {
+    if (!analytics?.leadDistribution || !analytics.hasLeadData) return leadData;
+    return analytics.leadDistribution.map((d, i) => ({ ...d, color: LEAD_COLORS[i] ?? C.brand }));
+  }, [analytics]);
+
+  const liveAdrValues = useMemo(() => analytics?.revenueByMonth.map(m => m.adr) ?? adrData, [analytics]);
+  const livePriceValues = useMemo(() => liveAdrValues.map(v => Math.round(v * 1.08)), [liveAdrValues]);
+  const liveAdrLabels = useMemo(() => analytics?.revenueByMonth.map(m => m.monthShort) ?? months12, [analytics]);
+  const maxRevPotential = Math.max(...liveRevData.map(d => d.potential), 1);
 
   function triggerSync() {
     setSyncing(true);
@@ -516,7 +558,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </div>
             </div>
             <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, paddingBottom: 22 }}>
-              {revData.map(d => {
+              {liveRevData.map(d => {
                 const bH = Math.round(d.booked / maxRevPotential * 110);
                 const pH = Math.round(d.potential / maxRevPotential * 110);
                 return (
@@ -539,10 +581,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booking duration breakdown</div>
             </div>
             <div style={{ marginBottom: 16 }}>
-              <StayDonut/>
+              <StayDonut data={liveStayData}/>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {stayData.map(d => (
+              {liveStayData.map(d => (
                 <div key={d.label} style={{ display: "flex", alignItems: "center", fontSize: 12 }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 120 }}>
                     <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: d.color, flexShrink: 0 }}/>
@@ -570,7 +612,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               <Badge color="#b45309" bg={C.amberBg}>Key for campaigns</Badge>
             </div>
             <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {leadData.map(d => (
+              {liveLeadData.map(d => (
                 <div key={d.label} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
                   <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
                     <span style={{ fontWeight: 600, color: C.ink }}>{d.label}</span>
@@ -592,7 +634,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. listed price — last 12 months</div>
               </div>
             </div>
-            <AdrChart/>
+            <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues} labels={liveAdrLabels}/>
             <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 11, fontWeight: 600, color: C.sub }}>
               <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                 <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR

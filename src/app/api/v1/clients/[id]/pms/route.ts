@@ -20,6 +20,106 @@ export async function GET(
   const db = getServiceClient();
   const dataType = req.nextUrl.searchParams.get("data_type");
 
+  // analytics — revenue by month, length of stay, booking lead time, ADR
+  if (dataType === "analytics") {
+    const yearAgo = new Date();
+    yearAgo.setFullYear(yearAgo.getFullYear() - 1);
+    const yearAgoStr = yearAgo.toISOString().split("T")[0];
+
+    // Paginate to bypass 1000-row cap
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const allBookings: Array<any> = [];
+    let offset = 0;
+    while (true) {
+      const { data } = await db
+        .from("pms_bookings")
+        .select("check_in, check_out, total_revenue, raw_data")
+        .eq("tenant_id", id)
+        .in("status", ["confirmed", "checked_in", "checked_out", "checked-out"])
+        .gte("check_in", yearAgoStr)
+        .order("check_in", { ascending: true })
+        .range(offset, offset + 999);
+      if (!data || data.length === 0) break;
+      allBookings.push(...data);
+      if (data.length < 1000) break;
+      offset += 1000;
+    }
+
+    // Monthly buckets for revenue + ADR
+    const monthMap = new Map<string, { revenue: number; nights: number }>();
+    const stayBuckets = [0, 0, 0, 0, 0]; // 1, 2, 3–4, 5–7, 7+
+    const leadBuckets = [0, 0, 0, 0, 0]; // 0–7, 8–21, 22–45, 46–90, 90+
+    let hasLeadData = false;
+
+    for (const b of allBookings) {
+      if (!b.check_in || !b.check_out) continue;
+      const nights = Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000);
+      if (nights <= 0) continue;
+
+      const key = b.check_in.slice(0, 7);
+      const existing = monthMap.get(key) ?? { revenue: 0, nights: 0 };
+      existing.revenue += b.total_revenue ?? 0;
+      existing.nights += nights;
+      monthMap.set(key, existing);
+
+      // Length of stay
+      if (nights === 1)      stayBuckets[0]++;
+      else if (nights === 2) stayBuckets[1]++;
+      else if (nights <= 4)  stayBuckets[2]++;
+      else if (nights <= 7)  stayBuckets[3]++;
+      else                   stayBuckets[4]++;
+
+      // Lead time — try common raw_data fields across PMS providers
+      const raw = b.raw_data as Record<string, unknown> | null;
+      const createdStr = (raw?.createdAt ?? raw?.bookingDate ?? raw?.insertedOn ?? raw?.created_at ?? null) as string | null;
+      if (createdStr) {
+        const leadDays = Math.round((new Date(b.check_in).getTime() - new Date(createdStr).getTime()) / 86400000);
+        if (leadDays >= 0 && leadDays < 1000) {
+          hasLeadData = true;
+          if (leadDays <= 7)       leadBuckets[0]++;
+          else if (leadDays <= 21) leadBuckets[1]++;
+          else if (leadDays <= 45) leadBuckets[2]++;
+          else if (leadDays <= 90) leadBuckets[3]++;
+          else                     leadBuckets[4]++;
+        }
+      }
+    }
+
+    // Build 12-month revenue array
+    const revenueByMonth = Array.from({ length: 12 }, (_, i) => {
+      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (11 - i));
+      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      const m = monthMap.get(key) ?? { revenue: 0, nights: 0 };
+      return {
+        key,
+        monthShort: d.toLocaleDateString("en-US", { month: "short" }),
+        revenue: Math.round(m.revenue),
+        nights: m.nights,
+        adr: m.nights > 0 ? Math.round(m.revenue / m.nights) : 0,
+      };
+    });
+
+    const totalStay = Math.max(stayBuckets.reduce((a, b) => a + b, 0), 1);
+    const stayDistribution = [
+      { label: "1 night",            pct: Math.round(stayBuckets[0] / totalStay * 100) },
+      { label: "2 nights (weekend)", pct: Math.round(stayBuckets[1] / totalStay * 100) },
+      { label: "3–4 nights",         pct: Math.round(stayBuckets[2] / totalStay * 100) },
+      { label: "5–7 nights",         pct: Math.round(stayBuckets[3] / totalStay * 100) },
+      { label: "7+ nights",          pct: Math.round(stayBuckets[4] / totalStay * 100) },
+    ];
+
+    const totalLead = Math.max(leadBuckets.reduce((a, b) => a + b, 0), 1);
+    const leadDistribution = [
+      { label: "0–7 days (last-minute)", pct: Math.round(leadBuckets[0] / totalLead * 100) },
+      { label: "8–21 days",              pct: Math.round(leadBuckets[1] / totalLead * 100) },
+      { label: "22–45 days",             pct: Math.round(leadBuckets[2] / totalLead * 100) },
+      { label: "46–90 days",             pct: Math.round(leadBuckets[3] / totalLead * 100) },
+      { label: "90+ days (early bird)",  pct: Math.round(leadBuckets[4] / totalLead * 100) },
+    ];
+
+    return NextResponse.json({ revenueByMonth, stayDistribution, leadDistribution, hasLeadData });
+  }
+
   // bookings_range — returns bookings within a date range for the calendar
   if (dataType === "bookings_range") {
     const from       = req.nextUrl.searchParams.get("from");
