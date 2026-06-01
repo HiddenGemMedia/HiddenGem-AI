@@ -562,7 +562,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
         `,
       }}
     >
-      <div className="relative z-10 mx-auto max-w-[1420px] px-[38px] pb-24 pt-6 sm:px-[48px] lg:px-[72px] xl:px-[88px]">
+      <div className="relative z-10 mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-[38px] lg:px-[72px] xl:px-[88px]">
 
         {/* Header */}
         <header className="mb-8 pt-6">
@@ -583,7 +583,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                 <select
                   value={selectedBreakdown}
                   onChange={e => setSelectedBreakdown(e.target.value)}
-                  className="min-w-[220px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                  className="w-full min-w-0 sm:min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
                 >
                   {["Month over Month", "3 Months Comparison"].map(option => (
                     <option key={option} value={option}>{option}</option>
@@ -596,13 +596,13 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                   <button
                     type="button"
                     onClick={() => setMonthPickerOpen(open => !open)}
-                    className="relative min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition hover:border-[rgba(47,102,229,0.3)]"
+                    className="relative w-full min-w-0 sm:min-w-[150px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition hover:border-[rgba(47,102,229,0.3)]"
                   >
                     <span className="block truncate pr-6">{selectedMonth}</span>
                     <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[14px] leading-none text-slate-500">⌄</span>
                   </button>
                   {monthPickerOpen ? (
-                    <div className="absolute right-0 top-[calc(100%+10px)] z-30 w-[252px] rounded-[24px] border border-[rgba(47,102,229,0.14)] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.12)]">
+                    <div className="absolute right-0 top-[calc(100%+10px)] z-30 w-[252px] max-w-[calc(100vw-2rem)] rounded-[24px] border border-[rgba(47,102,229,0.14)] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.12)]">
                       <div className="mb-3 flex items-center gap-2">
                         {availableYears.map(year => (
                           <button

@@ -684,14 +684,14 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               </p>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex flex-col items-start gap-1">
+            <div className="flex flex-wrap gap-3 sm:flex-row sm:items-end">
+              <div className="flex flex-col items-start gap-1 flex-1 min-w-[140px]">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
-                <div className="relative">
+                <div className="relative w-full">
                   <select
                     value={breakdown}
                     onChange={(event) => setBreakdown(event.target.value as "Month over Month" | "3 Months Comparison")}
-                    className="min-w-[220px] appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                    className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
                   >
                     <option>Month over Month</option>
                     <option>3 Months Comparison</option>
@@ -700,13 +700,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 </div>
               </div>
 
-              <div className="flex flex-col items-start gap-1">
+              <div className="flex flex-col items-start gap-1 flex-1 min-w-[120px]">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
-                <div className="relative">
+                <div className="relative w-full">
                   <select
                     value={selectedMonth}
                     onChange={(event) => setSelectedMonth(event.target.value)}
-                    className="min-w-[180px] appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                    className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
                   >
                     <option value="All">All</option>
                     {monthlyBuckets.map((bucket) => (
@@ -724,7 +724,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           {latestMonth && (
             <>
               <div className="overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
-                <div className="grid grid-cols-2 md:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
                   {[
                     ["Ad Spend", $n(latestMonth.spend), latestMonth.monthLong],
                     ["Ad Rev", $n(latestMonth.revenue), latestMonth.monthLong],

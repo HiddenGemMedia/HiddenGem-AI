@@ -468,7 +468,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <select
             value={selectedPropertyId}
             onChange={e => setSelectedPropertyId(e.target.value)}
-            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(120px, 30vw, 220px)" }}
+            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(80px, 35vw, 220px)" }}
           >
             <option value="all">🏡 All Properties ({liveProps.length})</option>
             {liveProps.map(p => <option key={p.id} value={p.id}>🏡 {p.name}</option>)}
@@ -659,7 +659,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               <select
                 value={selectedPropertyId}
                 onChange={e => setSelectedPropertyId(e.target.value)}
-                style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(140px, 30vw, 220px)" }}
+                style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(90px, 35vw, 220px)" }}
               >
                 <option value="all">🏡 All Properties ({liveProps.length})</option>
                 {liveProps.map(p => <option key={p.id} value={p.id}>🏡 {p.name}</option>)}

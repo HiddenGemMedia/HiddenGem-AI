@@ -300,7 +300,7 @@ export default function ApiAdminView() {
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-4 flex-wrap">
               <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Search keys or clients…"
-                className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2.5 text-[13px] text-slate-700 placeholder:text-slate-400 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all shadow-[0_2px_4px_rgba(15,23,42,0.04)] max-w-sm w-full" />
+                className="w-full sm:max-w-sm rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2.5 text-[13px] text-slate-700 placeholder:text-slate-400 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all shadow-[0_2px_4px_rgba(15,23,42,0.04)]" />
               <button onClick={() => setShowCreate(true)}
                 className="flex items-center gap-2 rounded-xl bg-[#2f66e5] px-4 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.3)] hover:bg-[#1f54cf] transition-colors">
                 <Plus size={14} strokeWidth={2.5} /> New API Key
