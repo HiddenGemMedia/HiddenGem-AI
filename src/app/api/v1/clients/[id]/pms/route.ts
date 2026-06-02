@@ -44,11 +44,11 @@ export async function GET(
     };
 
     try {
-      // Build the 12-month label list first (no DB needed)
+      // Rolling 12-month window: 6 months back → 6 months forward so upcoming bookings show
       const months12: Array<{ key: string; monthShort: string }> = Array.from({ length: 12 }, (_, i) => {
         const d = new Date();
         d.setDate(1);
-        d.setMonth(d.getMonth() - (11 - i));
+        d.setMonth(d.getMonth() - 5 + i); // -5 to +6 relative to current month
         return {
           key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
           monthShort: d.toLocaleDateString("en-US", { month: "short" }),
@@ -114,24 +114,23 @@ export async function GET(
         { label: "7+ nights",          pct: Math.round(stayBuckets[4] / totalStay * 100) },
       ];
 
-      // Lead time — separate query to include raw_data only when needed
-      let hasLeadData = false;
+      // Lead time — only check a small sample of recent raw_data to avoid slow queries
+      // raw_data JSONB can be large; fetching 5000 rows is too slow
       const leadBuckets = [0, 0, 0, 0, 0];
-      const { data: leadRows } = await db
+      let hasLeadData = false;
+      const { data: leadSample } = await db
         .from("pms_bookings")
-        .select("check_in, raw_data")
+        .select("check_in, raw_data->createdAt, raw_data->bookingDate, raw_data->insertedOn, raw_data->created_at")
         .eq("tenant_id", id)
         .not("status", "in", "(cancelled,canceled,inquiry,declined)")
         .not("raw_data", "is", null)
-        .limit(5000);
+        .limit(200);
 
-      for (const b of leadRows ?? []) {
-        if (!b.check_in || !b.raw_data) continue;
-        const raw = b.raw_data as Record<string, unknown>;
-        const createdStr = String(
-          raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ?? ""
-        );
-        if (!createdStr) continue;
+      for (const b of leadSample ?? []) {
+        if (!b.check_in) continue;
+        const raw = b as Record<string, unknown>;
+        const createdStr = String(raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ?? "");
+        if (!createdStr || createdStr === "undefined" || createdStr === "null") continue;
         const leadDays = Math.round(
           (new Date(String(b.check_in)).getTime() - new Date(createdStr).getTime()) / 86400000
         );
