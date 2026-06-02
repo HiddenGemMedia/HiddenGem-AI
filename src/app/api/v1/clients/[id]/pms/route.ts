@@ -27,21 +27,26 @@ export async function GET(
     yearAgo.setFullYear(yearAgo.getFullYear() - 1);
     const yearAgoStr = yearAgo.toISOString().split("T")[0];
 
-    // Paginate to bypass 1000-row cap
+    // Fetch all bookings in the window — exclude cancellations/inquiries in JS
+    // (same pattern as pricing route so the numbers always agree)
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const allBookings: Array<any> = [];
     let offset = 0;
     while (true) {
       const { data } = await db
         .from("pms_bookings")
-        .select("check_in, check_out, total_revenue, raw_data")
+        .select("check_in, check_out, total_revenue, status, raw_data")
         .eq("tenant_id", id)
-        .in("status", ["confirmed", "checked_in", "checked_out", "checked-out"])
         .gte("check_in", yearAgoStr)
         .order("check_in", { ascending: true })
         .range(offset, offset + 999);
       if (!data || data.length === 0) break;
-      allBookings.push(...data);
+      // Exclude cancelled/inquiry; keep confirmed, checked_in, checked_out, blocked, reserved, etc.
+      const valid = (data as Array<{ status: string | null; check_in: string | null; check_out: string | null; total_revenue: number | null; raw_data: unknown }>).filter(b => {
+        const s = (b.status ?? "").toLowerCase();
+        return s !== "cancelled" && s !== "canceled" && s !== "inquiry" && s !== "declined";
+      });
+      allBookings.push(...valid);
       if (data.length < 1000) break;
       offset += 1000;
     }
