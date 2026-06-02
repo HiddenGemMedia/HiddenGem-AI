@@ -228,6 +228,7 @@ type AnalyticsData = {
   stayDistribution: Array<{ label: string; pct: number }>;
   leadDistribution: Array<{ label: string; pct: number }>;
   hasLeadData: boolean;
+  bookingCount: number;
 };
 
 const STAY_COLORS = [C.muted, C.brand, C.emerald, C.purple, C.amber];
@@ -273,10 +274,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       headers: { "X-Dashboard-Session": "1" },
       signal: ac.signal,
     })
-      .then(r => r.ok ? r.json() : null)
+      .then(r => r.json())
       .then(j => {
         if (cancelled) return;
-        if (j?.revenueByMonth) setAnalytics(j);
+        // API always returns 200 with a valid shape (revenueByMonth array always present)
+        if (Array.isArray(j?.revenueByMonth)) setAnalytics(j);
         setAnalyticsLoading(false);
       })
       .catch(() => { if (!cancelled) setAnalyticsLoading(false); })
@@ -375,8 +377,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }, [analytics, liveProps, selectedPropertyId]);
 
   // ── Live chart data computed from analytics API ──────────────────────────
+  const hasBookings = (analytics?.bookingCount ?? 0) > 0;
+
   const liveRevData = useMemo(() => {
-    if (!analytics?.revenueByMonth) return null; // null = still loading, don't show fake data
+    if (!analytics) return null;
     const maxRev = Math.max(...analytics.revenueByMonth.map(m => m.revenue), 1);
     return analytics.revenueByMonth.map(m => ({
       month: m.monthShort,
@@ -386,12 +390,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }, [analytics]);
 
   const liveStayData = useMemo(() => {
-    if (!analytics?.stayDistribution) return null;
+    if (!analytics) return null;
     return analytics.stayDistribution.map((d, i) => ({ ...d, color: STAY_COLORS[i] ?? C.muted }));
   }, [analytics]);
 
   const liveLeadData = useMemo(() => {
-    if (!analytics?.leadDistribution || !analytics.hasLeadData) return null;
+    if (!analytics || !analytics.hasLeadData) return null;
     return analytics.leadDistribution.map((d, i) => ({ ...d, color: LEAD_COLORS[i] ?? C.brand }));
   }, [analytics]);
 
@@ -554,7 +558,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                   </div>
                 ))}
               </div>
-            ) : liveRevData && liveRevData.length > 0 ? (
+            ) : liveRevData && hasBookings ? (
               <>
                 <div style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 12, fontWeight: 600, color: C.sub }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
@@ -595,7 +599,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             </div>
             {analyticsLoading ? (
               <div style={{ height: 100, background: `linear-gradient(90deg, ${C.border} 25%, rgba(219,230,243,0.4) 50%, ${C.border} 75%)`, borderRadius: 12, animation: "pms-pulse 1.5s infinite" }} />
-            ) : liveStayData ? (
+            ) : liveStayData && hasBookings ? (
               <>
                 <div style={{ marginBottom: 16 }}>
                   <StayDonut data={liveStayData}/>
@@ -671,7 +675,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             </div>
             {analyticsLoading ? (
               <div style={{ height: 120, background: `linear-gradient(90deg, ${C.border} 25%, rgba(219,230,243,0.4) 50%, ${C.border} 75%)`, borderRadius: 12, animation: "pms-pulse 1.5s infinite" }} />
-            ) : liveAdrValues && liveAdrLabels && liveAdrValues.some(v => v > 0) ? (
+            ) : liveAdrValues && liveAdrLabels && hasBookings ? (
               <>
                 <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels}/>
                 <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 11, fontWeight: 600, color: C.sub }}>

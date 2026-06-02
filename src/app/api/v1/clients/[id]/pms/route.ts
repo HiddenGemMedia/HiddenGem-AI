@@ -22,64 +22,119 @@ export async function GET(
 
   // analytics — revenue by month, length of stay, booking lead time, ADR
   if (dataType === "analytics") {
+    // Always return a valid shape — never 500. Errors are embedded in the response.
+    const empty = {
+      revenueByMonth: [] as Array<{ key: string; monthShort: string; revenue: number; nights: number; adr: number }>,
+      stayDistribution: [
+        { label: "1 night",            pct: 0 },
+        { label: "2 nights (weekend)", pct: 0 },
+        { label: "3–4 nights",         pct: 0 },
+        { label: "5–7 nights",         pct: 0 },
+        { label: "7+ nights",          pct: 0 },
+      ],
+      leadDistribution: [
+        { label: "0–7 days (last-minute)", pct: 0 },
+        { label: "8–21 days",              pct: 0 },
+        { label: "22–45 days",             pct: 0 },
+        { label: "46–90 days",             pct: 0 },
+        { label: "90+ days (early bird)",  pct: 0 },
+      ],
+      hasLeadData: false,
+      bookingCount: 0,
+    };
+
     try {
-    const yearAgo = new Date();
-    yearAgo.setFullYear(yearAgo.getFullYear() - 1);
-    const yearAgoStr = yearAgo.toISOString().split("T")[0];
-
-    // Fetch all bookings in the window — exclude cancellations/inquiries in JS
-    // (same pattern as pricing route so the numbers always agree)
-    // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const allBookings: Array<any> = [];
-    let offset = 0;
-    while (true) {
-      const { data } = await db
-        .from("pms_bookings")
-        .select("check_in, check_out, total_revenue, status, raw_data")
-        .eq("tenant_id", id)
-        .gte("check_in", yearAgoStr)
-        .order("check_in", { ascending: true })
-        .range(offset, offset + 999);
-      if (!data || data.length === 0) break;
-      // Exclude cancelled/inquiry; keep confirmed, checked_in, checked_out, blocked, reserved, etc.
-      const valid = (data as Array<{ status: string | null; check_in: string | null; check_out: string | null; total_revenue: number | null; raw_data: unknown }>).filter(b => {
-        const s = (b.status ?? "").toLowerCase();
-        return s !== "cancelled" && s !== "canceled" && s !== "inquiry" && s !== "declined";
+      // Build the 12-month label list first (no DB needed)
+      const months12: Array<{ key: string; monthShort: string }> = Array.from({ length: 12 }, (_, i) => {
+        const d = new Date();
+        d.setDate(1);
+        d.setMonth(d.getMonth() - (11 - i));
+        return {
+          key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+          monthShort: d.toLocaleDateString("en-US", { month: "short" }),
+        };
       });
-      allBookings.push(...valid);
-      if (data.length < 1000) break;
-      offset += 1000;
-    }
 
-    // Monthly buckets for revenue + ADR
-    const monthMap = new Map<string, { revenue: number; nights: number }>();
-    const stayBuckets = [0, 0, 0, 0, 0]; // 1, 2, 3–4, 5–7, 7+
-    const leadBuckets = [0, 0, 0, 0, 0]; // 0–7, 8–21, 22–45, 46–90, 90+
-    let hasLeadData = false;
+      // Single query — no pagination for analytics (performance acceptable for <10k rows)
+      // Select only what we need; exclude raw_data to keep payload small
+      const { data: rows, error: qErr } = await db
+        .from("pms_bookings")
+        .select("check_in, check_out, total_revenue, status")
+        .eq("tenant_id", id)
+        .not("status", "in", "(cancelled,canceled,inquiry,declined)")
+        .order("check_in", { ascending: false })
+        .limit(5000);
 
-    for (const b of allBookings) {
-      if (!b.check_in || !b.check_out) continue;
-      const nights = Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000);
-      if (nights <= 0) continue;
+      if (qErr) {
+        console.error("[pms/analytics] db error:", qErr.message);
+        return NextResponse.json({ ...empty, dbError: qErr.message });
+      }
 
-      const key = b.check_in.slice(0, 7);
-      const existing = monthMap.get(key) ?? { revenue: 0, nights: 0 };
-      existing.revenue += b.total_revenue ?? 0;
-      existing.nights += nights;
-      monthMap.set(key, existing);
+      const bookings = rows ?? [];
+      const monthMap = new Map<string, { revenue: number; nights: number }>();
+      const stayBuckets = [0, 0, 0, 0, 0];
 
-      // Length of stay
-      if (nights === 1)      stayBuckets[0]++;
-      else if (nights === 2) stayBuckets[1]++;
-      else if (nights <= 4)  stayBuckets[2]++;
-      else if (nights <= 7)  stayBuckets[3]++;
-      else                   stayBuckets[4]++;
+      for (const b of bookings) {
+        if (!b.check_in || !b.check_out) continue;
+        const nights = Math.round(
+          (new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000
+        );
+        if (nights <= 0) continue;
 
-      // Lead time — try common raw_data fields across PMS providers
-      const raw = b.raw_data as Record<string, unknown> | null;
-      const createdStr = (raw?.createdAt ?? raw?.bookingDate ?? raw?.insertedOn ?? raw?.created_at ?? null) as string | null;
-      if (createdStr) {
-        const leadDays = Math.round((new Date(b.check_in).getTime() - new Date(createdStr).getTime()) / 86400000);
+        const key = String(b.check_in).slice(0, 7);
+        const existing = monthMap.get(key) ?? { revenue: 0, nights: 0 };
+        existing.revenue += Number(b.total_revenue) || 0;
+        existing.nights += nights;
+        monthMap.set(key, existing);
+
+        if (nights === 1)      stayBuckets[0]++;
+        else if (nights === 2) stayBuckets[1]++;
+        else if (nights <= 4)  stayBuckets[2]++;
+        else if (nights <= 7)  stayBuckets[3]++;
+        else                   stayBuckets[4]++;
+      }
+
+      const revenueByMonth = months12.map(({ key, monthShort }) => {
+        const m = monthMap.get(key) ?? { revenue: 0, nights: 0 };
+        return {
+          key,
+          monthShort,
+          revenue: Math.round(m.revenue),
+          nights: m.nights,
+          adr: m.nights > 0 ? Math.round(m.revenue / m.nights) : 0,
+        };
+      });
+
+      const totalStay = Math.max(stayBuckets.reduce((a, b) => a + b, 0), 1);
+      const stayDistribution = [
+        { label: "1 night",            pct: Math.round(stayBuckets[0] / totalStay * 100) },
+        { label: "2 nights (weekend)", pct: Math.round(stayBuckets[1] / totalStay * 100) },
+        { label: "3–4 nights",         pct: Math.round(stayBuckets[2] / totalStay * 100) },
+        { label: "5–7 nights",         pct: Math.round(stayBuckets[3] / totalStay * 100) },
+        { label: "7+ nights",          pct: Math.round(stayBuckets[4] / totalStay * 100) },
+      ];
+
+      // Lead time — separate query to include raw_data only when needed
+      let hasLeadData = false;
+      const leadBuckets = [0, 0, 0, 0, 0];
+      const { data: leadRows } = await db
+        .from("pms_bookings")
+        .select("check_in, raw_data")
+        .eq("tenant_id", id)
+        .not("status", "in", "(cancelled,canceled,inquiry,declined)")
+        .not("raw_data", "is", null)
+        .limit(5000);
+
+      for (const b of leadRows ?? []) {
+        if (!b.check_in || !b.raw_data) continue;
+        const raw = b.raw_data as Record<string, unknown>;
+        const createdStr = String(
+          raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ?? ""
+        );
+        if (!createdStr) continue;
+        const leadDays = Math.round(
+          (new Date(String(b.check_in)).getTime() - new Date(createdStr).getTime()) / 86400000
+        );
         if (leadDays >= 0 && leadDays < 1000) {
           hasLeadData = true;
           if (leadDays <= 7)       leadBuckets[0]++;
@@ -89,45 +144,26 @@ export async function GET(
           else                     leadBuckets[4]++;
         }
       }
-    }
 
-    // Build 12-month revenue array
-    const revenueByMonth = Array.from({ length: 12 }, (_, i) => {
-      const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - (11 - i));
-      const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-      const m = monthMap.get(key) ?? { revenue: 0, nights: 0 };
-      return {
-        key,
-        monthShort: d.toLocaleDateString("en-US", { month: "short" }),
-        revenue: Math.round(m.revenue),
-        nights: m.nights,
-        adr: m.nights > 0 ? Math.round(m.revenue / m.nights) : 0,
-      };
-    });
+      const totalLead = Math.max(leadBuckets.reduce((a, b) => a + b, 0), 1);
+      const leadDistribution = [
+        { label: "0–7 days (last-minute)", pct: Math.round(leadBuckets[0] / totalLead * 100) },
+        { label: "8–21 days",              pct: Math.round(leadBuckets[1] / totalLead * 100) },
+        { label: "22–45 days",             pct: Math.round(leadBuckets[2] / totalLead * 100) },
+        { label: "46–90 days",             pct: Math.round(leadBuckets[3] / totalLead * 100) },
+        { label: "90+ days (early bird)",  pct: Math.round(leadBuckets[4] / totalLead * 100) },
+      ];
 
-    const totalStay = Math.max(stayBuckets.reduce((a, b) => a + b, 0), 1);
-    const stayDistribution = [
-      { label: "1 night",            pct: Math.round(stayBuckets[0] / totalStay * 100) },
-      { label: "2 nights (weekend)", pct: Math.round(stayBuckets[1] / totalStay * 100) },
-      { label: "3–4 nights",         pct: Math.round(stayBuckets[2] / totalStay * 100) },
-      { label: "5–7 nights",         pct: Math.round(stayBuckets[3] / totalStay * 100) },
-      { label: "7+ nights",          pct: Math.round(stayBuckets[4] / totalStay * 100) },
-    ];
-
-    const totalLead = Math.max(leadBuckets.reduce((a, b) => a + b, 0), 1);
-    const leadDistribution = [
-      { label: "0–7 days (last-minute)", pct: Math.round(leadBuckets[0] / totalLead * 100) },
-      { label: "8–21 days",              pct: Math.round(leadBuckets[1] / totalLead * 100) },
-      { label: "22–45 days",             pct: Math.round(leadBuckets[2] / totalLead * 100) },
-      { label: "46–90 days",             pct: Math.round(leadBuckets[3] / totalLead * 100) },
-      { label: "90+ days (early bird)",  pct: Math.round(leadBuckets[4] / totalLead * 100) },
-    ];
-
-    return NextResponse.json({ revenueByMonth, stayDistribution, leadDistribution, hasLeadData });
+      return NextResponse.json({
+        revenueByMonth,
+        stayDistribution,
+        leadDistribution,
+        hasLeadData,
+        bookingCount: bookings.length,
+      });
     } catch (err) {
-      const msg = err instanceof Error ? err.message : String(err);
-      console.error("[pms/analytics]", msg);
-      return NextResponse.json({ error: msg }, { status: 500 });
+      console.error("[pms/analytics] unexpected error:", err instanceof Error ? err.message : String(err));
+      return NextResponse.json(empty); // always 200, never hang the frontend
     }
   }
 
