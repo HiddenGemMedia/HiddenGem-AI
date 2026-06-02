@@ -114,25 +114,31 @@ export async function GET(
         { label: "7+ nights",          pct: Math.round(stayBuckets[4] / totalStay * 100) },
       ];
 
-      // Lead time — only check a small sample of recent raw_data to avoid slow queries
-      // raw_data JSONB can be large; fetching 5000 rows is too slow
+      // Lead time — extract creation date from raw_data in JS (PostgREST JSONB extraction
+      // in .select() is unreliable across versions; safer to load raw_data for a small sample)
       const leadBuckets = [0, 0, 0, 0, 0];
       let hasLeadData = false;
       const { data: leadSample } = await db
         .from("pms_bookings")
-        .select("check_in, raw_data->createdAt, raw_data->bookingDate, raw_data->insertedOn, raw_data->created_at")
+        .select("check_in, raw_data")
         .eq("tenant_id", id)
         .not("status", "in", "(cancelled,canceled,inquiry,declined)")
         .not("raw_data", "is", null)
-        .limit(200);
+        .order("check_in", { ascending: false })
+        .limit(150); // small sample — enough for distribution, avoids timeout
 
       for (const b of leadSample ?? []) {
-        if (!b.check_in) continue;
-        const raw = b as Record<string, unknown>;
-        const createdStr = String(raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ?? "");
-        if (!createdStr || createdStr === "undefined" || createdStr === "null") continue;
+        if (!b.check_in || !b.raw_data) continue;
+        const raw = b.raw_data as Record<string, unknown>;
+        const createdStr = String(
+          raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ??
+          (raw.reservation ? (raw.reservation as Record<string,unknown>).createdAt : null) ?? ""
+        );
+        if (!createdStr || createdStr === "undefined" || createdStr === "null" || createdStr === "") continue;
+        const created = new Date(createdStr);
+        if (isNaN(created.getTime())) continue;
         const leadDays = Math.round(
-          (new Date(String(b.check_in)).getTime() - new Date(createdStr).getTime()) / 86400000
+          (new Date(String(b.check_in)).getTime() - created.getTime()) / 86400000
         );
         if (leadDays >= 0 && leadDays < 1000) {
           hasLeadData = true;

@@ -234,6 +234,29 @@ type AnalyticsData = {
 const STAY_COLORS = [C.muted, C.brand, C.emerald, C.purple, C.amber];
 const LEAD_COLORS = [C.red, C.amber, C.brand, C.emerald, C.purple];
 
+/* ─────────────────────────── KPI CARD ─────────────────────────── */
+function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
+  icon: string; value: string; label: string; delta: string; deltaUp?: boolean | null; accent?: boolean;
+}) {
+  const bg = accent ? C.brand : C.surface;
+  const textColor = accent ? "#fff" : C.ink;
+  const labelColor = accent ? "rgba(255,255,255,0.65)" : C.sub;
+  const iconBg = accent ? "rgba(255,255,255,0.15)" : C.offWhite;
+  let badgeBg: string, badgeColor: string;
+  if (accent)              { badgeBg = "rgba(255,255,255,0.18)"; badgeColor = "#fff"; }
+  else if (deltaUp === true)  { badgeBg = C.emeraldBg; badgeColor = "#059669"; }
+  else if (deltaUp === false) { badgeBg = C.redBg;     badgeColor = C.red; }
+  else                        { badgeBg = C.amberBg;   badgeColor = "#b45309"; }
+  return (
+    <div style={{ ...card, background: bg, padding: "22px 20px 18px" }}>
+      <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, marginBottom: 14 }}>{icon}</div>
+      <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>{value}</div>
+      <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 10, color: labelColor }}>{label}</div>
+      <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 99, background: badgeBg, color: badgeColor }}>{delta}</span>
+    </div>
+  );
+}
+
 export default function PMSDashboardView({ clientName, clientId }: { clientName?: string; clientId?: string }) {
   const [syncing, setSyncing] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
@@ -318,8 +341,8 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   // Aggregate KPIs from filtered live data
   const totalBooked = filteredProps.reduce((s, p) => s + (p.windows[win]?.bookedNights ?? 0), 0);
   const totalAvail  = filteredProps.reduce((s, p) => s + (p.windows[win]?.totalDays ?? 0), 0);
-  const avgOcc      = filteredProps.length > 0 ? Math.round(filteredProps.reduce((s, p) => s + (p.windows[win]?.occupancyRate ?? 0), 0) / filteredProps.length) : 74;
-  const openNights  = totalAvail - totalBooked || 0;
+  const avgOcc      = filteredProps.length > 0 ? Math.round(filteredProps.reduce((s, p) => s + (p.windows[win]?.occupancyRate ?? 0), 0) / filteredProps.length) : 0;
+  const openNights  = Math.max(totalAvail - totalBooked, 0);
 
   // Build a Set of booked ISO date strings from real booking data
   const bookedDates = useMemo(() => {
@@ -419,31 +442,6 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }
 
 
-  /* ── KPI card ── */
-  function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
-    icon: string; value: string; label: string; delta: string; deltaUp?: boolean | null; accent?: boolean;
-  }) {
-    const isAccent = accent;
-    const bg = isAccent ? C.brand : C.surface;
-    const textColor = isAccent ? "#fff" : C.ink;
-    const labelColor = isAccent ? "rgba(255,255,255,0.65)" : C.sub;
-    const iconBg = isAccent ? "rgba(255,255,255,0.15)" : C.offWhite;
-    let badgeBg: string, badgeColor: string;
-    if (isAccent) { badgeBg = "rgba(255,255,255,0.18)"; badgeColor = "#fff"; }
-    else if (deltaUp === true)  { badgeBg = C.emeraldBg; badgeColor = "#059669"; }
-    else if (deltaUp === false) { badgeBg = C.redBg;     badgeColor = C.red; }
-    else                        { badgeBg = C.amberBg;   badgeColor = "#b45309"; }
-
-    return (
-      <div style={{ ...card, background: bg, padding: "22px 20px 18px" }}>
-        <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, marginBottom: 14 }}>{icon}</div>
-        <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>{value}</div>
-        <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 10, color: labelColor }}>{label}</div>
-        <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 99, background: badgeBg, color: badgeColor }}>{delta}</span>
-      </div>
-    );
-  }
-
   return (
     <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>
 
@@ -485,18 +483,26 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* ── KPIs ── */}
         <SectionRail num="01" title="Portfolio Overview"/>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
-          <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "—"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
-          <KpiCard icon="💰" value={totalBooked > 0 ? `$${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "—"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
-          <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "—"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
-          <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "—"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : "Fully booked"} deltaUp={null} />
-          <KpiCard icon="⏱" value={(() => {
-            const upcoming = bookings.filter(b => b.check_in && new Date(b.check_in + "T00:00:00") > new Date());
-            if (upcoming.length === 0) return "—";
-            const avgDays = Math.round(upcoming.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcoming.length);
-            return avgDays > 0 ? `${avgDays}d` : "—";
-          })()} label="Avg Days Until Check-in" delta="Upcoming bookings" deltaUp={null} />
-        </div>
+        {propsLoading ? (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
+            {[1,2,3,4,5].map(i => (
+              <div key={i} style={{ ...card, padding: "22px 20px 18px", height: 120, background: `linear-gradient(90deg, ${C.border} 25%, ${C.offWhite} 50%, ${C.border} 75%)`, animation: "pms-pulse 1.5s infinite" }}/>
+            ))}
+          </div>
+        ) : (
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
+            <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "—"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
+            <KpiCard icon="💰" value={totalBooked > 0 ? `$${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "—"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
+            <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "—"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
+            <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "—"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : filteredProps.length > 0 ? "Fully booked" : "No data"} deltaUp={null} />
+            <KpiCard icon="⏱" value={(() => {
+              const upcoming = bookings.filter(b => b.check_in && new Date(b.check_in + "T00:00:00") > new Date());
+              if (upcoming.length === 0) return "—";
+              const avgDays = Math.round(upcoming.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcoming.length);
+              return avgDays > 0 ? `${avgDays}d` : "—";
+            })()} label="Avg Lead Time" delta={selectedPropertyId === "all" ? "Select a property" : "Days before check-in"} deltaUp={null} />
+          </div>
+        )}
 
         {/* ── PERFORMANCE BREAKDOWN ── */}
         <SectionRail num="02" title="Performance Breakdown"/>
@@ -523,22 +529,32 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 </div>
               ))}
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 260, overflowY: "auto", paddingRight: 4 }}>
-              {properties.map(p => {
-                const pct = Math.round(p.booked / p.total * 100);
-                return (
-                  <div key={p.name} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                      <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{p.name}</span>
-                      <span style={{ fontWeight: 700, color: C.sub }}>{pct}% <span style={{ fontSize: 10, fontWeight: 500 }}>({p.booked}/{p.total})</span></span>
+            {propsLoading ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {[1,2,3].map(i => (
+                  <div key={i} style={{ height: 20, background: C.border, borderRadius: 6, opacity: 0.4, animation: "pms-pulse 1.5s infinite" }}/>
+                ))}
+              </div>
+            ) : properties.length === 0 ? (
+              <div style={{ fontSize: 12, color: C.muted, padding: "20px 0", textAlign: "center" }}>No properties synced yet</div>
+            ) : (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 260, overflowY: "auto", paddingRight: 4 }}>
+                {properties.map(p => {
+                  const pct = p.total > 0 ? Math.round(p.booked / p.total * 100) : 0;
+                  return (
+                    <div key={p.name} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                        <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{p.name}</span>
+                        <span style={{ fontWeight: 700, color: C.sub }}>{pct}% <span style={{ fontSize: 10, fontWeight: 500 }}>({p.booked}/{p.total})</span></span>
+                      </div>
+                      <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
+                        <div style={{ height: "100%", borderRadius: 99, width: `${pct}%`, background: p.color }}/>
+                      </div>
                     </div>
-                    <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
-                      <div style={{ height: "100%", borderRadius: 99, width: `${pct}%`, background: p.color }}/>
-                    </div>
-                  </div>
-                );
-              })}
-            </div>
+                  );
+                })}
+              </div>
+            )}
           </div>
 
           {/* Revenue by Month */}
@@ -546,7 +562,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Monthly booked revenue · last 12 months</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Monthly booked revenue · 6 months back to 6 months ahead</div>
               </div>
             </div>
             {analyticsLoading ? (
@@ -670,7 +686,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. listed price — last 12 months</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price · rolling 12 months</div>
               </div>
             </div>
             {analyticsLoading ? (
