@@ -244,22 +244,36 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [analyticsLoading, setAnalyticsLoading] = useState(true);
   const [propsLoading, setPropsLoading] = useState(true);
 
-  // Fetch live property/occupancy data + last sync time + analytics in parallel
+  // Effect 1: occupancy + sync time (fast — resolves in <1s)
   useEffect(() => {
-    if (!clientId) return;
+    if (!clientId) { setPropsLoading(false); return; }
     const ac = new AbortController();
     const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
     Promise.all([
       fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => ({})),
       fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => ({})),
-      fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics`, h).then(r => r.json()).catch(() => null),
-    ]).then(([priceJson, pmsData, analyticsJson]) => {
+    ]).then(([priceJson, pmsData]) => {
       if (Array.isArray(priceJson.properties)) setLiveProps(priceJson.properties);
       if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
-      if (analyticsJson?.revenueByMonth) setAnalytics(analyticsJson);
-      setAnalyticsLoading(false);
       setPropsLoading(false);
-    }).catch(() => { setAnalyticsLoading(false); setPropsLoading(false); });
+    }).catch(() => setPropsLoading(false));
+    return () => ac.abort();
+  }, [clientId]);
+
+  // Effect 2: analytics charts (slower — paginates all bookings from last year)
+  useEffect(() => {
+    if (!clientId) { setAnalyticsLoading(false); return; }
+    const ac = new AbortController();
+    fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics`, {
+      headers: { "X-Dashboard-Session": "1" },
+      signal: ac.signal,
+    })
+      .then(r => r.json())
+      .then(j => {
+        if (j?.revenueByMonth) setAnalytics(j);
+        setAnalyticsLoading(false);
+      })
+      .catch(e => { if (e?.name !== "AbortError") setAnalyticsLoading(false); });
     return () => ac.abort();
   }, [clientId]);
 
@@ -525,9 +539,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             </div>
             {analyticsLoading ? (
               <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, paddingBottom: 22 }}>
-                {Array.from({ length: 12 }, (_, i) => (
+                {[60,80,45,90,70,55,85,75,50,95,65,80].map((h, i) => (
                   <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
-                    <div style={{ width: "100%", height: Math.round(30 + Math.random() * 60), background: C.border, borderRadius: "5px 5px 0 0", opacity: 0.4, animation: "pms-pulse 1.5s infinite" }}/>
+                    <div style={{ width: "100%", height: h, background: C.border, borderRadius: "5px 5px 0 0", opacity: 0.4, animation: "pms-pulse 1.5s infinite" }}/>
                     <div style={{ fontSize: 9, color: C.border, fontWeight: 600, background: C.border, borderRadius: 2, width: 16 }}>M</div>
                   </div>
                 ))}
