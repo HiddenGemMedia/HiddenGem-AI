@@ -260,21 +260,29 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     return () => ac.abort();
   }, [clientId]);
 
-  // Effect 2: analytics charts (slower — paginates all bookings from last year)
+  // Effect 2: analytics charts (paginates all bookings from last year)
   useEffect(() => {
     if (!clientId) { setAnalyticsLoading(false); return; }
+    let cancelled = false;
     const ac = new AbortController();
+
+    // Hard 20-second timeout so the skeleton never spins forever
+    const timer = setTimeout(() => { if (!cancelled) { setAnalyticsLoading(false); ac.abort(); } }, 20000);
+
     fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics`, {
       headers: { "X-Dashboard-Session": "1" },
       signal: ac.signal,
     })
-      .then(r => r.json())
+      .then(r => r.ok ? r.json() : null)
       .then(j => {
+        if (cancelled) return;
         if (j?.revenueByMonth) setAnalytics(j);
         setAnalyticsLoading(false);
       })
-      .catch(e => { if (e?.name !== "AbortError") setAnalyticsLoading(false); });
-    return () => ac.abort();
+      .catch(() => { if (!cancelled) setAnalyticsLoading(false); })
+      .finally(() => clearTimeout(timer));
+
+    return () => { cancelled = true; clearTimeout(timer); ac.abort(); };
   }, [clientId]);
 
   // Fetch bookings for calendar — only when a specific property is selected

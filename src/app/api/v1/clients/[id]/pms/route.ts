@@ -22,6 +22,7 @@ export async function GET(
 
   // analytics — revenue by month, length of stay, booking lead time, ADR
   if (dataType === "analytics") {
+    try {
     const yearAgo = new Date();
     yearAgo.setFullYear(yearAgo.getFullYear() - 1);
     const yearAgoStr = yearAgo.toISOString().split("T")[0];
@@ -118,6 +119,11 @@ export async function GET(
     ];
 
     return NextResponse.json({ revenueByMonth, stayDistribution, leadDistribution, hasLeadData });
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      console.error("[pms/analytics]", msg);
+      return NextResponse.json({ error: msg }, { status: 500 });
+    }
   }
 
   // bookings_range — returns bookings within a date range for the calendar
