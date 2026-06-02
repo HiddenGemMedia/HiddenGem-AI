@@ -818,83 +818,15 @@ function MetaTab({ clientId }: { clientId: string }) {
                       </div>
                     </div>
                     {(assignment.pixel_id || pixelId) && (
-                      <div className="space-y-3">
-                        <div className="flex items-center gap-3 flex-wrap">
-                          <button
-                            onClick={async () => {
-                              setCapiPreviewing(true); setCapiPreview(null); setCapiResult(null);
-                              const r = await fetch(`/api/v1/clients/${clientId}/meta-capi/preview`, { headers: { "X-Dashboard-Session": "1" } });
-                              const j = await r.json();
-                              if (r.ok) setCapiPreview(j);
-                              else setCapiResult(`Error: ${j.error}`);
-                              setCapiPreviewing(false);
-                            }}
-                            disabled={capiPreviewing || capiSyncing}
-                            className={cn(btn, "text-[12px] bg-slate-700 hover:bg-slate-900")}
-                          >
-                            {capiPreviewing ? <Loader2 size={12} className="animate-spin" /> : <Eye size={12} strokeWidth={2} />}
-                            {capiPreviewing ? "Loading…" : "Preview before sending"}
-                          </button>
-                          <button
-                            onClick={() => { setCapiConfirmOpen(true); setCapiConfirmText(""); }}
-                            disabled={capiSyncing || capiPreviewing}
-                            className={cn(btn, "text-[12px]")}
-                          >
-                            <RefreshCw size={12} strokeWidth={2.5} />
-                            Send to Meta
-                          </button>
-                          {assignment.capi_last_sent_at && <span className="text-[11px] text-slate-400">Last sent: {formatDateTime(assignment.capi_last_sent_at)}</span>}
+                      <div className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-[#f8faff] px-4 py-3 flex items-start gap-3">
+                        <span className="text-[16px] mt-0.5">🛡️</span>
+                        <div>
+                          <p className="text-[12px] font-semibold text-slate-700">Preview &amp; Send managed in Admin</p>
+                          <p className="text-[11px] text-slate-500 mt-0.5">Use the <strong>Admin panel → Meta CAPI</strong> tab to preview bookings and send to Meta. Attribution results are still visible below.</p>
+                          {assignment.capi_last_sent_at && <p className="text-[11px] text-slate-400 mt-1">Last sent: {formatDateTime(assignment.capi_last_sent_at)}</p>}
                         </div>
-
-                        {/* Preview panel */}
-                        {capiPreview && (
-                          <div className="rounded-2xl border border-[var(--border)] bg-white shadow-[0_4px_16px_rgba(15,23,42,0.04)] overflow-hidden">
-                            <div className="flex items-center justify-between px-4 py-3 border-b border-[var(--border)] bg-[#f8faff]">
-                              <div>
-                                <p className="text-[13px] font-semibold text-slate-800">{capiPreview.pending_count} bookings ready to send</p>
-                                <div className="flex gap-3 mt-1">
-                                  <span className="text-[11px] text-[#30d158] font-medium">● {capiPreview.match_summary.high} high quality</span>
-                                  <span className="text-[11px] text-amber-500 font-medium">● {capiPreview.match_summary.medium} medium</span>
-                                  <span className="text-[11px] text-slate-400">● {capiPreview.match_summary.none} no match</span>
-                                </div>
-                              </div>
-                              <button onClick={() => setCapiPreview(null)} className="text-slate-400 hover:text-slate-600"><X size={14} /></button>
-                            </div>
-                            <div className="max-h-[320px] overflow-y-auto divide-y divide-[var(--border)]">
-                              {capiPreview.events.map((ev) => (
-                                <div key={ev.booking_id} className="px-4 py-3 flex items-start gap-3">
-                                  <span className={cn("mt-0.5 flex-shrink-0 h-2 w-2 rounded-full",
-                                    ev.match_quality === "high" ? "bg-[#30d158]" : ev.match_quality === "medium" ? "bg-amber-400" : "bg-slate-300"
-                                  )} />
-                                  <div className="flex-1 min-w-0">
-                                    <div className="flex items-center gap-2 flex-wrap">
-                                      <span className="text-[12px] font-semibold text-slate-800 truncate">{ev.property || ev.booking_id}</span>
-                                      <span className="text-[11px] text-slate-500">{ev.check_in}</span>
-                                      <span className="text-[12px] font-medium text-slate-700">${Math.round(ev.revenue ?? 0).toLocaleString()}</span>
-                                    </div>
-                                    <div className="flex items-center gap-2 mt-1 flex-wrap">
-                                      <span className="text-[11px] text-slate-500">{ev.guest.name}</span>
-                                      {ev.guest.email_preview && <span className="text-[11px] font-mono bg-[rgba(47,102,229,0.06)] text-[var(--brand)] px-1.5 py-0.5 rounded">{ev.guest.email_preview}</span>}
-                                      {ev.guest.phone_preview && <span className="text-[11px] font-mono bg-[rgba(47,102,229,0.06)] text-[var(--brand)] px-1.5 py-0.5 rounded">{ev.guest.phone_preview}</span>}
-                                      {ev.guest.ghl_match && <span className="text-[11px] text-slate-400">via GHL {ev.guest.ghl_match}</span>}
-                                    </div>
-                                  </div>
-                                  <div className="flex-shrink-0 flex gap-1">
-                                    {ev.signals_to_send.map(s => (
-                                      <span key={s} className="text-[10px] px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[var(--brand)] font-mono">{s}</span>
-                                    ))}
-                                  </div>
-                                </div>
-                              ))}
-                            </div>
-                            {capiPreview.pending_count === 0 && (
-                              <p className="px-4 py-6 text-center text-[12px] text-slate-400">No unsent bookings — all caught up.</p>
-                            )}
-                          </div>
-                        )}
                       </div>
                     )}
-                    {capiResult && <p className={cn("text-[12px] font-medium", capiResult.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{capiResult}</p>}
 
                     {/* Attribution Results */}
                     <div className="pt-2">
@@ -1007,60 +939,6 @@ function MetaTab({ clientId }: { clientId: string }) {
       )}
     </div>
 
-    {/* CAPI send confirmation modal */}
-    {capiConfirmOpen && (
-      <div className="fixed inset-0 z-[70] flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) { setCapiConfirmOpen(false); setCapiConfirmText(""); } }}>
-        <div className="absolute inset-0 bg-slate-900/50 backdrop-blur-sm" onClick={() => { setCapiConfirmOpen(false); setCapiConfirmText(""); }} />
-        <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.2)] border border-[var(--border)] p-6 space-y-4">
-          <div className="space-y-1">
-            <p className="text-[15px] font-semibold text-slate-900">Send bookings to Meta?</p>
-            <p className="text-[12px] text-slate-500 leading-relaxed">
-              This sends confirmed PMS bookings as Purchase events to Meta Pixel <span className="font-mono text-slate-700">{assignment?.pixel_id}</span>. Events cannot be deleted after sending.
-            </p>
-          </div>
-          <div className="rounded-xl border border-[rgba(255,159,10,0.3)] bg-[rgba(255,159,10,0.06)] px-3 py-2.5">
-            <p className="text-[12px] text-amber-700">Use the Preview first to verify the bookings and contact data look correct before proceeding.</p>
-          </div>
-          <div className="space-y-1.5">
-            <label className="text-[12px] font-semibold text-slate-600 block">Type <span className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">SEND</span> to confirm</label>
-            <input
-              autoFocus
-              value={capiConfirmText}
-              onChange={(e) => setCapiConfirmText(e.target.value)}
-              onKeyDown={(e) => { if (e.key === "Enter" && capiConfirmText === "SEND") {
-                setCapiConfirmOpen(false);
-                setCapiSyncing(true); setCapiResult(null); setCapiPreview(null);
-                fetch(`/api/v1/clients/${clientId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } })
-                  .then(r => r.json()).then(j => {
-                    setCapiResult(j.sent != null ? `✓ ${j.sent} booking events sent to Meta.` : `Error: ${j.error}`);
-                  }).finally(() => setCapiSyncing(false));
-              }}}
-              placeholder="SEND"
-              className="w-full rounded-xl border border-[var(--border)] px-3 py-2.5 text-[13px] font-mono text-slate-900 outline-none focus:border-[rgba(47,102,229,0.5)] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all"
-            />
-          </div>
-          <div className="flex gap-3">
-            <button onClick={() => { setCapiConfirmOpen(false); setCapiConfirmText(""); }} className="flex-1 py-2 rounded-xl border border-[var(--border)] text-[13px] text-slate-600 hover:bg-slate-50 transition-colors">
-              Cancel
-            </button>
-            <button
-              disabled={capiConfirmText !== "SEND"}
-              onClick={() => {
-                setCapiConfirmOpen(false); setCapiConfirmText("");
-                setCapiSyncing(true); setCapiResult(null); setCapiPreview(null);
-                fetch(`/api/v1/clients/${clientId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } })
-                  .then(r => r.json()).then(j => {
-                    setCapiResult(j.sent != null ? `✓ ${j.sent} booking events sent to Meta.` : `Error: ${j.error}`);
-                  }).finally(() => setCapiSyncing(false));
-              }}
-              className="flex-1 py-2 rounded-xl bg-[var(--brand)] text-white text-[13px] font-semibold hover:bg-[#1f54cf] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
-            >
-              {capiSyncing ? <Loader2 size={13} className="animate-spin mx-auto" /> : "Confirm send"}
-            </button>
-          </div>
-        </div>
-      </div>
-    )}
   </>
   );
 }

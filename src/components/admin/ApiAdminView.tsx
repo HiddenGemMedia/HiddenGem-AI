@@ -14,7 +14,18 @@ type ApiKey = {
   last_used_at: string | null; created_at: string;
   usage_30d: { requests: number; input_tokens: number; output_tokens: number; cost_usd: number };
 };
-type Tenant = { id: string; name: string; pixel_id?: string | null };
+type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null };
+
+type CapiPreview = {
+  pending_count: number;
+  match_summary: { high: number; medium: number; none: number };
+  events: Array<{
+    booking_id: string; property: string; check_in: string; revenue: number;
+    match_quality: string;
+    guest: { name: string; email_preview: string | null; phone_preview: string | null; ghl_match: string | null };
+    signals_to_send: string[];
+  }>;
+};
 
 function fmtDate(d: string | null) {
   if (!d) return "Never";
@@ -83,11 +94,16 @@ function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
 }
 
 // ── CAPI section ───────────────────────────────────────────────────────────────
-function CapiSection({ secret, tenants }: { secret: string; tenants: Tenant[] }) {
+function CapiSection({ tenants }: { tenants: Tenant[] }) {
   const [pixelMap, setPixelMap] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
-  const [syncing, setSyncing] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, string>>({});
+  const [previewingId, setPreviewingId] = useState<string | null>(null);
+  const [previewData, setPreviewData] = useState<Record<string, CapiPreview>>({});
+  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [confirmId, setConfirmId] = useState<string | null>(null);
+  const [confirmText, setConfirmText] = useState("");
+  const [sending, setSending] = useState<string | null>(null);
 
   useEffect(() => {
     const map: Record<string, string> = {};
@@ -96,25 +112,45 @@ function CapiSection({ secret, tenants }: { secret: string; tenants: Tenant[] })
   }, [tenants]);
 
   async function savePixel(tenantId: string) {
+    const tenant = tenants.find(t => t.id === tenantId);
     setSaving(tenantId);
-    await fetch(`/api/v1/clients/${tenantId}`, {
-      method: "PUT",
+    const r = await fetch(`/api/v1/meta-ads/assign`, {
+      method: "POST",
       headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
-      body: JSON.stringify({ pixel_id: pixelMap[tenantId] || null }),
+      body: JSON.stringify({
+        tenant_id: tenantId,
+        pixel_id: pixelMap[tenantId] || null,
+        ...(tenant?.ad_account_id ? { ad_account_id: tenant.ad_account_id } : {}),
+      }),
     });
     setSaving(null);
-    setResults(r => ({ ...r, [tenantId]: "✓ Saved" }));
-    setTimeout(() => setResults(r => { const n = { ...r }; delete n[tenantId]; return n; }), 2000);
+    const j = await r.json().catch(() => ({}));
+    setResults(prev => ({ ...prev, [tenantId]: r.ok ? "✓ Pixel saved" : `Error: ${j.error ?? "Failed"}` }));
+    setTimeout(() => setResults(prev => { const n = { ...prev }; delete n[tenantId]; return n; }), 3000);
   }
 
-  async function syncCapi(tenantId: string) {
-    setSyncing(tenantId);
-    const r = await fetch(`/api/v1/clients/${tenantId}/meta-capi/sync`, {
-      method: "POST", headers: { "X-Dashboard-Session": "1" },
-    });
+  async function doPreview(tenantId: string) {
+    if (expandedId === tenantId) { setExpandedId(null); return; }
+    setPreviewingId(tenantId);
+    const r = await fetch(`/api/v1/clients/${tenantId}/meta-capi/preview`, { headers: { "X-Dashboard-Session": "1" } });
+    const j = await r.json().catch(() => null);
+    setPreviewingId(null);
+    if (r.ok && j) {
+      setPreviewData(d => ({ ...d, [tenantId]: j }));
+      setExpandedId(tenantId);
+    } else {
+      setResults(prev => ({ ...prev, [tenantId]: `Preview error: ${j?.error ?? "Unknown"}` }));
+    }
+  }
+
+  async function doSend(tenantId: string) {
+    setSending(tenantId); setConfirmId(null); setConfirmText("");
+    const r = await fetch(`/api/v1/clients/${tenantId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
     const j = await r.json().catch(() => ({}));
-    setSyncing(null);
-    setResults(r2 => ({ ...r2, [tenantId]: r.ok ? `✓ ${j.sent ?? 0} events sent` : `Error: ${j.error}` }));
+    setSending(null);
+    setResults(prev => ({ ...prev, [tenantId]: r.ok ? `✓ ${j.sent ?? 0} events sent to Meta` : `Error: ${j.error}` }));
+    setExpandedId(null);
+    setPreviewData(d => { const n = { ...d }; delete n[tenantId]; return n; });
   }
 
   const configured = tenants.filter(t => pixelMap[t.id]);
@@ -124,7 +160,7 @@ function CapiSection({ secret, tenants }: { secret: string; tenants: Tenant[] })
     <div className="space-y-6">
       <div>
         <h2 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">Meta Conversions API</h2>
-        <p className="text-[13px] text-slate-500 mt-1">Assign pixel IDs and sync bookings to Meta for each client. Syncs automatically every 4 hours.</p>
+        <p className="text-[13px] text-slate-500 mt-1">Set pixel IDs, preview bookings, and send to Meta per client.</p>
       </div>
 
       {/* Summary */}
@@ -141,48 +177,136 @@ function CapiSection({ secret, tenants }: { secret: string; tenants: Tenant[] })
         ))}
       </div>
 
-      {/* Client table */}
+      {/* Client list */}
       <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-        <div className="hidden sm:grid grid-cols-[1fr_200px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.6)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-          <span>Client</span><span>Pixel ID</span><span className="text-right">Actions</span>
+        <div className="hidden md:grid grid-cols-[1fr_220px_auto] px-5 py-3 border-b border-[rgba(211,223,244,0.6)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+          <span>Client</span><span>Pixel ID</span><span>Actions</span>
         </div>
-        {tenants.map((t, i) => {
+
+        {tenants.map(t => {
           const hasPixel = !!pixelMap[t.id];
+          const pData = previewData[t.id];
+          const isExpanded = expandedId === t.id;
+
           return (
-            <div key={t.id} className={cn("px-5 py-4 border-b border-[rgba(211,223,244,0.4)] last:border-0 hover:bg-slate-50/60 transition-colors")}>
-              <div className="flex flex-col sm:grid sm:grid-cols-[1fr_200px_100px] sm:items-center gap-3">
-                <div className="flex items-center gap-3">
-                  <div className={cn("h-2 w-2 rounded-full flex-shrink-0", hasPixel ? "bg-[#30d158]" : "bg-amber-400")} />
-                  <span className="text-[13px] font-semibold text-slate-800">{t.name}</span>
-                </div>
-                <input
-                  value={pixelMap[t.id] ?? ""}
-                  onChange={e => setPixelMap(m => ({ ...m, [t.id]: e.target.value }))}
-                  placeholder="Enter Pixel ID"
-                  className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[12px] font-mono text-slate-800 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all placeholder:text-slate-300"
-                />
-                <div className="flex items-center justify-end gap-2">
-                  <button onClick={() => savePixel(t.id)} disabled={saving === t.id}
-                    className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[rgba(47,102,229,0.08)] text-[var(--brand)] text-[11px] font-semibold hover:bg-[rgba(47,102,229,0.14)] transition-colors disabled:opacity-40">
-                    {saving === t.id ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} strokeWidth={2.5} />}
-                    Save
-                  </button>
-                  {hasPixel && (
-                    <button onClick={() => syncCapi(t.id)} disabled={syncing === t.id}
-                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-100 text-slate-600 text-[11px] font-semibold hover:bg-slate-200 transition-colors disabled:opacity-40">
-                      {syncing === t.id ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} strokeWidth={2.5} />}
-                      Sync
+            <div key={t.id} className="border-b border-[rgba(211,223,244,0.4)] last:border-0">
+              {/* Row */}
+              <div className="px-5 py-4 hover:bg-slate-50/50 transition-colors">
+                <div className="flex flex-col md:grid md:grid-cols-[1fr_220px_auto] md:items-center gap-3">
+                  <div className="flex items-center gap-3">
+                    <div className={cn("h-2 w-2 rounded-full flex-shrink-0", hasPixel ? "bg-[#30d158]" : "bg-amber-400")} />
+                    <span className="text-[13px] font-semibold text-slate-800">{t.name}</span>
+                  </div>
+                  <input
+                    value={pixelMap[t.id] ?? ""}
+                    onChange={e => setPixelMap(m => ({ ...m, [t.id]: e.target.value }))}
+                    placeholder="Enter Pixel ID"
+                    className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[12px] font-mono text-slate-800 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all placeholder:text-slate-300"
+                  />
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <button onClick={() => savePixel(t.id)} disabled={saving === t.id}
+                      className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[rgba(47,102,229,0.08)] text-[#2f66e5] text-[11px] font-semibold hover:bg-[rgba(47,102,229,0.14)] transition-colors disabled:opacity-40">
+                      {saving === t.id ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} strokeWidth={2.5} />}
+                      Save
                     </button>
-                  )}
+                    {hasPixel && <>
+                      <button onClick={() => doPreview(t.id)} disabled={previewingId === t.id || sending === t.id}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-slate-800 text-white text-[11px] font-semibold hover:bg-slate-900 transition-colors disabled:opacity-40">
+                        {previewingId === t.id ? <Loader2 size={10} className="animate-spin" /> : <Eye size={10} strokeWidth={2} />}
+                        {isExpanded ? "Hide" : "Preview"}
+                      </button>
+                      <button onClick={() => { setConfirmId(t.id); setConfirmText(""); }} disabled={sending === t.id || previewingId === t.id}
+                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2f66e5] text-white text-[11px] font-semibold hover:bg-[#1f54cf] transition-colors disabled:opacity-40">
+                        {sending === t.id ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} strokeWidth={2.5} />}
+                        {sending === t.id ? "Sending…" : "Send to Meta"}
+                      </button>
+                    </>}
+                  </div>
                 </div>
+                {results[t.id] && (
+                  <p className={cn("mt-1.5 text-[11px] font-medium", results[t.id].startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{results[t.id]}</p>
+                )}
               </div>
-              {results[t.id] && (
-                <p className={cn("mt-1.5 text-[11px] font-medium", results[t.id].startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{results[t.id]}</p>
+
+              {/* Inline preview panel */}
+              {isExpanded && pData && (
+                <div className="border-t border-[rgba(211,223,244,0.6)] bg-[#f8faff] px-5 py-4">
+                  <div className="flex items-center justify-between mb-3">
+                    <div>
+                      <p className="text-[13px] font-semibold text-slate-800">{pData.pending_count} bookings ready to send</p>
+                      <div className="flex gap-3 mt-1 flex-wrap">
+                        <span className="text-[11px] text-[#30d158] font-medium">● {pData.match_summary.high} high quality</span>
+                        <span className="text-[11px] text-amber-500 font-medium">● {pData.match_summary.medium} medium</span>
+                        <span className="text-[11px] text-slate-400">● {pData.match_summary.none} no match</span>
+                      </div>
+                    </div>
+                    <button onClick={() => setExpandedId(null)} className="p-1 text-slate-400 hover:text-slate-600"><X size={14} /></button>
+                  </div>
+                  <div className="max-h-[280px] overflow-y-auto divide-y divide-[rgba(211,223,244,0.4)] rounded-xl border border-[rgba(211,223,244,0.92)] bg-white">
+                    {pData.pending_count === 0
+                      ? <p className="px-4 py-6 text-center text-[12px] text-slate-400">No unsent bookings — all caught up.</p>
+                      : pData.events.map(ev => (
+                        <div key={ev.booking_id} className="px-4 py-3 flex items-start gap-3">
+                          <span className={cn("mt-0.5 flex-shrink-0 h-2 w-2 rounded-full",
+                            ev.match_quality === "high" ? "bg-[#30d158]" : ev.match_quality === "medium" ? "bg-amber-400" : "bg-slate-300"
+                          )} />
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 flex-wrap">
+                              <span className="text-[12px] font-semibold text-slate-800 truncate">{ev.property || ev.booking_id}</span>
+                              <span className="text-[11px] text-slate-500">{ev.check_in}</span>
+                              <span className="text-[12px] font-medium text-slate-700">${Math.round(ev.revenue ?? 0).toLocaleString()}</span>
+                            </div>
+                            <div className="flex items-center gap-2 mt-1 flex-wrap">
+                              <span className="text-[11px] text-slate-500">{ev.guest.name}</span>
+                              {ev.guest.email_preview && <span className="text-[11px] font-mono bg-[rgba(47,102,229,0.06)] text-[#2f66e5] px-1.5 py-0.5 rounded">{ev.guest.email_preview}</span>}
+                              {ev.guest.phone_preview && <span className="text-[11px] font-mono bg-[rgba(47,102,229,0.06)] text-[#2f66e5] px-1.5 py-0.5 rounded">{ev.guest.phone_preview}</span>}
+                            </div>
+                          </div>
+                          <div className="flex-shrink-0 flex gap-1 flex-wrap">
+                            {ev.signals_to_send.map(s => (
+                              <span key={s} className="text-[10px] px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[#2f66e5] font-mono">{s}</span>
+                            ))}
+                          </div>
+                        </div>
+                      ))
+                    }
+                  </div>
+                </div>
               )}
             </div>
           );
         })}
       </div>
+
+      {/* Send confirmation modal */}
+      {confirmId && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => { setConfirmId(null); setConfirmText(""); }} />
+          <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)] p-6 space-y-4">
+            <div>
+              <p className="text-[15px] font-semibold text-slate-900">Send bookings to Meta?</p>
+              <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Sending confirmed PMS bookings for <strong className="text-slate-700">{tenants.find(t => t.id === confirmId)?.name}</strong> as Purchase events. Cannot be undone.</p>
+            </div>
+            <div className="rounded-xl border border-[rgba(245,158,11,0.3)] bg-[rgba(245,158,11,0.06)] px-3 py-2.5">
+              <p className="text-[12px] text-amber-700">Use Preview first to verify bookings and contact data before sending.</p>
+            </div>
+            <div>
+              <label className="text-[12px] font-semibold text-slate-600 block mb-1.5">Type <code className="font-mono bg-slate-100 px-1.5 py-0.5 rounded text-slate-800">SEND</code> to confirm</label>
+              <input autoFocus value={confirmText} onChange={e => setConfirmText(e.target.value)}
+                onKeyDown={e => { if (e.key === "Enter" && confirmText === "SEND") doSend(confirmId); }}
+                placeholder="SEND"
+                className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] px-3 py-2.5 text-[13px] font-mono text-slate-900 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all" />
+            </div>
+            <div className="flex gap-3">
+              <button onClick={() => { setConfirmId(null); setConfirmText(""); }} className="flex-1 py-2.5 rounded-xl border border-[rgba(211,223,244,0.92)] text-[13px] text-slate-600 hover:bg-slate-50 transition-colors">Cancel</button>
+              <button disabled={confirmText !== "SEND"} onClick={() => doSend(confirmId)}
+                className="flex-1 py-2.5 rounded-xl bg-[#2f66e5] text-white text-[13px] font-semibold disabled:opacity-40 hover:bg-[#1f54cf] transition-colors">
+                Send
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }
@@ -209,9 +333,14 @@ export default function ApiAdminView() {
     const tenantsJson = await tenantsRes.json();
     const capiJson = capiTenantsRes.ok ? await capiTenantsRes.json() : { clients: [] };
     setKeys(keysJson.keys ?? []);
-    // Merge pixel_id from CAPI endpoint into tenants
-    const pixelMap = Object.fromEntries((capiJson.clients ?? []).map((c: { id: string; pixel_id: string }) => [c.id, c.pixel_id]));
-    setTenants((tenantsJson.clients ?? []).map((c: Tenant) => ({ ...c, pixel_id: pixelMap[c.id] ?? null })));
+    // Build map keyed by tenant_id (the field the capi-pixels endpoint returns)
+    type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null };
+    const capiMap = Object.fromEntries((capiJson.clients ?? []).map((c: CapiClient) => [c.tenant_id, c]));
+    setTenants((tenantsJson.clients ?? []).map((c: Tenant) => ({
+      ...c,
+      pixel_id: capiMap[c.id]?.pixel_id ?? null,
+      ad_account_id: capiMap[c.id]?.ad_account_id ?? null,
+    })));
     setLoading(false);
   }, []);
 
@@ -377,7 +506,7 @@ export default function ApiAdminView() {
           </div>
         )}
 
-        {activeTab === "capi" && <CapiSection secret={secret} tenants={tenants} />}
+        {activeTab === "capi" && <CapiSection tenants={tenants} />}
       </div>
 
       {/* Create key modal */}
