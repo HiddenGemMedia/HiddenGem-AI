@@ -26,44 +26,7 @@ const C = {
 // Static fallbacks — replaced at runtime by live API data
 const PROPERTY_COLORS = [C.brand, C.purple, C.emerald, C.amber, "#06b6d4", C.red, "#ec4899", "#8b5cf6", "#14b8a6"];
 
-const revData = [
-  { month: "Jan", booked: 38, potential: 60 },
-  { month: "Feb", booked: 42, potential: 60 },
-  { month: "Mar", booked: 55, potential: 75 },
-  { month: "Apr", booked: 68, potential: 80 },
-  { month: "May", booked: 72, potential: 85 },
-  { month: "Jun", booked: 84, potential: 95 },
-  { month: "Jul", booked: 96, potential: 100 },
-  { month: "Aug", booked: 91, potential: 100 },
-  { month: "Sep", booked: 74, potential: 85 },
-  { month: "Oct", booked: 58, potential: 70 },
-  { month: "Nov", booked: 45, potential: 60 },
-  { month: "Dec", booked: 88, potential: 95 },
-];
 
-const leadData = [
-  { label: "0–7 days (last-minute)", pct: 22, color: C.red },
-  { label: "8–21 days",              pct: 31, color: C.amber },
-  { label: "22–45 days",             pct: 28, color: C.brand },
-  { label: "46–90 days",             pct: 13, color: C.emerald },
-  { label: "90+ days (early bird)",  pct: 6,  color: C.purple },
-];
-
-const stayData = [
-  { label: "1 night",            pct: 8,  color: C.muted },
-  { label: "2 nights (weekend)", pct: 34, color: C.brand },
-  { label: "3–4 nights",         pct: 28, color: C.emerald },
-  { label: "5–7 nights",         pct: 22, color: C.purple },
-  { label: "7+ nights",          pct: 8,  color: C.amber },
-];
-
-const adrData   = [220,235,248,260,272,284,310,318,300,275,250,290];
-const priceData = [230,245,262,275,285,295,330,340,315,285,260,305];
-const months12  = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
-
-const pricingPrices = [295,310,285,340,320,260,255,290,315,330,275,240,380,355];
-const pricingTypes  = ["","high","","high","high","low","low","","high","high","","low","high","high"];
-const pricingTags   = ["","Peak","","High","Peak","Value","Value","","High","Peak","","Value","Peak","High"];
 
 /* ─────────────────────────── SHARED STYLES ─────────────────────────── */
 const card: React.CSSProperties = {
@@ -278,6 +241,8 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [windowState, setWindowState] = useState<"30"|"60"|"90">("30");
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [analyticsLoading, setAnalyticsLoading] = useState(true);
+  const [propsLoading, setPropsLoading] = useState(true);
 
   // Fetch live property/occupancy data + last sync time + analytics in parallel
   useEffect(() => {
@@ -292,7 +257,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       if (Array.isArray(priceJson.properties)) setLiveProps(priceJson.properties);
       if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
       if (analyticsJson?.revenueByMonth) setAnalytics(analyticsJson);
-    });
+      setAnalyticsLoading(false);
+      setPropsLoading(false);
+    }).catch(() => { setAnalyticsLoading(false); setPropsLoading(false); });
     return () => ac.abort();
   }, [clientId]);
 
@@ -367,41 +334,49 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     return gaps;
   }, [bookedDates]);
 
-  // Selected property's base price for the pricing strip
+  // Selected property's ADR from analytics as the base price for the pricing strip
   const selectedPropPrice = useMemo(() => {
+    // Use last month's ADR from analytics as the most accurate nightly rate
+    if (analytics?.revenueByMonth) {
+      const last = [...analytics.revenueByMonth].reverse().find(m => m.adr > 0);
+      if (last) return last.adr;
+    }
+    // Fallback: base_price field from property record if available
     if (selectedPropertyId === "all") {
       const prices = liveProps.map(p => p as unknown as { base_price?: number | null }).map(p => p.base_price ?? 0).filter(Boolean);
-      return prices.length ? Math.round(prices.reduce((a, b) => a + b, 0) / prices.length) : 285;
+      if (prices.length) return Math.round(prices.reduce((a, b) => a + b, 0) / prices.length);
+    } else {
+      const p = liveProps.find(pr => pr.id === selectedPropertyId) as unknown as { base_price?: number | null } | undefined;
+      if (p?.base_price) return p.base_price;
     }
-    const p = liveProps.find(pr => pr.id === selectedPropertyId) as unknown as { base_price?: number | null } | undefined;
-    return p?.base_price ?? 285;
-  }, [liveProps, selectedPropertyId]);
+    return null; // show "—" if genuinely unknown
+  }, [analytics, liveProps, selectedPropertyId]);
 
   // ── Live chart data computed from analytics API ──────────────────────────
   const liveRevData = useMemo(() => {
-    if (!analytics?.revenueByMonth) return revData;
+    if (!analytics?.revenueByMonth) return null; // null = still loading, don't show fake data
     const maxRev = Math.max(...analytics.revenueByMonth.map(m => m.revenue), 1);
     return analytics.revenueByMonth.map(m => ({
       month: m.monthShort,
       booked: m.revenue,
-      potential: maxRev, // ceiling bar = best month = 100%
+      potential: maxRev,
     }));
   }, [analytics]);
 
   const liveStayData = useMemo(() => {
-    if (!analytics?.stayDistribution) return stayData;
+    if (!analytics?.stayDistribution) return null;
     return analytics.stayDistribution.map((d, i) => ({ ...d, color: STAY_COLORS[i] ?? C.muted }));
   }, [analytics]);
 
   const liveLeadData = useMemo(() => {
-    if (!analytics?.leadDistribution || !analytics.hasLeadData) return leadData;
+    if (!analytics?.leadDistribution || !analytics.hasLeadData) return null;
     return analytics.leadDistribution.map((d, i) => ({ ...d, color: LEAD_COLORS[i] ?? C.brand }));
   }, [analytics]);
 
-  const liveAdrValues = useMemo(() => analytics?.revenueByMonth.map(m => m.adr) ?? adrData, [analytics]);
-  const livePriceValues = useMemo(() => liveAdrValues.map(v => Math.round(v * 1.08)), [liveAdrValues]);
-  const liveAdrLabels = useMemo(() => analytics?.revenueByMonth.map(m => m.monthShort) ?? months12, [analytics]);
-  const maxRevPotential = Math.max(...liveRevData.map(d => d.potential), 1);
+  const liveAdrValues = useMemo(() => analytics?.revenueByMonth.map(m => m.adr) ?? null, [analytics]);
+  const livePriceValues = useMemo(() => liveAdrValues?.map(v => Math.round(v * 1.08)) ?? null, [liveAdrValues]);
+  const liveAdrLabels = useMemo(() => analytics?.revenueByMonth.map(m => m.monthShort) ?? null, [analytics]);
+  const maxRevPotential = liveRevData ? Math.max(...liveRevData.map(d => d.potential), 1) : 1;
 
   function triggerSync() {
     setSyncing(true);
@@ -417,12 +392,6 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     }).catch(() => {}).finally(() => setSyncing(false));
   }
 
-  const pricingDates = useMemo(() => (
-    Array.from({ length: 14 }, (_, i) => {
-      const d = new Date(2026, 5, 1 + i);
-      return d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
-    })
-  ), []);
 
   /* ── KPI card ── */
   function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
@@ -495,7 +464,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <KpiCard icon="💰" value={totalBooked > 0 ? `$${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "—"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
           <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "—"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
           <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "—"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : "Fully booked"} deltaUp={null} />
-          <KpiCard icon="⏱" value={bookings.length > 0 ? `${Math.round(bookings.reduce((s,b) => { const created = b.platform ? 0 : 0; const checkin = b.check_in ? new Date(b.check_in).getTime() : 0; const now = Date.now(); return s + (checkin > now ? Math.round((checkin - now) / 86400000) : 0); }, 0) / Math.max(1, bookings.filter(b => b.check_in && new Date(b.check_in) > new Date()).length))}d` : "—"} label="Avg Days Until Check-in" delta="Upcoming bookings" deltaUp={null} />
+          <KpiCard icon="⏱" value={(() => {
+            const upcoming = bookings.filter(b => b.check_in && new Date(b.check_in + "T00:00:00") > new Date());
+            if (upcoming.length === 0) return "—";
+            const avgDays = Math.round(upcoming.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcoming.length);
+            return avgDays > 0 ? `${avgDays}d` : "—";
+          })()} label="Avg Days Until Check-in" delta="Upcoming bookings" deltaUp={null} />
         </div>
 
         {/* ── PERFORMANCE BREAKDOWN ── */}
@@ -546,32 +520,49 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booked vs. available potential</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Monthly booked revenue · last 12 months</div>
               </div>
             </div>
-            <div style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 12, fontWeight: 600, color: C.sub }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <div style={{ width: 10, height: 10, borderRadius: 3, background: C.brand }}/> Booked
-              </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <div style={{ width: 10, height: 10, borderRadius: 3, background: C.border }}/> Potential
-              </div>
-            </div>
-            <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, paddingBottom: 22 }}>
-              {liveRevData.map(d => {
-                const bH = Math.round(d.booked / maxRevPotential * 110);
-                const pH = Math.round(d.potential / maxRevPotential * 110);
-                return (
-                  <div key={d.month} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
-                    <div style={{ width: "100%", display: "flex", alignItems: "flex-end", gap: 2, height: 110 }}>
-                      <div style={{ flex: 1, height: pH, background: C.border, borderRadius: "5px 5px 0 0" }}/>
-                      <div style={{ flex: 1, height: bH, background: C.brand, borderRadius: "5px 5px 0 0", opacity: 0.9 }}/>
-                    </div>
-                    <div style={{ fontSize: 9, color: C.muted, fontWeight: 600 }}>{d.month}</div>
+            {analyticsLoading ? (
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, paddingBottom: 22 }}>
+                {Array.from({ length: 12 }, (_, i) => (
+                  <div key={i} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
+                    <div style={{ width: "100%", height: Math.round(30 + Math.random() * 60), background: C.border, borderRadius: "5px 5px 0 0", opacity: 0.4, animation: "pms-pulse 1.5s infinite" }}/>
+                    <div style={{ fontSize: 9, color: C.border, fontWeight: 600, background: C.border, borderRadius: 2, width: 16 }}>M</div>
                   </div>
-                );
-              })}
-            </div>
+                ))}
+              </div>
+            ) : liveRevData && liveRevData.length > 0 ? (
+              <>
+                <div style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 12, fontWeight: 600, color: C.sub }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ width: 10, height: 10, borderRadius: 3, background: C.brand }}/> Revenue
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ width: 10, height: 10, borderRadius: 3, background: C.border }}/> Peak month
+                  </div>
+                </div>
+                <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, paddingBottom: 22 }}>
+                  {liveRevData.map(d => {
+                    const bH = Math.round(d.booked / maxRevPotential * 110);
+                    const pH = 110; // ceiling bar always full height
+                    return (
+                      <div key={d.month} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
+                        <div style={{ width: "100%", display: "flex", alignItems: "flex-end", gap: 2, height: 110 }}>
+                          <div style={{ flex: 1, height: pH, background: C.border, borderRadius: "5px 5px 0 0", opacity: 0.35 }}/>
+                          <div style={{ flex: 1, height: Math.max(bH, 2), background: d.booked > 0 ? C.brand : C.border, borderRadius: "5px 5px 0 0", opacity: 0.9 }}/>
+                        </div>
+                        <div style={{ fontSize: 9, color: C.muted, fontWeight: 600 }}>{d.month}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
+                No booking revenue data — sync your PMS first
+              </div>
+            )}
           </div>
 
           {/* Length of Stay */}
@@ -580,23 +571,33 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Length of Stay</div>
               <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booking duration breakdown</div>
             </div>
-            <div style={{ marginBottom: 16 }}>
-              <StayDonut data={liveStayData}/>
-            </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-              {liveStayData.map(d => (
-                <div key={d.label} style={{ display: "flex", alignItems: "center", fontSize: 12 }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 120 }}>
-                    <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: d.color, flexShrink: 0 }}/>
-                    <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{d.label}</span>
-                  </div>
-                  <div style={{ flex: 1, margin: "0 10px", height: 5, background: C.border, borderRadius: 99, overflow: "hidden" }}>
-                    <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
-                  </div>
-                  <span style={{ fontWeight: 700, fontSize: 12, width: 30, textAlign: "right", color: d.color }}>{d.pct}%</span>
+            {analyticsLoading ? (
+              <div style={{ height: 100, background: `linear-gradient(90deg, ${C.border} 25%, rgba(219,230,243,0.4) 50%, ${C.border} 75%)`, borderRadius: 12, animation: "pms-pulse 1.5s infinite" }} />
+            ) : liveStayData ? (
+              <>
+                <div style={{ marginBottom: 16 }}>
+                  <StayDonut data={liveStayData}/>
                 </div>
-              ))}
-            </div>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                  {liveStayData.map(d => (
+                    <div key={d.label} style={{ display: "flex", alignItems: "center", fontSize: 12 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 120 }}>
+                        <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: d.color, flexShrink: 0 }}/>
+                        <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{d.label}</span>
+                      </div>
+                      <div style={{ flex: 1, margin: "0 10px", height: 5, background: C.border, borderRadius: 99, overflow: "hidden" }}>
+                        <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
+                      </div>
+                      <span style={{ fontWeight: 700, fontSize: 12, width: 30, textAlign: "right", color: d.color }}>{d.pct}%</span>
+                    </div>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
+                No stay data — sync your PMS first
+              </div>
+            )}
           </div>
         </div>
 
@@ -611,19 +612,31 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </div>
               <Badge color="#b45309" bg={C.amberBg}>Key for campaigns</Badge>
             </div>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-              {liveLeadData.map(d => (
-                <div key={d.label} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                    <span style={{ fontWeight: 600, color: C.ink }}>{d.label}</span>
-                    <span style={{ fontWeight: 700, color: d.color }}>{d.pct}%</span>
+            {analyticsLoading ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {[1,2,3,4,5].map(i => (
+                  <div key={i} style={{ height: 24, background: C.border, borderRadius: 6, opacity: 0.4, animation: "pms-pulse 1.5s infinite" }}/>
+                ))}
+              </div>
+            ) : liveLeadData ? (
+              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+                {liveLeadData.map(d => (
+                  <div key={d.label} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
+                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
+                      <span style={{ fontWeight: 600, color: C.ink }}>{d.label}</span>
+                      <span style={{ fontWeight: 700, color: d.color }}>{d.pct}%</span>
+                    </div>
+                    <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
+                      <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
+                    </div>
                   </div>
-                  <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
-                    <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
-                  </div>
-                </div>
-              ))}
-            </div>
+                ))}
+              </div>
+            ) : (
+              <div style={{ fontSize: 12, color: C.muted, padding: "20px 0" }}>
+                Lead time data not available — booking creation dates not found in PMS data
+              </div>
+            )}
           </div>
 
           {/* ADR Trend — spans 2 cols */}
@@ -634,15 +647,25 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. listed price — last 12 months</div>
               </div>
             </div>
-            <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues} labels={liveAdrLabels}/>
-            <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 11, fontWeight: 600, color: C.sub }}>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR
+            {analyticsLoading ? (
+              <div style={{ height: 120, background: `linear-gradient(90deg, ${C.border} 25%, rgba(219,230,243,0.4) 50%, ${C.border} 75%)`, borderRadius: 12, animation: "pms-pulse 1.5s infinite" }} />
+            ) : liveAdrValues && liveAdrLabels && liveAdrValues.some(v => v > 0) ? (
+              <>
+                <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels}/>
+                <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 11, fontWeight: 600, color: C.sub }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR
+                  </div>
+                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                    <div style={{ width: 20, height: 3, background: C.amber, borderRadius: 2, opacity: 0.8 }}/> Est. Listed Price
+                  </div>
+                </div>
+              </>
+            ) : (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
+                No ADR data — sync your PMS first
               </div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                <div style={{ width: 20, height: 3, background: C.amber, borderRadius: 2, opacity: 0.8 }}/> Listed Price
-              </div>
-            </div>
+            )}
           </div>
         </div>
 
@@ -725,8 +748,8 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               const dow      = d.getDay();
               const isWeekend = dow === 5 || dow === 6;
               // Price logic: base + weekend premium - gap discount
-              const basePrice  = selectedPropPrice || 285;
-              const price = isBooked ? basePrice : isGap ? Math.round(basePrice * 0.88) : isWeekend ? Math.round(basePrice * 1.18) : basePrice;
+              const basePrice  = selectedPropPrice ?? null;
+              const price = basePrice == null ? null : isBooked ? basePrice : isGap ? Math.round(basePrice * 0.88) : isWeekend ? Math.round(basePrice * 1.18) : basePrice;
               const t     = isBooked ? "booked" : isGap ? "low" : isWeekend ? "high" : "";
               const chipBg  = isBooked ? "#e2e8f0" : t === "high" ? C.amberBg : t === "low" ? C.emeraldBg : C.offWhite;
               const chipBdr = isBooked ? `1.5px solid #e2e8f0` : t === "high" ? `1.5px solid rgba(245,158,11,0.30)` : t === "low" ? `1.5px solid rgba(16,185,129,0.25)` : `1.5px solid ${C.border}`;
@@ -736,7 +759,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               return (
                 <div key={iso} style={{ flexShrink: 0, background: chipBg, border: chipBdr, borderRadius: 12, padding: "10px 14px", textAlign: "center", minWidth: 72, cursor: isBooked ? "default" : "pointer" }}>
                   <div style={{ fontSize: 9, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>{date}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>{isBooked ? "—" : `$${price}`}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>{isBooked ? "—" : price != null ? `$${price}` : "—"}</div>
                   <div style={{ fontSize: 9, fontWeight: 700, marginTop: 3, color: tagColor }}>{tag}</div>
                 </div>
               );

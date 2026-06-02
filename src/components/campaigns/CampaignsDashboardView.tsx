@@ -397,10 +397,11 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [range, setRange] = useState<DateRange>("30d");  // default to 30D window
   const [openId, setOpenId] = useState<string | null>(null);
   const [openChannel, setOpenChannel] = useState<CampaignTypeKey>("Discovery");
+  // fbTab and openChannel are always in sync — clicking either updates both
   const [breakdown, setBreakdown] = useState<"Month over Month" | "3 Months Comparison">("3 Months Comparison");
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
   const [perfMetrics, setPerfMetrics] = useState<PerfMetricSlim[]>([]);
-  const [fbTab, setFbTab] = useState<CampaignTypeKey>("Discovery");
+  const fbTab = openChannel; // kept for render references — always mirrors openChannel
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -928,7 +929,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     <button
                       key={tab}
                       type="button"
-                      onClick={() => setFbTab(tab)}
+                      onClick={() => setOpenChannel(tab)}
                       className={`mr-6 pb-3 pt-1 text-[14px] font-semibold transition-colors ${
                         fbTab === tab
                           ? "border-b-2 border-slate-900 text-slate-900"
