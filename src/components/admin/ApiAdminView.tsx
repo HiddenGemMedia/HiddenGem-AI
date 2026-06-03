@@ -3,16 +3,37 @@
 import { useState, useEffect, useCallback } from "react";
 import {
   Key, Plus, Trash2, Eye, EyeOff, Check, Copy, Loader2,
-  ToggleLeft, ToggleRight, Shield, Activity, DollarSign, Gem, X,
-  Target, RefreshCw, BarChart2, ChevronRight,
+  ToggleLeft, ToggleRight, Shield, Gem, X,
+  Target, RefreshCw, ChevronRight,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
+
+// Robust clipboard — falls back to execCommand for non-HTTPS / unfocused windows
+function copyToClipboard(text: string, onDone?: () => void) {
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).then(onDone).catch(() => {
+      legacyCopy(text);
+      onDone?.();
+    });
+  } else {
+    legacyCopy(text);
+    onDone?.();
+  }
+}
+function legacyCopy(text: string) {
+  const el = document.createElement("textarea");
+  el.value = text;
+  el.style.cssText = "position:fixed;top:0;left:0;opacity:0;pointer-events:none";
+  document.body.appendChild(el);
+  el.focus(); el.select();
+  document.execCommand("copy");
+  document.body.removeChild(el);
+}
 
 type ApiKey = {
   id: string; name: string; key_prefix: string; tenant_id: string; tenant_name: string;
   scopes: string[]; rate_limit: number; is_active: boolean;
   last_used_at: string | null; created_at: string;
-  usage_30d: { requests: number; input_tokens: number; output_tokens: number; cost_usd: number };
 };
 type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null };
 
@@ -56,7 +77,7 @@ function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
           <div className="inline-flex h-16 w-16 items-center justify-center rounded-[22px] bg-white shadow-[0_8px_32px_rgba(47,102,229,0.18)] border border-[rgba(211,223,244,0.6)] mb-4">
             <Gem size={28} className="text-[#2f66e5]" strokeWidth={1.5} />
           </div>
-          <h1 className="text-[28px] font-bold tracking-[-0.04em] text-slate-900">HiddenGem Admin</h1>
+          <h1 className="text-[28px] font-bold tracking-[-0.04em] text-slate-900">HiddenGem AI Admin</h1>
           <p className="text-[14px] text-slate-500 mt-1.5">Restricted access — team only</p>
         </div>
         <div className="bg-white/90 backdrop-blur-xl rounded-3xl shadow-[0_32px_80px_rgba(15,23,42,0.12)] border border-white/60 px-8 py-8 space-y-5">
@@ -363,8 +384,6 @@ export default function ApiAdminView() {
   if (!secret) return <LockScreen onUnlock={handleUnlock} />;
 
   const filtered = keys.filter(k => !filter || k.name.toLowerCase().includes(filter.toLowerCase()) || k.tenant_name.toLowerCase().includes(filter.toLowerCase()));
-  const totalRequests = keys.reduce((s, k) => s + k.usage_30d.requests, 0);
-  const totalCost = keys.reduce((s, k) => s + k.usage_30d.cost_usd, 0);
 
   const tabs = [
     { id: "keys" as const, label: "API Keys", icon: Key },
@@ -382,7 +401,7 @@ export default function ApiAdminView() {
               <Gem size={16} className="text-[#2f66e5]" strokeWidth={1.75} />
             </div>
             <div>
-              <span className="text-[15px] font-bold tracking-[-0.02em] text-slate-900">HiddenGem</span>
+              <span className="text-[15px] font-bold tracking-[-0.02em] text-slate-900">HiddenGem AI</span>
               <span className="ml-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Admin</span>
             </div>
           </div>
@@ -396,20 +415,17 @@ export default function ApiAdminView() {
       <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6">
 
         {/* Summary stats */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-4 mb-8">
+        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 mb-8">
           {[
-            { icon: Key, label: "Total Keys", value: String(keys.length), accent: false },
-            { icon: Shield, label: "Active Keys", value: String(keys.filter(k => k.is_active).length), accent: false },
-            { icon: Activity, label: "Requests (30d)", value: fmtNum(totalRequests), accent: false },
-            { icon: DollarSign, label: "Est. Cost (30d)", value: `$${totalCost.toFixed(2)}`, accent: true },
-          ].map(({ icon: Icon, label, value, accent }) => (
-            <div key={label} className={cn("rounded-2xl px-5 py-4 border shadow-[0_2px_8px_rgba(15,23,42,0.04)]",
-              accent ? "bg-[#0f172a] border-[#0f172a] text-white" : "bg-white border-[rgba(211,223,244,0.92)]")}>
+            { icon: Key, label: "Total Keys", value: String(keys.length) },
+            { icon: Shield, label: "Active Keys", value: String(keys.filter(k => k.is_active).length) },
+          ].map(({ icon: Icon, label, value }) => (
+            <div key={label} className="rounded-2xl px-5 py-4 border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-2 mb-2">
-                <Icon size={13} className={accent ? "text-slate-400" : "text-slate-400"} strokeWidth={1.75} />
-                <span className={cn("text-[10px] font-semibold uppercase tracking-[0.1em]", accent ? "text-slate-400" : "text-slate-400")}>{label}</span>
+                <Icon size={13} className="text-slate-400" strokeWidth={1.75} />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{label}</span>
               </div>
-              <span className={cn("text-[26px] font-bold tracking-[-0.04em]", accent ? "text-white" : "text-slate-900")}>{value}</span>
+              <span className="text-[26px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
             </div>
           ))}
         </div>
@@ -436,31 +452,18 @@ export default function ApiAdminView() {
               </button>
             </div>
 
-            {revealedKey && (
-              <div className="rounded-2xl border border-[rgba(48,209,88,0.3)] bg-[rgba(48,209,88,0.06)] p-4 space-y-2">
-                <p className="text-[13px] font-semibold text-[#30d158]">Key created — copy it now. It won't be shown again.</p>
-                <div className="flex items-center gap-2">
-                  <code className="flex-1 rounded-xl border border-[rgba(48,209,88,0.2)] bg-white px-3 py-2 text-[12px] font-mono text-slate-800 break-all select-all">{revealedKey}</code>
-                  <button onClick={() => navigator.clipboard.writeText(revealedKey).then(() => {})}
-                    className="flex-shrink-0 flex items-center gap-1.5 px-3 py-2 rounded-xl bg-slate-800 text-white text-[12px] font-semibold hover:bg-slate-900 transition-colors">
-                    <Copy size={12} /> Copy
-                  </button>
-                  <button onClick={() => setRevealedKey(null)} className="p-2 text-slate-400 hover:text-slate-600"><X size={14} /></button>
-                </div>
-              </div>
-            )}
 
             <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_120px_120px_80px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-                <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span>30d Usage</span><span className="text-right">Actions</span>
+              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_130px_80px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Actions</span>
               </div>
               {loading ? (
                 <div className="flex justify-center py-16"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
               ) : filtered.length === 0 ? (
                 <div className="py-16 text-center text-[13px] text-slate-400">{filter ? "No keys match." : "No API keys yet."}</div>
-              ) : filtered.map((key, i) => (
+              ) : filtered.map((key) => (
                 <div key={key.id} className={cn("border-b border-[rgba(211,223,244,0.4)] last:border-0 hover:bg-slate-50/60 transition-colors", !key.is_active && "opacity-50")}>
-                  <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_120px_120px_80px] items-center px-5 py-4">
+                  <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_130px_80px] items-center px-5 py-4">
                     <div>
                       <p className="text-[13px] font-semibold text-slate-900">{key.name}</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">Created {fmtDate(key.created_at)}</p>
@@ -471,10 +474,6 @@ export default function ApiAdminView() {
                       {key.scopes?.map(s => <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[#2f66e5]">{s}</span>)}
                     </div>
                     <span className="text-[12px] text-slate-500">{fmtDate(key.last_used_at)}</span>
-                    <div>
-                      <p className="text-[12px] font-semibold text-slate-800">{fmtNum(key.usage_30d.requests)} req</p>
-                      <p className="text-[11px] text-slate-400">${key.usage_30d.cost_usd.toFixed(2)}</p>
-                    </div>
                     <div className="flex items-center justify-end gap-1.5">
                       <button onClick={() => toggleActive(key.id, key.is_active)} title={key.is_active ? "Disable" : "Enable"} className="p-1.5 rounded-lg text-slate-400 hover:text-[#2f66e5] transition-colors">
                         {key.is_active ? <ToggleRight size={16} className="text-[#2f66e5]" /> : <ToggleLeft size={16} />}
@@ -498,7 +497,7 @@ export default function ApiAdminView() {
                         <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 text-slate-400 hover:text-red-500"><Trash2 size={14} /></button>
                       </div>
                     </div>
-                    <p className="text-[11px] text-slate-400 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)} · {fmtNum(key.usage_30d.requests)} req</p>
+                    <p className="text-[11px] text-slate-400 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)}</p>
                   </div>
                 </div>
               ))}
@@ -515,6 +514,89 @@ export default function ApiAdminView() {
           onCreated={(rawKey) => { setRevealedKey(rawKey); setShowCreate(false); load(secret!); }}
           onClose={() => setShowCreate(false)} />
       )}
+
+      {/* Key reveal modal — blocking, must copy before dismissing */}
+      {revealedKey && (
+        <KeyRevealModal rawKey={revealedKey} onClose={() => setRevealedKey(null)} />
+      )}
+    </div>
+  );
+}
+
+// ── Key reveal modal ───────────────────────────────────────────────────────────
+function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => void }) {
+  const [copied, setCopied] = useState(false);
+
+  function handleCopy() {
+    copyToClipboard(rawKey, () => {
+      setCopied(true);
+      setTimeout(() => setCopied(false), 3000);
+    });
+  }
+
+  return (
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" />
+      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.22)] border border-[rgba(211,223,244,0.92)] overflow-hidden">
+        {/* Green header */}
+        <div className="bg-[#30d158] px-6 py-5">
+          <div className="flex items-center gap-3">
+            <div className="flex h-10 w-10 items-center justify-center rounded-full bg-white/20">
+              <Key size={18} className="text-white" strokeWidth={2} />
+            </div>
+            <div>
+              <p className="text-[16px] font-bold text-white">API Key Created</p>
+              <p className="text-[13px] text-white/80">Copy it now — this is the only time you'll see the full key</p>
+            </div>
+          </div>
+        </div>
+
+        <div className="px-6 py-6 space-y-4">
+          {/* Key display */}
+          <div>
+            <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400 block mb-2">Your API Key</label>
+            <div className="relative">
+              <code
+                onClick={handleCopy}
+                className="block w-full rounded-xl border-2 border-[rgba(48,209,88,0.3)] bg-[#f8fff9] px-4 py-3.5 text-[13px] font-mono text-slate-900 break-all cursor-pointer select-all hover:border-[#30d158] transition-colors"
+                title="Click to copy"
+              >
+                {rawKey}
+              </code>
+              <span className="absolute right-3 top-3 text-[10px] text-slate-400">click to copy</span>
+            </div>
+          </div>
+
+          {/* Copy button */}
+          <button
+            onClick={handleCopy}
+            className={cn(
+              "w-full flex items-center justify-center gap-2 rounded-xl py-3.5 text-[14px] font-semibold transition-all",
+              copied
+                ? "bg-[#30d158] text-white"
+                : "bg-slate-900 text-white hover:bg-slate-800"
+            )}
+          >
+            {copied ? <Check size={16} strokeWidth={2.5} /> : <Copy size={16} />}
+            {copied ? "Copied to clipboard!" : "Copy API Key"}
+          </button>
+
+          {/* Warning */}
+          <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3">
+            <p className="text-[12px] text-amber-800 leading-relaxed">
+              <strong>Store this key somewhere safe.</strong> For security, we only show it once and store a hash. If you lose it, delete this key and create a new one.
+            </p>
+          </div>
+
+          {/* Dismiss */}
+          <button
+            onClick={onClose}
+            className="w-full py-2.5 rounded-xl border border-[rgba(211,223,244,0.92)] text-[13px] text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors"
+          >
+            {copied ? "Done" : "I've copied it — close"}
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

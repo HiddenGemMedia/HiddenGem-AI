@@ -30,30 +30,10 @@ export async function GET(req: NextRequest) {
     .select("id, name, key_prefix, tenant_id, scopes, rate_limit, is_active, last_used_at, created_at, expires_at, tenants(name)")
     .order("created_at", { ascending: false });
 
-  // Usage per tenant last 30 days
-  const { data: messages } = await db
-    .from("messages")
-    .select("tenant_id, input_tokens, output_tokens")
-    .eq("role", "assistant")
-    .gte("created_at", since30d);
-
-  const usageByTenant: Record<string, { requests: number; input: number; output: number }> = {};
-  for (const m of messages ?? []) {
-    if (!usageByTenant[m.tenant_id]) usageByTenant[m.tenant_id] = { requests: 0, input: 0, output: 0 };
-    usageByTenant[m.tenant_id].requests += 1;
-    usageByTenant[m.tenant_id].input += m.input_tokens ?? 0;
-    usageByTenant[m.tenant_id].output += m.output_tokens ?? 0;
-  }
-
-  const enriched = (keys ?? []).map((k) => {
-    const u = usageByTenant[k.tenant_id] ?? { requests: 0, input: 0, output: 0 };
-    const cost = (u.input / 1_000_000) * 3.0 + (u.output / 1_000_000) * 15.0;
-    return {
-      ...k,
-      tenant_name: (k.tenants as { name: string } | null)?.name ?? "Unknown",
-      usage_30d: { requests: u.requests, input_tokens: u.input, output_tokens: u.output, cost_usd: Math.round(cost * 100) / 100 },
-    };
-  });
+  const enriched = (keys ?? []).map((k) => ({
+    ...k,
+    tenant_name: (k.tenants as { name: string } | null)?.name ?? "Unknown",
+  }));
 
   return NextResponse.json({ keys: enriched });
 }
