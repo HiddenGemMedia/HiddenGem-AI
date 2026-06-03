@@ -5,6 +5,9 @@ import { getPerformanceTool, executeGetPerformance } from "./get-performance";
 import { getAudienceAssetsTool, executeGetAudienceAssets } from "./get-audience-assets";
 import { saveMemoryTool, executeSaveMemory } from "./save-memory";
 import { getGhlContactsTool, executeGetGhlContacts } from "./get-ghl-contacts";
+import { getEmailPerformanceTool, executeGetEmailPerformance } from "./get-email-performance";
+import { getPricingTool, executeGetPricing } from "./get-pricing";
+import { getRevenueIntelligenceTool, executeGetRevenueIntelligence } from "./get-revenue-intelligence";
 
 export const ALL_TOOLS = [
   searchKnowledgeTool,
@@ -13,6 +16,9 @@ export const ALL_TOOLS = [
   getPerformanceTool,
   getAudienceAssetsTool,
   getGhlContactsTool,
+  getEmailPerformanceTool,
+  getPricingTool,
+  getRevenueIntelligenceTool,
   saveMemoryTool,
 ];
 
@@ -34,6 +40,12 @@ export async function executeTool(
       return executeGetAudienceAssets(tenantId, input as Parameters<typeof executeGetAudienceAssets>[1]);
     case "query_ghl_contacts":
       return executeGetGhlContacts(tenantId, input as Parameters<typeof executeGetGhlContacts>[1]);
+    case "get_email_performance":
+      return executeGetEmailPerformance(tenantId, input as Parameters<typeof executeGetEmailPerformance>[1]);
+    case "get_pricing_data":
+      return executeGetPricing(tenantId, input as Parameters<typeof executeGetPricing>[1]);
+    case "get_revenue_intelligence":
+      return executeGetRevenueIntelligence(tenantId, input as Parameters<typeof executeGetRevenueIntelligence>[1]);
     case "save_memory":
       return executeSaveMemory(tenantId, input as Parameters<typeof executeSaveMemory>[1]);
     default:
