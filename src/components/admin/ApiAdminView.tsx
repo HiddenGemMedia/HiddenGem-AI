@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Key, Plus, Trash2, Eye, EyeOff, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
-  Target, RefreshCw, ChevronRight,
+  Target, RefreshCw, ChevronRight, RotateCcw,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -33,7 +33,7 @@ function legacyCopy(text: string) {
 type ApiKey = {
   id: string; name: string; key_prefix: string; tenant_id: string; tenant_name: string;
   scopes: string[]; rate_limit: number; is_active: boolean;
-  last_used_at: string | null; created_at: string;
+  last_used_at: string | null; created_at: string; requests_count: number;
 };
 type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null };
 
@@ -381,6 +381,16 @@ export default function ApiAdminView() {
     setKeys(prev => prev.filter(k => k.id !== keyId));
   }
 
+  async function rotateKey(keyId: string, name: string) {
+    if (!confirm(`Rotate "${name}"? The current key stops working immediately and a new one is generated.`)) return;
+    const res = await fetch(`/api/v1/admin/keys/${keyId}/rotate`, { method: "POST", headers: { "X-Admin-Secret": secret! } });
+    const j = await res.json();
+    if (!res.ok) { alert(j.error); return; }
+    setKeys(prev => prev.filter(k => k.id !== keyId));
+    await load(secret!);
+    setRevealedKey(j.key.raw_key);
+  }
+
   if (!secret) return <LockScreen onUnlock={handleUnlock} />;
 
   const filtered = keys.filter(k => !filter || k.name.toLowerCase().includes(filter.toLowerCase()) || k.tenant_name.toLowerCase().includes(filter.toLowerCase()));
@@ -454,8 +464,8 @@ export default function ApiAdminView() {
 
 
             <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_130px_80px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-                <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Actions</span>
+              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Uses</span><span className="text-right">Actions</span>
               </div>
               {loading ? (
                 <div className="flex justify-center py-16"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
@@ -463,7 +473,7 @@ export default function ApiAdminView() {
                 <div className="py-16 text-center text-[13px] text-slate-400">{filter ? "No keys match." : "No API keys yet."}</div>
               ) : filtered.map((key) => (
                 <div key={key.id} className={cn("border-b border-[rgba(211,223,244,0.4)] last:border-0 hover:bg-slate-50/60 transition-colors", !key.is_active && "opacity-50")}>
-                  <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_130px_80px] items-center px-5 py-4">
+                  <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_100px] items-center px-5 py-4">
                     <div>
                       <p className="text-[13px] font-semibold text-slate-900">{key.name}</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">Created {fmtDate(key.created_at)}</p>
@@ -474,7 +484,11 @@ export default function ApiAdminView() {
                       {key.scopes?.map(s => <span key={s} className="text-[10px] font-mono px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[#2f66e5]">{s}</span>)}
                     </div>
                     <span className="text-[12px] text-slate-500">{fmtDate(key.last_used_at)}</span>
+                    <span className="text-right text-[13px] font-semibold text-slate-800">{fmtNum(key.requests_count ?? 0)}</span>
                     <div className="flex items-center justify-end gap-1.5">
+                      <button onClick={() => rotateKey(key.id, key.name)} title="Rotate — generates a new key" className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 transition-colors">
+                        <RotateCcw size={14} />
+                      </button>
                       <button onClick={() => toggleActive(key.id, key.is_active)} title={key.is_active ? "Disable" : "Enable"} className="p-1.5 rounded-lg text-slate-400 hover:text-[#2f66e5] transition-colors">
                         {key.is_active ? <ToggleRight size={16} className="text-[#2f66e5]" /> : <ToggleLeft size={16} />}
                       </button>
@@ -491,13 +505,14 @@ export default function ApiAdminView() {
                         <p className="text-[12px] text-slate-500">{key.tenant_name}</p>
                       </div>
                       <div className="flex gap-1">
+                        <button onClick={() => rotateKey(key.id, key.name)} className="p-1.5 text-slate-400 hover:text-amber-500"><RotateCcw size={14} /></button>
                         <button onClick={() => toggleActive(key.id, key.is_active)} className="p-1.5 text-slate-400">
                           {key.is_active ? <ToggleRight size={18} className="text-[#2f66e5]" /> : <ToggleLeft size={18} />}
                         </button>
                         <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 text-slate-400 hover:text-red-500"><Trash2 size={14} /></button>
                       </div>
                     </div>
-                    <p className="text-[11px] text-slate-400 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)}</p>
+                    <p className="text-[11px] text-slate-400 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)} · {fmtNum(key.requests_count ?? 0)} uses</p>
                   </div>
                 </div>
               ))}
