@@ -42,11 +42,18 @@ function getRatelimiter(limit: number): Ratelimit | null {
 export async function validateApiKey(
   req: NextRequest
 ): Promise<AuthContext | null> {
+  // Accept key from Authorization header OR ?key= query param (browser-friendly)
   const authHeader = req.headers.get("authorization");
-  if (!authHeader?.startsWith("Bearer ")) return null;
+  const queryKey = req.nextUrl.searchParams.get("key");
 
-  const rawKey = authHeader.slice(7).trim();
-  if (!rawKey.startsWith("hgm_")) return null;
+  let rawKey: string | null = null;
+  if (authHeader?.startsWith("Bearer ")) {
+    rawKey = authHeader.slice(7).trim();
+  } else if (queryKey) {
+    rawKey = queryKey.trim();
+  }
+
+  if (!rawKey?.startsWith("hgm_")) return null;
 
   const keyHash = await sha256hex(rawKey);
   const db = getServiceClient();
