@@ -27,7 +27,7 @@ export async function GET(req: NextRequest) {
   // Fetch all keys + tenant names
   const { data: keys } = await db
     .from("api_keys")
-    .select("id, name, key_prefix, tenant_id, scopes, rate_limit, is_active, last_used_at, created_at, expires_at, requests_count, tenants(name)")
+    .select("id, name, key_prefix, tenant_id, scopes, rate_limit, is_active, last_used_at, created_at, requests_count, tenants(name)")
     .order("created_at", { ascending: false });
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -53,7 +53,7 @@ export async function POST(req: NextRequest) {
   const db = getServiceClient();
   const { data, error } = await db
     .from("api_keys")
-    .insert({ tenant_id, name: name.trim(), key_hash: keyHash, key_prefix: keyPrefix, scopes: scopes ?? ["chat", "read"], rate_limit: rate_limit ?? 60, is_active: true })
+    .insert({ tenant_id, name: name.trim(), key_hash: keyHash, key_prefix: keyPrefix, scopes: scopes ?? ["chat", "read"], rate_limit: rate_limit ?? 60, is_active: true, expires_at: null })
     .select("id, name, key_prefix, tenant_id, scopes, rate_limit, is_active, created_at")
     .single();
 

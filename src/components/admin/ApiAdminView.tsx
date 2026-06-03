@@ -464,8 +464,8 @@ export default function ApiAdminView() {
 
 
             <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
-                <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Uses</span><span className="text-right">Actions</span>
+              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+                <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Uses</span><span className="text-right">Expiry</span><span className="text-right">Actions</span>
               </div>
               {loading ? (
                 <div className="flex justify-center py-16"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
@@ -473,7 +473,7 @@ export default function ApiAdminView() {
                 <div className="py-16 text-center text-[13px] text-slate-400">{filter ? "No keys match." : "No API keys yet."}</div>
               ) : filtered.map((key) => (
                 <div key={key.id} className={cn("border-b border-[rgba(211,223,244,0.4)] last:border-0 hover:bg-slate-50/60 transition-colors", !key.is_active && "opacity-50")}>
-                  <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_100px] items-center px-5 py-4">
+                  <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] items-center px-5 py-4">
                     <div>
                       <p className="text-[13px] font-semibold text-slate-900">{key.name}</p>
                       <p className="text-[11px] text-slate-400 mt-0.5">Created {fmtDate(key.created_at)}</p>
@@ -485,6 +485,9 @@ export default function ApiAdminView() {
                     </div>
                     <span className="text-[12px] text-slate-500">{fmtDate(key.last_used_at)}</span>
                     <span className="text-right text-[13px] font-semibold text-slate-800">{fmtNum(key.requests_count ?? 0)}</span>
+                    <span className="text-right">
+                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.1)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">Never</span>
+                    </span>
                     <div className="flex items-center justify-end gap-1.5">
                       <button onClick={() => rotateKey(key.id, key.name)} title="Rotate — generates a new key" className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 transition-colors">
                         <RotateCcw size={14} />
