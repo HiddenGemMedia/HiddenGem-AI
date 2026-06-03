@@ -1,5 +1,13 @@
 import { getServiceClient } from "@/lib/supabase/service";
 
+export type WindowData = {
+  bookedNights: number;
+  availableNights: number;
+  occupancyRate: number;
+  totalRevenue: number;
+  adr: number;
+};
+
 export type RevenueIntelligenceResult = {
   summary: {
     propertyCount: number;
@@ -15,6 +23,7 @@ export type RevenueIntelligenceResult = {
     totalOpenNights30: number;
     forecast90Revenue: number;
     forecast90Nights: number;
+    windows: Record<"30" | "60" | "90", WindowData & { totalDays: number }>;
   };
   monthlyTrend: Array<{
     key: string; label: string; revenue: number; nights: number;
@@ -24,8 +33,8 @@ export type RevenueIntelligenceResult = {
   propertyBreakdown: Array<{
     id: string; name: string; bedrooms: number | null;
     revenue12m: number; nights12m: number; bookings12m: number;
-    adr: number; revpar: number; occupancy30: number;
-    openNights30: number; lostRevenue30: number;
+    adr: number; revpar: number;
+    windows: Record<"30" | "60" | "90", WindowData & { totalDays: number }>;
   }>;
   bestMonth: { key: string; label: string; revenue: number } | null;
   worstMonth: { key: string; label: string; revenue: number } | null;
@@ -142,38 +151,68 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   const priorYtdRevenue = priorYtdMonths.reduce((s, m) => s + m.revenue, 0);
   const yoyPct = priorYtdRevenue > 0 ? Math.round(((ytdRevenue - priorYtdRevenue) / priorYtdRevenue) * 100) : null;
 
-  // ── Per-property breakdown ──────────────────────────────────────────────
-  const propData: Record<string, { revenue: number; nights: number; bookings: number; booked30: number }> = {};
-  for (const p of properties) propData[p.id] = { revenue: 0, nights: 0, bookings: 0, booked30: 0 };
+  // ── Per-property breakdown + 30/60/90 windows (same logic as pricing tool) ─
+  type PropAccum = { revenue: number; nights: number; bookings: number; bookedW: Record<number, number>; revenueW: Record<number, number> };
+  const propData: Record<string, PropAccum> = {};
+  for (const p of properties) propData[p.id] = { revenue: 0, nights: 0, bookings: 0, bookedW: { 30: 0, 60: 0, 90: 0 }, revenueW: { 30: 0, 60: 0, 90: 0 } };
 
-  const thirtyDaysOut = new Date(today); thirtyDaysOut.setUTCDate(today.getUTCDate() + 30);
+  const windowEnds: Record<number, Date> = {};
+  for (const days of [30, 60, 90]) {
+    const d = new Date(today); d.setUTCDate(today.getUTCDate() + days);
+    windowEnds[days] = d;
+  }
 
   for (const b of validBookings) {
     if (!b.check_in || !b.check_out || !propData[b.property_id]) continue;
     const bStart = parseUTC(b.check_in);
     const bEnd = parseUTC(b.check_out);
-    // Last 12m historical
+    const totalNights = nightsBetween(bStart, bEnd);
+    if (totalNights <= 0) continue;
+    const revenue = Number(b.total_revenue) || 0;
+
+    // Historical 12m
     if (bStart >= oneYearAgo) {
-      const nights = nightsBetween(bStart, bEnd);
-      propData[b.property_id].revenue += Number(b.total_revenue) || 0;
-      propData[b.property_id].nights += nights;
+      propData[b.property_id].revenue += revenue;
+      propData[b.property_id].nights += totalNights;
       propData[b.property_id].bookings += 1;
     }
-    // Next 30d occupancy
-    const overlapMs = Math.min(thirtyDaysOut.getTime(), bEnd.getTime()) - Math.max(today.getTime(), bStart.getTime());
-    if (overlapMs > 0) propData[b.property_id].booked30 += Math.round(overlapMs / 86400000);
+
+    // Forward windows — pro-rate exactly like pricing tool
+    for (const days of [30, 60, 90]) {
+      const windowEnd = windowEnds[days];
+      const overlapMs = Math.min(windowEnd.getTime(), bEnd.getTime()) - Math.max(today.getTime(), bStart.getTime());
+      if (overlapMs <= 0) continue;
+      const overlapNights = Math.round(overlapMs / 86400000);
+      propData[b.property_id].bookedW[days] += overlapNights;
+      propData[b.property_id].revenueW[days] += revenue * (overlapNights / totalNights);
+    }
+  }
+
+  function buildWindow(days: number, booked: number, revenue: number): WindowData & { totalDays: number } {
+    const available = Math.max(0, days - booked);
+    const adr = booked > 0 ? Math.round(revenue / booked) : 0;
+    return {
+      totalDays: days,
+      bookedNights: booked,
+      availableNights: available,
+      occupancyRate: Math.min(100, Math.round((booked / days) * 100)),
+      totalRevenue: Math.round(revenue),
+      adr,
+    };
   }
 
   const propertyBreakdown = properties.map((p: { id: string; name: string; bedrooms: number | null; base_price: number | null }) => {
-    const d = propData[p.id] ?? { revenue: 0, nights: 0, bookings: 0, booked30: 0 };
+    const d = propData[p.id] ?? { revenue: 0, nights: 0, bookings: 0, bookedW: { 30: 0, 60: 0, 90: 0 }, revenueW: { 30: 0, 60: 0, 90: 0 } };
     const adr = d.nights > 0 ? Math.round(d.revenue / d.nights) : (Number(p.base_price) || 0);
-    const openNights30 = Math.max(0, 30 - d.booked30);
     return {
       id: p.id, name: p.name, bedrooms: p.bedrooms,
       revenue12m: Math.round(d.revenue), nights12m: d.nights, bookings12m: d.bookings,
       adr, revpar: d.nights > 0 ? Math.round(d.revenue / 365) : 0,
-      occupancy30: Math.min(100, Math.round((d.booked30 / 30) * 100)),
-      openNights30, lostRevenue30: Math.round(openNights30 * adr),
+      windows: {
+        "30": buildWindow(30, d.bookedW[30], d.revenueW[30]),
+        "60": buildWindow(60, d.bookedW[60], d.revenueW[60]),
+        "90": buildWindow(90, d.bookedW[90], d.revenueW[90]),
+      },
     };
   }).sort((a, b) => b.revenue12m - a.revenue12m);
 
@@ -184,8 +223,18 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   const totalAvail12m = last12.reduce((s, m) => s + m.available, 0);
   const totalBookings12m = last12.reduce((s, m) => s + m.bookings, 0);
   const forecast = monthlyTrend.filter(m => m.isProjected).slice(0, 3);
-
   const rankedMonths = [...last12].sort((a, b) => b.revenue - a.revenue);
+
+  // Portfolio-level windows (sum across all properties)
+  const portfolioWindows = (["30", "60", "90"] as const).reduce((acc, w) => {
+    const days = Number(w);
+    const booked = propertyBreakdown.reduce((s, p) => s + p.windows[w].bookedNights, 0);
+    const revenue = propertyBreakdown.reduce((s, p) => s + p.windows[w].totalRevenue, 0);
+    const totalDays = days * properties.length; // total available across all properties
+    acc[w] = buildWindow(totalDays, booked, revenue);
+    (acc[w] as { totalDays: number }).totalDays = days; // keep as per-night window, not total
+    return acc;
+  }, {} as Record<"30" | "60" | "90", WindowData & { totalDays: number }>);
 
   return {
     summary: {
@@ -198,10 +247,11 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
       totalBookings12m,
       ytdRevenue,
       yoyPct,
-      totalLostRevenue30: propertyBreakdown.reduce((s, p) => s + p.lostRevenue30, 0),
-      totalOpenNights30: propertyBreakdown.reduce((s, p) => s + p.openNights30, 0),
+      totalLostRevenue30: propertyBreakdown.reduce((s, p) => s + p.windows["30"].availableNights, 0),
+      totalOpenNights30: propertyBreakdown.reduce((s, p) => s + p.windows["30"].availableNights, 0),
       forecast90Revenue: forecast.reduce((s, m) => s + m.revenue, 0),
       forecast90Nights: forecast.reduce((s, m) => s + m.nights, 0),
+      windows: portfolioWindows,
     },
     monthlyTrend,
     propertyBreakdown,
