@@ -1,19 +1,19 @@
 /**
  * GET /api/v1/public/pms
  *
- * Returns PMS analytics (revenue by month, stay distribution, ADR)
- * for the tenant associated with the API key.
+ * PMS analytics for the authenticated tenant.
  *
  * Headers required:
  *   Authorization: Bearer hgm_<your_key>
  *
- * Query params (all optional):
- *   ?type=analytics          — revenue/stay/ADR analytics (default)
- *   ?type=connection         — PMS connection status + last sync time
+ * Query params:
+ *   ?type=analytics   — revenue by month, stay distribution, ADR (default)
+ *   ?type=connection  — PMS connection status and last sync time
  */
 
 import { NextRequest, NextResponse } from "next/server";
 import { validateApiKey, requireScope } from "@/lib/api/auth";
+import { getServiceClient } from "@/lib/supabase/service";
 
 export const maxDuration = 30;
 
@@ -29,28 +29,72 @@ export async function OPTIONS() {
 
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey(req);
-  if (!auth) {
-    return NextResponse.json(
-      { error: "Unauthorized — provide a valid Bearer token" },
-      { status: 401, headers: CORS }
-    );
-  }
-  if (!requireScope(auth, "read")) {
-    return NextResponse.json(
-      { error: "Forbidden — key requires 'read' scope" },
-      { status: 403, headers: CORS }
-    );
-  }
+  if (!auth) return NextResponse.json({ error: "Unauthorized — provide a valid Bearer token" }, { status: 401, headers: CORS });
+  if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden — key requires 'read' scope" }, { status: 403, headers: CORS });
 
+  const db = getServiceClient();
   const type = req.nextUrl.searchParams.get("type") ?? "analytics";
-  const dataType = type === "connection" ? "" : `?data_type=${type}`;
 
-  const base = new URL(req.url);
-  const upstream = await fetch(
-    `${base.origin}/api/v1/clients/${auth.tenantId}/pms${dataType}`,
-    { headers: { "X-Dashboard-Session": "1" }, signal: AbortSignal.timeout(25000) }
-  );
+  if (type === "connection") {
+    const { data } = await db.from("pms_connections")
+      .select("provider, last_sync_at, sync_status, is_active")
+      .eq("tenant_id", auth.tenantId)
+      .maybeSingle();
+    return NextResponse.json({ connection: data ?? null }, { headers: CORS });
+  }
 
-  const data = await upstream.json();
-  return NextResponse.json(data, { status: upstream.status, headers: CORS });
+  // analytics — re-use the same logic as the internal PMS analytics route
+  // (inlined here to avoid an HTTP proxy hop)
+  const { data: rows } = await db.from("pms_bookings")
+    .select("check_in, check_out, total_revenue, status")
+    .eq("tenant_id", auth.tenantId)
+    .not("status", "in", "(cancelled,canceled,inquiry,declined)")
+    .order("check_in", { ascending: false })
+    .limit(5000);
+
+  const bookings = rows ?? [];
+  const monthMap = new Map<string, { revenue: number; nights: number }>();
+  const stayBuckets = [0, 0, 0, 0, 0];
+
+  // Rolling 12-month window: 6 back, 6 forward
+  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const months12 = Array.from({ length: 12 }, (_, i) => {
+    const d = new Date(today); d.setDate(1); d.setMonth(d.getMonth() - 5 + i);
+    return {
+      key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
+      monthShort: d.toLocaleDateString("en-US", { month: "short" }),
+    };
+  });
+
+  for (const b of bookings) {
+    if (!b.check_in || !b.check_out) continue;
+    const nights = Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000);
+    if (nights <= 0) continue;
+    const key = String(b.check_in).slice(0, 7);
+    const ex = monthMap.get(key) ?? { revenue: 0, nights: 0 };
+    ex.revenue += Number(b.total_revenue) || 0;
+    ex.nights += nights;
+    monthMap.set(key, ex);
+    if (nights === 1) stayBuckets[0]++;
+    else if (nights === 2) stayBuckets[1]++;
+    else if (nights <= 4) stayBuckets[2]++;
+    else if (nights <= 7) stayBuckets[3]++;
+    else stayBuckets[4]++;
+  }
+
+  const revenueByMonth = months12.map(({ key, monthShort }) => {
+    const m = monthMap.get(key) ?? { revenue: 0, nights: 0 };
+    return { key, monthShort, revenue: Math.round(m.revenue), nights: m.nights, adr: m.nights > 0 ? Math.round(m.revenue / m.nights) : 0 };
+  });
+
+  const totalStay = Math.max(stayBuckets.reduce((a, b) => a + b, 0), 1);
+  const stayDistribution = [
+    { label: "1 night", pct: Math.round(stayBuckets[0] / totalStay * 100) },
+    { label: "2 nights", pct: Math.round(stayBuckets[1] / totalStay * 100) },
+    { label: "3–4 nights", pct: Math.round(stayBuckets[2] / totalStay * 100) },
+    { label: "5–7 nights", pct: Math.round(stayBuckets[3] / totalStay * 100) },
+    { label: "7+ nights", pct: Math.round(stayBuckets[4] / totalStay * 100) },
+  ];
+
+  return NextResponse.json({ revenueByMonth, stayDistribution, bookingCount: bookings.length }, { headers: CORS });
 }
