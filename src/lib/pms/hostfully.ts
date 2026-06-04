@@ -97,6 +97,24 @@ export class HostfullyAdapter implements PMSAdapter {
       // Dates come as "2024-01-15 15:00:00" — take date portion only
       const checkIn = String(lead.checkInLocalDateTime ?? lead.checkInDate ?? "").slice(0, 10);
       const checkOut = String(lead.checkOutLocalDateTime ?? lead.checkOutDate ?? "").slice(0, 10);
+      // Hostfully stores revenue under different field names depending on version and booking source.
+      // Try all known fields in order of reliability.
+      const priceDetails = lead.priceDetails as Record<string, unknown> | null;
+      const priceQuote   = lead.priceQuote   as Record<string, unknown> | null;
+      const totalRevenue =
+        Number(lead.totalPrice)                        ||  // v3 main field
+        Number(lead.totalAmount)                       ||  // alternate name
+        Number(lead.guestTotalAmount)                  ||  // alternate
+        Number(lead.totalGuestPayment)                 ||  // another variant
+        Number(lead.alloggio_totalGuestPayment)        ||  // Alloggio integration
+        Number(priceDetails?.total)                    ||  // nested priceDetails.total
+        Number(priceDetails?.totalGuestPayment)        ||  // nested variant
+        Number(priceQuote?.totalGuestPayment)          ||  // priceQuote object
+        Number(priceQuote?.total)                      ||  // priceQuote.total
+        Number(lead.price)                             ||  // legacy fallback
+        Number(lead.ownerAmount)                       ||  // owner payout (last resort)
+        0;
+
       return {
         externalId: String(lead.uid ?? lead.id ?? ""),
         propertyExternalId: String(lead.propertyUid ?? lead.propertyId ?? ""),
@@ -104,7 +122,7 @@ export class HostfullyAdapter implements PMSAdapter {
         checkIn,
         checkOut,
         guests: Number(lead.numberOfGuests ?? lead.guestCount ?? 0),
-        totalRevenue: Number(lead.totalPrice ?? lead.price ?? 0),
+        totalRevenue,
         platform,
         rawData: lead,
       };

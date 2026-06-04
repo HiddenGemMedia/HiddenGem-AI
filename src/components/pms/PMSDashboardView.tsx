@@ -693,7 +693,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price · rolling 12 months</div>
               </div>
             </div>
-            {liveAdrValues && liveAdrLabels && hasBookings ? (
+            {liveAdrValues && liveAdrLabels && analytics ? (
               <>
                 <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels}/>
                 <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 11, fontWeight: 600, color: C.sub }}>
