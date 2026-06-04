@@ -27,44 +27,64 @@ function getNum(v: unknown): number | null {
   return isNaN(n) ? null : n;
 }
 
-// Columns (0-indexed) — verified live against the actual Google Sheet (25 cols A–Y)
-// A=0 Month, B=1 Timeline, C=2 AM, D=3 Satisfaction,
-// E=4 LY Total, F=5 LY Direct, G=6 LY Split,
-// H=7 Total Revenue, I=8 Direct Revenue, J=9 Split, K=10 Website Traffic,
-// L=11 New Leads, M=12 TTL Leads, N=13 Lead Growth,
-// O=14 IG Followers, P=15 FB Followers, Q=16 TikTok Followers, R=17 TTL Followers, S=18 Follower Growth,
-// T=19 IG Views, U=20 FB Views, V=21 TikTok Views, W=22 Total Views, X=23 View Growth, Y=24 Notes
-const COL = {
-  timeline: 1,
-  ly_total: 4,
-  ly_direct: 5,
-  ly_split: 6,            // decimal (0.29 = 29%)
-  total: 7,
-  direct: 8,
-  split: 9,               // decimal (0.33 = 33%)
-  website: 10,
-  ad_spend: -1,           // not present in this sheet
-  cpf: -1,
-  cpl: -1,
-  cpb: -1,
-  new_leads: 11,
-  ttl_leads: 12,
-  lead_growth: 13,
-  ig_followers: 14,
-  fb_followers: 15,
-  tiktok_followers: 16,
-  ttl_followers: 17,
-  follower_growth: 18,    // decimal (0.02 = 2%)
-  ig_views: 19,
-  fb_views: 20,
-  tiktok_views: 21,
-  total_views: 22,
-  total_view_growth: 23,  // decimal
-  notes: 24,
-};
+// Dynamically detect column positions from the sheet's header row.
+// Different client tabs have extra columns at different positions, so
+// hardcoding indices causes completely wrong data to be read.
+type ColMap = Record<string, number>;
 
-function cell(row: { c: ({ v: unknown } | null)[] }, idx: number): unknown {
-  if (idx < 0) return null; // column not present in this sheet
+function buildColMap(headerRow: { c: ({ v: unknown } | null)[] }): ColMap {
+  const map: ColMap = {};
+  headerRow.c.forEach((cell, i) => {
+    const label = String(cell?.v ?? "").toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
+    if (!label) return;
+
+    // Timeline / date
+    if (label === "timeline") map.timeline = i;
+
+    // Last-year revenue (must check for "ly" prefix first)
+    if (label.includes("ly") && label.includes("total") && label.includes("booking")) map.ly_total = i;
+    if (label.includes("ly") && label.includes("direct") && label.includes("booking") && !label.includes("split")) map.ly_direct = i;
+    if (label.includes("ly") && label.includes("direct") && label.includes("split")) map.ly_split = i;
+
+    // Current revenue (no "ly" prefix)
+    if (!label.includes("ly") && label.includes("total") && label.includes("booking") && label.includes("revenue")) map.total = i;
+    if (!label.includes("ly") && label.includes("direct") && label.includes("booking") && label.includes("revenue")) map.direct = i;
+    if (!label.includes("ly") && label.includes("direct") && label.includes("split") && !label.includes("revenue")) map.split = i;
+
+    // Traffic and costs
+    if (label.includes("website") && label.includes("traffic")) map.website = i;
+    if (label.includes("ad") && label.includes("spend")) map.ad_spend = i;
+    if (label.includes("cost") && label.includes("follower")) map.cpf = i;
+    if (label.includes("cost") && label.includes("lead")) map.cpl = i;
+    if (label.includes("cost") && label.includes("booking")) map.cpb = i;
+
+    // Leads
+    if ((label.includes("new") && label.includes("lead")) || label === "new leads") map.new_leads = i;
+    if ((label.includes("ttl") || label.includes("total")) && label.includes("lead") && !label.includes("new") && !label.includes("growth")) map.ttl_leads = i;
+    if (label.includes("lead") && label.includes("growth")) map.lead_growth = i;
+
+    // Followers
+    if (label.includes("ig") && label.includes("follower")) map.ig_followers = i;
+    if (label.includes("fb") && label.includes("follower")) map.fb_followers = i;
+    if (label.includes("tiktok") && label.includes("follower")) map.tiktok_followers = i;
+    if ((label.includes("ttl") || label.startsWith("total")) && label.includes("follower")) map.ttl_followers = i;
+    if (label.includes("follower") && label.includes("growth")) map.follower_growth = i;
+
+    // Views
+    if (label.includes("ig") && label.includes("view")) map.ig_views = i;
+    if (label.includes("fb") && label.includes("view")) map.fb_views = i;
+    if (label.includes("tiktok") && label.includes("view")) map.tiktok_views = i;
+    if ((label.startsWith("total") || label.includes("ttl")) && label.includes("view") && !label.includes("growth")) map.total_views = i;
+    if (label.includes("view") && label.includes("growth")) map.total_view_growth = i;
+
+    // Notes
+    if (label.startsWith("note")) map.notes = i;
+  });
+  return map;
+}
+
+function cell(row: { c: ({ v: unknown } | null)[] }, idx: number | undefined): unknown {
+  if (idx == null || idx < 0) return null;
   return row.c[idx]?.v ?? null;
 }
 
@@ -108,10 +128,28 @@ export async function POST(req: NextRequest) {
 
       if (!rows.length) throw new Error(`Sheet returned 0 data rows for "${tenant.performance_sheet_gid}" — verify the tab name matches exactly in the Google Sheet.`);
 
+      // Detect column layout dynamically from the header row (first row with non-date labels)
+      // gviz returns column headers in json.table.cols, use that if available
+      const colHeaders: { c: ({ v: unknown } | null)[] } = {
+        c: (json?.table?.cols ?? []).map((col: { label?: string }) => ({ v: col.label ?? "" })),
+      };
+      const COL = buildColMap(colHeaders);
+
+      // Fallback: if cols metadata is empty, try to find a header row in the data
+      if (Object.keys(COL).length < 3) {
+        for (const row of rows.slice(0, 3)) {
+          const maybeHeader = buildColMap(row);
+          if (Object.keys(maybeHeader).length >= 3) {
+            Object.assign(COL, maybeHeader);
+            break;
+          }
+        }
+      }
+
       const upsertRows = [];
       const skipped: string[] = [];
       for (const row of rows) {
-        if (!row.c || row.c.length < 10) { skipped.push("short-row"); continue; }
+        if (!row.c || row.c.length < 5) { skipped.push("short-row"); continue; }
         const rawDate = cell(row, COL.timeline);
         const monthDate = parseGvizDate(rawDate);
         if (!monthDate) { skipped.push(String(rawDate ?? "null")); continue; }
