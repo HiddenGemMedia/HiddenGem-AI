@@ -236,7 +236,16 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
       headers: { "X-Dashboard-Session": "1" },
     })
       .then(r => r.json())
-      .then(j => { setAllMetrics(j.metrics ?? []); setLoading(false); })
+      .then(j => {
+        const m: PerfMetric[] = j.metrics ?? [];
+        setAllMetrics(m);
+        // Default to the latest available month
+        if (m.length > 0) {
+          const latest = m[m.length - 1];
+          setSelectedMonth(monthLong(latest.month_year));
+        }
+        setLoading(false);
+      })
       .catch(() => setLoading(false));
   }, [clientId]);
 
