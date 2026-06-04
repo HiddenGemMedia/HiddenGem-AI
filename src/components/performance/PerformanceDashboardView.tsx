@@ -226,7 +226,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const [selectedMonth, setSelectedMonth] = useState("All");
   const [selectedBreakdown, setSelectedBreakdown] = useState("3 Months Comparison");
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
-  const [pickerYear, setPickerYear] = useState("All");
+  const [pickerYear, setPickerYear] = useState(String(new Date().getFullYear()));
   const monthPickerRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
