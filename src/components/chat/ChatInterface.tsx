@@ -68,7 +68,9 @@ export default function ChatInterface({ initialClients }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
-    return (saved ? initialClients.find((c) => c.id === saved) : null) ?? initialClients[0] ?? null;
+    const fromStorage = saved ? initialClients.find((c) => c.id === saved) : null;
+    const defaultClient = initialClients.find((c) => c.name === "Paradise Pointe") ?? initialClients[0] ?? null;
+    return fromStorage ?? defaultClient;
   });
   const [selectedConversationId, setSelectedConversationId] = useState<
     string | null
@@ -101,7 +103,7 @@ export default function ChatInterface({ initialClients }: Props) {
           setClients(j.clients);
           // If the currently selected client was deactivated, clear the selection
           setSelectedClient((prev) => {
-            if (!prev) return j.clients[0] ?? null;
+            if (!prev) return j.clients.find((c: Client) => c.name === "Paradise Pointe") ?? j.clients[0] ?? null;
             return j.clients.find((c: Client) => c.id === prev.id) ?? j.clients[0] ?? null;
           });
         }
