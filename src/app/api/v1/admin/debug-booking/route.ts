@@ -14,13 +14,26 @@ export async function GET(req: NextRequest) {
   if (!tenantId) return NextResponse.json({ error: "tenant_id required" }, { status: 400 });
 
   const db = getServiceClient();
-  const { data } = await db
+  // Prefer a confirmed booking with revenue; fall back to most recent
+  let { data } = await db
     .from("pms_bookings")
     .select("external_id, total_revenue, status, check_in, raw_data")
     .eq("tenant_id", tenantId)
+    .eq("status", "confirmed")
+    .gt("total_revenue", 0)
     .gte("check_in", "2025-01-01")
     .order("synced_at", { ascending: false })
     .limit(1);
+
+  if (!data?.length) {
+    ({ data } = await db
+      .from("pms_bookings")
+      .select("external_id, total_revenue, status, check_in, raw_data")
+      .eq("tenant_id", tenantId)
+      .gte("check_in", "2025-01-01")
+      .order("synced_at", { ascending: false })
+      .limit(1));
+  }
 
   // Also count by status
   const { data: statusData } = await db
