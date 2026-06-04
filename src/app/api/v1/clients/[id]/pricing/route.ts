@@ -117,6 +117,15 @@ export async function GET(
 
   if (propErr) return NextResponse.json({ error: propErr.message }, { status: 500 });
 
+  // Fetch last sync time for the sync badge
+  const { data: pmsConn } = await db
+    .from("pms_connections")
+    .select("last_sync_at")
+    .eq("tenant_id", id)
+    .eq("is_active", true)
+    .limit(1)
+    .maybeSingle();
+
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
 
@@ -134,5 +143,5 @@ export async function GET(
     windows: computeWindows(byProperty[p.id] ?? [], today),
   }));
 
-  return NextResponse.json({ properties: data });
+  return NextResponse.json({ properties: data, lastSyncedAt: pmsConn?.last_sync_at ?? null });
 }

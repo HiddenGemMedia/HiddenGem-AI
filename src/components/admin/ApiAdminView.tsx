@@ -78,7 +78,7 @@ function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
             <Gem size={28} className="text-[#2f66e5]" strokeWidth={1.5} />
           </div>
           <h1 className="text-[28px] font-bold tracking-[-0.04em] text-slate-900">HiddenGem AI Admin</h1>
-          <p className="text-[14px] text-slate-500 mt-1.5">Restricted access — team only</p>
+          <p className="text-[14px] text-slate-500 mt-1.5">Restricted access · Team only</p>
         </div>
         <div className="bg-white/90 backdrop-blur-xl rounded-3xl shadow-[0_32px_80px_rgba(15,23,42,0.12)] border border-white/60 px-8 py-8 space-y-5">
           <div className="space-y-1.5">
@@ -265,7 +265,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                   </div>
                   <div className="max-h-[280px] overflow-y-auto divide-y divide-[rgba(211,223,244,0.4)] rounded-xl border border-[rgba(211,223,244,0.92)] bg-white">
                     {pData.pending_count === 0
-                      ? <p className="px-4 py-6 text-center text-[12px] text-slate-400">No unsent bookings — all caught up.</p>
+                      ? <p className="px-4 py-6 text-center text-[12px] text-slate-400">No unsent bookings. All caught up.</p>
                       : pData.events.map(ev => (
                         <div key={ev.booking_id} className="px-4 py-3 flex items-start gap-3">
                           <span className={cn("mt-0.5 flex-shrink-0 h-2 w-2 rounded-full",
@@ -489,7 +489,7 @@ export default function ApiAdminView() {
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.1)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">Never</span>
                     </span>
                     <div className="flex items-center justify-end gap-1.5">
-                      <button onClick={() => rotateKey(key.id, key.name)} title="Rotate — generates a new key" className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 transition-colors">
+                      <button onClick={() => rotateKey(key.id, key.name)} title="Rotate key" className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 transition-colors">
                         <RotateCcw size={14} />
                       </button>
                       <button onClick={() => toggleActive(key.id, key.is_active)} title={key.is_active ? "Disable" : "Enable"} className="p-1.5 rounded-lg text-slate-400 hover:text-[#2f66e5] transition-colors">

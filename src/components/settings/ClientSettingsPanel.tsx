@@ -414,7 +414,7 @@ function PropertyFilterField({ clientId, savedPropertyIds }: { clientId: string;
       </div>
 
       {allProps.length === 0 ? (
-        <p className="text-[12px] text-slate-400">No properties found — connect your PMS first.</p>
+        <p className="text-[12px] text-slate-400">No properties found. Connect your PMS first.</p>
       ) : (
         <>
           <div className="flex gap-3 text-[11px] font-semibold">
@@ -939,7 +939,7 @@ function MetaTab({ clientId }: { clientId: string }) {
                         {/* Campaign breakdown */}
                         {capiResults.campaigns.length > 0 ? (
                           <div>
-                            <p className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Campaigns — last 30 days</p>
+                            <p className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Campaigns, last 30 days</p>
                             <div className="divide-y divide-[var(--border)]">
                               {capiResults.campaigns.map((c) => (
                                 <div key={c.campaign_name} className="grid grid-cols-[1fr_64px_64px_72px] items-center px-4 py-2.5 text-[12px]">
@@ -1095,7 +1095,7 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
                     const res = await fetch(`/api/v1/clients/${clientId}/ghl/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
                     const text = await res.text();
                     let j: { error?: string; synced?: { contacts: number }; message?: string; partial?: boolean } = {};
-                    try { j = JSON.parse(text); } catch { throw new Error(res.ok ? "Sync timed out — try again" : "Sync failed"); }
+                    try { j = JSON.parse(text); } catch { throw new Error(res.ok ? "Sync timed out. Try again." : "Sync failed"); }
                     if (!res.ok) throw new Error(j.error ?? "Sync failed");
                     setGhlSyncResult(`✓ ${j.message ?? `${j.synced?.contacts ?? 0} contacts synced`}`);
                   } catch (e) { setGhlSyncResult(`Error: ${e instanceof Error ? e.message : "Sync failed"}`); }
@@ -1604,7 +1604,7 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
       .then((j) => {
         if (j.error) { setErr(`Sheet error: ${j.error}`); return; }
         const clients: string[] = [...new Set<string>((j.rows ?? []).map((r: { client: string }) => r.client))].sort() as string[];
-        if (clients.length === 0) setErr("No clients found in sheet — check the API route.");
+        if (clients.length === 0) setErr("No clients found in sheet. Check the API route.");
         setSheetClients(clients);
       })
       .catch((e) => setErr(`Failed to load: ${e.message}`))

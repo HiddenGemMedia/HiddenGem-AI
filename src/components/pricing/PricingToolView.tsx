@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import SyncBadge from "@/components/ui/SyncBadge";
 
 type WindowKey = "30" | "60" | "90";
 
@@ -75,6 +76,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
   const [properties, setProperties] = useState<PropertyData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
 
   const [activeWindow, setActiveWindow] = useState<WindowKey>("30");
   const [filterState, setFilterState] = useState<"ALL" | "HIGH" | "LOW">("ALL");
@@ -93,6 +95,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
       .then((j) => {
         if (!j || j.error) throw new Error(j?.error ?? "Failed to load");
         setProperties(j.properties ?? []);
+        if (j.lastSyncedAt) setLastSyncedAt(j.lastSyncedAt);
       })
       .catch((e) => { if (e.name !== "AbortError") setError(e.message); })
       .finally(() => setLoading(false));
@@ -163,10 +166,13 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
 
         {/* Header */}
         <section className="pt-4 pb-2">
-          <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
-            Revenue Intelligence
-          </h1>
-          <p className="mt-1 text-[13px] text-slate-500">Upcoming occupancy &amp; projected revenue over the next 30, 60, and 90 days.</p>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+              Revenue Intelligence
+            </h1>
+            <SyncBadge lastSyncedAt={lastSyncedAt} />
+          </div>
+          <p className="mt-1 text-[13px] text-slate-600">Upcoming occupancy and projected revenue over the next 30, 60, and 90 days.</p>
         </section>
 
         {/* Summary + window tabs */}
@@ -175,7 +181,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
             {/* Stats */}
             <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0 sm:gap-3">
               {[
-                { label: "Properties", value: String(properties.length), tone: "text-slate-900" },
+                { label: filterState === "ALL" ? "Properties" : `${visibleProperties.length} of ${properties.length}`, value: filterState === "ALL" ? String(properties.length) : "Filtered", tone: "text-slate-900" },
                 { label: "Avg Occupancy", value: pct(avgOccupancy), tone: "text-[#10b981]" },
                 { label: "Revenue", value: $n(summary.totalRevenue), tone: "text-[#2f66e5]" },
               ].map((item) => (
@@ -229,7 +235,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
           </div>
 
           <div className="mt-4 flex flex-col gap-2">
-            {properties.map((p) => (
+            {visibleProperties.map((p) => (
               <div key={p.id} className="flex flex-col gap-1.5 sm:grid sm:grid-cols-[minmax(0,200px)_1fr] sm:items-center sm:gap-3">
                 <div className="truncate text-[12px] font-semibold text-slate-700" title={p.name}>{p.name}</div>
                 <div className="grid grid-cols-3 gap-1.5">

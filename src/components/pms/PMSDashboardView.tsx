@@ -450,7 +450,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "0 clamp(16px, 4vw, 36px)", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink }}>
           <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 13, fontWeight: 700 }}>✦</div>
-          StayMetrics{clientName ? ` — ${clientName}` : ""}
+          StayMetrics{clientName ? ` · ${clientName}` : ""}
         </div>
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <div onClick={triggerSync}
@@ -603,7 +603,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </>
             ) : (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
-                No booking revenue data — sync your PMS first
+                No booking revenue data. Sync your PMS first.
               </div>
             )}
           </div>
@@ -636,7 +636,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </>
             ) : (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
-                No stay data — sync your PMS first
+                No stay data. Sync your PMS first.
               </div>
             )}
           </div>
@@ -671,7 +671,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </div>
             ) : (
               <div style={{ fontSize: 12, color: C.muted, padding: "20px 0" }}>
-                Lead time data not available — booking creation dates not found in PMS data
+                Lead time data not available. Booking creation dates not found in PMS data.
               </div>
             )}
           </div>
@@ -698,14 +698,14 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </>
             ) : (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
-                No ADR data — sync your PMS first
+                No ADR data. Sync your PMS first.
               </div>
             )}
           </div>
         </div>
 
         {/* ── CALENDAR ── */}
-        <SectionRail num="03" title={isAllProperties ? "Availability & Pricing Calendar" : `Availability — ${selectedProperty?.name ?? "Property"}`}/>
+        <SectionRail num="03" title={isAllProperties ? "Availability & Pricing Calendar" : `Availability: ${selectedProperty?.name ?? "Property"}`}/>
         <div style={{ ...card, marginBottom: 20 }}>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 22, flexWrap: "wrap" }}>
             <div>
