@@ -18,7 +18,8 @@ export async function GET(req: NextRequest) {
     .from("pms_bookings")
     .select("external_id, total_revenue, status, check_in, raw_data")
     .eq("tenant_id", tenantId)
-    .not("status", "in", "(cancelled,canceled,inquiry,declined)")
+    .eq("status", "confirmed")
+    .gt("check_in", "2025-01-01")
     .order("check_in", { ascending: false })
     .limit(1);
 
