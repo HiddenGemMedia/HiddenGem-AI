@@ -179,6 +179,25 @@ export async function GET(
         }
       }
 
+      // Fallback: if PMS doesn't store booking creation dates in raw_data,
+      // show arrival-window distribution — how far ahead upcoming bookings check in.
+      // Equally useful for campaign timing decisions.
+      if (!hasLeadData) {
+        const todayMs = Date.now();
+        for (const b of bookings) {
+          if (!b.check_in) continue;
+          const checkInMs = new Date(String(b.check_in) + "T00:00:00Z").getTime();
+          if (checkInMs <= todayMs) continue;
+          const daysAhead = Math.round((checkInMs - todayMs) / 86400000);
+          if (daysAhead <= 7)       leadBuckets[0]++;
+          else if (daysAhead <= 21) leadBuckets[1]++;
+          else if (daysAhead <= 45) leadBuckets[2]++;
+          else if (daysAhead <= 90) leadBuckets[3]++;
+          else                      leadBuckets[4]++;
+        }
+        hasLeadData = leadBuckets.some(v => v > 0);
+      }
+
       const totalLead = Math.max(leadBuckets.reduce((a, b) => a + b, 0), 1);
       const leadDistribution = [
         { label: "0–7 days (last-minute)", pct: Math.round(leadBuckets[0] / totalLead * 100) },
@@ -188,11 +207,20 @@ export async function GET(
         { label: "90+ days (early bird)",  pct: Math.round(leadBuckets[4] / totalLead * 100) },
       ];
 
+      // leadMode: 'creation' = actual lead time from booking date, 'arrival' = days until check-in (fallback)
+      const leadMode = hasLeadData && leadBuckets.some(v => v > 0)
+        ? (leadSample?.some(b => {
+            const raw = b.raw_data as Record<string, unknown> | null;
+            return raw && (raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at);
+          }) ? "creation" : "arrival")
+        : "arrival";
+
       return NextResponse.json({
         revenueByMonth,
         stayDistribution,
         leadDistribution,
         hasLeadData,
+        leadMode,
         bookingCount: bookings.length,
       });
     } catch (err) {

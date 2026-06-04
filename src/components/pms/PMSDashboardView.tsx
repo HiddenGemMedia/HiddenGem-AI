@@ -228,6 +228,7 @@ type AnalyticsData = {
   stayDistribution: Array<{ label: string; pct: number }>;
   leadDistribution: Array<{ label: string; pct: number }>;
   hasLeadData: boolean;
+  leadMode?: "creation" | "arrival";
   bookingCount: number;
 };
 
@@ -644,7 +645,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Booking Lead Time</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>When guests book before arrival</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
+                  {analytics?.leadMode === "arrival" ? "Days until check-in for upcoming bookings" : "When guests book before arrival"}
+                </div>
               </div>
               <Badge color="#b45309" bg={C.amberBg}>Key for campaigns</Badge>
             </div>
