@@ -29,7 +29,8 @@ export async function PUT(
   const db = getServiceClient();
   const { data, error } = await db
     .from("tenants")
-    .update(updates)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .update(updates as any)
     .eq("id", id)
     .select("id, name, slug, system_prompt, is_active, created_at, account_manager, marketing_assistant, email_sheet_client, performance_sheet_gid")
     .single();
