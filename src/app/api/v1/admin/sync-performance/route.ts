@@ -222,6 +222,17 @@ export async function POST(req: NextRequest) {
         }
       }
 
+      // Deduplicate by month_date — keep the last row if the sheet has duplicate months
+      const deduped = Object.values(
+        upsertRows.reduce((acc, r) => { acc[r.month_date] = r; return acc; }, {} as Record<string, typeof upsertRows[0]>)
+      );
+
+      if (deduped.length > 0) {
+        // Replace upsertRows reference with deduplicated data
+        upsertRows.length = 0;
+        upsertRows.push(...deduped);
+      }
+
       if (upsertRows.length > 0) {
         const { error: upsertErr } = await db
           .from("monthly_performance")
