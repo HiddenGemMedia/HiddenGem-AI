@@ -11,7 +11,6 @@ const STATUS_MAP: Record<string, string> = {
   BLOCKED: "blocked",
 };
 
-// Statuses worth fetching individual detail for (have revenue, not blocked/inquiry)
 const REVENUE_STATUSES = new Set(["BOOKED", "CHECKED_IN", "CHECKED_OUT"]);
 
 export class HostfullyAdapter implements PMSAdapter {
@@ -24,6 +23,25 @@ export class HostfullyAdapter implements PMSAdapter {
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
     const res = await fetch(url.toString(), {
       headers: { "X-HOSTFULLY-APIKEY": this.credentials.api_key, Accept: "application/json" },
+    });
+    if (!res.ok) {
+      const text = await res.text().catch(() => "");
+      throw new Error(`Hostfully API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
+    }
+    return res.json();
+  }
+
+  private async post<T>(path: string, body: Record<string, unknown>): Promise<T> {
+    const url = new URL(`${BASE_URL}${path}`);
+    url.searchParams.set("agencyUid", this.credentials.agency_uid);
+    const res = await fetch(url.toString(), {
+      method: "POST",
+      headers: {
+        "X-HOSTFULLY-APIKEY": this.credentials.api_key,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify(body),
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
@@ -48,12 +66,12 @@ export class HostfullyAdapter implements PMSAdapter {
     return all;
   }
 
-  /** Extract revenue from any object that might have pricing fields */
   private extractRevenue(obj: Record<string, unknown>): number {
     return (
       Number(obj.totalGuestPayment) ||
       Number(obj.totalPrice)        ||
       Number(obj.total)             ||
+      Number(obj.totalAmount)       ||
       Number(obj.ownerPayment)      ||
       Number(obj.price)             ||
       Number(obj.amount)            ||
@@ -61,20 +79,31 @@ export class HostfullyAdapter implements PMSAdapter {
     );
   }
 
-  /** Fetch individual lead details — the single-lead endpoint often has pricing fields missing from list */
-  private async fetchLeadDetail(uid: string): Promise<Record<string, unknown> | null> {
+  /**
+   * POST /quotes calculates what a stay would cost given property + dates + guests.
+   * This is the only Hostfully endpoint that reliably returns pricing data.
+   * For historical bookings the rate may differ from what was actually charged if
+   * pricing rules changed, but it's far better than $0.
+   */
+  private async calculateQuote(lead: Record<string, unknown>): Promise<number> {
+    const propertyUid = String(lead.propertyUid ?? lead.propertyId ?? "");
+    const checkIn  = String(lead.checkInLocalDateTime  ?? lead.checkInDate  ?? "").slice(0, 10);
+    const checkOut = String(lead.checkOutLocalDateTime ?? lead.checkOutDate ?? "").slice(0, 10);
+    const guests   = Math.max(1, Number(lead.numberOfGuests ?? lead.guestCount ?? 2));
+    if (!propertyUid || !checkIn || !checkOut) return 0;
     try {
-      // Try /leads/{uid} first
-      const data = await this.get<Record<string, unknown>>(`/leads/${uid}`);
-      if (data && typeof data === "object") return data;
-    } catch { /* fall through */ }
-    try {
-      // Some versions nest under "lead" key
-      const data = await this.get<Record<string, unknown>>(`/leads/${uid}`);
-      const nested = data?.lead as Record<string, unknown>;
-      if (nested) return nested;
-    } catch { /* ignore */ }
-    return null;
+      const data = await this.post<Record<string, unknown>>("/quotes", {
+        propertyUid,
+        checkInLocalDateTime:  checkIn,
+        checkOutLocalDateTime: checkOut,
+        adultsCount: guests,
+      });
+      return this.extractRevenue(data) ||
+        this.extractRevenue((data.quote   as Record<string, unknown>) ?? {}) ||
+        this.extractRevenue((data.pricing as Record<string, unknown>) ?? {});
+    } catch {
+      return 0;
+    }
   }
 
   async testConnection() {
@@ -115,10 +144,10 @@ export class HostfullyAdapter implements PMSAdapter {
       : new Date(Date.now() - 2 * 365 * 86400000).toISOString().split("T")[0];
     const toDate = new Date(Date.now() + 3 * 365 * 86400000).toISOString().split("T")[0];
 
-    // Step 1: Fetch all leads (no pricing in list response)
+    // Step 1: Fetch all leads — no pricing fields in list response
     const results = await this.getAll<unknown>("/leads", "leads", { fromDate, toDate });
 
-    // Step 2: Try bulk quote/order endpoints first (cheaper than per-lead fetches)
+    // Step 2: Try bulk quote/order list endpoints (fast, O(1) requests)
     const bulkEndpoints = [
       { path: "/priceQuotes", key: "priceQuotes" },
       { path: "/quotes",      key: "quotes"       },
@@ -134,25 +163,24 @@ export class HostfullyAdapter implements PMSAdapter {
             const quote = q as Record<string, unknown>;
             const leadUid = String(
               quote.leadUid ?? quote.lead_uid ?? quote.bookingUid ??
-              quote.reservationUid ?? quote.orderId ?? ""
+              quote.reservationUid ?? ""
             );
             if (!leadUid) continue;
             const amount = this.extractRevenue(quote);
             if (amount > (priceByLead.get(leadUid) ?? 0)) priceByLead.set(leadUid, amount);
           }
-          if (priceByLead.size > 0) break; // found pricing, stop trying
+          if (priceByLead.size > 0) break;
         }
       } catch { /* try next */ }
     }
 
-    // Step 3: If bulk endpoints gave no pricing, fetch individual confirmed lead details
-    // The single-lead endpoint (/leads/{uid}) returns more fields than the list endpoint
+    // Step 3: No bulk pricing found — use POST /quotes to calculate per confirmed booking.
+    // Batch at 5 concurrent to respect Hostfully rate limits.
     if (priceByLead.size === 0) {
       const confirmedLeads = results
         .map((r) => r as Record<string, unknown>)
         .filter((l) => REVENUE_STATUSES.has(String(l.status ?? "")));
 
-      // Batch with concurrency limit to avoid rate-limiting
       const CONCURRENCY = 5;
       for (let i = 0; i < confirmedLeads.length; i += CONCURRENCY) {
         const batch = confirmedLeads.slice(i, i + CONCURRENCY);
@@ -160,19 +188,12 @@ export class HostfullyAdapter implements PMSAdapter {
           batch.map(async (lead) => {
             const uid = String(lead.uid ?? lead.id ?? "");
             if (!uid) return;
-            const detail = await this.fetchLeadDetail(uid);
-            if (!detail) return;
-            // Detail might have pricing OR a nested quote/financial object
-            const amount =
-              this.extractRevenue(detail) ||
-              this.extractRevenue((detail.quote as Record<string, unknown>) ?? {}) ||
-              this.extractRevenue((detail.financial as Record<string, unknown>) ?? {}) ||
-              this.extractRevenue((detail.pricing as Record<string, unknown>) ?? {});
+            const amount = await this.calculateQuote(lead);
             if (amount > 0) priceByLead.set(uid, amount);
           })
         );
         if (i + CONCURRENCY < confirmedLeads.length) {
-          await new Promise((r) => setTimeout(r, 200));
+          await new Promise((r) => setTimeout(r, 250));
         }
       }
     }
