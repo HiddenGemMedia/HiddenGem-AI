@@ -95,8 +95,8 @@ export class HostfullyAdapter implements PMSAdapter {
       const data = await this.post<Record<string, unknown>>("/quotes", {
         agencyUid: this.credentials.agency_uid,
         propertyUid,
-        checkInLocalDateTime:  checkIn,
-        checkOutLocalDateTime: checkOut,
+        checkInDate:  checkIn,
+        checkOutDate: checkOut,
         guests,
       });
       return this.extractRevenue(data) ||

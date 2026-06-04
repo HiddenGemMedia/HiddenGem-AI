@@ -58,8 +58,8 @@ export async function GET(req: NextRequest) {
     body: JSON.stringify({
       agencyUid: creds.agency_uid,
       propertyUid,
-      checkInLocalDateTime: checkIn,
-      checkOutLocalDateTime: checkOut,
+      checkInDate: checkIn,
+      checkOutDate: checkOut,
       guests,
     }),
   });
