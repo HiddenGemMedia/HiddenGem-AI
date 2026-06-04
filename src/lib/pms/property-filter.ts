@@ -1,42 +1,61 @@
 import { SupabaseClient } from "@supabase/supabase-js";
 
 /**
- * Resolve the list of pms_property IDs to include for a tenant.
+ * Resolve which pms_property IDs to include for a tenant.
  *
  * Priority:
  *  1. pms_included_property_ids (explicit selection) — most precise
  *  2. pms_property_filter text keyword (legacy fuzzy match)
  *  3. null → no filter, show all properties
  *
- * Returns null when all properties should be included (no filter active).
+ * Module-level cache keyed by tenantId with a 5-minute TTL so that
+ * the same Netlify function instance doesn't repeat this lookup on
+ * every request — eliminating the extra round-trip that was slowing
+ * down every dashboard API call.
  */
+
+type CacheEntry = { ids: string[] | null; expires: number };
+const _cache = new Map<string, CacheEntry>();
+const TTL_MS = 5 * 60 * 1000; // 5 minutes
+
+export function invalidatePropertyCache(tenantId: string) {
+  _cache.delete(tenantId);
+}
+
 export async function resolvePropertyIds(
   db: SupabaseClient,
   tenantId: string
 ): Promise<string[] | null> {
+  // Return cached result if still fresh
+  const cached = _cache.get(tenantId);
+  if (cached && cached.expires > Date.now()) return cached.ids;
+
   const { data: tenant } = await db
     .from("tenants")
     .select("pms_included_property_ids, pms_property_filter")
     .eq("id", tenantId)
     .maybeSingle();
 
-  if (!tenant) return null;
+  let result: string[] | null = null;
 
-  // Explicit property selection takes priority
-  const ids = tenant.pms_included_property_ids as string[] | null;
-  if (ids && ids.length > 0) return ids;
-
-  // Legacy keyword filter
-  const nameFilter = tenant.pms_property_filter as string | null;
-  if (nameFilter) {
-    const { data: props } = await db
-      .from("pms_properties")
-      .select("id")
-      .eq("tenant_id", tenantId)
-      .ilike("name", `%${nameFilter}%`);
-    const filtered = (props ?? []).map((p: { id: string }) => p.id);
-    return filtered.length > 0 ? filtered : null;
+  if (tenant) {
+    const ids = tenant.pms_included_property_ids as string[] | null;
+    if (ids && ids.length > 0) {
+      result = ids;
+    } else {
+      const nameFilter = tenant.pms_property_filter as string | null;
+      if (nameFilter) {
+        const { data: props } = await db
+          .from("pms_properties")
+          .select("id")
+          .eq("tenant_id", tenantId)
+          .ilike("name", `%${nameFilter}%`);
+        const filtered = (props ?? []).map((p: { id: string }) => p.id);
+        result = filtered.length > 0 ? filtered : null;
+      }
+    }
   }
 
-  return null; // no filter — show everything
+  _cache.set(tenantId, { ids: result, expires: Date.now() + TTL_MS });
+  return result;
 }

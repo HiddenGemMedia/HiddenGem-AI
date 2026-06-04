@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { invalidatePropertyCache } from "@/lib/pms/property-filter";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -36,6 +37,10 @@ export async function PUT(
     .single();
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  // Invalidate property filter cache so the next request picks up the new selection immediately
+  if (pms_included_property_ids !== undefined || pms_property_filter !== undefined) {
+    invalidatePropertyCache(id);
+  }
   return NextResponse.json({ client: data });
 }
 

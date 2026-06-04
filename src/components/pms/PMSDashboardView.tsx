@@ -267,32 +267,36 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
 
-  // Effect 1: occupancy + sync time
+  // Single effect: fire all three data fetches in parallel on load
   useEffect(() => {
     if (!clientId) return;
     const ac = new AbortController();
     const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
+
+    // Fire pricing, PMS connection, and analytics all at once
+    const propParam = selectedPropertyId !== "all" ? `&property_id=${selectedPropertyId}` : "";
     Promise.all([
       fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => ({})),
       fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => ({})),
-    ]).then(([priceJson, pmsData]) => {
+      fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics${propParam}`, h).then(r => r.json()).catch(() => null),
+    ]).then(([priceJson, pmsData, analyticsJson]) => {
       if (Array.isArray(priceJson.properties) && priceJson.properties.length > 0) {
         setLiveProps(priceJson.properties);
-        // Auto-select first property so calendar + pricing strip populate immediately
         setSelectedPropertyId((cur) => cur === "all" ? priceJson.properties[0].id : cur);
       }
       if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
+      if (Array.isArray(analyticsJson?.revenueByMonth)) setAnalytics(analyticsJson);
     }).catch(() => {});
     return () => ac.abort();
-  }, [clientId]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [clientId]); // runs once on load; analytics refetches separately when property changes
 
-  // Effect 2: analytics charts — refetches when property changes so every chart is property-specific
+  // Re-fetch analytics when property changes (separate effect so it doesn't re-run pricing/pms)
   useEffect(() => {
-    if (!clientId) return;
+    if (!clientId || selectedPropertyId === "all") return;
     let cancelled = false;
     const ac = new AbortController();
-    const propParam = selectedPropertyId !== "all" ? `&property_id=${selectedPropertyId}` : "";
-    fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics${propParam}`, {
+    fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics&property_id=${selectedPropertyId}`, {
       headers: { "X-Dashboard-Session": "1" },
       signal: ac.signal,
     })
