@@ -364,7 +364,7 @@ function PropertyFilterField({ clientId }: { clientId: string }) {
         setSelected(new Set(props.map((p: { id: string }) => p.id)));
       }
       setInitialised(true);
-    }).catch(() => setInitialised(true));
+    }).catch((e) => { console.error("[PropertyFilter]", e); setInitialised(true); });
   }, [clientId]);
 
   function toggle(id: string) {
@@ -391,7 +391,14 @@ function PropertyFilterField({ clientId }: { clientId: string }) {
     setSaving(false);
   }
 
-  if (!initialised) return <div className="pt-3 mt-2 border-t border-[var(--border)]"><Loader2 size={14} className="animate-spin text-[var(--brand)]" /></div>;
+  if (!initialised) return (
+    <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-2">
+      <label className={lbl}>Included Properties</label>
+      <div className="flex items-center gap-2 text-[12px] text-slate-400">
+        <Loader2 size={12} className="animate-spin text-[var(--brand)]" /> Loading properties…
+      </div>
+    </div>
+  );
 
   return (
     <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-3">
