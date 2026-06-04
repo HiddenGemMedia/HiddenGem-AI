@@ -156,7 +156,18 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const upsertRows: Array<Record<string, unknown>> = [];
+      type UpsertRow = {
+        tenant_id: string; month_date: string;
+        ly_total_booking_revenue: number | null; ly_direct_booking_revenue: number | null; ly_direct_booking_split_pct: number | null;
+        total_booking_revenue: number | null; direct_booking_revenue: number | null; direct_booking_split_pct: number | null;
+        website_traffic: number | null; ad_spend: number | null;
+        cost_per_follower: number | null; cost_per_lead: number | null; cost_per_booking: number | null;
+        new_leads: number | null; ttl_leads: number | null; lead_growth_pct: number | null;
+        ig_followers: number | null; fb_followers: number | null; tiktok_followers: number | null; ttl_followers: number | null; follower_growth_pct: number | null;
+        ig_views: number | null; fb_views: number | null; tiktok_views: number | null; total_views: number | null; total_view_growth: number | null;
+        notes: string | null; synced_at: string;
+      };
+      const upsertRows: UpsertRow[] = [];
       const skipped: string[] = [];
       for (const row of rows) {
         if (!row.c || row.c.length < 5) { skipped.push("short-row"); continue; }
