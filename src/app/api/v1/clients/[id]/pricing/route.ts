@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -87,9 +88,7 @@ export async function GET(
   const { id } = await params;
   const db = getServiceClient();
 
-  // Check for a property name filter (e.g. Paradise Pointe uses "AL (PP)" to exclude other-site listings)
-  const { data: tenant } = await db.from("tenants").select("pms_property_filter").eq("id", id).maybeSingle();
-  const nameFilter = tenant?.pms_property_filter ?? null;
+  const includedIds = await resolvePropertyIds(db, id);
 
   const [{ data: properties, error: propErr }, { data: bookings }] = await Promise.all([
     db
@@ -97,8 +96,8 @@ export async function GET(
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", id)
       .order("name", { ascending: true })
-      .then(r => nameFilter
-        ? { ...r, data: (r.data ?? []).filter(p => p.name?.toLowerCase().includes(nameFilter.toLowerCase())) }
+      .then(r => includedIds
+        ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) }
         : r),
     // Forward-looking: get bookings with check_in in the next 90 days
     // Also include bookings already checked-in (check_in <= today, check_out > today)

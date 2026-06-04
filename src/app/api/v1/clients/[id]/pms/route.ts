@@ -3,6 +3,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { encryptCredentials } from "@/lib/crypto/credentials";
 import { createPMSAdapter } from "@/lib/pms/factory";
 import type { PMSProvider } from "@/lib/pms/adapter";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 export const maxDuration = 30;
 
@@ -55,29 +56,16 @@ export async function GET(
         };
       });
 
-      // Apply the same pms_property_filter used by the pricing/calendar routes
-      const { data: tenant } = await db
-        .from("tenants")
-        .select("pms_property_filter")
-        .eq("id", id)
-        .maybeSingle();
-      const nameFilter = tenant?.pms_property_filter ?? null;
-
-      // Optional single-property filter (when a specific listing is selected)
+      // Optional single-property filter (when a specific listing is selected in the UI)
       const singlePropertyId = req.nextUrl.searchParams.get("property_id");
 
-      // Get filtered property IDs — either a single property or the name-filtered set
+      // Resolve property filter: single property > explicit selection > keyword filter > all
       let propertyIds: string[] | null = null;
       if (singlePropertyId) {
         propertyIds = [singlePropertyId];
-      } else if (nameFilter) {
-        const { data: props } = await db
-          .from("pms_properties")
-          .select("id")
-          .eq("tenant_id", id)
-          .ilike("name", `%${nameFilter}%`);
-        propertyIds = (props ?? []).map(p => p.id);
-        if (propertyIds.length === 0) return NextResponse.json({ ...empty, bookingCount: 0 });
+      } else {
+        propertyIds = await resolvePropertyIds(db, id);
+        if (propertyIds?.length === 0) return NextResponse.json({ ...empty, bookingCount: 0 });
       }
 
       let query = db

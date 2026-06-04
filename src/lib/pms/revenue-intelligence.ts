@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "./property-filter";
 
 export type WindowData = {
   bookedNights: number;
@@ -64,12 +65,7 @@ function monthShort(key: string) {
 export async function getRevenueIntelligence(tenantId: string): Promise<RevenueIntelligenceResult> {
   const db = getServiceClient();
 
-  const { data: tenant } = await db
-    .from("tenants")
-    .select("pms_property_filter")
-    .eq("id", tenantId)
-    .maybeSingle();
-  const nameFilter = tenant?.pms_property_filter ?? null;
+  const includedIds = await resolvePropertyIds(db, tenantId);
 
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
@@ -83,8 +79,8 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", tenantId)
       .order("name", { ascending: true })
-      .then(r => nameFilter
-        ? { ...r, data: (r.data ?? []).filter((p: { name: string | null }) => p.name?.toLowerCase().includes(nameFilter.toLowerCase())) }
+      .then(r => includedIds
+        ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) }
         : r),
     db.from("pms_bookings")
       .select("property_id, check_in, check_out, total_revenue, status, guests")

@@ -332,48 +332,95 @@ function credFields(p: PmsProvider): { key: string; label: string; type?: string
 }
 
 function PropertyFilterField({ clientId }: { clientId: string }) {
-  const [filter, setFilter] = useState("");
+  const [allProps, setAllProps] = useState<{ id: string; name: string }[]>([]);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
+  const [initialised, setInitialised] = useState(false);
   const [saving, setSaving] = useState(false);
   const [ok, setOk] = useState(false);
 
   useEffect(() => {
-    fetch(`/api/v1/clients/${clientId}`, { headers: { "X-Dashboard-Session": "1" } })
-      .then(r => r.json())
-      .then(j => setFilter(j.client?.pms_property_filter ?? ""))
-      .catch(() => {});
+    Promise.all([
+      fetch(`/api/v1/clients/${clientId}`, { headers: { "X-Dashboard-Session": "1" } }).then(r => r.json()),
+      fetch(`/api/v1/clients/${clientId}/pms/properties`, { headers: { "X-Dashboard-Session": "1" } }).then(r => r.json()).catch(() => ({ properties: [] })),
+    ]).then(([clientJson, propsJson]) => {
+      const props: { id: string; name: string }[] = propsJson.properties ?? [];
+      setAllProps(props);
+      const savedIds: string[] | null = clientJson.client?.pms_included_property_ids ?? null;
+      if (savedIds && savedIds.length > 0) {
+        setSelected(new Set(savedIds));
+      } else {
+        // Default: all selected
+        setSelected(new Set(props.map((p: { id: string }) => p.id)));
+      }
+      setInitialised(true);
+    }).catch(() => setInitialised(true));
   }, [clientId]);
+
+  function toggle(id: string) {
+    setSelected(prev => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id); else next.add(id);
+      return next;
+    });
+  }
+
+  function selectAll() { setSelected(new Set(allProps.map(p => p.id))); }
+  function selectNone() { setSelected(new Set()); }
 
   async function save() {
     setSaving(true);
+    const allSelected = selected.size === allProps.length;
+    const ids = allSelected ? null : Array.from(selected); // null = show all
     const r = await fetch(`/api/v1/clients/${clientId}`, {
       method: "PUT",
       headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
-      body: JSON.stringify({ pms_property_filter: filter.trim() || null }),
+      body: JSON.stringify({ pms_included_property_ids: ids }),
     });
     if (r.ok) { setOk(true); setTimeout(() => setOk(false), 2000); }
     setSaving(false);
   }
 
+  if (!initialised) return <div className="pt-3 mt-2 border-t border-[var(--border)]"><Loader2 size={14} className="animate-spin text-[var(--brand)]" /></div>;
+
   return (
-    <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-2">
-      <div>
-        <label className={lbl}>Property name filter</label>
-        <p className="text-[11px] text-slate-400 mb-1.5 leading-relaxed">
-          If your PMS pulls from multiple websites, enter a keyword that all your properties share (e.g. <code className="font-mono">AL (PP)</code> for Paradise Pointe). Only matching properties will show in the dashboard.
-        </p>
-      </div>
-      <div className="flex items-center gap-2">
-        <input
-          value={filter}
-          onChange={e => setFilter(e.target.value)}
-          placeholder="Leave blank to show all properties"
-          className={cn(field, "flex-1")}
-        />
-        <button onClick={save} disabled={saving} className={cn(btn, "text-[12px] flex-shrink-0")}>
-          {saving ? <Loader2 size={12} className="animate-spin" /> : ok ? <Check size={12} strokeWidth={2.5} /> : <Check size={12} strokeWidth={2.5} />}
+    <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-3">
+      <div className="flex items-start justify-between gap-2">
+        <div>
+          <label className={lbl}>Included Properties</label>
+          <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
+            Select which properties show across all dashboard sections. Leave all checked to show everything.
+          </p>
+        </div>
+        <button onClick={save} disabled={saving} className={cn(btn, "text-[12px] flex-shrink-0 mt-0.5")}>
+          {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
           {ok ? "Saved!" : "Save"}
         </button>
       </div>
+
+      {allProps.length === 0 ? (
+        <p className="text-[12px] text-slate-400">No properties found — connect your PMS first.</p>
+      ) : (
+        <>
+          <div className="flex gap-3 text-[11px] font-semibold">
+            <button onClick={selectAll} className="text-[var(--brand)] hover:underline">Select all</button>
+            <button onClick={selectNone} className="text-slate-400 hover:underline">Deselect all</button>
+            <span className="text-slate-400 ml-auto">{selected.size} of {allProps.length} selected</span>
+          </div>
+          <div className="max-h-[240px] overflow-y-auto space-y-1 rounded-xl border border-[var(--border)] p-2 bg-white">
+            {allProps.map(p => (
+              <label key={p.id} className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer hover:bg-slate-50 transition-colors">
+                <input
+                  type="checkbox"
+                  checked={selected.has(p.id)}
+                  onChange={() => toggle(p.id)}
+                  className="h-3.5 w-3.5 rounded border-slate-300 text-[var(--brand)] accent-[var(--brand)]"
+                />
+                <span className="text-[12px] text-slate-800 truncate">{p.name}</span>
+              </label>
+            ))}
+          </div>
+        </>
+      )}
     </div>
   );
 }
