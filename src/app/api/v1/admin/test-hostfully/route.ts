@@ -56,6 +56,7 @@ export async function GET(req: NextRequest) {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({
+      agencyUid: creds.agency_uid,
       propertyUid,
       checkInLocalDateTime: checkIn,
       checkOutLocalDateTime: checkOut,

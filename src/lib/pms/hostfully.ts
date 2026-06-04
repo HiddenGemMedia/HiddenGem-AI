@@ -93,6 +93,7 @@ export class HostfullyAdapter implements PMSAdapter {
     if (!propertyUid || !checkIn || !checkOut) return 0;
     try {
       const data = await this.post<Record<string, unknown>>("/quotes", {
+        agencyUid: this.credentials.agency_uid,
         propertyUid,
         checkInLocalDateTime:  checkIn,
         checkOutLocalDateTime: checkOut,
