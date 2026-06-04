@@ -580,16 +580,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   // displaySummary: what the top stat cards show — changes with breakdown + selectedMonth
   const displaySummary = useMemo(() => {
-    // Specific month selected → always show that month
-    if (selectedMonth !== "All") return { months: viewMonths, label: latestMonth?.monthLong ?? "" };
-    // Month over Month → last 2 months aggregate
+    // Specific month selected → show only that month
+    if (selectedMonth !== "All") return { months: viewMonths, label: latestMonth?.monthLong ?? "", mode: "single" as const };
+    // Month over Month → ONLY the latest month (numbers change vs 3MC which shows aggregate)
     if (breakdown === "Month over Month") {
-      const months = recentMonths.slice(-2);
-      return { months, label: months.length === 2 ? `${months[0].monthShort} – ${months[1].monthShort}` : months[0]?.monthLong ?? "" };
+      const months = latestMonth ? [latestMonth] : recentMonths.slice(-1);
+      return { months, label: months[0]?.monthLong ?? "", mode: "mom" as const };
     }
-    // 3 Months Comparison → last 3 months aggregate
+    // 3 Months Comparison → aggregate of up to last 3 months
     const months = recentMonths.slice(-3);
-    return { months, label: months.length > 0 ? `${months[0].monthShort} – ${months[months.length - 1].monthShort}` : "" };
+    return { months, label: months.length > 0 ? `${months[0].monthShort} – ${months[months.length - 1].monthShort}` : "", mode: "3mc" as const };
   }, [selectedMonth, breakdown, viewMonths, recentMonths, latestMonth]);
 
   const displaySpend  = displaySummary.months.reduce((s, m) => s + m.spend, 0);
@@ -602,14 +602,19 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const displayCostPerBooking = displayBookings > 0 ? displaySpend / displayBookings : null;
   const displayCpbPct = displayCostPerBooking && displayRev > 0 ? (displayCostPerBooking / (displayRev / Math.max(displayBookings, 1))) * 100 : 0;
 
-  // MoM delta for Ad Spend (only meaningful in Month over Month mode with 2+ months)
-  const momSpendDelta = (breakdown === "Month over Month" && selectedMonth === "All" && recentMonths.length >= 2)
-    ? (() => {
-        const cur = recentMonths[recentMonths.length - 1]?.spend ?? 0;
-        const prv = recentMonths[recentMonths.length - 2]?.spend ?? 0;
-        return prv > 0 ? Math.round(((cur - prv) / prv) * 100) : null;
-      })()
-    : null;
+  // MoM deltas — shown on every card in Month over Month mode
+  const isMom = breakdown === "Month over Month" && selectedMonth === "All" && recentMonths.length >= 2;
+  const curM  = recentMonths[recentMonths.length - 1];
+  const prvM  = recentMonths[recentMonths.length - 2];
+  function momDelta(cur: number, prv: number): string | null {
+    if (!isMom || prv <= 0) return null;
+    const pct = Math.round(((cur - prv) / prv) * 100);
+    return `${pct > 0 ? "+" : ""}${pct}% vs ${prvM?.monthShort ?? "prior"}`;
+  }
+  const momSpendDelta   = curM && prvM ? momDelta(curM.spend,   prvM.spend)   : null;
+  const momRevDelta     = curM && prvM ? momDelta(curM.revenue, prvM.revenue) : null;
+  const momLeadsDelta   = curM && prvM ? momDelta(curM.leads,   prvM.leads)   : null;
+  const momVisitsDelta  = curM && prvM ? momDelta(curM.visits,  prvM.visits)  : null;
 
   // channelTotals, peak, efficiency — all use viewMonths so they respond to month filter
   const channelTotals = useMemo(() => {
@@ -771,20 +776,30 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               <div className="overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
                   {[
-                    ["Ad Spend", $n(displaySpend), momSpendDelta !== null ? `${momSpendDelta > 0 ? "+" : ""}${momSpendDelta}% vs prior month` : displaySummary.label],
-                    ["Ad Rev", $n(displayRev), displaySummary.label],
-                    ["ROAS", roas(displayRoas), displaySummary.label],
-                    ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "—", displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
-                    ["Leads", n(displayLeads), displaySummary.label],
-                    ["Followers (est.)", n(displayFollowers), displaySummary.label],
-                    ["Link Clicks", n(displayVisits), displaySummary.label],
-                  ].map(([label, value, note], index) => (
+                    ["Ad Spend",         $n(displaySpend),                                              momSpendDelta  ?? displaySummary.label],
+                    ["Ad Rev",           $n(displayRev),                                                momRevDelta    ?? displaySummary.label],
+                    ["ROAS",             roas(displayRoas),                                             displaySummary.label],
+                    ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "—",       displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
+                    ["Leads",            n(displayLeads),                                               momLeadsDelta  ?? displaySummary.label],
+                    ["Followers (est.)", n(displayFollowers),                                           displaySummary.label],
+                    ["Link Clicks",      n(displayVisits),                                              momVisitsDelta ?? displaySummary.label],
+                  ].map(([label, value, note], index) => {
+                    const isMomDelta = isMom && (note as string).includes("vs ");
+                    const isUp = isMomDelta && (note as string).startsWith("+");
+                    const isDown = isMomDelta && (note as string).startsWith("-");
+                    const noteColor = isMomDelta
+                      ? (label === "Ad Spend" || label === "Cost Per Booking"
+                          ? (isUp ? "text-red-500" : isDown ? "text-[#30d158]" : "text-slate-500")  // spend up = bad
+                          : (isUp ? "text-[#30d158]" : isDown ? "text-amber-500" : "text-slate-500")) // revenue/leads up = good
+                      : "text-slate-500";
+                    return (
                     <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
                       <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
                       <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
-                      <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${label === "Ad Spend" && momSpendDelta !== null ? (momSpendDelta > 0 ? "text-red-500" : momSpendDelta < 0 ? "text-[#30d158]" : "text-slate-500") : "text-slate-500"}`}>{note}</div>
+                      <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note as string}</div>
                     </div>
-                  ))}
+                    );
+                  })}
                 </div>
               </div>
 
