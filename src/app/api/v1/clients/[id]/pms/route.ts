@@ -63,9 +63,14 @@ export async function GET(
         .maybeSingle();
       const nameFilter = tenant?.pms_property_filter ?? null;
 
-      // Get filtered property IDs if a name filter is configured
+      // Optional single-property filter (when a specific listing is selected)
+      const singlePropertyId = req.nextUrl.searchParams.get("property_id");
+
+      // Get filtered property IDs — either a single property or the name-filtered set
       let propertyIds: string[] | null = null;
-      if (nameFilter) {
+      if (singlePropertyId) {
+        propertyIds = [singlePropertyId];
+      } else if (nameFilter) {
         const { data: props } = await db
           .from("pms_properties")
           .select("id")
@@ -147,7 +152,7 @@ export async function GET(
         .not("status", "in", "(cancelled,canceled,inquiry,declined)")
         .not("raw_data", "is", null)
         .order("check_in", { ascending: false })
-        .limit(150);
+        .limit(singlePropertyId ? 500 : 150); // larger sample for single property
       if (propertyIds) leadQuery = leadQuery.in("property_id", propertyIds);
       const { data: leadSample } = await leadQuery;
 

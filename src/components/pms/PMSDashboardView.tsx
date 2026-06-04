@@ -285,12 +285,13 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     return () => ac.abort();
   }, [clientId]);
 
-  // Effect 2: analytics charts
+  // Effect 2: analytics charts — refetches when property changes so every chart is property-specific
   useEffect(() => {
     if (!clientId) return;
     let cancelled = false;
     const ac = new AbortController();
-    fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics`, {
+    const propParam = selectedPropertyId !== "all" ? `&property_id=${selectedPropertyId}` : "";
+    fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics${propParam}`, {
       headers: { "X-Dashboard-Session": "1" },
       signal: ac.signal,
     })
@@ -298,7 +299,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       .then(j => { if (!cancelled && Array.isArray(j?.revenueByMonth)) setAnalytics(j); })
       .catch(() => {});
     return () => { cancelled = true; ac.abort(); };
-  }, [clientId]);
+  }, [clientId, selectedPropertyId]);
 
   // Fetch bookings for calendar — only when a specific property is selected
   useEffect(() => {
