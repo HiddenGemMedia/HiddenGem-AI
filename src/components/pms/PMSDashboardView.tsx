@@ -457,9 +457,8 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
   if (pageLoading) {
     return (
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", minHeight: 300, flexDirection: "column", gap: 12, color: C.sub }}>
-        <div style={{ width: 32, height: 32, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 16 }}>✦</div>
-        <div style={{ fontSize: 13, fontWeight: 600 }}>Loading StayMetrics…</div>
+      <div className="flex h-full min-h-[60vh] items-center justify-center">
+        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#2f66e5] border-t-transparent" />
       </div>
     );
   }
