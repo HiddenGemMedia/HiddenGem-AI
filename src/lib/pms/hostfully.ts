@@ -96,7 +96,7 @@ export class HostfullyAdapter implements PMSAdapter {
         propertyUid,
         checkInLocalDateTime:  checkIn,
         checkOutLocalDateTime: checkOut,
-        adultsCount: guests,
+        guests,
       });
       return this.extractRevenue(data) ||
         this.extractRevenue((data.quote   as Record<string, unknown>) ?? {}) ||

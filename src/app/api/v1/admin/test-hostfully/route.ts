@@ -32,17 +32,18 @@ export async function GET(req: NextRequest) {
   // Fetch one confirmed lead to use as test data
   const leadsUrl = new URL(`${BASE}/leads`);
   leadsUrl.searchParams.set("agencyUid", creds.agency_uid);
-  leadsUrl.searchParams.set("_limit", "5");
-  leadsUrl.searchParams.set("status", "BOOKED");
+  leadsUrl.searchParams.set("_limit", "20");
   const leadsRes = await fetch(leadsUrl.toString(), { headers });
   const leadsData = await leadsRes.json() as Record<string, unknown>;
   const leads = (leadsData.leads ?? []) as Record<string, unknown>[];
 
   if (!leads.length) {
-    return NextResponse.json({ error: "No BOOKED leads found", leadsResponse: leadsData });
+    return NextResponse.json({ error: "No leads found", leadsResponse: leadsData });
   }
 
-  const lead = leads[0];
+  // Pick first confirmed booking (has actual dates worth quoting)
+  const CONFIRMED = new Set(["BOOKED", "CHECKED_IN", "CHECKED_OUT"]);
+  const lead = leads.find((l) => CONFIRMED.has(String(l.status ?? ""))) ?? leads[0];
   const propertyUid = String(lead.propertyUid ?? lead.propertyId ?? "");
   const checkIn  = String(lead.checkInLocalDateTime  ?? lead.checkInDate  ?? "").slice(0, 10);
   const checkOut = String(lead.checkOutLocalDateTime ?? lead.checkOutDate ?? "").slice(0, 10);
@@ -58,7 +59,7 @@ export async function GET(req: NextRequest) {
       propertyUid,
       checkInLocalDateTime: checkIn,
       checkOutLocalDateTime: checkOut,
-      adultsCount: guests,
+      guests,
     }),
   });
 
