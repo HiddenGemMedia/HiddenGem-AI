@@ -569,7 +569,41 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   }, [selectedMonth, recentMonths, monthlyBuckets]);
 
   const latestMonth = viewMonths[viewMonths.length - 1] ?? null;
+  const prevMonth   = viewMonths[viewMonths.length - 2] ?? null;
   const portfolioRows = useMemo(() => [...viewMonths].reverse(), [viewMonths]);
+
+  // displaySummary: what the top stat cards show — changes with breakdown + selectedMonth
+  const displaySummary = useMemo(() => {
+    // Specific month selected → always show that month
+    if (selectedMonth !== "All") return { months: viewMonths, label: latestMonth?.monthLong ?? "" };
+    // Month over Month → last 2 months aggregate
+    if (breakdown === "Month over Month") {
+      const months = recentMonths.slice(-2);
+      return { months, label: months.length === 2 ? `${months[0].monthShort} – ${months[1].monthShort}` : months[0]?.monthLong ?? "" };
+    }
+    // 3 Months Comparison → last 3 months aggregate
+    const months = recentMonths.slice(-3);
+    return { months, label: months.length > 0 ? `${months[0].monthShort} – ${months[months.length - 1].monthShort}` : "" };
+  }, [selectedMonth, breakdown, viewMonths, recentMonths, latestMonth]);
+
+  const displaySpend  = displaySummary.months.reduce((s, m) => s + m.spend, 0);
+  const displayRev    = displaySummary.months.reduce((s, m) => s + m.revenue, 0);
+  const displayRoas   = displaySpend > 0 ? displayRev / displaySpend : 0;
+  const displayLeads  = displaySummary.months.reduce((s, m) => s + m.leads, 0);
+  const displayFollowers = displaySummary.months.reduce((s, m) => s + m.followers, 0);
+  const displayVisits = displaySummary.months.reduce((s, m) => s + m.visits, 0);
+  const displayBookings = displaySummary.months.reduce((s, m) => s + m.bookings, 0);
+  const displayCostPerBooking = displayBookings > 0 ? displaySpend / displayBookings : null;
+  const displayCpbPct = displayCostPerBooking && displayRev > 0 ? (displayCostPerBooking / (displayRev / Math.max(displayBookings, 1))) * 100 : 0;
+
+  // MoM delta for Ad Spend (only meaningful in Month over Month mode with 2+ months)
+  const momSpendDelta = (breakdown === "Month over Month" && selectedMonth === "All" && recentMonths.length >= 2)
+    ? (() => {
+        const cur = recentMonths[recentMonths.length - 1]?.spend ?? 0;
+        const prv = recentMonths[recentMonths.length - 2]?.spend ?? 0;
+        return prv > 0 ? Math.round(((cur - prv) / prv) * 100) : null;
+      })()
+    : null;
 
   const channelTotals = useMemo(() => {
     const totals: Record<CampaignTypeKey, TypeMetrics> = {
@@ -727,18 +761,18 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               <div className="overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
                   {[
-                    ["Ad Spend", $n(latestMonth.spend), latestMonth.monthLong],
-                    ["Ad Rev", $n(latestMonth.revenue), latestMonth.monthLong],
-                    ["ROAS", roas(latestMonth.roas), latestMonth.monthLong],
-                    ["Cost Per Booking", latestMonth.costPerBooking ? $n(latestMonth.costPerBooking) : "—", latestMonth.costPerBookingPct > 0 ? `${Math.round(latestMonth.costPerBookingPct)}% avg BV` : latestMonth.monthLong],
-                    ["Leads", n(latestMonth.leads), latestMonth.monthLong],
-                    ["Followers", n(latestMonth.followers), latestMonth.monthLong],
-                    ["Views", n(latestMonth.visits), latestMonth.monthLong],
+                    ["Ad Spend", $n(displaySpend), momSpendDelta !== null ? `${momSpendDelta > 0 ? "+" : ""}${momSpendDelta}% vs prior month` : displaySummary.label],
+                    ["Ad Rev", $n(displayRev), displaySummary.label],
+                    ["ROAS", roas(displayRoas), displaySummary.label],
+                    ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "—", displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
+                    ["Leads", n(displayLeads), displaySummary.label],
+                    ["Followers (est.)", n(displayFollowers), displaySummary.label],
+                    ["Views", n(displayVisits), displaySummary.label],
                   ].map(([label, value, note], index) => (
                     <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
                       <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
                       <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
-                      <div className="mt-4 text-[12px] font-semibold tracking-[-0.01em] text-slate-500">{note}</div>
+                      <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${label === "Ad Spend" && momSpendDelta !== null ? (momSpendDelta > 0 ? "text-red-500" : momSpendDelta < 0 ? "text-[#30d158]" : "text-slate-500") : "text-slate-500"}`}>{note}</div>
                     </div>
                   ))}
                 </div>
