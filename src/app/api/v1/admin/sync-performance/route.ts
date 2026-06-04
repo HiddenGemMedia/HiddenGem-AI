@@ -222,29 +222,26 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Deduplicate by month_date — keep the last row if the sheet has duplicate months
-      const deduped = Object.values(
-        upsertRows.reduce((acc, r) => { acc[r.month_date] = r; return acc; }, {} as Record<string, typeof upsertRows[0]>)
+      // Deduplicate by month_date — the Cohost Company sheet has July 2025 twice
+      const finalRows = Object.values(
+        upsertRows.reduce((acc: Record<string, typeof upsertRows[0]>, r) => {
+          acc[r.month_date] = r; // last row for each date wins
+          return acc;
+        }, {})
       );
 
-      if (deduped.length > 0) {
-        // Replace upsertRows reference with deduplicated data
-        upsertRows.length = 0;
-        upsertRows.push(...deduped);
-      }
-
-      if (upsertRows.length > 0) {
+      if (finalRows.length > 0) {
         const { error: upsertErr } = await db
           .from("monthly_performance")
-          .upsert(upsertRows, { onConflict: "tenant_id,month_date" });
+          .upsert(finalRows, { onConflict: "tenant_id,month_date" });
         if (upsertErr) throw new Error(upsertErr.message);
       }
 
-      totalInserted += upsertRows.length;
-      const debug = upsertRows.length === 0 && skipped.length > 0
+      totalInserted += finalRows.length;
+      const debug = finalRows.length === 0 && skipped.length > 0
         ? `Parsed 0/${rows.length} rows. Skipped dates: ${skipped.slice(0,5).join(", ")}`
         : undefined;
-      results.push({ name: tenant.name, rows: upsertRows.length, ...(debug ? { error: debug } : {}) });
+      results.push({ name: tenant.name, rows: finalRows.length, ...(debug ? { error: debug } : {}) });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       results.push({ name: tenant.name, rows: 0, error: msg });
