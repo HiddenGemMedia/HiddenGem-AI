@@ -18,12 +18,21 @@ export async function GET(req: NextRequest) {
     .from("pms_bookings")
     .select("external_id, total_revenue, status, check_in, raw_data")
     .eq("tenant_id", tenantId)
-    .eq("status", "confirmed")
-    .gt("check_in", "2025-01-01")
-    .order("check_in", { ascending: false })
+    .gte("check_in", "2025-01-01")
+    .order("synced_at", { ascending: false })
     .limit(1);
 
-  if (!data?.length) return NextResponse.json({ error: "No bookings found" });
+  // Also count by status
+  const { data: statusData } = await db
+    .from("pms_bookings")
+    .select("status")
+    .eq("tenant_id", tenantId);
+  const statusCounts: Record<string, number> = {};
+  for (const b of statusData ?? []) {
+    statusCounts[b.status ?? "null"] = (statusCounts[b.status ?? "null"] ?? 0) + 1;
+  }
+
+  if (!data?.length) return NextResponse.json({ error: "No bookings found", statusCounts });
 
   const b = data[0];
   const raw = b.raw_data as Record<string, unknown> | null;
@@ -48,6 +57,7 @@ export async function GET(req: NextRequest) {
   }
 
   return NextResponse.json({
+    status_counts: statusCounts,
     external_id: b.external_id,
     stored_revenue: b.total_revenue,
     status: b.status,

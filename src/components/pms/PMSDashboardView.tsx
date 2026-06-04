@@ -266,6 +266,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [windowState, setWindowState] = useState<"30"|"60"|"90">("30");
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
+  const [pageLoading, setPageLoading] = useState(true);
 
   // Reset state when client changes so stale data from previous client doesn't persist
   useEffect(() => {
@@ -274,6 +275,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     setBookings([]);
     setAnalytics(null);
     setLastSyncAt(null);
+    setPageLoading(true);
   }, [clientId]);
 
   // Single effect: fire all three data fetches in parallel on load
@@ -293,6 +295,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         setLiveProps(priceJson.properties);
         setSelectedPropertyId((cur) => cur === "all" ? priceJson.properties[0].id : cur);
       }
+      setPageLoading(false);
       if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
       if (Array.isArray(analyticsJson?.revenueByMonth)) setAnalytics(analyticsJson);
     }).catch(() => {});
@@ -451,6 +454,15 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     }).catch(() => {}).finally(() => setSyncing(false));
   }
 
+
+  if (pageLoading) {
+    return (
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: "100%", minHeight: 300, flexDirection: "column", gap: 12, color: C.sub }}>
+        <div style={{ width: 32, height: 32, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 16 }}>✦</div>
+        <div style={{ fontSize: 13, fontWeight: 600 }}>Loading StayMetrics…</div>
+      </div>
+    );
+  }
 
   return (
     <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>
