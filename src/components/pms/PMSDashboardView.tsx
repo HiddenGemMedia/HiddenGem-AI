@@ -481,18 +481,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         {!isAllProperties && selectedProperty && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18, padding: "10px 16px", background: C.brandLight, borderRadius: 12, border: `1px solid rgba(47,102,229,0.18)` }}>
             <div style={{ width: 8, height: 8, borderRadius: "50%", background: C.brand, flexShrink: 0 }}/>
-            <div style={{ flex: 1, minWidth: 0 }}>
-              <span style={{ fontSize: 13, fontWeight: 700, color: C.brand }}>Viewing: {selectedProperty.name}</span>
-              {selectedProperty.bedrooms != null && (
-                <span style={{ fontSize: 12, color: C.sub, marginLeft: 8 }}>{selectedProperty.bedrooms} BR</span>
-              )}
-            </div>
-            <button
-              onClick={() => setSelectedPropertyId("all")}
-              style={{ fontSize: 11, fontWeight: 700, color: C.brand, background: "rgba(47,102,229,0.12)", border: "none", borderRadius: 8, padding: "4px 10px", cursor: "pointer", flexShrink: 0 }}
-            >
-              View all ×
-            </button>
+            <span style={{ fontSize: 13, fontWeight: 700, color: C.brand }}>Viewing: {selectedProperty.name}</span>
+            {selectedProperty.bedrooms != null && (
+              <span style={{ fontSize: 12, color: C.sub }}>{selectedProperty.bedrooms} BR</span>
+            )}
           </div>
         )}
 
