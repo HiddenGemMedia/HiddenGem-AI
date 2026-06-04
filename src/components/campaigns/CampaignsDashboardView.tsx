@@ -605,13 +605,14 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
       })()
     : null;
 
+  // channelTotals, peak, efficiency — all use viewMonths so they respond to month filter
   const channelTotals = useMemo(() => {
     const totals: Record<CampaignTypeKey, TypeMetrics> = {
       Discovery: emptyTypeMetrics(),
       Retargeting: emptyTypeMetrics(),
     };
 
-    for (const bucket of monthlyBuckets) {
+    for (const bucket of viewMonths) {
       (["Discovery", "Retargeting"] as CampaignTypeKey[]).forEach((type) => {
         const src = bucket.byType[type];
         const dst = totals[type];
@@ -633,25 +634,25 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     });
 
     return totals;
-  }, [monthlyBuckets]);
+  }, [viewMonths]);
 
   const openChannelSeries = useMemo(
-    () => recentMonths.map((bucket) => bucket.byType[openChannel]),
-    [recentMonths, openChannel]
+    () => viewMonths.map((bucket) => bucket.byType[openChannel]),
+    [viewMonths, openChannel]
   );
 
   const channelPeakMonth = useMemo(() => {
-    const peak = recentMonths.reduce<{ key: string; spend: number } | null>((best, bucket) => {
+    const peak = viewMonths.reduce<{ key: string; spend: number } | null>((best, bucket) => {
       const spend = bucket.byType[openChannel].spend;
       if (!best || spend > best.spend) return { key: bucket.key, spend };
       return best;
     }, null);
     return peak ? monthLongLabel(peak.key) : "No data";
-  }, [recentMonths, openChannel]);
+  }, [viewMonths, openChannel]);
 
   const efficiencyRows = useMemo(
     () =>
-      recentMonths
+      viewMonths
         .flatMap((bucket, monthIndex) =>
           (["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => ({
             monthShort: bucket.monthShort,
@@ -663,7 +664,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         )
         .filter((row) => row.costPerBooking != null)
         .sort((a, b) => (a.costPerBooking ?? Infinity) - (b.costPerBooking ?? Infinity)),
-    [recentMonths]
+    [viewMonths]
   );
 
   // ── loading ──────────────────────────────────────────────────────────────
@@ -1046,7 +1047,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       </div>
                       <div className="mt-6 overflow-hidden rounded-[26px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
                         {[
-                          ["Total Spend", $n(totals.spend), `${recentMonths.length}-month total`],
+                          ["Total Spend", $n(totals.spend), viewMonths.length === 1 ? viewMonths[0].monthLong : `${viewMonths.length}-month total`],
                           ["Revenue", $n(totals.revenue), "Attributed"],
                           ["Peak Month", channelPeakMonth, ""],
                         ].map(([label, value, note], index) => (
@@ -1128,9 +1129,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   </div>
                 </div>
                 <div className="grid gap-5 xl:grid-cols-3">
-                  <MetaSummaryCard label="Total Impressions" value={n(channelTotals[openChannel].impressions)} sub={openChannel} />
-                  <MetaSummaryCard label="Total Followers" value={n(channelTotals[openChannel].followers)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} – ${recentMonths[recentMonths.length - 1]?.monthLong ?? ""}` : undefined} />
-                  <MetaSummaryCard label="Total Page Visits" value={n(channelTotals[openChannel].visits)} sub={recentMonths.length > 0 && latestMonth ? `${recentMonths[0]?.monthLong ?? ""} – ${recentMonths[recentMonths.length - 1]?.monthLong ?? ""}` : undefined} />
+                  <MetaSummaryCard label="Total Impressions" value={n(channelTotals[openChannel].impressions)} sub={displaySummary.label} />
+                  <MetaSummaryCard label="Total Followers (est.)" value={n(channelTotals[openChannel].followers)} sub={displaySummary.label} />
+                  <MetaSummaryCard label="Total Page Visits" value={n(channelTotals[openChannel].visits)} sub={displaySummary.label} />
                 </div>
               </div>
 
