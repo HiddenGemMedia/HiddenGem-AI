@@ -267,6 +267,15 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
 
+  // Reset state when client changes so stale data from previous client doesn't persist
+  useEffect(() => {
+    setLiveProps([]);
+    setSelectedPropertyId("all");
+    setBookings([]);
+    setAnalytics(null);
+    setLastSyncAt(null);
+  }, [clientId]);
+
   // Single effect: fire all three data fetches in parallel on load
   useEffect(() => {
     if (!clientId) return;
@@ -274,7 +283,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
 
     // Fire pricing, PMS connection, and analytics all at once
-    const propParam = selectedPropertyId !== "all" ? `&property_id=${selectedPropertyId}` : "";
+    const propParam = "";
     Promise.all([
       fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => ({})),
       fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => ({})),
