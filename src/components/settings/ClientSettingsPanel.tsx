@@ -339,11 +339,22 @@ function PropertyFilterField({ clientId }: { clientId: string }) {
   const [ok, setOk] = useState(false);
 
   useEffect(() => {
+    const headers = { "X-Dashboard-Session": "1" };
     Promise.all([
-      fetch(`/api/v1/clients/${clientId}`, { headers: { "X-Dashboard-Session": "1" } }).then(r => r.json()),
-      fetch(`/api/v1/clients/${clientId}/pms/properties`, { headers: { "X-Dashboard-Session": "1" } }).then(r => r.json()).catch(() => ({ properties: [] })),
+      fetch(`/api/v1/clients/${clientId}`, { headers }).then(r => r.json()),
+      // Try dedicated properties endpoint first, fall back to pricing endpoint
+      fetch(`/api/v1/clients/${clientId}/pms/properties`, { headers })
+        .then(r => r.ok ? r.json() : null)
+        .catch(() => null)
+        .then(async j => {
+          if (j?.properties?.length) return j;
+          // Fallback: pricing endpoint also returns properties with names
+          const p = await fetch(`/api/v1/clients/${clientId}/pricing`, { headers })
+            .then(r => r.json()).catch(() => ({}));
+          return { properties: (p.properties ?? []).map((prop: { id: string; name: string }) => ({ id: prop.id, name: prop.name })) };
+        }),
     ]).then(([clientJson, propsJson]) => {
-      const props: { id: string; name: string }[] = propsJson.properties ?? [];
+      const props: { id: string; name: string }[] = propsJson?.properties ?? [];
       setAllProps(props);
       const savedIds: string[] | null = clientJson.client?.pms_included_property_ids ?? null;
       if (savedIds && savedIds.length > 0) {
