@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { invalidatePropertyCache } from "@/lib/pms/property-filter";
 
 export async function POST(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
@@ -145,6 +146,7 @@ export async function POST(req: NextRequest) {
           await db.from("pms_connections").update({ sync_status: "error" }).eq("id", conn.id);
         }
       }
+      invalidatePropertyCache(tenantId); // new properties may have been synced
       await dispatchWebhook(tenantId, "sync.pms.finished", { properties: totalProperties, bookings: totalBookings }).catch(() => {});
     });
   }

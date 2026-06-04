@@ -16,7 +16,7 @@ import { SupabaseClient } from "@supabase/supabase-js";
 
 type CacheEntry = { ids: string[] | null; expires: number };
 const _cache = new Map<string, CacheEntry>();
-const TTL_MS = 5 * 60 * 1000; // 5 minutes
+const TTL_MS = 60 * 1000; // 60 seconds — short enough to stay accurate, long enough to cover a page-load burst
 
 export function invalidatePropertyCache(tenantId: string) {
   _cache.delete(tenantId);
