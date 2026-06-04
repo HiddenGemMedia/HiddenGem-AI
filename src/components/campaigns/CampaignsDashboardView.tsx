@@ -3,6 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
 import { Loader2, RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off } from "lucide-react";
+import SyncBadge from "@/components/ui/SyncBadge";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -723,9 +724,12 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         <section className="mb-10">
           <div className="mb-5 flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
             <div>
-              <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
-                Meta Ads Dashboard
-              </h1>
+              <div className="flex items-center gap-3 flex-wrap">
+                <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+                  Meta Ads Dashboard
+                </h1>
+                <SyncBadge lastSyncedAt={assignment.last_sync_at} />
+              </div>
               <p className="mt-1 text-[13px] font-medium text-slate-500">
                 {assignment.account_name ?? assignment.ad_account_id} · {range === "30d" ? "Last 30 days" : range === "60d" ? "Last 60 days" : "Last 90 days"}
               </p>

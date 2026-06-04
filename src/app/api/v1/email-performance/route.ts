@@ -42,7 +42,7 @@ export async function GET(req: NextRequest) {
     const db = getServiceClient();
     const { data, error } = await db
       .from("email_campaigns")
-      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor")
+      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, synced_at")
       .eq("tenant_id", tenantId)
       .order("date_sent", { ascending: false })
       .limit(500);
@@ -68,7 +68,11 @@ export async function GET(req: NextRequest) {
         subj: r.subject_line ?? "",
       }));
 
-    return NextResponse.json({ rows, source: "supabase" });
+    const lastSyncedAt = (data ?? []).reduce((best: string | null, r: { synced_at?: string | null }) => {
+      if (!r.synced_at) return best;
+      return !best || r.synced_at > best ? r.synced_at : best;
+    }, null);
+    return NextResponse.json({ rows, source: "supabase", lastSyncedAt });
   }
 
   // No tenant_id — fall back to full sheet fetch (used by the dropdown to list all clients)

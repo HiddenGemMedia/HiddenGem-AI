@@ -15,12 +15,17 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     .eq("tenant_id", id)
     .order("month_date", { ascending: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  const metrics = (data ?? []).map((r) => ({
+  const rows = data ?? [];
+  const metrics = rows.map((r) => ({
     ...r,
     month_year: r.month_date?.slice(0, 7) ?? "",
     direct_booking_split: r.direct_booking_split_pct != null ? r.direct_booking_split_pct / 100 : null,
     lead_growth: r.lead_growth_pct,
     follower_growth: r.follower_growth_pct,
   }));
-  return NextResponse.json({ metrics });
+  const lastSyncedAt = rows.reduce((best, r) => {
+    if (!r.synced_at) return best;
+    return !best || r.synced_at > best ? r.synced_at : best;
+  }, null as string | null);
+  return NextResponse.json({ metrics, lastSyncedAt });
 }

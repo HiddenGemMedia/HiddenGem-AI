@@ -1,6 +1,7 @@
 "use client";
 
 import { useState, useMemo, useEffect } from "react";
+import SyncBadge from "@/components/ui/SyncBadge";
 
 // ── TYPES ─────────────────────────────────────────────────────────────────────
 type Row = { client: string; week: string; size: number; open: number; ctr: number; seg: string; subj: string };
@@ -232,6 +233,7 @@ function Surface({ children, className = "" }: { children: React.ReactNode; clas
 
 export default function EmailPerformanceDashboardView({ clientName, emailSheetClient, clientId }: { clientName: string; emailSheetClient?: string | null; clientId?: string }) {
   const [allRows, setAllRows] = useState<Row[]>([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [fetchErr, setFetchErr] = useState<string | null>(null);
 
@@ -247,6 +249,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
         if (j.error) throw new Error(j.error);
         const rows = (j.rows ?? []).map((r: Row) => ({ ...r, client: emailSheetClient ?? clientName }));
         setAllRows(rows);
+        if (j.lastSyncedAt) setLastSyncedAt(j.lastSyncedAt);
       })
       .catch((e) => { if (e.name !== "AbortError") setFetchErr(e.message); })
       .finally(() => setLoading(false));
@@ -312,6 +315,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
       clientName={clientName}
       allRows={allRows}
       clientColor={clientColor}
+      lastSyncedAt={lastSyncedAt}
     />
   );
 }
@@ -321,11 +325,13 @@ function EmailDashboardClientView({
   clientName,
   allRows,
   clientColor,
+  lastSyncedAt,
 }: {
   selectedClient: string;
   clientName: string;
   allRows: Row[];
   clientColor: Record<string, string>;
+  lastSyncedAt: string | null;
 }) {
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
   const [segFilter, setSegFilter] = useState<SegFilter>("all");
@@ -497,9 +503,12 @@ function EmailDashboardClientView({
     >
       <div className="mx-auto max-w-[1320px] space-y-4 px-4 py-5 sm:px-8 md:px-12 lg:px-16">
         <header className="pt-2">
-          <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
-            Email Performance
-          </h1>
+          <div className="flex items-center gap-3 flex-wrap">
+            <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+              Email Performance
+            </h1>
+            <SyncBadge lastSyncedAt={lastSyncedAt} />
+          </div>
           <div className="mt-2">
             <span className="inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[13px] font-semibold tracking-[-0.01em] text-[var(--brand)]">
               {baseRows.length} campaigns

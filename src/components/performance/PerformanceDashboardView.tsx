@@ -2,6 +2,7 @@
 
 import { useMemo, useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
+import SyncBadge from "@/components/ui/SyncBadge";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -222,6 +223,7 @@ function DonutChart({ series, labels, colors, height = 310, centerLabel, centerV
 // ── page ───────────────────────────────────────────────────────────────────
 export default function PerformanceDashboardView({ clientName, clientId }: { clientName: string; clientId: string }) {
   const [allMetrics, setAllMetrics] = useState<PerfMetric[]>([]);
+  const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState("All");
   const [selectedBreakdown, setSelectedBreakdown] = useState("3 Months Comparison");
@@ -239,11 +241,8 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
       .then(j => {
         const m: PerfMetric[] = j.metrics ?? [];
         setAllMetrics(m);
-        // Default to the latest available month
-        if (m.length > 0) {
-          const latest = m[m.length - 1];
-          setSelectedMonth(monthLong(latest.month_year));
-        }
+        if (j.lastSyncedAt) setLastSyncedAt(j.lastSyncedAt);
+        if (m.length > 0) setSelectedMonth(monthLong(m[m.length - 1].month_year));
         setLoading(false);
       })
       .catch(() => setLoading(false));
@@ -577,9 +576,12 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
         <header className="mb-8 pt-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
-                {clientName} · Performance
-              </h1>
+              <div className="flex items-center gap-3 flex-wrap">
+                <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+                  {clientName} · Performance
+                </h1>
+                <SyncBadge lastSyncedAt={lastSyncedAt} />
+              </div>
               <div className="mt-2">
                 <span className="inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[13px] font-semibold tracking-[-0.01em] text-[var(--brand)]">
                   {comparisonLabel}
