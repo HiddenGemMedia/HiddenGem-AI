@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 export const getPricingTool = {
   name: "get_pricing_data",
@@ -31,13 +32,7 @@ export async function executeGetPricing(
   input: { window?: string; property_name?: string }
 ) {
   const db = getServiceClient();
-
-  const { data: tenant } = await db
-    .from("tenants")
-    .select("pms_property_filter")
-    .eq("id", tenantId)
-    .maybeSingle();
-  const nameFilter = tenant?.pms_property_filter ?? null;
+  const includedIds = await resolvePropertyIds(db, tenantId);
 
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);
   const future = new Date(today); future.setUTCDate(today.getUTCDate() + 90);
@@ -50,7 +45,7 @@ export async function executeGetPricing(
       .order("name", { ascending: true })
       .then(r => {
         let data = r.data ?? [];
-        if (nameFilter) data = data.filter((p: { name: string | null }) => p.name?.toLowerCase().includes(nameFilter.toLowerCase()));
+        if (includedIds) data = data.filter((p: { id: string }) => includedIds.includes(p.id));
         if (input.property_name) data = data.filter((p: { name: string | null }) => p.name?.toLowerCase().includes(input.property_name!.toLowerCase()));
         return { ...r, data };
       }),

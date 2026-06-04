@@ -3,6 +3,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
 import { createHash } from "crypto";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 const GRAPH_VERSION = "v19.0";
 
@@ -72,12 +73,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     if (!metaConn) return NextResponse.json({ error: "No Meta agency token found — connect Meta Ads in Settings" }, { status: 404 });
     const accessToken = await decryptToken(metaConn.access_token);
 
+    const includedPropertyIds = await resolvePropertyIds(db, id);
+
     // Fetch ALL unsent bookings (paginate to bypass Supabase 1000-row cap)
     type BookingRow = { id: string; external_id: string; check_in: string | null; total_revenue: number | null; guests: number | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
     const allBookings: BookingRow[] = [];
     let offset = 0;
     while (true) {
-      const { data: page } = await db
+      let pageQuery = db
         .from("pms_bookings")
         .select("id, external_id, check_in, total_revenue, guests, raw_data, property:pms_properties(name)")
         .eq("tenant_id", id)
@@ -88,6 +91,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         .not("platform", "in", OTA_PLATFORM_FILTER)
         .order("check_in", { ascending: false })
         .range(offset, offset + 999);
+      if (includedPropertyIds) pageQuery = pageQuery.in("property_id", includedPropertyIds);
+      const { data: page } = await pageQuery;
       if (!page?.length) break;
       allBookings.push(...(page as unknown as BookingRow[]));
       if (page.length < 1000) break;

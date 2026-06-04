@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 export const getPmsDataTool = {
   name: "query_pms_data",
@@ -37,7 +38,8 @@ export async function executeGetPmsData(
   }
 ) {
   const db = getServiceClient();
-  const limit = input.limit ?? 100; // raised from 20 — use revenue_summary for full aggregates
+  const limit = input.limit ?? 100;
+  const includedIds = await resolvePropertyIds(db, tenantId);
 
   switch (input.data_type) {
     case "bookings": {
@@ -50,6 +52,7 @@ export async function executeGetPmsData(
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .order("check_in", { ascending: false })
         .limit(limit);
+      if (includedIds) query = query.in("property_id", includedIds);
 
       if (input.date_range) {
         query = query
@@ -72,7 +75,7 @@ export async function executeGetPmsData(
       let offset = 0;
 
       while (true) {
-        const { data, error } = await db
+        let revQuery = db
           .from("pms_bookings")
           .select("total_revenue, check_in, platform")
           .eq("tenant_id", tenantId)
@@ -81,6 +84,8 @@ export async function executeGetPmsData(
           .lte("check_in", end)
           .order("check_in", { ascending: true })
           .range(offset, offset + PAGE - 1);
+        if (includedIds) revQuery = revQuery.in("property_id", includedIds);
+        const { data, error } = await revQuery;
 
         if (error) throw new Error(error.message);
         const page = data ?? [];
@@ -151,11 +156,13 @@ export async function executeGetPmsData(
     }
 
     case "properties": {
-      const { data, error } = await db
+      let propQuery = db
         .from("pms_properties")
         .select("external_id, name, bedrooms, bathrooms, amenities, base_price, currency")
         .eq("tenant_id", tenantId)
         .limit(limit);
+      if (includedIds) propQuery = propQuery.in("id", includedIds);
+      const { data, error } = await propQuery;
 
       if (error) throw new Error(error.message);
       return { properties: data ?? [] };

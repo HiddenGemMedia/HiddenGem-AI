@@ -1,6 +1,7 @@
 import { OTA_PLATFORM_FILTER } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -40,30 +41,39 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       return NextResponse.json({ error: "No Pixel ID configured" }, { status: 400 });
     }
 
+    const includedPropertyIds = await resolvePropertyIds(db, id);
     type BookingPreviewRow = { id: string; external_id: string; check_in: string | null; check_out: string | null; total_revenue: number | null; guests: number | null; status: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
 
     // Fetch first page of bookings + GHL contacts in parallel for speed
-    const baseQuery = () => db
-      .from("pms_bookings")
-      .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
-      .eq("tenant_id", id)
-      .in("status", ["confirmed", "checked_in", "checked_out"])
-      .is("capi_sent_at", null)
-      .not("total_revenue", "is", null)
-      .gt("total_revenue", 0)
-        .not("platform", "in", OTA_PLATFORM_FILTER)
-      .order("check_in", { ascending: false });
-
-    const [firstPageResult, ghlResult, totalCountResult] = await Promise.all([
-      baseQuery().range(0, 999),
-      db.from("client_contacts").select("phone, email, name").eq("tenant_id", id).not("ghl_contact_id", "is", null),
-      db.from("pms_bookings").select("id", { count: "exact", head: true })
+    const baseQuery = () => {
+      let q = db
+        .from("pms_bookings")
+        .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
         .eq("tenant_id", id)
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .is("capi_sent_at", null)
         .not("total_revenue", "is", null)
         .gt("total_revenue", 0)
-        .not("platform", "in", OTA_PLATFORM_FILTER),
+        .not("platform", "in", OTA_PLATFORM_FILTER)
+        .order("check_in", { ascending: false });
+      if (includedPropertyIds) q = q.in("property_id", includedPropertyIds);
+      return q;
+    };
+
+    const [firstPageResult, ghlResult, totalCountResult] = await Promise.all([
+      baseQuery().range(0, 999),
+      db.from("client_contacts").select("phone, email, name").eq("tenant_id", id).not("ghl_contact_id", "is", null),
+      (() => {
+        let q = db.from("pms_bookings").select("id", { count: "exact", head: true })
+          .eq("tenant_id", id)
+          .in("status", ["confirmed", "checked_in", "checked_out"])
+          .is("capi_sent_at", null)
+          .not("total_revenue", "is", null)
+          .gt("total_revenue", 0)
+          .not("platform", "in", OTA_PLATFORM_FILTER);
+        if (includedPropertyIds) q = q.in("property_id", includedPropertyIds);
+        return q;
+      })(),
     ]);
 
     // Fetch remaining pages (if total > 1000) — now with GHL contacts already loaded

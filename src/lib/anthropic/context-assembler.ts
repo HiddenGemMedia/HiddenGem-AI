@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 export async function assembleSystemPrompt(tenantId: string): Promise<string> {
   const db = getServiceClient();
@@ -25,10 +26,14 @@ export async function assembleSystemPrompt(tenantId: string): Promise<string> {
       .limit(5),
   ]);
 
-  const { count: propertyCount } = await db
+  const includedIds = await resolvePropertyIds(db, tenantId);
+  const propCountQuery = db
     .from("pms_properties")
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantId);
+  const { count: propertyCount } = includedIds
+    ? await propCountQuery.in("id", includedIds)
+    : await propCountQuery;
 
   const { data: pmsConn } = await db
     .from("pms_connections")

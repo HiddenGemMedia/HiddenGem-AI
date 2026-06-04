@@ -11,6 +11,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateApiKey, requireScope } from "@/lib/api/auth";
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 export const maxDuration = 30;
 
@@ -36,9 +37,7 @@ export async function GET(req: NextRequest) {
 
   const db = getServiceClient();
   const tenantId = auth.tenantId;
-
-  const { data: tenant } = await db.from("tenants").select("pms_property_filter").eq("id", tenantId).maybeSingle();
-  const nameFilter = tenant?.pms_property_filter ?? null;
+  const includedIds = await resolvePropertyIds(db, tenantId);
 
   const today = new Date(); today.setUTCHours(0, 0, 0, 0);
   const future = new Date(today); future.setUTCDate(today.getUTCDate() + 90);
@@ -49,7 +48,7 @@ export async function GET(req: NextRequest) {
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", tenantId)
       .order("name", { ascending: true })
-      .then(r => nameFilter ? { ...r, data: (r.data ?? []).filter((p: { name: string | null }) => p.name?.toLowerCase().includes(nameFilter.toLowerCase())) } : r),
+      .then(r => includedIds ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) } : r),
     db.from("pms_bookings")
       .select("property_id, check_in, check_out, total_revenue, status")
       .eq("tenant_id", tenantId)

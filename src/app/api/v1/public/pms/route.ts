@@ -14,6 +14,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateApiKey, requireScope } from "@/lib/api/auth";
 import { getServiceClient } from "@/lib/supabase/service";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 export const maxDuration = 30;
 
@@ -43,15 +44,16 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ connection: data ?? null }, { headers: CORS });
   }
 
-  // analytics — re-use the same logic as the internal PMS analytics route
-  // (inlined here to avoid an HTTP proxy hop)
-  const { data: rows } = await db.from("pms_bookings")
+  // analytics
+  const includedIds = await resolvePropertyIds(db, auth.tenantId);
+  let bookingQuery = db.from("pms_bookings")
     .select("check_in, check_out, total_revenue, status")
     .eq("tenant_id", auth.tenantId)
     .not("status", "in", "(cancelled,canceled,inquiry,declined)")
     .order("check_in", { ascending: false })
     .limit(5000);
-
+  if (includedIds) bookingQuery = bookingQuery.in("property_id", includedIds);
+  const { data: rows } = await bookingQuery;
   const bookings = rows ?? [];
   const monthMap = new Map<string, { revenue: number; nights: number }>();
   const stayBuckets = [0, 0, 0, 0, 0];
