@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useMemo, useState, useEffect } from "react";
+import { PageLoader } from "@/components/ui/PageLoader";
 
 /* ─────────────────────── colour tokens (match Performance page) ─────────────────────── */
 const C = {
@@ -455,13 +456,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }
 
 
-  if (pageLoading) {
-    return (
-      <div className="flex h-full min-h-[60vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#2f66e5] border-t-transparent" />
-      </div>
-    );
-  }
+  if (pageLoading) return <PageLoader label="Loading PMS data…" />;
 
   return (
     <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>

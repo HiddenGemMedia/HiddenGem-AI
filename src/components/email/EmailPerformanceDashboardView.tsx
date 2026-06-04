@@ -2,6 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import SyncBadge from "@/components/ui/SyncBadge";
+import { PageLoader } from "@/components/ui/PageLoader";
 
 // ── TYPES ─────────────────────────────────────────────────────────────────────
 type Row = { client: string; week: string; size: number; open: number; ctr: number; seg: string; subj: string };
@@ -256,16 +257,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
     return () => ac.abort();
   }, [clientId, clientName, emailSheetClient]);
 
-  if (loading) {
-    return (
-      <div className="h-full overflow-y-auto bg-[#eef4fd] flex items-center justify-center">
-        <div className="flex items-center gap-2 text-[13px] text-slate-500">
-          <span className="inline-block h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent" />
-          Loading email data…
-        </div>
-      </div>
-    );
-  }
+  if (loading) return <PageLoader label="Loading email data…" />;
 
   if (fetchErr) {
     return (

@@ -11,6 +11,9 @@ const STATUS_MAP: Record<string, string> = {
   BLOCKED: "blocked",
 };
 
+// Statuses worth fetching individual detail for (have revenue, not blocked/inquiry)
+const REVENUE_STATUSES = new Set(["BOOKED", "CHECKED_IN", "CHECKED_OUT"]);
+
 export class HostfullyAdapter implements PMSAdapter {
   readonly provider = "hostfully" as const;
   constructor(private credentials: HostfullyCredentials) {}
@@ -43,6 +46,35 @@ export class HostfullyAdapter implements PMSAdapter {
       await new Promise((r) => setTimeout(r, 150));
     }
     return all;
+  }
+
+  /** Extract revenue from any object that might have pricing fields */
+  private extractRevenue(obj: Record<string, unknown>): number {
+    return (
+      Number(obj.totalGuestPayment) ||
+      Number(obj.totalPrice)        ||
+      Number(obj.total)             ||
+      Number(obj.ownerPayment)      ||
+      Number(obj.price)             ||
+      Number(obj.amount)            ||
+      0
+    );
+  }
+
+  /** Fetch individual lead details — the single-lead endpoint often has pricing fields missing from list */
+  private async fetchLeadDetail(uid: string): Promise<Record<string, unknown> | null> {
+    try {
+      // Try /leads/{uid} first
+      const data = await this.get<Record<string, unknown>>(`/leads/${uid}`);
+      if (data && typeof data === "object") return data;
+    } catch { /* fall through */ }
+    try {
+      // Some versions nest under "lead" key
+      const data = await this.get<Record<string, unknown>>(`/leads/${uid}`);
+      const nested = data?.lead as Record<string, unknown>;
+      if (nested) return nested;
+    } catch { /* ignore */ }
+    return null;
   }
 
   async testConnection() {
@@ -83,41 +115,65 @@ export class HostfullyAdapter implements PMSAdapter {
       : new Date(Date.now() - 2 * 365 * 86400000).toISOString().split("T")[0];
     const toDate = new Date(Date.now() + 3 * 365 * 86400000).toISOString().split("T")[0];
 
-    // Hostfully does NOT include pricing in the /leads response.
-    // Try several known Hostfully price quote endpoint names (varies by API version).
-    const quoteEndpoints = [
+    // Step 1: Fetch all leads (no pricing in list response)
+    const results = await this.getAll<unknown>("/leads", "leads", { fromDate, toDate });
+
+    // Step 2: Try bulk quote/order endpoints first (cheaper than per-lead fetches)
+    const bulkEndpoints = [
       { path: "/priceQuotes", key: "priceQuotes" },
       { path: "/quotes",      key: "quotes"       },
-      { path: "/priceRules",  key: "priceRules"   },
+      { path: "/orders",      key: "orders"       },
     ];
-
-    const [results, quotes] = await Promise.all([
-      this.getAll<unknown>("/leads", "leads", { fromDate, toDate }),
-      (async () => {
-        for (const ep of quoteEndpoints) {
-          try {
-            const data = await this.getAll<unknown>(ep.path, ep.key, { fromDate, toDate });
-            if (data.length > 0) return data;
-          } catch { /* try next */ }
-        }
-        return [] as unknown[];
-      })(),
-    ]);
-
-    // Build leadUid -> revenue map from price quotes
     const priceByLead = new Map<string, number>();
-    for (const q of quotes) {
-      const quote = q as Record<string, unknown>;
-      const leadUid = String(quote.leadUid ?? quote.lead_uid ?? quote.bookingUid ?? "");
-      if (!leadUid) continue;
-      const amount =
-        Number(quote.totalGuestPayment) ||
-        Number(quote.totalPrice)        ||
-        Number(quote.total)             ||
-        Number(quote.ownerPayment)      ||
-        0;
-      if (amount > (priceByLead.get(leadUid) ?? 0)) {
-        priceByLead.set(leadUid, amount);
+
+    for (const ep of bulkEndpoints) {
+      try {
+        const data = await this.getAll<unknown>(ep.path, ep.key, { fromDate, toDate });
+        if (data.length > 0) {
+          for (const q of data) {
+            const quote = q as Record<string, unknown>;
+            const leadUid = String(
+              quote.leadUid ?? quote.lead_uid ?? quote.bookingUid ??
+              quote.reservationUid ?? quote.orderId ?? ""
+            );
+            if (!leadUid) continue;
+            const amount = this.extractRevenue(quote);
+            if (amount > (priceByLead.get(leadUid) ?? 0)) priceByLead.set(leadUid, amount);
+          }
+          if (priceByLead.size > 0) break; // found pricing, stop trying
+        }
+      } catch { /* try next */ }
+    }
+
+    // Step 3: If bulk endpoints gave no pricing, fetch individual confirmed lead details
+    // The single-lead endpoint (/leads/{uid}) returns more fields than the list endpoint
+    if (priceByLead.size === 0) {
+      const confirmedLeads = results
+        .map((r) => r as Record<string, unknown>)
+        .filter((l) => REVENUE_STATUSES.has(String(l.status ?? "")));
+
+      // Batch with concurrency limit to avoid rate-limiting
+      const CONCURRENCY = 5;
+      for (let i = 0; i < confirmedLeads.length; i += CONCURRENCY) {
+        const batch = confirmedLeads.slice(i, i + CONCURRENCY);
+        await Promise.all(
+          batch.map(async (lead) => {
+            const uid = String(lead.uid ?? lead.id ?? "");
+            if (!uid) return;
+            const detail = await this.fetchLeadDetail(uid);
+            if (!detail) return;
+            // Detail might have pricing OR a nested quote/financial object
+            const amount =
+              this.extractRevenue(detail) ||
+              this.extractRevenue((detail.quote as Record<string, unknown>) ?? {}) ||
+              this.extractRevenue((detail.financial as Record<string, unknown>) ?? {}) ||
+              this.extractRevenue((detail.pricing as Record<string, unknown>) ?? {});
+            if (amount > 0) priceByLead.set(uid, amount);
+          })
+        );
+        if (i + CONCURRENCY < confirmedLeads.length) {
+          await new Promise((r) => setTimeout(r, 200));
+        }
       }
     }
 
@@ -133,8 +189,7 @@ export class HostfullyAdapter implements PMSAdapter {
       const checkIn  = String(lead.checkInLocalDateTime  ?? lead.checkInDate  ?? "").slice(0, 10);
       const checkOut = String(lead.checkOutLocalDateTime ?? lead.checkOutDate ?? "").slice(0, 10);
 
-      // Revenue from priceQuotes endpoint; fall back to any inline field just in case
-      const totalRevenue = priceByLead.get(uid) || Number(lead.totalPrice) || Number(lead.price) || 0;
+      const totalRevenue = priceByLead.get(uid) || this.extractRevenue(lead);
 
       return {
         externalId: uid,

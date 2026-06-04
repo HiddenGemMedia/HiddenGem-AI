@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import dynamic from "next/dynamic";
-import { Loader2, RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off } from "lucide-react";
+import { RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off } from "lucide-react";
 import SyncBadge from "@/components/ui/SyncBadge";
+import { PageLoader } from "@/components/ui/PageLoader";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -680,13 +681,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   );
 
   // ── loading ──────────────────────────────────────────────────────────────
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center py-24">
-        <Loader2 size={20} className="animate-spin text-[var(--brand)]" />
-      </div>
-    );
-  }
+  if (loading) return <PageLoader label="Loading campaigns data…" />;
 
   // ── not connected ─────────────────────────────────────────────────────────
   if (!data?.assignment) {

@@ -3,6 +3,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import SyncBadge from "@/components/ui/SyncBadge";
+import { PageLoader } from "@/components/ui/PageLoader";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -542,13 +543,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   const $kFmt = (v: number) => exactCurrencyFmt(v);
 
-  if (loading) {
-    return (
-      <div className="flex h-full min-h-[60vh] items-center justify-center">
-        <div className="h-8 w-8 animate-spin rounded-full border-4 border-[#2f66e5] border-t-transparent" />
-      </div>
-    );
-  }
+  if (loading) return <PageLoader label="Loading performance data…" />;
 
   if (metrics.length === 0) {
     return (

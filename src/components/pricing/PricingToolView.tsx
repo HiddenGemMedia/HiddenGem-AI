@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Loader2, ChevronDown, ChevronUp } from "lucide-react";
+import { ChevronDown, ChevronUp } from "lucide-react";
 import SyncBadge from "@/components/ui/SyncBadge";
+import { PageLoader } from "@/components/ui/PageLoader";
 
 type WindowKey = "30" | "60" | "90";
 
@@ -124,13 +125,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
 
   // ── loading / error ──────────────────────────────────────────────────────
 
-  if (loading) {
-    return (
-      <div className="flex h-full items-center justify-center py-24">
-        <Loader2 size={20} className="animate-spin text-[var(--brand)]" />
-      </div>
-    );
-  }
+  if (loading) return <PageLoader label="Loading pricing data…" />;
 
   if (error) {
     return (
