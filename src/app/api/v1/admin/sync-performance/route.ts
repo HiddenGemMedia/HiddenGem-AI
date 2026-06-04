@@ -27,39 +27,44 @@ function getNum(v: unknown): number | null {
   return isNaN(n) ? null : n;
 }
 
-// Columns (0-indexed) in the Paradise Pointe/client tabs
-// Confirmed via gviz tq?tqx=out:json&sheet=NAME
+// Columns (0-indexed) — verified live against the actual Google Sheet (25 cols A–Y)
+// A=0 Month, B=1 Timeline, C=2 AM, D=3 Satisfaction,
+// E=4 LY Total, F=5 LY Direct, G=6 LY Split,
+// H=7 Total Revenue, I=8 Direct Revenue, J=9 Split, K=10 Website Traffic,
+// L=11 New Leads, M=12 TTL Leads, N=13 Lead Growth,
+// O=14 IG Followers, P=15 FB Followers, Q=16 TikTok Followers, R=17 TTL Followers, S=18 Follower Growth,
+// T=19 IG Views, U=20 FB Views, V=21 TikTok Views, W=22 Total Views, X=23 View Growth, Y=24 Notes
 const COL = {
-  timeline: 1,            // date
-  ly_total: 4,            // number
-  ly_direct: 5,           // number
+  timeline: 1,
+  ly_total: 4,
+  ly_direct: 5,
   ly_split: 6,            // decimal (0.29 = 29%)
-  total: 7,               // number
-  direct: 8,              // number
+  total: 7,
+  direct: 8,
   split: 9,               // decimal (0.33 = 33%)
-  website: 10,            // number
-  // 11–29: retargeting + discovery — SKIPPED
-  ad_spend: 30,           // number
-  cpf: 31,                // number
-  cpl: 32,                // number
-  cpb: 33,                // number
-  new_leads: 34,          // number
-  ttl_leads: 35,          // number
-  lead_growth: 36,        // number (stored as absolute or percent — keep as-is)
-  ig_followers: 37,       // number
-  fb_followers: 38,       // number
-  tiktok_followers: 39,   // number
-  ttl_followers: 40,      // number
-  follower_growth: 41,    // decimal (0.02 = 2%)
-  ig_views: 42,           // number (may have commas as string)
-  fb_views: 43,           // string with commas
-  tiktok_views: 44,       // string
-  total_views: 45,        // string with commas
-  total_view_growth: 46,  // decimal
-  notes: 47,              // string
+  website: 10,
+  ad_spend: -1,           // not present in this sheet
+  cpf: -1,
+  cpl: -1,
+  cpb: -1,
+  new_leads: 11,
+  ttl_leads: 12,
+  lead_growth: 13,
+  ig_followers: 14,
+  fb_followers: 15,
+  tiktok_followers: 16,
+  ttl_followers: 17,
+  follower_growth: 18,    // decimal (0.02 = 2%)
+  ig_views: 19,
+  fb_views: 20,
+  tiktok_views: 21,
+  total_views: 22,
+  total_view_growth: 23,  // decimal
+  notes: 24,
 };
 
 function cell(row: { c: ({ v: unknown } | null)[] }, idx: number): unknown {
+  if (idx < 0) return null; // column not present in this sheet
   return row.c[idx]?.v ?? null;
 }
 
