@@ -331,7 +331,7 @@ function credFields(p: PmsProvider): { key: string; label: string; type?: string
   }
 }
 
-function PropertyFilterField({ clientId }: { clientId: string }) {
+function PropertyFilterField({ clientId, savedPropertyIds }: { clientId: string; savedPropertyIds: string[] | null }) {
   const [allProps, setAllProps] = useState<{ id: string; name: string }[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [initialised, setInitialised] = useState(false);
@@ -339,33 +339,31 @@ function PropertyFilterField({ clientId }: { clientId: string }) {
   const [ok, setOk] = useState(false);
 
   useEffect(() => {
+    if (!clientId) return;
     const headers = { "X-Dashboard-Session": "1" };
-    Promise.all([
-      fetch(`/api/v1/clients/${clientId}`, { headers }).then(r => r.json()),
-      // Try dedicated properties endpoint first, fall back to pricing endpoint
-      fetch(`/api/v1/clients/${clientId}/pms/properties`, { headers })
-        .then(r => r.ok ? r.json() : null)
-        .catch(() => null)
-        .then(async j => {
-          if (j?.properties?.length) return j;
-          // Fallback: pricing endpoint also returns properties with names
-          const p = await fetch(`/api/v1/clients/${clientId}/pricing`, { headers })
-            .then(r => r.json()).catch(() => ({}));
-          return { properties: (p.properties ?? []).map((prop: { id: string; name: string }) => ({ id: prop.id, name: prop.name })) };
-        }),
-    ]).then(([clientJson, propsJson]) => {
-      const props: { id: string; name: string }[] = propsJson?.properties ?? [];
-      setAllProps(props);
-      const savedIds: string[] | null = clientJson.client?.pms_included_property_ids ?? null;
-      if (savedIds && savedIds.length > 0) {
-        setSelected(new Set(savedIds));
+
+    // Fetch properties only — savedPropertyIds come from the parent client object
+    const fetchProps = fetch(`/api/v1/clients/${clientId}/pms/properties`, { headers })
+      .then(r => r.ok ? r.json() : null)
+      .catch(() => null)
+      .then(async j => {
+        if (j?.properties?.length) return j.properties as { id: string; name: string }[];
+        // Fallback: pricing endpoint
+        const p = await fetch(`/api/v1/clients/${clientId}/pricing`, { headers })
+          .then(r => r.json()).catch(() => ({}));
+        return (p.properties ?? []).map((prop: { id: string; name: string }) => ({ id: prop.id, name: prop.name }));
+      });
+
+    fetchProps.then(props => {
+      setAllProps(props ?? []);
+      if (savedPropertyIds && savedPropertyIds.length > 0) {
+        setSelected(new Set(savedPropertyIds));
       } else {
-        // Default: all selected
-        setSelected(new Set(props.map((p: { id: string }) => p.id)));
+        setSelected(new Set((props ?? []).map((p: { id: string }) => p.id)));
       }
       setInitialised(true);
     }).catch((e) => { console.error("[PropertyFilter]", e); setInitialised(true); });
-  }, [clientId]);
+  }, [clientId, savedPropertyIds]);
 
   function toggle(id: string) {
     setSelected(prev => {
@@ -443,7 +441,7 @@ function PropertyFilterField({ clientId }: { clientId: string }) {
   );
 }
 
-function PmsTab({ clientId }: { clientId: string }) {
+function PmsTab({ clientId, savedPropertyIds }: { clientId: string; savedPropertyIds: string[] | null }) {
   const [con, setCon]       = useState<PmsCon | null>(null);
   const [loading, setLoading] = useState(true);
   const [err, setErr]       = useState<string | null>(null);
@@ -564,7 +562,7 @@ function PmsTab({ clientId }: { clientId: string }) {
             <button onClick={() => setForm(true)} className="text-[12px] text-slate-500 hover:text-slate-600 underline underline-offset-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded">Update credentials</button>
           </div>
           {syncOk && <p className="text-[12px] text-[#30d158] font-medium">Sync completed successfully.</p>}
-          <PropertyFilterField clientId={clientId} />
+          <PropertyFilterField clientId={clientId} savedPropertyIds={savedPropertyIds} />
           {syncErr && (
             <div className="space-y-1">
               <p className="text-[12px] text-red-500">{syncErr}</p>
@@ -1798,7 +1796,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
         <div className="flex-1 overflow-y-auto pl-4">
           {activeTab === "general"              && <GeneralTab client={client} onUpdate={onUpdate} onDelete={onDelete} />}
           {activeTab === "knowledge"            && <KnowledgeTab clientId={client.id} />}
-          {activeTab === "pms"                  && <PmsTab clientId={client.id} />}
+          {activeTab === "pms"                  && <PmsTab clientId={client.id} savedPropertyIds={(client as { pms_included_property_ids?: string[] | null }).pms_included_property_ids ?? null} />}
           {activeTab === "meta"                 && <MetaTab clientId={client.id} />}
           {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
           {activeTab === "performance"          && <PerformanceTab clientId={client.id} currentSheetGid={client.performance_sheet_gid} />}
