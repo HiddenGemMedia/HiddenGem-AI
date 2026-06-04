@@ -149,6 +149,31 @@ export async function POST(req: NextRequest) {
         });
       }
 
+      // Fill ad_spend from meta_ad_insights where the sheet doesn't have it
+      if (upsertRows.some(r => r.ad_spend == null)) {
+        const { data: insights } = await db
+          .from("meta_ad_insights")
+          .select("date_start, spend")
+          .eq("tenant_id", tenant.id)
+          .not("spend", "is", null);
+
+        if (insights && insights.length > 0) {
+          // Sum spend by month (YYYY-MM)
+          const spendByMonth: Record<string, number> = {};
+          for (const ins of insights) {
+            if (!ins.date_start || ins.spend == null) continue;
+            const mk = String(ins.date_start).slice(0, 7);
+            spendByMonth[mk] = (spendByMonth[mk] ?? 0) + Number(ins.spend);
+          }
+          for (const row of upsertRows) {
+            if (row.ad_spend == null) {
+              const mk = String(row.month_date).slice(0, 7);
+              row.ad_spend = spendByMonth[mk] != null ? Math.round(spendByMonth[mk] * 100) / 100 : null;
+            }
+          }
+        }
+      }
+
       if (upsertRows.length > 0) {
         const { error: upsertErr } = await db
           .from("monthly_performance")

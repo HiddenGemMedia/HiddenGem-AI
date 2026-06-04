@@ -275,7 +275,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => ({})),
       fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => ({})),
     ]).then(([priceJson, pmsData]) => {
-      if (Array.isArray(priceJson.properties)) setLiveProps(priceJson.properties);
+      if (Array.isArray(priceJson.properties) && priceJson.properties.length > 0) {
+        setLiveProps(priceJson.properties);
+        // Auto-select first property so calendar + pricing strip populate immediately
+        setSelectedPropertyId((cur) => cur === "all" ? priceJson.properties[0].id : cur);
+      }
       if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
     }).catch(() => {});
     return () => ac.abort();
@@ -316,6 +320,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const filteredProps = selectedPropertyId === "all"
     ? liveProps
     : liveProps.filter(p => p.id === selectedPropertyId);
+
+  const selectedProperty = selectedPropertyId === "all"
+    ? null
+    : liveProps.find(p => p.id === selectedPropertyId) ?? null;
+  const isAllProperties = selectedPropertyId === "all" || !selectedProperty;
 
   const properties = filteredProps.map((p, i) => ({
     name: p.name,
@@ -467,8 +476,27 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
       <main style={{ padding: "clamp(16px, 4vw, 28px) clamp(16px, 4vw, 36px) 60px", maxWidth: 1480, margin: "0 auto" }}>
 
+        {/* ── Property context banner ── */}
+        {!isAllProperties && selectedProperty && (
+          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18, padding: "10px 16px", background: C.brandLight, borderRadius: 12, border: `1px solid rgba(47,102,229,0.18)` }}>
+            <div style={{ width: 8, height: 8, borderRadius: "50%", background: C.brand, flexShrink: 0 }}/>
+            <div style={{ flex: 1, minWidth: 0 }}>
+              <span style={{ fontSize: 13, fontWeight: 700, color: C.brand }}>Viewing: {selectedProperty.name}</span>
+              {selectedProperty.bedrooms != null && (
+                <span style={{ fontSize: 12, color: C.sub, marginLeft: 8 }}>{selectedProperty.bedrooms} BR</span>
+              )}
+            </div>
+            <button
+              onClick={() => setSelectedPropertyId("all")}
+              style={{ fontSize: 11, fontWeight: 700, color: C.brand, background: "rgba(47,102,229,0.12)", border: "none", borderRadius: 8, padding: "4px 10px", cursor: "pointer", flexShrink: 0 }}
+            >
+              View all ×
+            </button>
+          </div>
+        )}
+
         {/* ── KPIs ── */}
-        <SectionRail num="01" title="Portfolio Overview"/>
+        <SectionRail num="01" title={isAllProperties ? "Portfolio Overview" : `${selectedProperty?.name ?? "Property"} Overview`}/>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
           <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "—"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "Loading…"} deltaUp={filteredProps.length > 0} accent />
           <KpiCard icon="💰" value={totalBooked > 0 ? `$${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "—"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
@@ -476,10 +504,20 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "—"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : filteredProps.length > 0 ? "Fully booked" : "Loading…"} deltaUp={null} />
           <KpiCard icon="⏱" value={(() => {
             const upcoming = bookings.filter(b => b.check_in && new Date(b.check_in + "T00:00:00") > new Date());
-            if (upcoming.length === 0) return "—";
-            const avgDays = Math.round(upcoming.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcoming.length);
-            return avgDays > 0 ? `${avgDays}d` : "—";
-          })()} label="Avg Lead Time" delta={selectedPropertyId === "all" ? "Select a property" : "Days before check-in"} deltaUp={null} />
+            if (upcoming.length > 0) {
+              const avgDays = Math.round(upcoming.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcoming.length);
+              return avgDays > 0 ? `${avgDays}d` : "—";
+            }
+            // Compute avg length of stay from analytics when no property-specific bookings loaded
+            if (analytics && analytics.bookingCount > 0) {
+              const totalNights = analytics.stayDistribution.reduce((s, d) => {
+                const mid = d.label === "1 night" ? 1 : d.label === "2 nights (weekend)" ? 2 : d.label === "3–4 nights" ? 3.5 : d.label === "5–7 nights" ? 6 : 9;
+                return s + (d.pct / 100) * mid;
+              }, 0);
+              return totalNights > 0 ? `${Math.round(totalNights * 10) / 10}n` : "—";
+            }
+            return "—";
+          })()} label={bookings.length > 0 ? "Avg Days Until Check-in" : "Avg Stay Length"} delta={bookings.length > 0 ? "Upcoming bookings" : analytics?.bookingCount ? "Portfolio avg · last 12m" : "Loading…"} deltaUp={null} />
         </div>
 
         {/* ── PERFORMANCE BREAKDOWN ── */}
@@ -490,7 +528,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={card}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Occupancy by Property</div>
+                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>
+                  {isAllProperties ? "Occupancy by Property" : selectedProperty?.name ?? "Occupancy"}
+                </div>
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booked vs. total bookable nights</div>
               </div>
               <Badge color="#059669" bg={C.emeraldBg}>{`Next ${win}D`}</Badge>
@@ -665,7 +705,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         </div>
 
         {/* ── CALENDAR ── */}
-        <SectionRail num="03" title="Availability & Pricing Calendar"/>
+        <SectionRail num="03" title={isAllProperties ? "Availability & Pricing Calendar" : `Availability — ${selectedProperty?.name ?? "Property"}`}/>
         <div style={{ ...card, marginBottom: 20 }}>
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 22, flexWrap: "wrap" }}>
             <div>

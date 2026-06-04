@@ -55,15 +55,37 @@ export async function GET(
         };
       });
 
-      // Single query — no pagination for analytics (performance acceptable for <10k rows)
-      // Select only what we need; exclude raw_data to keep payload small
-      const { data: rows, error: qErr } = await db
+      // Apply the same pms_property_filter used by the pricing/calendar routes
+      const { data: tenant } = await db
+        .from("tenants")
+        .select("pms_property_filter")
+        .eq("id", id)
+        .maybeSingle();
+      const nameFilter = tenant?.pms_property_filter ?? null;
+
+      // Get filtered property IDs if a name filter is configured
+      let propertyIds: string[] | null = null;
+      if (nameFilter) {
+        const { data: props } = await db
+          .from("pms_properties")
+          .select("id")
+          .eq("tenant_id", id)
+          .ilike("name", `%${nameFilter}%`);
+        propertyIds = (props ?? []).map(p => p.id);
+        if (propertyIds.length === 0) return NextResponse.json({ ...empty, bookingCount: 0 });
+      }
+
+      let query = db
         .from("pms_bookings")
         .select("check_in, check_out, total_revenue, status")
         .eq("tenant_id", id)
         .not("status", "in", "(cancelled,canceled,inquiry,declined)")
         .order("check_in", { ascending: false })
         .limit(5000);
+
+      if (propertyIds) query = query.in("property_id", propertyIds);
+
+      const { data: rows, error: qErr } = await query;
 
       if (qErr) {
         console.error("[pms/analytics] db error:", qErr.message);
@@ -118,14 +140,16 @@ export async function GET(
       // in .select() is unreliable across versions; safer to load raw_data for a small sample)
       const leadBuckets = [0, 0, 0, 0, 0];
       let hasLeadData = false;
-      const { data: leadSample } = await db
+      let leadQuery = db
         .from("pms_bookings")
         .select("check_in, raw_data")
         .eq("tenant_id", id)
         .not("status", "in", "(cancelled,canceled,inquiry,declined)")
         .not("raw_data", "is", null)
         .order("check_in", { ascending: false })
-        .limit(150); // small sample — enough for distribution, avoids timeout
+        .limit(150);
+      if (propertyIds) leadQuery = leadQuery.in("property_id", propertyIds);
+      const { data: leadSample } = await leadQuery;
 
       for (const b of leadSample ?? []) {
         if (!b.check_in || !b.raw_data) continue;

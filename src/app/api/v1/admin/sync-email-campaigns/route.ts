@@ -92,6 +92,9 @@ export async function POST(req: NextRequest) {
     if (!rawDate) continue;
     const dateObj = new Date(rawDate);
     if (isNaN(dateObj.getTime())) continue;
+    // Reject clearly wrong dates — emails are past sends, not 1000 years in the future
+    const year = dateObj.getFullYear();
+    if (year < 2020 || year > new Date().getFullYear() + 1) continue;
     const dateSent = dateObj.toISOString().split("T")[0];
 
     rows.push({

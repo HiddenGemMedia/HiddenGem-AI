@@ -445,6 +445,12 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     }
   }
 
+  // Reset month filter when range changes — the old month key won't exist in the new bucket set
+  useEffect(() => { setSelectedMonth("All"); setOpenId(null); }, [range]);
+
+  // Reset expanded campaign row when month changes
+  useEffect(() => { setOpenId(null); }, [selectedMonth]);
+
   const filtered = useMemo(
     () => (data ? filterByRange(data.campaigns, range) : []),
     [data, range]
@@ -721,20 +727,23 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
             </div>
 
             <div className="flex flex-wrap gap-3 sm:flex-row sm:items-end">
-              <div className="flex flex-col items-start gap-1 flex-1 min-w-[140px]">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
-                <div className="relative w-full">
-                  <select
-                    value={breakdown}
-                    onChange={(event) => setBreakdown(event.target.value as "Month over Month" | "3 Months Comparison")}
-                    className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
-                  >
-                    <option>Month over Month</option>
-                    <option>3 Months Comparison</option>
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+              {/* Breakdown only makes sense when viewing multiple months */}
+              {selectedMonth === "All" && (
+                <div className="flex flex-col items-start gap-1 flex-1 min-w-[140px]">
+                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
+                  <div className="relative w-full">
+                    <select
+                      value={breakdown}
+                      onChange={(event) => setBreakdown(event.target.value as "Month over Month" | "3 Months Comparison")}
+                      className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                    >
+                      <option>Month over Month</option>
+                      <option>3 Months Comparison</option>
+                    </select>
+                    <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex flex-col items-start gap-1 flex-1 min-w-[120px]">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
@@ -744,7 +753,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     onChange={(event) => setSelectedMonth(event.target.value)}
                     className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
                   >
-                    <option value="All">All</option>
+                    <option value="All">All months</option>
                     {monthlyBuckets.map((bucket) => (
                       <option key={bucket.key} value={bucket.key}>
                         {bucket.monthLong}
@@ -768,7 +777,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "—", displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
                     ["Leads", n(displayLeads), displaySummary.label],
                     ["Followers (est.)", n(displayFollowers), displaySummary.label],
-                    ["Views", n(displayVisits), displaySummary.label],
+                    ["Link Clicks", n(displayVisits), displaySummary.label],
                   ].map(([label, value, note], index) => (
                     <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
                       <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
@@ -816,8 +825,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Spend vs Revenue</div>
                       <div className="mt-1 text-[12px] font-medium text-slate-500">
                         {breakdown === "Month over Month"
-                          ? "Month-over-month comparison · ad spend & attributed revenue"
-                          : "Ad spend, attributed & direct booking revenue · last 3 months"}
+                          ? "Month-over-month comparison · ad spend & Meta-attributed revenue"
+                          : "Ad spend & Meta-attributed revenue · direct booking rev = total portfolio (not attributed)"}
                       </div>
                       {breakdown === "Month over Month" ? (
                         <Chart
@@ -857,7 +866,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           series={[
                             { name: "Ad Spend", data: seriesSpend },
                             { name: "Attributed Revenue", data: seriesAttr },
-                            { name: "Direct Booking Rev", data: seriesDirect },
+                            { name: "Direct Rev (portfolio total)", data: seriesDirect },
                           ]}
                         />
                       )}
@@ -894,7 +903,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   <table className="min-w-full border-collapse">
                     <thead>
                       <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Clicks", "Conversions", "CPM", "CPC", "CTR", "Visits", "New Leads", "Followers (est.)", "IG Bio Leads (est.)", "Bookings Email (est.)", "Bookings FB (est.)", "Cost/Booking"].map((heading) => (
+                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Link Clicks", "New Leads", "Followers (est.)", "IG Bio Leads (est.)", "Bookings Email (est.)", "Bookings FB (est.)", "Cost/Booking"].map((heading) => (
                           <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                             {heading}
                           </th>
@@ -1075,7 +1084,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       <table className="min-w-full border-collapse">
                         <thead>
                           <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers", "Page Visits", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
+                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers (est.)", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
                               <th key={`${type}-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                                 {heading}
                               </th>
@@ -1131,7 +1140,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="grid gap-5 xl:grid-cols-3">
                   <MetaSummaryCard label="Total Impressions" value={n(channelTotals[openChannel].impressions)} sub={displaySummary.label} />
                   <MetaSummaryCard label="Total Followers (est.)" value={n(channelTotals[openChannel].followers)} sub={displaySummary.label} />
-                  <MetaSummaryCard label="Total Page Visits" value={n(channelTotals[openChannel].visits)} sub={displaySummary.label} />
+                  <MetaSummaryCard label="Total Link Clicks" value={n(channelTotals[openChannel].visits)} sub={displaySummary.label} />
                 </div>
               </div>
 

@@ -49,15 +49,24 @@ export async function GET(req: NextRequest) {
 
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-    const rows = (data ?? []).map((r) => ({
-      client: "", // not needed when queried by tenant
-      week: r.date_sent,
-      size: r.audience_size ?? 0,
-      open: r.open_rate ?? 0,
-      ctr: r.ctr ?? 0,
-      seg: r.audience_segment ?? "",
-      subj: r.subject_line ?? "",
-    }));
+    const maxDate = new Date(); maxDate.setDate(maxDate.getDate() + 60); // allow up to 60 days in future
+    const minDate = new Date("2020-01-01");
+
+    const rows = (data ?? [])
+      .filter((r) => {
+        if (!r.date_sent) return false;
+        const d = new Date(r.date_sent);
+        return d >= minDate && d <= maxDate; // reject clearly wrong dates like year 3036
+      })
+      .map((r) => ({
+        client: "",
+        week: r.date_sent,
+        size: r.audience_size ?? 0,
+        open: r.open_rate ?? 0,
+        ctr: r.ctr ?? 0,
+        seg: r.audience_segment ?? "",
+        subj: r.subject_line ?? "",
+      }));
 
     return NextResponse.json({ rows, source: "supabase" });
   }
