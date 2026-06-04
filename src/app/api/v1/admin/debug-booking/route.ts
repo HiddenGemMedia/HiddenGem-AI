@@ -56,6 +56,10 @@ export async function GET(req: NextRequest) {
     }
   }
 
+  // Also show nested metadata/channel content that might have pricing
+  const metadata = raw?.metadata as Record<string, unknown> | null;
+  const channel  = raw?.channel  as Record<string, unknown> | null;
+
   return NextResponse.json({
     status_counts: statusCounts,
     external_id: b.external_id,
@@ -64,5 +68,9 @@ export async function GET(req: NextRequest) {
     check_in: b.check_in,
     top_level_keys: raw ? Object.keys(raw) : [],
     pricing_fields: pricingFields,
+    metadata_keys: metadata ? Object.keys(metadata) : [],
+    metadata_values: metadata ?? {},
+    channel_keys: channel ? Object.keys(channel) : [],
+    channel_values: channel ?? {},
   });
 }

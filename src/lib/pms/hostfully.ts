@@ -84,18 +84,31 @@ export class HostfullyAdapter implements PMSAdapter {
     const toDate = new Date(Date.now() + 3 * 365 * 86400000).toISOString().split("T")[0];
 
     // Hostfully does NOT include pricing in the /leads response.
-    // Pricing lives in /priceQuotes keyed by leadUid. Fetch both in parallel.
+    // Try several known Hostfully price quote endpoint names (varies by API version).
+    const quoteEndpoints = [
+      { path: "/priceQuotes", key: "priceQuotes" },
+      { path: "/quotes",      key: "quotes"       },
+      { path: "/priceRules",  key: "priceRules"   },
+    ];
+
     const [results, quotes] = await Promise.all([
       this.getAll<unknown>("/leads", "leads", { fromDate, toDate }),
-      this.getAll<unknown>("/priceQuotes", "priceQuotes", { fromDate, toDate })
-        .catch(() => [] as unknown[]),
+      (async () => {
+        for (const ep of quoteEndpoints) {
+          try {
+            const data = await this.getAll<unknown>(ep.path, ep.key, { fromDate, toDate });
+            if (data.length > 0) return data;
+          } catch { /* try next */ }
+        }
+        return [] as unknown[];
+      })(),
     ]);
 
     // Build leadUid -> revenue map from price quotes
     const priceByLead = new Map<string, number>();
     for (const q of quotes) {
       const quote = q as Record<string, unknown>;
-      const leadUid = String(quote.leadUid ?? "");
+      const leadUid = String(quote.leadUid ?? quote.lead_uid ?? quote.bookingUid ?? "");
       if (!leadUid) continue;
       const amount =
         Number(quote.totalGuestPayment) ||
