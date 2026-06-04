@@ -156,7 +156,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      const upsertRows = [];
+      const upsertRows: Array<Record<string, unknown>> = [];
       const skipped: string[] = [];
       for (const row of rows) {
         if (!row.c || row.c.length < 5) { skipped.push("short-row"); continue; }
