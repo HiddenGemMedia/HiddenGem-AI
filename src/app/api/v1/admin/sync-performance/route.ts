@@ -22,9 +22,19 @@ function parseGvizDate(v: unknown): string | null {
 function getNum(v: unknown): number | null {
   if (v == null) return null;
   if (typeof v === "number") return v;
-  // Some cells come as strings with commas
   const n = parseFloat(String(v).replace(/[$,%,\s]/g, ""));
   return isNaN(n) ? null : n;
+}
+
+// For INTEGER DB columns — round decimals; reject values that look like ratios (0 < v < 2)
+// but aren't whole numbers, since those are almost certainly percentages or formula errors.
+function getInt(v: unknown): number | null {
+  const n = getNum(v);
+  if (n == null) return null;
+  if (n < 0) return null;
+  // Values between 0 and 2 that aren't integers are likely ratio/split values, not counts
+  if (n > 0 && n < 2 && !Number.isInteger(n)) return null;
+  return Math.round(n);
 }
 
 // Dynamically detect column positions from the sheet's header row.
@@ -164,23 +174,23 @@ export async function POST(req: NextRequest) {
           total_booking_revenue: getNum(cell(row, COL.total)),
           direct_booking_revenue: getNum(cell(row, COL.direct)),
           direct_booking_split_pct: getNum(cell(row, COL.split)) != null ? (getNum(cell(row, COL.split))! * 100) : null,
-          website_traffic: getNum(cell(row, COL.website)),
+          website_traffic: getInt(cell(row, COL.website)),
           ad_spend: getNum(cell(row, COL.ad_spend)),
           cost_per_follower: getNum(cell(row, COL.cpf)),
           cost_per_lead: getNum(cell(row, COL.cpl)),
           cost_per_booking: getNum(cell(row, COL.cpb)),
-          new_leads: getNum(cell(row, COL.new_leads)),
-          ttl_leads: getNum(cell(row, COL.ttl_leads)),
+          new_leads: getInt(cell(row, COL.new_leads)),
+          ttl_leads: getInt(cell(row, COL.ttl_leads)),
           lead_growth_pct: getNum(cell(row, COL.lead_growth)),
-          ig_followers: getNum(cell(row, COL.ig_followers)),
-          fb_followers: getNum(cell(row, COL.fb_followers)),
-          tiktok_followers: getNum(cell(row, COL.tiktok_followers)),
-          ttl_followers: getNum(cell(row, COL.ttl_followers)),
+          ig_followers: getInt(cell(row, COL.ig_followers)),
+          fb_followers: getInt(cell(row, COL.fb_followers)),
+          tiktok_followers: getInt(cell(row, COL.tiktok_followers)),
+          ttl_followers: getInt(cell(row, COL.ttl_followers)),
           follower_growth_pct: getNum(cell(row, COL.follower_growth)) != null ? (getNum(cell(row, COL.follower_growth))! * 100) : null,
-          ig_views: getNum(cell(row, COL.ig_views)),
-          fb_views: getNum(cell(row, COL.fb_views)),
-          tiktok_views: getNum(cell(row, COL.tiktok_views)),
-          total_views: getNum(cell(row, COL.total_views)),
+          ig_views: getInt(cell(row, COL.ig_views)),
+          fb_views: getInt(cell(row, COL.fb_views)),
+          tiktok_views: getInt(cell(row, COL.tiktok_views)),
+          total_views: getInt(cell(row, COL.total_views)),
           total_view_growth: getNum(cell(row, COL.total_view_growth)) != null ? (getNum(cell(row, COL.total_view_growth))! * 100) : null,
           notes: cell(row, COL.notes) ? String(cell(row, COL.notes)) : null,
           synced_at: now,
