@@ -114,14 +114,23 @@ export async function POST(req: NextRequest) {
     return error("INTERNAL_ERROR", "No rows matched any mapped client. Check that email_sheet_client names match the sheet exactly.");
   }
 
+  // Deduplicate on conflict key (tenant_id + date_sent + subject_line) — sheet may have duplicate rows
+  const dedupedRows = Object.values(
+    rows.reduce<Record<string, typeof rows[0]>>((acc, r) => {
+      const key = `${r.tenant_id}|${r.date_sent}|${r.subject_line ?? ""}`;
+      acc[key] = r;
+      return acc;
+    }, {})
+  );
+
   // Upsert in batches of 200
   let inserted = 0;
-  for (let i = 0; i < rows.length; i += 200) {
+  for (let i = 0; i < dedupedRows.length; i += 200) {
     const { error: upsertErr } = await db
       .from("email_campaigns")
-      .upsert(rows.slice(i, i + 200), { onConflict: "tenant_id,date_sent,subject_line" });
+      .upsert(dedupedRows.slice(i, i + 200), { onConflict: "tenant_id,date_sent,subject_line" });
     if (upsertErr) return error("INTERNAL_ERROR", upsertErr.message);
-    inserted += Math.min(200, rows.length - i);
+    inserted += Math.min(200, dedupedRows.length - i);
   }
 
   return ok({ inserted, mappedClients: [...clientMap.keys()] });
