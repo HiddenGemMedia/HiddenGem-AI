@@ -744,81 +744,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     >
       <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-8 lg:px-12 xl:px-16">
 
-        {/* ── Ads ROI Section ─────────────────────────────────────────────── */}
-        {roiRows.length > 0 && (
-          <section className="mb-10">
-            <div className="mb-4 flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Ads ROI</h2>
-                <p className="text-[12px] text-slate-500 mt-0.5">Followers · New Leads · Retargeting · results per campaign type</p>
-              </div>
-              {roiRows[0]?.synced_at && (
-                <span className="text-[11px] text-slate-400">Last synced {new Date(roiRows[0].synced_at).toLocaleDateString()}</span>
-              )}
-            </div>
-            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-              {roiRows.map((row) => {
-                const label = row.campaign_type === "followers" ? "Followers" : row.campaign_type === "new_leads" ? "New Leads" : "Retargeting";
-                const accent = row.campaign_type === "followers" ? "#2997ff" : row.campaign_type === "new_leads" ? "#30d158" : "#bf5af2";
-                const fmt = (n: number | null, prefix = "") => n == null ? "—" : `${prefix}${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
-                const fmtK = (n: number | null) => n == null ? "—" : n >= 1000 ? `${(n / 1000).toFixed(0)}K` : String(n);
-                const totalBookings = (row.fb_bookings ?? 0) + (row.email_bookings ?? 0);
-                return (
-                  <div key={row.campaign_type} className="rounded-2xl bg-white border border-[var(--border)] shadow-[0_4px_16px_rgba(15,23,42,0.05)] p-5 space-y-4">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[13px] font-semibold text-slate-800">{label}</span>
-                      <span className="text-[11px] px-2 py-0.5 rounded-full font-medium" style={{ background: `${accent}18`, color: accent }}>
-                        ROAS {row.blended_roas != null ? row.blended_roas.toFixed(2) : row.roas != null ? row.roas.toFixed(2) : "—"}x
-                      </span>
-                    </div>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
-                      <div>
-                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Spend</p>
-                        <p className="text-[15px] font-semibold text-slate-900">{fmt(row.spend, "$")}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Ad Revenue</p>
-                        <p className="text-[15px] font-semibold text-slate-900">{fmt(row.ad_revenue, "$")}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Impressions</p>
-                        <p className="text-[15px] font-semibold text-slate-900">{row.impressions != null ? (row.impressions >= 1000 ? `${(row.impressions / 1000).toFixed(0)}K` : String(row.impressions)) : "—"}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">
-                          {row.campaign_type === "retargeting" ? "FB Bookings" : "Followers / Leads"}
-                        </p>
-                        <p className="text-[15px] font-semibold text-slate-900">
-                          {row.campaign_type === "retargeting" ? fmtK(row.fb_bookings) : fmtK(row.followers_leads)}
-                        </p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Bookings</p>
-                        <p className="text-[15px] font-semibold text-slate-900">{totalBookings || "—"}</p>
-                      </div>
-                      <div>
-                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Cost / Booking</p>
-                        <p className="text-[15px] font-semibold text-slate-900">{fmt(row.cost_per_booking, "$")}</p>
-                      </div>
-                      {row.total_direct_booking_revenue != null && (
-                        <div className="col-span-2 pt-1 border-t border-[var(--border)]">
-                          <p className="text-[11px] text-slate-400 uppercase tracking-wide">Total Direct Booking Revenue</p>
-                          <p className="text-[16px] font-bold text-slate-900">${row.total_direct_booking_revenue.toLocaleString("en-US", { maximumFractionDigits: 0 })}</p>
-                        </div>
-                      )}
-                    </div>
-                    {row.recommended_action && (
-                      <p className="text-[11px] text-slate-500 border-t border-[var(--border)] pt-3 leading-relaxed">
-                        <span className="font-medium text-slate-700">Recommended: </span>{row.recommended_action}
-                      </p>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        )}
-
         {/* Meta summary design */}
         <section className="mb-10">
           <div className="mb-5 flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
@@ -886,6 +811,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     ["Leads",            n(displayLeads),                                               momLeadsDelta  ?? displaySummary.label],
                     ["Followers (est.)", n(displayFollowers),                                           displaySummary.label],
                     ["Link Clicks",      n(displayVisits),                                              momVisitsDelta ?? displaySummary.label],
+                    ...((() => {
+                      const totalDirect = roiRows.reduce((s, r) => s + (r.total_direct_booking_revenue ?? 0), 0);
+                      const blendedRoas = roiRows.find(r => r.blended_roas != null)?.blended_roas;
+                      return totalDirect > 0 ? [
+                        ["Direct Rev", $n(totalDirect), blendedRoas != null ? `${blendedRoas.toFixed(1)}x blended ROAS` : "From ROI sheet"],
+                      ] : [];
+                    })()),
                   ].map(([label, value, note], index) => {
                     const isMomDelta = isMom && (note as string).includes("vs ");
                     const isUp = isMomDelta && (note as string).startsWith("+");
@@ -1150,6 +1082,57 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           {s.roas > 0 ? roas(s.roas) : "—"}
                         </div>
                       </div>
+                    </div>
+                  );
+                })()}
+
+                {/* ROI Sheet data — per tab */}
+                {(() => {
+                  const roiKey = fbTab === "Discovery" ? "followers" : "retargeting";
+                  const roi = roiRows.find(r => r.campaign_type === roiKey);
+                  if (!roi) return null;
+                  const $r = (n: number | null) => n == null ? "—" : `$${n.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+                  const nr = (n: number | null) => n == null ? "—" : n.toLocaleString();
+                  const blended = roi.blended_roas ?? roi.roas;
+                  return (
+                    <div className="mt-5 border-t border-[#dbe6f3] pt-5">
+                      <div className="mb-3 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">ROI Sheet — Cross-referenced results</div>
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Blended ROAS</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{blended != null ? `${blended.toFixed(2)}x` : "—"}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Ad Revenue</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$r(roi.ad_revenue)}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Email Bookings</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{nr(roi.email_bookings)}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Cost / Booking</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$r(roi.cost_per_booking)}</div>
+                        </div>
+                        {roi.total_direct_booking_revenue != null && (
+                          <div className="col-span-2 rounded-[18px] bg-[#0f1e3c] px-5 py-5">
+                            <div className="text-[11px] font-semibold text-slate-400">Total Direct Booking Revenue</div>
+                            <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-white">{$r(roi.total_direct_booking_revenue)}</div>
+                          </div>
+                        )}
+                        {roi.ig_bio_leads != null && (
+                          <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                            <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">IG Bio Leads</div>
+                            <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{nr(roi.ig_bio_leads)}</div>
+                          </div>
+                        )}
+                      </div>
+                      {roi.recommended_action && (
+                        <div className="mt-3 rounded-[14px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.6)] px-5 py-3">
+                          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Recommended Action · </span>
+                          <span className="text-[12px] font-medium text-slate-700">{roi.recommended_action}</span>
+                        </div>
+                      )}
                     </div>
                   );
                 })()}
