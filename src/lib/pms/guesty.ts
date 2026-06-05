@@ -113,6 +113,8 @@ export class GuestyAdapter implements PMSAdapter {
   // Single-shot auth + fetch used only for testConnection — no retries, respects AbortSignal
   private async getWithSignal<T>(path: string, params: Record<string, string>, signal: AbortSignal): Promise<T> {
     // Try each host with a single auth attempt (no retry loops)
+    // Track the open-api error separately — it's the most actionable one to show the user
+    let openApiErr = "";
     let lastErr = "Unknown";
     for (let h = 0; h < HOSTS.length; h++) {
       const host = HOSTS[h];
@@ -138,6 +140,11 @@ export class GuestyAdapter implements PMSAdapter {
       if (!authRes.ok) {
         const text = await authRes.text().catch(() => "");
         lastErr = `Guesty auth failed (${authRes.status}): ${text.slice(0, 200)}`;
+        // If booking.guesty.com says "use open-api instead", surface the open-api error
+        if (text.includes("open-api.guesty.com") && openApiErr) {
+          throw new Error(`Invalid Guesty Open API credentials. Please use the Client ID and Client Secret from Guesty → Settings → Integrations → API. (${openApiErr})`);
+        }
+        if (host.auth.includes("open-api") && !openApiErr) openApiErr = lastErr;
         if (authRes.status < 500 && h < HOSTS.length - 1) continue; // try next host
         throw new Error(lastErr);
       }
