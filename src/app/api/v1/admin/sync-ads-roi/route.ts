@@ -86,6 +86,7 @@ export async function POST(req: NextRequest) {
   type RoiRow = {
     tenant_id: string;
     campaign_type: string;
+    month: string;
     spend: number | null;
     impressions: number | null;
     website_visits: number | null;
@@ -107,28 +108,39 @@ export async function POST(req: NextRequest) {
     synced_at: string;
   };
 
+  // Month for this sync run = first day of the current calendar month
   const now = new Date().toISOString();
+  const syncMonth = now.slice(0, 7) + "-01"; // e.g. "2026-06-01"
+
   // tenant_id+campaign_type → merged row (accumulate across Followers/New Leads/Retargeting sub-rows)
   const rowMap = new Map<string, RoiRow>();
 
   let currentTenantId: string | null = null;
 
   const CAMPAIGN_TYPES: Record<string, string> = {
-    followers:  "followers",
+    followers:   "followers",
     "new leads": "new_leads",
     retargeting: "retargeting",
   };
 
+  // Sheet column layout (0-indexed):
+  //  [0] Client name   [1] PMS received?  [2] Stats done?  [3] Campaign Type
+  //  [4] Spend (total) [5] Spend (per-campaign)            [6] Impressions
+  //  [7] Website visits [8] Followers/Leads  [9] Cost/follower
+  //  [10] FB bookings  [11] FB ads revenue  [12] FB ROAS
+  //  [13] IG bio leads [14] Email bookings  [15] Avg booking value
+  //  [16] Cost/booking [17] % booking value spent [18] Ad revenue
+  //  [19] ROAS  [20] Blended ROAS  [21] Total direct booking revenue
+  //  [22] Recommended action
   // Skip header rows (rows 0 and 1)
   for (let i = 2; i < lines.length; i++) {
     const cols = parseCSVRow(lines[i]);
-    if (cols.length < 5) continue;
+    if (cols.length < 4) continue;
 
     const rawClient = cols[0]?.trim();
-    const campaignTypeRaw = cols[4]?.trim().toLowerCase();
+    const campaignTypeRaw = cols[3]?.trim().toLowerCase();
 
-    // New client section: col[0] is non-empty (client name appears on first row
-    // of each section, even when there's also a campaign type on that same row)
+    // New client section whenever col[0] is non-empty
     if (rawClient) {
       currentTenantId = resolveTenant(rawClient);
     }
@@ -140,34 +152,35 @@ export async function POST(req: NextRequest) {
 
     const key = `${currentTenantId}|${campaignType}`;
 
-    // col[6] = per-campaign spend; col[5] = total (only on first row)
-    const spend = parseMoney(cols[6]) ?? parseMoney(cols[5]);
+    // col[5] = per-campaign spend; col[4] = total (only on first campaign row per client)
+    const spend = parseMoney(cols[5]) ?? parseMoney(cols[4]);
 
     const row: RoiRow = {
       tenant_id: currentTenantId,
       campaign_type: campaignType,
+      month: syncMonth,
       spend,
-      impressions:                parseInt2(cols[7]),
-      website_visits:             parseInt2(cols[8]),
-      followers_leads:            parseInt2(cols[9]),
-      cost_per_follower_lead:     parseMoney(cols[10]),
-      fb_bookings:                parseInt2(cols[11]),
-      fb_ads_revenue:             parseMoney(cols[12]),
-      fb_roas:                    parseMoney(cols[13]),
-      ig_bio_leads:               parseInt2(cols[14]),
-      email_bookings:             parseInt2(cols[15]),
-      avg_booking_value:          parseMoney(cols[16]),
-      cost_per_booking:           parseMoney(cols[17]),
-      pct_booking_value_spend:    parseMoney(cols[18]),
-      ad_revenue:                 parseMoney(cols[19]),
-      roas:                       parseMoney(cols[20]),
-      blended_roas:               parseMoney(cols[21]),
-      total_direct_booking_revenue: parseMoney(cols[22]),
-      recommended_action:         cols[23]?.trim() || null,
+      impressions:                parseInt2(cols[6]),
+      website_visits:             parseInt2(cols[7]),
+      followers_leads:            parseInt2(cols[8]),
+      cost_per_follower_lead:     parseMoney(cols[9]),
+      fb_bookings:                parseInt2(cols[10]),
+      fb_ads_revenue:             parseMoney(cols[11]),
+      fb_roas:                    parseMoney(cols[12]),
+      ig_bio_leads:               parseInt2(cols[13]),
+      email_bookings:             parseInt2(cols[14]),
+      avg_booking_value:          parseMoney(cols[15]),
+      cost_per_booking:           parseMoney(cols[16]),
+      pct_booking_value_spend:    parseMoney(cols[17]),
+      ad_revenue:                 parseMoney(cols[18]),
+      roas:                       parseMoney(cols[19]),
+      blended_roas:               parseMoney(cols[20]),
+      total_direct_booking_revenue: parseMoney(cols[21]),
+      recommended_action:         cols[22]?.trim() || null,
       synced_at: now,
     };
 
-    // Merge: if same type appears twice, keep non-null values
+    // Merge: if same type appears twice, keep non-null values from subsequent rows
     if (rowMap.has(key)) {
       const existing = rowMap.get(key)!;
       for (const [k, v] of Object.entries(row) as [keyof RoiRow, unknown][]) {
@@ -183,15 +196,13 @@ export async function POST(req: NextRequest) {
   const rows = [...rowMap.values()];
   if (!rows.length) return error("INTERNAL_ERROR", "No rows parsed from sheet. Check column mapping.");
 
-  // Delete all existing ads_roi rows for affected tenants, then insert fresh
-  const tenantIds = [...new Set(rows.map((r) => r.tenant_id))];
+  // Upsert by (tenant_id, campaign_type, month) — preserves previous months, updates current
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const dba = db as any;
-  const { error: delErr } = await dba.from("ads_roi").delete().in("tenant_id", tenantIds);
-  if (delErr) return error("INTERNAL_ERROR", delErr.message);
+  const { error: upsertErr } = await dba
+    .from("ads_roi")
+    .upsert(rows, { onConflict: "tenant_id,campaign_type,month" });
+  if (upsertErr) return error("INTERNAL_ERROR", upsertErr.message);
 
-  const { error: insErr } = await dba.from("ads_roi").insert(rows);
-  if (insErr) return error("INTERNAL_ERROR", insErr.message);
-
-  return ok({ inserted: rows.length, tenants: tenantIds.length });
+  return ok({ upserted: rows.length, tenants: [...new Set(rows.map((r: RoiRow) => r.tenant_id))].length, month: syncMonth });
 }
