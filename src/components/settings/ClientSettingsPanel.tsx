@@ -1602,8 +1602,9 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
     fetch("/api/v1/email-performance", { headers: { "X-Dashboard-Session": "1" } })
       .then((r) => r.json())
       .then((j) => {
-        if (j.error) { setErr(`Sheet error: ${j.error}`); return; }
-        const clients: string[] = [...new Set<string>((j.rows ?? []).map((r: { client: string }) => r.client))].sort() as string[];
+        if (j.error) { setErr(`Sheet error: ${j.error?.message ?? j.error}`); return; }
+        const rows = j.rows ?? j.data?.rows ?? [];
+        const clients: string[] = [...new Set<string>(rows.map((r: { client: string }) => r.client))].sort() as string[];
         if (clients.length === 0) setErr("No clients found in sheet. Check the API route.");
         setSheetClients(clients);
       })
@@ -1622,14 +1623,15 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
         body: JSON.stringify({ email_sheet_client: selected }),
       });
       const j = await res.json();
-      if (!res.ok) throw new Error(j.error);
+      if (!res.ok) throw new Error(j.error?.message ?? j.message ?? "Failed to save");
 
       // 2. Automatically sync email data now that mapping is set
       setSyncing(true);
       const syncRes = await fetch("/api/v1/admin/sync-email-campaigns", { method: "POST", headers: { "X-Dashboard-Session": "1" } });
       const syncJ = await syncRes.json();
-      if (!syncRes.ok) throw new Error(syncJ.error ?? "Sync failed");
-      setSyncResult(`✓ ${syncJ.inserted} campaigns synced`);
+      if (!syncRes.ok) throw new Error(syncJ.error?.message ?? syncJ.message ?? "Sync failed");
+      const inserted = syncJ.data?.inserted ?? syncJ.inserted ?? 0;
+      setSyncResult(`${inserted} campaigns synced`);
       setOk(true);
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed to save"); }
     finally { setSaving(false); setSyncing(false); }
