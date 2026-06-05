@@ -25,6 +25,7 @@ const STATUS_MAP: Record<string, string> = {
   confirmed:   "confirmed",
   checked_in:  "confirmed",
   checked_out: "confirmed",
+  closed:      "confirmed",
   canceled:    "cancelled",
   cancelled:   "cancelled",
   declined:    "cancelled",

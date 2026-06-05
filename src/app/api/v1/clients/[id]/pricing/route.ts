@@ -95,6 +95,7 @@ export async function GET(
       .from("pms_properties")
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", id)
+      .eq("is_active", true)
       .order("name", { ascending: true })
       .then(r => includedIds
         ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) }

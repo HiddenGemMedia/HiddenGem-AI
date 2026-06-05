@@ -7,11 +7,12 @@ const BASE_URL = "https://platform.hostfully.com/api/v3.3";
 const STATUS_MAP: Record<string, string> = {
   NEW: "inquiry", NEW_INQUIRY: "inquiry", REQUEST_TO_BOOK: "inquiry",
   BOOKED: "confirmed", CHECKED_IN: "confirmed", CHECKED_OUT: "confirmed",
+  CLOSED: "confirmed",
   CANCELLED: "cancelled", DECLINED: "cancelled", EXPIRED: "cancelled",
   BLOCKED: "blocked",
 };
 
-const REVENUE_STATUSES = new Set(["BOOKED", "CHECKED_IN", "CHECKED_OUT"]);
+const REVENUE_STATUSES = new Set(["BOOKED", "CHECKED_IN", "CHECKED_OUT", "CLOSED"]);
 
 export class HostfullyAdapter implements PMSAdapter {
   readonly provider = "hostfully" as const;
@@ -175,16 +176,20 @@ export class HostfullyAdapter implements PMSAdapter {
       } catch { /* try next */ }
     }
 
-    // Step 3: No bulk pricing found — use POST /quotes to calculate per confirmed booking.
+    // Step 3: Use POST /quotes for any revenue-eligible booking not covered by bulk pricing.
+    // Runs even when some bulk data exists — bulk may not cover all statuses (e.g. CLOSED).
     // Batch at 5 concurrent to respect Hostfully rate limits.
-    if (priceByLead.size === 0) {
-      const confirmedLeads = results
-        .map((r) => r as Record<string, unknown>)
-        .filter((l) => REVENUE_STATUSES.has(String(l.status ?? "")));
+    const needsQuote = results
+      .map((r) => r as Record<string, unknown>)
+      .filter((l) => {
+        const uid = String(l.uid ?? l.id ?? "");
+        return REVENUE_STATUSES.has(String(l.status ?? "")) && !priceByLead.has(uid);
+      });
 
+    if (needsQuote.length > 0) {
       const CONCURRENCY = 5;
-      for (let i = 0; i < confirmedLeads.length; i += CONCURRENCY) {
-        const batch = confirmedLeads.slice(i, i + CONCURRENCY);
+      for (let i = 0; i < needsQuote.length; i += CONCURRENCY) {
+        const batch = needsQuote.slice(i, i + CONCURRENCY);
         await Promise.all(
           batch.map(async (lead) => {
             const uid = String(lead.uid ?? lead.id ?? "");
@@ -193,7 +198,7 @@ export class HostfullyAdapter implements PMSAdapter {
             if (amount > 0) priceByLead.set(uid, amount);
           })
         );
-        if (i + CONCURRENCY < confirmedLeads.length) {
+        if (i + CONCURRENCY < needsQuote.length) {
           await new Promise((r) => setTimeout(r, 250));
         }
       }
