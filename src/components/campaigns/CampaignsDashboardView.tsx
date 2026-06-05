@@ -532,7 +532,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [breakdown, setBreakdown] = useState<"Month over Month" | "3 Months Comparison">("3 Months Comparison");
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
   const [perfMetrics, setPerfMetrics] = useState<PerfMetricSlim[]>([]);
-  const fbTab = openChannel; // kept for render references — always mirrors openChannel
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1090,88 +1089,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="text-[12px] text-slate-400 max-w-xs">Promo code tracking is not yet connected. Usage and revenue by code will appear here once integrated.</div>
               </div>
 
-              {/* ── 03 Facebook Campaign Stats ── */}
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">03</span>
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Facebook Campaign Stats</span>
-                <div className="h-px flex-1 bg-[#dbe6f3]" />
-                <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
-              </div>
-
-              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-                {/* Label + tabs */}
-                <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Facebook Campaign Stats — Live from Meta Ads</div>
-                <div className="mb-5 flex gap-0 border-b border-[#dbe6f3]">
-                  {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((tab) => (
-                    <button
-                      key={tab}
-                      type="button"
-                      onClick={() => setOpenChannel(tab)}
-                      className={`mr-6 pb-3 pt-1 text-[14px] font-semibold transition-colors ${
-                        fbTab === tab
-                          ? "border-b-2 border-slate-900 text-slate-900"
-                          : "text-slate-400 hover:text-slate-600"
-                      }`}
-                    >
-                      {tab}
-                    </button>
-                  ))}
-                </div>
-
-                {/* Stats grid — sourced from channelTotals (live campaign data) */}
-                {(() => {
-                  const s = channelTotals[fbTab];
-                  return (
-                    <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-                      {/* Spend — dark card */}
-                      <div className="rounded-[18px] bg-[#0f1e3c] px-5 py-5">
-                        <div className="text-[11px] font-semibold text-slate-400">Spend</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-white">{$n(s.spend)}</div>
-                      </div>
-                      {/* Impressions */}
-                      <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Impressions</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.impressions)}</div>
-                      </div>
-                      {/* Leads */}
-                      <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Leads</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.leads)}</div>
-                      </div>
-                      {/* Followers */}
-                      <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Followers</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.followers)}</div>
-                      </div>
-                      {/* Bookings */}
-                      <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Bookings</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{n(s.bookings)}</div>
-                      </div>
-                      {/* Revenue */}
-                      <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Revenue</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$n(s.revenue)}</div>
-                      </div>
-                      {/* Cost/Booking */}
-                      <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Cost / Booking</div>
-                        <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{s.costPerBooking != null ? $n(s.costPerBooking) : "—"}</div>
-                      </div>
-                      {/* ROAS — dark card if has value */}
-                      <div className={`rounded-[18px] px-5 py-5 ${s.roas > 0 ? "bg-[#0f1e3c]" : "border border-[#dbe6f3] bg-white"}`}>
-                        <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">ROAS</div>
-                        <div className={`mt-1.5 text-[26px] font-bold tracking-[-0.04em] ${s.roas > 0 ? "text-white" : "text-slate-900"}`}>
-                          {s.roas > 0 ? roas(s.roas) : "—"}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })()}
-              </div>
-
-              <div className="mt-10 flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">04</span>
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Campaign Channels</span>
                 <div className="h-px flex-1 bg-[#dbe6f3]" />
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
