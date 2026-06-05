@@ -423,6 +423,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [range, setRange] = useState<DateRange>("30d");  // default to 30D window
   const [openId, setOpenId] = useState<string | null>(null);
   const [openChannel, setOpenChannel] = useState<CampaignTypeKey>("Discovery");
+  const [statsTab, setStatsTab] = useState<"Discovery" | "Retargeting" | "New Leads">("Discovery");
   // fbTab and openChannel are always in sync — clicking either updates both
   const [breakdown, setBreakdown] = useState<"Month over Month" | "3 Months Comparison">("3 Months Comparison");
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
@@ -801,42 +802,47 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
           {latestMonth && (
             <>
-              <div className="overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
-                <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
-                  {[
-                    ["Ad Spend",         $n(displaySpend),                                              momSpendDelta  ?? displaySummary.label],
-                    ["Ad Rev",           $n(displayRev),                                                momRevDelta    ?? displaySummary.label],
-                    ["ROAS",             roas(displayRoas),                                             displaySummary.label],
-                    ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "—",       displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
-                    ["Leads",            n(displayLeads),                                               momLeadsDelta  ?? displaySummary.label],
-                    ["Followers (est.)", n(displayFollowers),                                           displaySummary.label],
-                    ["Link Clicks",      n(displayVisits),                                              momVisitsDelta ?? displaySummary.label],
-                    ...((() => {
-                      const totalDirect = roiRows.reduce((s, r) => s + (r.total_direct_booking_revenue ?? 0), 0);
-                      const blendedRoas = roiRows.find(r => r.blended_roas != null)?.blended_roas;
-                      return totalDirect > 0 ? [
-                        ["Direct Rev", $n(totalDirect), blendedRoas != null ? `${blendedRoas.toFixed(1)}x blended ROAS` : "From ROI sheet"],
-                      ] : [];
-                    })()),
-                  ].map(([label, value, note], index) => {
-                    const isMomDelta = isMom && (note as string).includes("vs ");
-                    const isUp = isMomDelta && (note as string).startsWith("+");
-                    const isDown = isMomDelta && (note as string).startsWith("-");
-                    const noteColor = isMomDelta
-                      ? (label === "Ad Spend" || label === "Cost Per Booking"
-                          ? (isUp ? "text-red-500" : isDown ? "text-[#30d158]" : "text-slate-500")  // spend up = bad
-                          : (isUp ? "text-[#30d158]" : isDown ? "text-amber-500" : "text-slate-500")) // revenue/leads up = good
-                      : "text-slate-500";
-                    return (
-                    <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
-                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
-                      <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
-                      <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note as string}</div>
+              {(() => {
+                const totalDirect = roiRows.reduce((s, r) => s + (r.total_direct_booking_revenue ?? 0), 0);
+                const blendedRoas = roiRows.find(r => r.blended_roas != null)?.blended_roas;
+                const statItems: [string, string, string][] = [
+                  ["Ad Spend",         $n(displaySpend),                                              momSpendDelta  ?? displaySummary.label],
+                  ["Ad Rev",           $n(displayRev),                                                momRevDelta    ?? displaySummary.label],
+                  ["ROAS",             roas(displayRoas),                                             displaySummary.label],
+                  ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "—",       displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
+                  ["Leads",            n(displayLeads),                                               momLeadsDelta  ?? displaySummary.label],
+                  ["Followers (est.)", n(displayFollowers),                                           displaySummary.label],
+                  ["Link Clicks",      n(displayVisits),                                              momVisitsDelta ?? displaySummary.label],
+                  ...(totalDirect > 0 ? [["Direct Rev", $n(totalDirect), blendedRoas != null ? `${blendedRoas.toFixed(1)}x blended ROAS` : "From ROI sheet"] as [string,string,string]] : []),
+                ];
+                const cols = statItems.length;
+                const gridCols = cols <= 7
+                  ? "grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7"
+                  : "grid-cols-2 sm:grid-cols-4 lg:grid-cols-4 xl:grid-cols-8";
+                return (
+                  <div className="overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
+                    <div className={`grid ${gridCols}`}>
+                      {statItems.map(([label, value, note], index) => {
+                        const isMomDelta = isMom && (note as string).includes("vs ");
+                        const isUp = isMomDelta && (note as string).startsWith("+");
+                        const isDown = isMomDelta && (note as string).startsWith("-");
+                        const noteColor = isMomDelta
+                          ? (label === "Ad Spend" || label === "Cost Per Booking"
+                              ? (isUp ? "text-red-500" : isDown ? "text-[#30d158]" : "text-slate-500")
+                              : (isUp ? "text-[#30d158]" : isDown ? "text-amber-500" : "text-slate-500"))
+                          : "text-slate-500";
+                        return (
+                          <div key={String(label)} className={`flex min-h-[120px] flex-col justify-center px-4 py-5 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 sm:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t xl:border-t-0" : ""}`}>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
+                            <div className="mt-3 text-[clamp(16px,1.2vw,22px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
+                            <div className={`mt-3 text-[11px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note as string}</div>
+                          </div>
+                        );
+                      })}
                     </div>
-                    );
-                  })}
-                </div>
-              </div>
+                  </div>
+                );
+              })()}
 
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">01</span>
@@ -1019,13 +1025,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 {/* Label + tabs */}
                 <div className="mb-1 text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Facebook Campaign Stats — Live from Meta Ads</div>
                 <div className="mb-5 flex gap-0 border-b border-[#dbe6f3]">
-                  {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((tab) => (
+                  {(["Discovery", "Retargeting", ...(roiRows.some(r => r.campaign_type === "new_leads") ? ["New Leads"] : [])] as string[]).map((tab) => (
                     <button
                       key={tab}
                       type="button"
-                      onClick={() => setOpenChannel(tab)}
+                      onClick={() => {
+                        setStatsTab(tab as "Discovery" | "Retargeting" | "New Leads");
+                        if (tab !== "New Leads") setOpenChannel(tab as CampaignTypeKey);
+                      }}
                       className={`mr-6 pb-3 pt-1 text-[14px] font-semibold transition-colors ${
-                        fbTab === tab
+                        statsTab === tab
                           ? "border-b-2 border-slate-900 text-slate-900"
                           : "text-slate-400 hover:text-slate-600"
                       }`}
@@ -1035,8 +1044,61 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   ))}
                 </div>
 
+                {/* New Leads tab — ROI sheet only (no live Meta campaign data for this type) */}
+                {statsTab === "New Leads" && (() => {
+                  const roi = roiRows.find(r => r.campaign_type === "new_leads");
+                  if (!roi) return <p className="text-[13px] text-slate-400 py-4">No New Leads data in ROI sheet.</p>;
+                  const $r = (v: number | null) => v == null ? "—" : `$${v.toLocaleString("en-US", { maximumFractionDigits: 0 })}`;
+                  const nr = (v: number | null) => v == null ? "—" : v.toLocaleString();
+                  const blended = roi.blended_roas ?? roi.roas;
+                  return (
+                    <div className="space-y-4">
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
+                        <div className="rounded-[18px] bg-[#0f1e3c] px-5 py-5">
+                          <div className="text-[11px] font-semibold text-slate-400">Spend</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-white">{$r(roi.spend)}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Impressions</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{roi.impressions != null ? (roi.impressions >= 1000 ? `${Math.round(roi.impressions/1000)}K` : String(roi.impressions)) : "—"}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Leads</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{nr(roi.followers_leads)}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Cost / Lead</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$r(roi.cost_per_follower_lead)}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Email Bookings</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{nr(roi.email_bookings)}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Ad Revenue</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$r(roi.ad_revenue)}</div>
+                        </div>
+                        <div className="rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5">
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Cost / Booking</div>
+                          <div className="mt-1.5 text-[26px] font-bold tracking-[-0.04em] text-slate-900">{$r(roi.cost_per_booking)}</div>
+                        </div>
+                        <div className={`rounded-[18px] px-5 py-5 ${blended != null ? "bg-[#0f1e3c]" : "border border-[#dbe6f3] bg-white"}`}>
+                          <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Blended ROAS</div>
+                          <div className={`mt-1.5 text-[26px] font-bold tracking-[-0.04em] ${blended != null ? "text-white" : "text-slate-900"}`}>{blended != null ? `${blended.toFixed(2)}x` : "—"}</div>
+                        </div>
+                      </div>
+                      {roi.recommended_action && (
+                        <div className="rounded-[14px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.6)] px-5 py-3">
+                          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Recommended Action · </span>
+                          <span className="text-[12px] font-medium text-slate-700">{roi.recommended_action}</span>
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
                 {/* Stats grid — sourced from channelTotals (live campaign data) */}
-                {(() => {
+                {statsTab !== "New Leads" && (() => {
                   const s = channelTotals[fbTab];
                   return (
                     <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -1086,8 +1148,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   );
                 })()}
 
-                {/* ROI Sheet data — per tab */}
-                {(() => {
+                {/* ROI Sheet data — per tab (Discovery/Retargeting only) */}
+                {statsTab !== "New Leads" && (() => {
                   const roiKey = fbTab === "Discovery" ? "followers" : "retargeting";
                   const roi = roiRows.find(r => r.campaign_type === roiKey);
                   if (!roi) return null;
