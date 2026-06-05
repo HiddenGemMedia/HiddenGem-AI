@@ -127,8 +127,9 @@ export async function POST(req: NextRequest) {
     const rawClient = cols[0]?.trim();
     const campaignTypeRaw = cols[4]?.trim().toLowerCase();
 
-    // New client section starts when col[0] is non-empty and not a known campaign type
-    if (rawClient && !CAMPAIGN_TYPES[campaignTypeRaw]) {
+    // New client section: col[0] is non-empty (client name appears on first row
+    // of each section, even when there's also a campaign type on that same row)
+    if (rawClient) {
       currentTenantId = resolveTenant(rawClient);
     }
 
