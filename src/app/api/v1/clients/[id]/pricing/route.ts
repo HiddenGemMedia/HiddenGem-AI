@@ -28,6 +28,13 @@ function nightsBetween(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
 
+const PRICING_REVENUE_STATUSES = new Set([
+  "confirmed", "checked_in", "checked_out",
+  "closed",   // Hostfully pre-re-sync
+  "booked",
+  "reserved",
+]);
+
 function computeWindows(bookings: BookingRow[], today: Date) {
   const result = {} as Record<WindowKey, {
     totalDays: number;
@@ -47,9 +54,7 @@ function computeWindows(bookings: BookingRow[], today: Date) {
     for (const b of bookings) {
       if (!b.check_in || !b.check_out) continue;
       const s = (b.status ?? "").toLowerCase();
-      // Exclude cancellations, declined, and unconfirmed inquiries; keep blocked/owner stays
-      // (they're unavailable nights and correctly show as occupied with $0 revenue)
-      if (s === "cancelled" || s === "canceled" || s === "inquiry" || s === "declined") continue;
+      if (!PRICING_REVENUE_STATUSES.has(s)) continue;
 
       const bStart = parseDate(b.check_in);
       const bEnd = parseDate(b.check_out);

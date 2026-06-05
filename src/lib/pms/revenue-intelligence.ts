@@ -124,10 +124,18 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     return true;
   });
 
+  // Allowlist only real revenue-generating stays. Exclusion lists miss non-standard
+  // statuses (expired, inquiryNotPossible, blocked, etc.) that sneak in from various PMSs.
+  const REVENUE_STATUSES = new Set([
+    "confirmed", "checked_in", "checked_out",
+    "closed",    // Hostfully pre-re-sync (maps to confirmed after sync)
+    "booked",    // some PMS adapters
+    "reserved",  // some PMS adapters
+  ]);
+
   const validBookings = allBookings.filter((b: { property_id: string; status: string | null }) => {
     if (!propIds.has(b.property_id)) return false;
-    const s = (b.status ?? "").toLowerCase();
-    return s !== "cancelled" && s !== "canceled" && s !== "inquiry" && s !== "declined";
+    return REVENUE_STATUSES.has((b.status ?? "").toLowerCase());
   });
 
   // ── Monthly buckets: current month + next 11 = 12 months forward ─────────
