@@ -982,17 +982,18 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         />
                       ) : (
                         <Chart
-                          type="line"
+                          type="bar"
                           height={260}
                           width="100%"
                           options={{
                             ...chartBase,
-                            chart: { ...chartBase.chart, type: "line" },
-                            stroke: { curve: "smooth", width: [3, 3, 3] },
-                            markers: { size: 5, strokeWidth: 3, strokeColors: "#fff", hover: { size: 6 } },
+                            chart: { ...chartBase.chart, type: "bar", stacked: false },
+                            stroke: { show: false },
                             colors: ["#2f66e5", "#7c4df3", "#f3b34c"],
+                            plotOptions: { bar: { columnWidth: "55%", borderRadius: 6, borderRadiusApplication: "end" } },
                             xaxis: { ...chartBase.xaxis, categories: labels },
                             yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+                            legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
                             tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
                           }}
                           series={[
