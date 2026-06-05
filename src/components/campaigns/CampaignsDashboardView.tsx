@@ -1169,32 +1169,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 );
               })}
 
-              <div className="mt-6">
-                <div className="mb-4 flex items-center justify-between">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Channel view</span>
-                  <div className="flex rounded-xl border border-[#dbe6f3] bg-white p-0.5">
-                    {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((ch) => (
-                      <button
-                        key={ch}
-                        type="button"
-                        onClick={() => setOpenChannel(ch)}
-                        className={`rounded-lg px-4 py-1.5 text-[12px] font-semibold transition-all ${
-                          openChannel === ch
-                            ? "bg-[#2f66e5] text-white shadow-[0_2px_8px_rgba(47,102,229,0.3)]"
-                            : "text-slate-500 hover:text-slate-700"
-                        }`}
-                      >
-                        {ch}
-                      </button>
-                    ))}
-                  </div>
-                </div>
-                <div className="grid gap-5 xl:grid-cols-3">
-                  <MetaSummaryCard label="Total Impressions" value={n(channelTotals[openChannel].impressions)} sub={displaySummary.label} />
-                  <MetaSummaryCard label="Total Followers (est.)" value={n(channelTotals[openChannel].followers)} sub={displaySummary.label} />
-                  <MetaSummaryCard label="Total Link Clicks" value={n(channelTotals[openChannel].visits)} sub={displaySummary.label} />
-                </div>
-              </div>
 
 
             </>
