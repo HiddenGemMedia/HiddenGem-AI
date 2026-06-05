@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
+import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
 import { RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off } from "lucide-react";
 import SyncBadge from "@/components/ui/SyncBadge";
@@ -387,6 +387,135 @@ function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: bool
   );
 }
 
+// ── month picker dropdown ──────────────────────────────────────────────────
+
+const MONTH_LABELS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
+
+function MonthPickerDropdown({
+  value,
+  buckets,
+  onChange,
+}: {
+  value: string;
+  buckets: MonthlyBucket[];
+  onChange: (v: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+
+  // Derive sorted unique years from available buckets
+  const years = useMemo(
+    () => Array.from(new Set(buckets.map((b) => b.key.slice(0, 4)))).sort(),
+    [buckets]
+  );
+
+  // Default yearTab to the selected month's year (or latest year)
+  const defaultYear = useMemo(
+    () => (value !== "All" ? value.slice(0, 4) : years[years.length - 1] ?? "All"),
+    [value, years]
+  );
+  const [yearTab, setYearTab] = useState<string>(defaultYear);
+
+  // Sync yearTab when value changes externally
+  useEffect(() => {
+    if (value !== "All") setYearTab(value.slice(0, 4));
+  }, [value]);
+
+  // Close on outside click
+  useEffect(() => {
+    function handle(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
+    if (open) document.addEventListener("mousedown", handle);
+    return () => document.removeEventListener("mousedown", handle);
+  }, [open]);
+
+  const availableKeys = useMemo(
+    () => new Set(buckets.map((b) => b.key)),
+    [buckets]
+  );
+
+  const displayLabel =
+    value === "All"
+      ? "All Months"
+      : new Date(`${value}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+
+  return (
+    <div ref={ref} className="relative">
+      {/* Trigger */}
+      <button
+        onClick={() => setOpen((o) => !o)}
+        className="flex items-center gap-2 rounded-full border border-[rgba(47,102,229,0.18)] bg-white px-5 py-2.5 text-[13px] font-semibold text-slate-700 shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition hover:border-[#2f66e5] hover:text-[#2f66e5]"
+      >
+        {displayLabel}
+        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+      </button>
+
+      {/* Dropdown panel */}
+      {open && (
+        <div
+          className="absolute right-0 top-full z-50 mt-2 w-[300px] rounded-[20px] border border-[#dbe6f3] bg-white p-5 shadow-[0_16px_48px_rgba(15,23,42,0.14)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Year tabs */}
+          <div className="mb-5 flex items-center gap-2">
+            <button
+              onClick={() => { onChange("All"); setOpen(false); }}
+              className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${
+                value === "All"
+                  ? "bg-[#2f66e5] text-white shadow-sm"
+                  : "bg-[#f1f5f9] text-slate-500 hover:bg-[#e2e8f0]"
+              }`}
+            >
+              All
+            </button>
+            {years.map((yr) => (
+              <button
+                key={yr}
+                onClick={() => setYearTab(yr)}
+                className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${
+                  yearTab === yr && value !== "All"
+                    ? "bg-[#2f66e5] text-white shadow-sm"
+                    : "bg-[#f1f5f9] text-slate-500 hover:bg-[#e2e8f0]"
+                }`}
+              >
+                {yr}
+              </button>
+            ))}
+          </div>
+
+          {/* Month grid */}
+          <div className="grid grid-cols-4 gap-2">
+            {MONTH_LABELS.map((label, idx) => {
+              const monthNum = String(idx + 1).padStart(2, "0");
+              const key = `${yearTab}-${monthNum}`;
+              const isAvailable = availableKeys.has(key);
+              const isSelected = value === key;
+
+              return (
+                <button
+                  key={label}
+                  disabled={!isAvailable}
+                  onClick={() => { if (isAvailable) { onChange(key); setOpen(false); } }}
+                  className={`rounded-[12px] py-2.5 text-[13px] font-semibold transition ${
+                    isSelected
+                      ? "bg-[#2f66e5] text-white shadow-sm"
+                      : isAvailable
+                      ? "bg-[#f1f5f9] text-slate-700 hover:bg-[#dbe6f3]"
+                      : "cursor-not-allowed bg-transparent text-slate-300"
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 // ── main component ─────────────────────────────────────────────────────────
 
 type PerfMetricSlim = { month_year: string; direct_booking_revenue: number | null };
@@ -749,23 +878,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 </div>
               )}
 
-              <div className="flex flex-col items-start gap-1 flex-1 min-w-[120px]">
+              <div className="flex flex-col items-start gap-1">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
-                <div className="relative w-full">
-                  <select
-                    value={selectedMonth}
-                    onChange={(event) => setSelectedMonth(event.target.value)}
-                    className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
-                  >
-                    <option value="All">All months</option>
-                    {monthlyBuckets.map((bucket) => (
-                      <option key={bucket.key} value={bucket.key}>
-                        {bucket.monthLong}
-                      </option>
-                    ))}
-                  </select>
-                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                </div>
+                <MonthPickerDropdown
+                  value={selectedMonth}
+                  buckets={monthlyBuckets}
+                  onChange={setSelectedMonth}
+                />
               </div>
             </div>
           </div>
