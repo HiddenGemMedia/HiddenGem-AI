@@ -5,6 +5,12 @@ function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }
 
+function getAction(actions: Array<{ action_type: string; value: string }> | null | undefined, type: string): number {
+  if (!actions) return 0;
+  const found = actions.find((a) => a.action_type === type);
+  return found ? parseInt(found.value, 10) || 0 : 0;
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -33,7 +39,7 @@ export async function GET(
         const since = cutoff.toISOString().split("T")[0];
         return db
           .from("meta_ad_insights")
-          .select("campaign_id, date_start, impressions, reach, clicks, spend, conversions, revenue, cpm, cpc, ctr, roas")
+          .select("campaign_id, date_start, impressions, reach, clicks, spend, conversions, revenue, cpm, cpc, ctr, roas, raw_data")
           .eq("tenant_id", id)
           .gte("date_start", since)
           .order("date_start", { ascending: true })
@@ -72,19 +78,25 @@ export async function GET(
         avg_ctr: totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0,
         avg_cpm: totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : 0,
         avg_cpc: totals.clicks > 0 ? totals.spend / totals.clicks : 0,
-        daily: rows.map((r) => ({
-          date: r.date_start,
-          spend: r.spend ?? 0,
-          impressions: r.impressions ?? 0,
-          reach: r.reach ?? 0,
-          clicks: r.clicks ?? 0,
-          conversions: r.conversions ?? 0,
-          revenue: r.revenue ?? 0,
-          cpm: r.cpm ?? 0,
-          cpc: r.cpc ?? 0,
-          ctr: r.ctr ?? 0,
-          roas: r.roas ?? 0,
-        })),
+        daily: rows.map((r) => {
+          const actions = (r.raw_data as { actions?: Array<{ action_type: string; value: string }> } | null)?.actions;
+          return {
+            date: r.date_start,
+            spend: r.spend ?? 0,
+            impressions: r.impressions ?? 0,
+            reach: r.reach ?? 0,
+            clicks: r.clicks ?? 0,
+            conversions: r.conversions ?? 0,
+            revenue: r.revenue ?? 0,
+            cpm: r.cpm ?? 0,
+            cpc: r.cpc ?? 0,
+            ctr: r.ctr ?? 0,
+            roas: r.roas ?? 0,
+            checkout: getAction(actions, "initiate_checkout"),
+            purchases: getAction(actions, "purchase"),
+            likes: getAction(actions, "like"),
+          };
+        }),
       },
     };
   });

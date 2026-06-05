@@ -10,7 +10,7 @@ const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 // ── types ──────────────────────────────────────────────────────────────────
 
-type DailyInsight = { date: string; spend: number; impressions: number; reach: number; clicks: number; conversions: number; revenue: number; cpm: number; cpc: number; ctr: number; roas: number };
+type DailyInsight = { date: string; spend: number; impressions: number; reach: number; clicks: number; conversions: number; revenue: number; cpm: number; cpc: number; ctr: number; roas: number; checkout?: number; purchases?: number; likes?: number };
 
 type Campaign = {
   id: string;
@@ -86,6 +86,8 @@ type MonthlyBucket = {
   bookingsEmail: number;
   bookingsFb: number;
   roas: number;
+  checkout: number;
+  purchases: number;
   avgBookingValue: number;
   costPerBooking: number | null;
   costPerBookingPct: number;
@@ -634,6 +636,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
             bookings: 0,
             bookingsEmail: 0,
             bookingsFb: 0,
+            checkout: 0,
+            purchases: 0,
             roas: 0,
             avgBookingValue: 0,
             costPerBooking: null,
@@ -658,6 +662,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         bucket.bookings += bookings;
         bucket.bookingsEmail += Math.round(bookings * 0.65);
         bucket.bookingsFb += bookings - Math.round(bookings * 0.65);
+        bucket.checkout += row.checkout ?? 0;
+        bucket.purchases += row.purchases ?? 0;
 
         const typeBucket = bucket.byType[type];
         typeBucket.spend += row.spend;
@@ -1170,7 +1176,57 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 );
               })}
 
+              {/* ── 04 Checkout & Purchase Funnel ── */}
+              <div className="mt-10 flex items-center gap-3">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">04</span>
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Checkout &amp; Purchase Funnel</span>
+                <div className="h-px flex-1 bg-[#dbe6f3]" />
+                <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
+              </div>
 
+              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Initiate Checkout vs Purchases</div>
+                <div className="mt-1 text-[12px] font-medium text-slate-500">Real action data from Meta Ads · checkout intent vs confirmed purchases by month</div>
+
+                {/* Summary KPI row */}
+                <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {[
+                    { label: "Total Checkouts", value: n(viewMonths.reduce((s, m) => s + m.checkout, 0)), color: "#2f66e5" },
+                    { label: "Total Purchases", value: n(viewMonths.reduce((s, m) => s + m.purchases, 0)), color: "#10b981" },
+                    { label: "Conversion Rate", value: (() => { const co = viewMonths.reduce((s, m) => s + m.checkout, 0); const pu = viewMonths.reduce((s, m) => s + m.purchases, 0); return co > 0 ? (pu / co * 100).toFixed(1) + "%" : "—"; })(), color: "#f59e0b" },
+                    { label: "Cost Per Purchase", value: (() => { const sp = viewMonths.reduce((s, m) => s + m.spend, 0); const pu = viewMonths.reduce((s, m) => s + m.purchases, 0); return pu > 0 ? $n(sp / pu) : "—"; })(), color: "#7c4df3" },
+                  ].map(({ label, value, color }) => (
+                    <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-5 py-4">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</div>
+                      <div className="mt-2 text-[22px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* Grouped bar chart */}
+                <div className="mt-6">
+                  <Chart
+                    type="bar"
+                    height={260}
+                    width="100%"
+                    options={{
+                      ...chartBase,
+                      chart: { ...chartBase.chart, type: "bar", stacked: false },
+                      stroke: { show: false },
+                      colors: ["#2f66e5", "#10b981"],
+                      plotOptions: { bar: { columnWidth: "50%", borderRadius: 6, borderRadiusApplication: "end" } },
+                      xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
+                      yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => Math.round(v).toString() } },
+                      legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
+                      tooltip: { theme: "light", y: { formatter: (v) => Math.round(v).toLocaleString() } },
+                    }}
+                    series={[
+                      { name: "Initiate Checkout", data: viewMonths.map((b) => b.checkout) },
+                      { name: "Purchases", data: viewMonths.map((b) => b.purchases) },
+                    ]}
+                  />
+                </div>
+              </div>
 
             </>
           )}
