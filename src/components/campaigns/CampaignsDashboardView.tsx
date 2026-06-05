@@ -153,6 +153,19 @@ function emptyTypeMetrics(): TypeMetrics {
   };
 }
 
+function emptyBucket(key: string): MonthlyBucket {
+  return {
+    key,
+    monthShort: monthShortLabel(key),
+    monthLong: monthLongLabel(key),
+    spend: 0, revenue: 0, impressions: 0, reach: 0, clicks: 0, conversions: 0,
+    cpm: 0, cpc: 0, ctr: 0, visits: 0, leads: 0, followers: 0, bookings: 0,
+    bookingsEmail: 0, bookingsFb: 0, checkout: 0, purchases: 0,
+    roas: 0, avgBookingValue: 0, costPerBooking: null, costPerBookingPct: 0,
+    byType: { Discovery: emptyTypeMetrics(), Retargeting: emptyTypeMetrics() },
+  };
+}
+
 function detectCampaignType(campaign: Campaign): CampaignTypeKey {
   const haystack = `${campaign.name} ${campaign.objective ?? ""}`.toLowerCase();
   return /retarget|remarket|re-engage/.test(haystack) ? "Retargeting" : "Discovery";
@@ -703,12 +716,24 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   const recentMonths = useMemo(() => monthlyBuckets.slice(-3), [monthlyBuckets]);
 
-  // viewMonths responds to selectedMonth filter
+  // viewMonths responds to selectedMonth + breakdown filter
   const viewMonths = useMemo(() => {
     if (selectedMonth === "All") return recentMonths;
+
+    if (breakdown === "3 Months Comparison") {
+      // Build the 3-month window ending at selectedMonth, filling missing months with zeros
+      const endDate = new Date(`${selectedMonth}-01T00:00:00`);
+      return [2, 1, 0].map((offset) => {
+        const d = new Date(endDate.getFullYear(), endDate.getMonth() - offset, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return monthlyBuckets.find((b) => b.key === key) ?? emptyBucket(key);
+      });
+    }
+
+    // Month over Month or single: just the selected month
     const found = monthlyBuckets.find((b) => b.key === selectedMonth);
     return found ? [found] : recentMonths;
-  }, [selectedMonth, recentMonths, monthlyBuckets]);
+  }, [selectedMonth, breakdown, recentMonths, monthlyBuckets]);
 
   const latestMonth = viewMonths[viewMonths.length - 1] ?? null;
   const prevMonth   = viewMonths[viewMonths.length - 2] ?? null;
@@ -716,14 +741,23 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   // displaySummary: what the top stat cards show — changes with breakdown + selectedMonth
   const displaySummary = useMemo(() => {
-    // Specific month selected → show only that month
-    if (selectedMonth !== "All") return { months: viewMonths, label: latestMonth?.monthLong ?? "", mode: "single" as const };
-    // Month over Month → ONLY the latest month (numbers change vs 3MC which shows aggregate)
+    if (selectedMonth !== "All") {
+      if (breakdown === "3 Months Comparison") {
+        // Show aggregate of the 3-month window ending at selectedMonth
+        const label = viewMonths.length > 0
+          ? `${viewMonths[0].monthShort} – ${viewMonths[viewMonths.length - 1].monthShort}`
+          : latestMonth?.monthLong ?? "";
+        return { months: viewMonths, label, mode: "3mc" as const };
+      }
+      // Single month selected
+      return { months: viewMonths, label: latestMonth?.monthLong ?? "", mode: "single" as const };
+    }
+    // Month over Month → ONLY the latest month
     if (breakdown === "Month over Month") {
       const months = latestMonth ? [latestMonth] : recentMonths.slice(-1);
       return { months, label: months[0]?.monthLong ?? "", mode: "mom" as const };
     }
-    // 3 Months Comparison → aggregate of up to last 3 months
+    // 3 Months Comparison → aggregate of last 3 months
     const months = recentMonths.slice(-3);
     return { months, label: months.length > 0 ? `${months[0].monthShort} – ${months[months.length - 1].monthShort}` : "", mode: "3mc" as const };
   }, [selectedMonth, breakdown, viewMonths, recentMonths, latestMonth]);
