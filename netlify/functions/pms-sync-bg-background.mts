@@ -58,6 +58,7 @@ export default async function handler(req: Request) {
           amenities: p.amenities,
           base_price: p.basePrice,
           currency: p.currency,
+          is_active: p.isActive ?? true,
           raw_data: p.rawData as unknown as import("../../src/types/database").Json,
           synced_at: new Date().toISOString(),
         }));
