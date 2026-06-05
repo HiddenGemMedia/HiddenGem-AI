@@ -1588,7 +1588,7 @@ function AccountAssistanceTab({ clientId }: { clientId: string }) {
   );
 }
 
-function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentSheetClient?: string | null }) {
+function EmailTab({ clientId, currentSheetClient, onSave }: { clientId: string; currentSheetClient?: string | null; onSave?: (sheetClient: string) => void }) {
   const [sheetClients, setSheetClients] = useState<string[]>([]);
   const [selected, setSelected] = useState(currentSheetClient ?? "");
   const [loading, setLoading] = useState(true);
@@ -1633,6 +1633,7 @@ function EmailTab({ clientId, currentSheetClient }: { clientId: string; currentS
       const inserted = syncJ.data?.inserted ?? syncJ.inserted ?? 0;
       setSyncResult(`${inserted} campaigns synced`);
       setOk(true);
+      onSave?.(selected);
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed to save"); }
     finally { setSaving(false); setSyncing(false); }
   }
@@ -1802,7 +1803,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
           {activeTab === "meta"                 && <MetaTab clientId={client.id} />}
           {activeTab === "ghl"                  && <GhlTab clientId={client.id} clientName={client.name} />}
           {activeTab === "performance"          && <PerformanceTab clientId={client.id} currentSheetGid={client.performance_sheet_gid} />}
-          {activeTab === "email"               && <EmailTab clientId={client.id} currentSheetClient={client.email_sheet_client} />}
+          {activeTab === "email"               && <EmailTab clientId={client.id} currentSheetClient={client.email_sheet_client} onSave={(sc) => onUpdate({ ...client, email_sheet_client: sc })} />}
           {activeTab === "audiences"            && <AudiencesTab />}
         </div>
       </div>
