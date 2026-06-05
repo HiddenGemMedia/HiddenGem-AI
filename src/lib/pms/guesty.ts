@@ -15,6 +15,7 @@ type GuestyCredentials = {
 
 const HOSTS = [
   { auth: "https://open-api.guesty.com/oauth2/token", base: "https://open-api.guesty.com/v1", scope: "open-api" },
+  { auth: "https://open-api.guesty.com/oauth2/token", base: "https://open-api.guesty.com/v1", scope: null },
   { auth: "https://booking.guesty.com/oauth2/token",  base: "https://booking.guesty.com/v1",  scope: null },
 ];
 
