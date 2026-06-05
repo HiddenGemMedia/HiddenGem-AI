@@ -730,7 +730,17 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
       });
     }
 
-    // Month over Month or single: just the selected month
+    // Month over Month: show [previous month, selected month]
+    if (breakdown === "Month over Month") {
+      const endDate = new Date(`${selectedMonth}-01T00:00:00`);
+      const prevDate = new Date(endDate.getFullYear(), endDate.getMonth() - 1, 1);
+      const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
+      const prev = monthlyBuckets.find((b) => b.key === prevKey) ?? emptyBucket(prevKey);
+      const curr = monthlyBuckets.find((b) => b.key === selectedMonth) ?? emptyBucket(selectedMonth);
+      return [prev, curr];
+    }
+
+    // Single (fallback)
     const found = monthlyBuckets.find((b) => b.key === selectedMonth);
     return found ? [found] : recentMonths;
   }, [selectedMonth, breakdown, recentMonths, monthlyBuckets]);
@@ -743,13 +753,17 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const displaySummary = useMemo(() => {
     if (selectedMonth !== "All") {
       if (breakdown === "3 Months Comparison") {
-        // Show aggregate of the 3-month window ending at selectedMonth
         const label = viewMonths.length > 0
           ? `${viewMonths[0].monthShort} – ${viewMonths[viewMonths.length - 1].monthShort}`
           : latestMonth?.monthLong ?? "";
         return { months: viewMonths, label, mode: "3mc" as const };
       }
-      // Single month selected
+      if (breakdown === "Month over Month") {
+        const label = viewMonths.length === 2
+          ? `${viewMonths[0].monthShort} – ${viewMonths[1].monthShort}`
+          : latestMonth?.monthLong ?? "";
+        return { months: [viewMonths[viewMonths.length - 1]], label, mode: "mom" as const };
+      }
       return { months: viewMonths, label: latestMonth?.monthLong ?? "", mode: "single" as const };
     }
     // Month over Month → ONLY the latest month
@@ -773,9 +787,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const displayCpbPct = displayCostPerBooking && displayRev > 0 ? (displayCostPerBooking / (displayRev / Math.max(displayBookings, 1))) * 100 : 0;
 
   // MoM deltas — shown on every card in Month over Month mode
-  const isMom = breakdown === "Month over Month" && selectedMonth === "All" && recentMonths.length >= 2;
-  const curM  = recentMonths[recentMonths.length - 1];
-  const prvM  = recentMonths[recentMonths.length - 2];
+  const isMom = breakdown === "Month over Month" && viewMonths.length >= 2;
+  const curM  = viewMonths[viewMonths.length - 1];
+  const prvM  = viewMonths[viewMonths.length - 2];
   function momDelta(cur: number, prv: number): string | null {
     if (!isMom || prv <= 0) return null;
     const pct = Math.round(((cur - prv) / prv) * 100);
