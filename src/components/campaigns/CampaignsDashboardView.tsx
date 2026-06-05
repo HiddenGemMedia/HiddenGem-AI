@@ -899,23 +899,20 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
             </div>
 
             <div className="flex flex-wrap gap-3 sm:flex-row sm:items-end">
-              {/* Breakdown only makes sense when viewing multiple months */}
-              {selectedMonth === "All" && (
-                <div className="flex flex-col items-start gap-1 flex-1 min-w-[140px]">
-                  <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
-                  <div className="relative w-full">
-                    <select
-                      value={breakdown}
-                      onChange={(event) => setBreakdown(event.target.value as "Month over Month" | "3 Months Comparison")}
-                      className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
-                    >
-                      <option>Month over Month</option>
-                      <option>3 Months Comparison</option>
-                    </select>
-                    <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-                  </div>
+              <div className="flex flex-col items-start gap-1 flex-1 min-w-[140px]">
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
+                <div className="relative w-full">
+                  <select
+                    value={breakdown}
+                    onChange={(event) => setBreakdown(event.target.value as "Month over Month" | "3 Months Comparison")}
+                    className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                  >
+                    <option>Month over Month</option>
+                    <option>3 Months Comparison</option>
+                  </select>
+                  <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 </div>
-              )}
+              </div>
 
               <div className="flex flex-col items-start gap-1">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
