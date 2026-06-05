@@ -47,9 +47,9 @@ function computeWindows(bookings: BookingRow[], today: Date) {
     for (const b of bookings) {
       if (!b.check_in || !b.check_out) continue;
       const s = (b.status ?? "").toLowerCase();
-      // Exclude cancellations and unconfirmed inquiries; keep blocked/owner stays
+      // Exclude cancellations, declined, and unconfirmed inquiries; keep blocked/owner stays
       // (they're unavailable nights and correctly show as occupied with $0 revenue)
-      if (s === "cancelled" || s === "canceled" || s === "inquiry") continue;
+      if (s === "cancelled" || s === "canceled" || s === "inquiry" || s === "declined") continue;
 
       const bStart = parseDate(b.check_in);
       const bEnd = parseDate(b.check_out);

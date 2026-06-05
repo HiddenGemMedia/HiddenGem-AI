@@ -79,15 +79,20 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   // Supabase PostgREST caps responses at 1000 rows regardless of .limit().
   // Fetch three pages in parallel (covers up to 3000 upcoming bookings) to
   // handle large portfolios without sequential round-trips.
+  // Filter by includedIds when set — critical for portfolios like Paradise Pointe
+  // (253 total properties, 46 included) so pages aren't wasted on excluded properties.
   const bookingSelect = "property_id, check_in, check_out, total_revenue, status, guests";
-  const bookingFilter = (start: number, end: number) =>
-    db.from("pms_bookings")
+  const bookingFilter = (start: number, end: number) => {
+    let q = db.from("pms_bookings")
       .select(bookingSelect)
       .eq("tenant_id", tenantId)
       .gte("check_out", todayStr)
       .lte("check_in", twelveMonthsOutStr)
       .order("check_in", { ascending: true })
       .range(start, end);
+    if (includedIds) q = q.in("property_id", includedIds);
+    return q;
+  };
 
   const [propsRes, page0, page1, page2] = await Promise.all([
     db.from("pms_properties")
