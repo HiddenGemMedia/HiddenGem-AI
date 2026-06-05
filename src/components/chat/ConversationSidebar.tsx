@@ -161,10 +161,6 @@ export default function ConversationSidebar({
           {NAV_ITEMS.filter((item) => {
             if (item.view === "knowledge" && !hasKnowledgeBase) return false;
             if (item.view === "campaigns" && !hasCampaigns) return false;
-            if (item.view === "email" && !hasEmailData) return false;
-            if (item.view === "performance" && !hasPerformanceData) return false;
-            if (item.view === "pricing" && !hasPricingData) return false;
-            if (item.view === "pms" && !hasPms) return false;
             return true;
           }).map((item) => {
             const isInteractive = "view" in item;
