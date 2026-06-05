@@ -1074,7 +1074,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
                         }}
                         series={[
-                          { name: "Discovery", data: viewMonths.map((b) => b.byType.Discovery.revenue) },
+                          { name: "New Leads", data: viewMonths.map((b) => b.byType.Discovery.revenue) },
                           { name: "Retargeting", data: viewMonths.map((b) => b.byType.Retargeting.revenue) },
                         ]}
                       />
@@ -1102,7 +1102,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                             <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
                           </td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">
-                            {bucket.byType.Retargeting.spend > bucket.byType.Discovery.spend ? "Retargeting" : "Discovery"}
+                            {bucket.byType.Retargeting.spend > bucket.byType.Discovery.spend ? "Retargeting" : "New Leads"}
                           </td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{$n(bucket.spend)}</td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{$n(bucket.revenue)}</td>
@@ -1155,9 +1155,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   const totals = channelTotals[type];
                   return (
                     <div key={type} className="rounded-[28px] border border-[#dbe6f3] bg-white px-6 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-                      <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">{type}</div>
+                      <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">{type === "Discovery" ? "New Leads" : type}</div>
                       <div className="mt-1 text-[12px] font-medium text-slate-500">
-                        {type === "Discovery" ? "Top-of-funnel discovery campaign" : "High-intent conversion campaign"}
+                        {type === "Discovery" ? "New lead generation campaign" : "High-intent conversion campaign"}
                       </div>
                       <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
                         {[
@@ -1207,7 +1207,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 return (
                   <div key={`table-${type}`} className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
                     <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{type}</span>
+                      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{type === "Discovery" ? "New Leads" : type}</span>
                     </div>
                     <div className="overflow-x-auto">
                       <table className="min-w-full border-collapse">
