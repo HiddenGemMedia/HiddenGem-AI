@@ -78,6 +78,7 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     db.from("pms_properties")
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", tenantId)
+      .eq("is_active", true)
       .order("name", { ascending: true })
       .then(r => includedIds
         ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) }

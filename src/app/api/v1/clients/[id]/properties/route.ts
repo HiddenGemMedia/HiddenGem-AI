@@ -16,6 +16,7 @@ export async function GET(
     .from("pms_properties")
     .select("id, name, bedrooms, bathrooms, base_price, currency, amenities, address, synced_at")
     .eq("tenant_id", id)
+    .eq("is_active", true)
     .order("name", { ascending: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ properties: data ?? [] });

@@ -21,6 +21,7 @@ export interface PMSProperty {
   amenities: string[];
   basePrice: number;
   currency: string;
+  isActive?: boolean;
   rawData: Record<string, unknown>;
 }
 

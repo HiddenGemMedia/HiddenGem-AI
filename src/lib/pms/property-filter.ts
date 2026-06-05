@@ -49,6 +49,7 @@ export async function resolvePropertyIds(
           .from("pms_properties")
           .select("id")
           .eq("tenant_id", tenantId)
+          .eq("is_active", true)
           .ilike("name", `%${nameFilter}%`);
         const filtered = (props ?? []).map((p: { id: string }) => p.id);
         result = filtered.length > 0 ? filtered : null;

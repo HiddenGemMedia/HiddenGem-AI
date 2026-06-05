@@ -253,6 +253,7 @@ export class GuestyAdapter implements PMSAdapter {
         amenities: Array.isArray(listing.amenities) ? listing.amenities.map(String) : [],
         basePrice: Number(prices.basePrice ?? prices.base ?? 0),
         currency: String(prices.currency ?? "USD"),
+        isActive: listing.active !== false && listing.isListed !== false,
         rawData: listing,
       };
     });

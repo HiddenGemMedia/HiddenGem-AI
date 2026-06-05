@@ -160,6 +160,7 @@ export async function executeGetPmsData(
         .from("pms_properties")
         .select("external_id, name, bedrooms, bathrooms, amenities, base_price, currency")
         .eq("tenant_id", tenantId)
+        .eq("is_active", true)
         .limit(limit);
       if (includedIds) propQuery = propQuery.in("id", includedIds);
       const { data, error } = await propQuery;

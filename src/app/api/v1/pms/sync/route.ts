@@ -92,6 +92,7 @@ export async function POST(req: NextRequest) {
               tenant_id: tenantId, connection_id: conn.id, external_id: p.externalId,
               name: p.name, address: p.address as unknown as import("@/types/database").Json, bedrooms: p.bedrooms, bathrooms: p.bathrooms,
               amenities: p.amenities, base_price: p.basePrice, currency: p.currency,
+              is_active: p.isActive ?? true,
               raw_data: p.rawData as unknown as import("@/types/database").Json,
               synced_at: new Date().toISOString(),
             }));

@@ -1139,6 +1139,7 @@ export type Database = {
           currency: string | null
           external_id: string
           id: string
+          is_active: boolean
           name: string
           raw_data: Json | null
           synced_at: string | null
@@ -1154,6 +1155,7 @@ export type Database = {
           currency?: string | null
           external_id: string
           id?: string
+          is_active?: boolean
           name: string
           raw_data?: Json | null
           synced_at?: string | null
@@ -1169,6 +1171,7 @@ export type Database = {
           currency?: string | null
           external_id?: string
           id?: string
+          is_active?: boolean
           name?: string
           raw_data?: Json | null
           synced_at?: string | null
