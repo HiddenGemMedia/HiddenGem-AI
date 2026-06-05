@@ -140,6 +140,10 @@ export class GuestyAdapter implements PMSAdapter {
       if (!authRes.ok) {
         const text = await authRes.text().catch(() => "");
         lastErr = `Guesty auth failed (${authRes.status}): ${text.slice(0, 200)}`;
+        // 429 means credentials are recognised but rate-limited — stop trying other hosts
+        if (authRes.status === 429) {
+          throw new Error("Guesty rate limit hit — please wait a minute and try again.");
+        }
         // If booking.guesty.com says "use open-api instead", surface the open-api error
         if (text.includes("open-api.guesty.com") && openApiErr) {
           throw new Error(`Invalid Guesty Open API credentials. Please use the Client ID and Client Secret from Guesty → Settings → Integrations → API. (${openApiErr})`);
