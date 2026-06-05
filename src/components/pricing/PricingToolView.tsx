@@ -19,8 +19,6 @@ type PropertyData = {
   id: string;
   name: string;
   bedrooms: number | null;
-  base_price: number | null;
-  currency: string;
   windows: Record<WindowKey, WindowData>;
 };
 
@@ -91,11 +89,11 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
     setProperties([]); setError(null); setLoading(true);
     setOpenRowId(""); setDetailWindowByRow({});
     const ac = new AbortController();
-    fetch(`/api/v1/clients/${clientId}/pricing`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
+    fetch(`/api/v1/clients/${clientId}/revenue-intelligence`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
       .then((r) => r.json())
       .then((j) => {
         if (!j || j.error) throw new Error(j?.error ?? "Failed to load");
-        setProperties(j.properties ?? []);
+        setProperties(j.propertyBreakdown ?? []);
         if (j.lastSyncedAt) setLastSyncedAt(j.lastSyncedAt);
       })
       .catch((e) => { if (e.name !== "AbortError") setError(e.message); })
