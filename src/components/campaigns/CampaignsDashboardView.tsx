@@ -52,6 +52,29 @@ type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: 
 
 type Props = { clientId: string; clientName: string };
 
+type AdsRoiRow = {
+  campaign_type: string;
+  spend: number | null;
+  impressions: number | null;
+  website_visits: number | null;
+  followers_leads: number | null;
+  cost_per_follower_lead: number | null;
+  fb_bookings: number | null;
+  fb_ads_revenue: number | null;
+  fb_roas: number | null;
+  ig_bio_leads: number | null;
+  email_bookings: number | null;
+  avg_booking_value: number | null;
+  cost_per_booking: number | null;
+  pct_booking_value_spend: number | null;
+  ad_revenue: number | null;
+  roas: number | null;
+  blended_roas: number | null;
+  total_direct_booking_revenue: number | null;
+  recommended_action: string | null;
+  synced_at: string | null;
+};
+
 type DateRange = "30d" | "60d" | "90d";
 type CampaignTypeKey = "Discovery" | "Retargeting";
 type TypeMetrics = {
@@ -393,6 +416,7 @@ type PerfMetricSlim = { month_year: string; direct_booking_revenue: number | nul
 
 export default function CampaignsDashboardView({ clientId, clientName }: Props) {
   const [data, setData] = useState<ApiData | null>(null);
+  const [roiRows, setRoiRows] = useState<AdsRoiRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -408,14 +432,19 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const [campaignsRes, perfRes] = await Promise.all([
+      const [campaignsRes, perfRes, roiRes] = await Promise.all([
         fetch(`/api/v1/clients/${clientId}/campaigns`, { headers: { "X-Dashboard-Session": "1" } }),
         fetch(`/api/v1/clients/${clientId}/performance-metrics`, { headers: { "X-Dashboard-Session": "1" } }),
+        fetch(`/api/v1/clients/${clientId}/ads-roi`, { headers: { "X-Dashboard-Session": "1" } }),
       ]);
       if (campaignsRes.ok) setData(await campaignsRes.json());
       if (perfRes.ok) {
         const j = await perfRes.json();
         setPerfMetrics(j.metrics ?? []);
+      }
+      if (roiRes.ok) {
+        const j = await roiRes.json();
+        setRoiRows(j.data?.rows ?? j.rows ?? []);
       }
     } finally {
       setLoading(false);
@@ -714,6 +743,81 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
       }}
     >
       <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-8 lg:px-12 xl:px-16">
+
+        {/* ── Ads ROI Section ─────────────────────────────────────────────── */}
+        {roiRows.length > 0 && (
+          <section className="mb-10">
+            <div className="mb-4 flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <h2 className="text-[22px] font-semibold tracking-tight text-slate-900">Ads ROI</h2>
+                <p className="text-[12px] text-slate-500 mt-0.5">Followers · New Leads · Retargeting · results per campaign type</p>
+              </div>
+              {roiRows[0]?.synced_at && (
+                <span className="text-[11px] text-slate-400">Last synced {new Date(roiRows[0].synced_at).toLocaleDateString()}</span>
+              )}
+            </div>
+            <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+              {roiRows.map((row) => {
+                const label = row.campaign_type === "followers" ? "Followers" : row.campaign_type === "new_leads" ? "New Leads" : "Retargeting";
+                const accent = row.campaign_type === "followers" ? "#2997ff" : row.campaign_type === "new_leads" ? "#30d158" : "#bf5af2";
+                const fmt = (n: number | null, prefix = "") => n == null ? "—" : `${prefix}${n.toLocaleString("en-US", { maximumFractionDigits: 2 })}`;
+                const fmtK = (n: number | null) => n == null ? "—" : n >= 1000 ? `${(n / 1000).toFixed(0)}K` : String(n);
+                const totalBookings = (row.fb_bookings ?? 0) + (row.email_bookings ?? 0);
+                return (
+                  <div key={row.campaign_type} className="rounded-2xl bg-white border border-[var(--border)] shadow-[0_4px_16px_rgba(15,23,42,0.05)] p-5 space-y-4">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[13px] font-semibold text-slate-800">{label}</span>
+                      <span className="text-[11px] px-2 py-0.5 rounded-full font-medium" style={{ background: `${accent}18`, color: accent }}>
+                        ROAS {row.blended_roas != null ? row.blended_roas.toFixed(2) : row.roas != null ? row.roas.toFixed(2) : "—"}x
+                      </span>
+                    </div>
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-3">
+                      <div>
+                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Spend</p>
+                        <p className="text-[15px] font-semibold text-slate-900">{fmt(row.spend, "$")}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Ad Revenue</p>
+                        <p className="text-[15px] font-semibold text-slate-900">{fmt(row.ad_revenue, "$")}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Impressions</p>
+                        <p className="text-[15px] font-semibold text-slate-900">{row.impressions != null ? (row.impressions >= 1000 ? `${(row.impressions / 1000).toFixed(0)}K` : String(row.impressions)) : "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">
+                          {row.campaign_type === "retargeting" ? "FB Bookings" : "Followers / Leads"}
+                        </p>
+                        <p className="text-[15px] font-semibold text-slate-900">
+                          {row.campaign_type === "retargeting" ? fmtK(row.fb_bookings) : fmtK(row.followers_leads)}
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Bookings</p>
+                        <p className="text-[15px] font-semibold text-slate-900">{totalBookings || "—"}</p>
+                      </div>
+                      <div>
+                        <p className="text-[11px] text-slate-400 uppercase tracking-wide">Cost / Booking</p>
+                        <p className="text-[15px] font-semibold text-slate-900">{fmt(row.cost_per_booking, "$")}</p>
+                      </div>
+                      {row.total_direct_booking_revenue != null && (
+                        <div className="col-span-2 pt-1 border-t border-[var(--border)]">
+                          <p className="text-[11px] text-slate-400 uppercase tracking-wide">Total Direct Booking Revenue</p>
+                          <p className="text-[16px] font-bold text-slate-900">${row.total_direct_booking_revenue.toLocaleString("en-US", { maximumFractionDigits: 0 })}</p>
+                        </div>
+                      )}
+                    </div>
+                    {row.recommended_action && (
+                      <p className="text-[11px] text-slate-500 border-t border-[var(--border)] pt-3 leading-relaxed">
+                        <span className="font-medium text-slate-700">Recommended: </span>{row.recommended_action}
+                      </p>
+                    )}
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        )}
 
         {/* Meta summary design */}
         <section className="mb-10">
