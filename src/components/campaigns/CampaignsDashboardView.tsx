@@ -48,7 +48,8 @@ type Summary = {
   avg_ctr: number;
 };
 
-type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary };
+type AdsRoiRow = { campaign_type: string; spend: number | null; impressions: number | null; website_visits: number | null; followers_leads: number | null; cost_per_follower_lead: number | null; fb_bookings: number | null; fb_ads_revenue: number | null; fb_roas: number | null; roas: number | null; blended_roas: number | null; avg_booking_value: number | null; cost_per_booking: number | null; recommended_action: string | null };
+type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary; adsRoi?: Record<string, AdsRoiRow> };
 
 type Props = { clientId: string; clientName: string };
 
@@ -1148,32 +1149,56 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              {/* Channel summary cards — no table inside */}
-              <div className="mt-5 grid gap-5 xl:grid-cols-2">
+              {/* Channel summary cards — Discovery, Retargeting, Followers */}
+              <div className="mt-5 grid gap-5 xl:grid-cols-3">
                 {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
                   const totals = channelTotals[type];
                   return (
-                    <div key={type} className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                    <div key={type} className="rounded-[28px] border border-[#dbe6f3] bg-white px-6 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                       <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">{type}</div>
                       <div className="mt-1 text-[12px] font-medium text-slate-500">
                         {type === "Discovery" ? "Top-of-funnel discovery campaign" : "High-intent conversion campaign"}
                       </div>
-                      <div className="mt-6 overflow-hidden rounded-[26px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
+                      <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
                         {[
                           ["Total Spend", $n(totals.spend), viewMonths.length === 1 ? viewMonths[0].monthLong : `${viewMonths.length}-month total`],
                           ["Revenue", $n(totals.revenue), "Attributed"],
                           ["Peak Month", channelPeakMonth, ""],
                         ].map(([label, value, note], index) => (
-                          <div key={`${type}-${label}`} className={`px-6 py-5 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                            <div className="text-[11px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
-                            <div className="mt-3 text-[16px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
-                            {note ? <div className="mt-2 text-[11px] font-semibold text-slate-500">{note}</div> : null}
+                          <div key={`${type}-${label}`} className={`px-5 py-4 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
+                            <div className="mt-2 text-[15px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
+                            {note ? <div className="mt-1 text-[11px] font-semibold text-slate-500">{note}</div> : null}
                           </div>
                         ))}
                       </div>
                     </div>
                   );
                 })}
+
+                {/* Followers card — from ads_roi */}
+                {(() => {
+                  const f = data?.adsRoi?.["followers"];
+                  return (
+                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-6 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                      <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">Followers</div>
+                      <div className="mt-1 text-[12px] font-medium text-slate-500">New follower acquisition campaign</div>
+                      <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
+                        {[
+                          ["Total Spend",     f?.spend != null ? $n(f.spend) : "—",                           "Ad spend"],
+                          ["Followers / Leads", f?.followers_leads != null ? n(f.followers_leads) : "—",      f?.cost_per_follower_lead != null ? `$${Number(f.cost_per_follower_lead).toFixed(2)} / lead` : ""],
+                          ["ROAS",             f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : "—",       f?.blended_roas != null ? `${Number(f.blended_roas).toFixed(2)}x blended` : ""],
+                        ].map(([label, value, note], index) => (
+                          <div key={`followers-${label}`} className={`px-5 py-4 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
+                            <div className="mt-2 text-[15px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
+                            {note ? <div className="mt-1 text-[11px] font-semibold text-slate-500">{note}</div> : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
               {/* Channel tables — outside the cards, above impressions */}

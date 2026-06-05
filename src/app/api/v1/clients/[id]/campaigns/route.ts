@@ -19,7 +19,7 @@ export async function GET(
   const { id } = await params;
   const db = getServiceClient();
 
-  const [{ data: assignment }, { data: campaigns, error: campaignsErr }, { data: insights }] =
+  const [{ data: assignment }, { data: campaigns, error: campaignsErr }, { data: insights }, { data: adsRoi }] =
     await Promise.all([
       db
         .from("meta_client_assignments")
@@ -45,6 +45,10 @@ export async function GET(
           .order("date_start", { ascending: true })
           .limit(10000);
       })(),
+      db
+        .from("ads_roi")
+        .select("campaign_type, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, recommended_action")
+        .eq("tenant_id", id),
     ]);
 
   if (campaignsErr) return NextResponse.json({ error: campaignsErr.message }, { status: 500 });
@@ -113,9 +117,16 @@ export async function GET(
     { total_spend: 0, total_impressions: 0, total_clicks: 0, total_conversions: 0, total_revenue: 0 }
   );
 
+  // Index ads_roi by campaign_type
+  const adsRoiByType: Record<string, typeof adsRoi extends (infer T)[] | null | undefined ? T : never> = {};
+  for (const row of adsRoi ?? []) {
+    if (row.campaign_type) adsRoiByType[row.campaign_type] = row;
+  }
+
   return NextResponse.json({
     assignment: assignment ?? null,
     campaigns: campaignsWithInsights,
+    adsRoi: adsRoiByType,
     summary: {
       ...totals,
       avg_roas: totals.total_spend > 0 ? totals.total_revenue / totals.total_spend : 0,
