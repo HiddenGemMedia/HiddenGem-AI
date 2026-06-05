@@ -1228,6 +1228,115 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 </div>
               </div>
 
+              {/* ── 05 Ad Performance Metrics ── */}
+              <div className="mt-10 flex items-center gap-3">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">05</span>
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Ad Performance Metrics</span>
+                <div className="h-px flex-1 bg-[#dbe6f3]" />
+                <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
+              </div>
+
+              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+
+                {/* 6 KPI summary cards */}
+                {(() => {
+                  const totalImpressions = viewMonths.reduce((s, m) => s + m.impressions, 0);
+                  const totalReach       = viewMonths.reduce((s, m) => s + m.reach, 0);
+                  const totalClicks      = viewMonths.reduce((s, m) => s + m.clicks, 0);
+                  const totalSpend       = viewMonths.reduce((s, m) => s + m.spend, 0);
+                  const avgCpm = totalImpressions > 0 ? (totalSpend / totalImpressions) * 1000 : 0;
+                  const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0;
+                  const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
+
+                  return (
+                    <>
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                        {[
+                          { label: "CPM",          value: avgCpm > 0 ? "$" + avgCpm.toFixed(2) : "—",       color: "#2f66e5" },
+                          { label: "CPC",          value: avgCpc > 0 ? "$" + avgCpc.toFixed(2) : "—",       color: "#7c4df3" },
+                          { label: "CTR",          value: avgCtr > 0 ? avgCtr.toFixed(2) + "%" : "—",       color: "#f59e0b" },
+                          { label: "Link Clicks",  value: n(totalClicks),                                    color: "#10b981" },
+                          { label: "Impressions",  value: totalImpressions >= 1000 ? (totalImpressions / 1000).toFixed(1) + "K" : n(totalImpressions), color: "#0ea5e9" },
+                          { label: "Reach",        value: totalReach >= 1000 ? (totalReach / 1000).toFixed(1) + "K" : n(totalReach), color: "#f43f5e" },
+                        ].map(({ label, value, color }) => (
+                          <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-4 py-4">
+                            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</div>
+                            <div className="mt-2 text-[20px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Two charts side by side */}
+                      <div className="mt-6 grid gap-5 xl:grid-cols-2">
+
+                        {/* Left: Volume — Impressions, Reach, Link Clicks */}
+                        <div>
+                          <div className="mb-2 text-[12px] font-semibold text-slate-500">Impressions · Reach · Link Clicks</div>
+                          <Chart
+                            type="bar"
+                            height={240}
+                            width="100%"
+                            options={{
+                              ...chartBase,
+                              chart: { ...chartBase.chart, type: "bar", stacked: false },
+                              colors: ["#0ea5e9", "#f43f5e", "#10b981"],
+                              plotOptions: { bar: { columnWidth: "55%", borderRadius: 5, borderRadiusApplication: "end" } },
+                              xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
+                              yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v >= 1000 ? Math.round(v / 1000) + "K" : String(Math.round(v)) } },
+                              legend: { position: "bottom", fontSize: "11px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
+                              tooltip: { theme: "light", y: { formatter: (v) => n(v) } },
+                            }}
+                            series={[
+                              { name: "Impressions", data: viewMonths.map((b) => b.impressions) },
+                              { name: "Reach",       data: viewMonths.map((b) => b.reach) },
+                              { name: "Link Clicks", data: viewMonths.map((b) => b.clicks) },
+                            ]}
+                          />
+                        </div>
+
+                        {/* Right: Efficiency — CPM, CPC ($/left axis), CTR (right axis %) */}
+                        <div>
+                          <div className="mb-2 text-[12px] font-semibold text-slate-500">CPM · CPC · CTR</div>
+                          <Chart
+                            type="line"
+                            height={240}
+                            width="100%"
+                            options={{
+                              ...chartBase,
+                              chart: { ...chartBase.chart, type: "line" },
+                              stroke: { curve: "smooth", width: [2.5, 2.5, 2] },
+                              markers: { size: 4, strokeWidth: 2, strokeColors: "#fff", hover: { size: 5 } },
+                              colors: ["#2f66e5", "#7c4df3", "#f59e0b"],
+                              xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
+                              yaxis: [
+                                { seriesName: "CPM", labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + v.toFixed(2) } },
+                                { seriesName: "CPC", show: false },
+                                { seriesName: "CTR", opposite: true, labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v.toFixed(2) + "%" } },
+                              ],
+                              legend: { position: "bottom", fontSize: "11px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
+                              tooltip: {
+                                theme: "light",
+                                y: [
+                                  { formatter: (v) => "$" + v.toFixed(2) },
+                                  { formatter: (v) => "$" + v.toFixed(2) },
+                                  { formatter: (v) => v.toFixed(2) + "%" },
+                                ],
+                              },
+                            }}
+                            series={[
+                              { name: "CPM", data: viewMonths.map((b) => b.impressions > 0 ? parseFloat(((b.spend / b.impressions) * 1000).toFixed(2)) : 0) },
+                              { name: "CPC", data: viewMonths.map((b) => b.clicks > 0 ? parseFloat((b.spend / b.clicks).toFixed(2)) : 0) },
+                              { name: "CTR", data: viewMonths.map((b) => b.impressions > 0 ? parseFloat(((b.clicks / b.impressions) * 100).toFixed(2)) : 0) },
+                            ]}
+                          />
+                        </div>
+
+                      </div>
+                    </>
+                  );
+                })()}
+              </div>
+
             </>
           )}
 
