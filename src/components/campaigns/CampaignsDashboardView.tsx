@@ -1007,11 +1007,73 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
-                <div className="text-[28px]">🏷️</div>
-                <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
-                <div className="text-[12px] text-slate-400 max-w-xs">Promo code tracking is not yet connected. Usage and revenue by code will appear here once integrated.</div>
-              </div>
+              {(() => {
+                // Parse promo code mentions from recommended_action fields in ROI sheet
+                type PromoEntry = { code: string; uses: number | null; revenue: number | null; note: string | null };
+                const promos: PromoEntry[] = [];
+
+                for (const row of roiRows) {
+                  const raw = row.recommended_action?.trim();
+                  if (!raw) continue;
+                  // Pattern 1: "CODE N uses · $amount"  e.g. "WELCOME10 4 uses · $4,684.51"
+                  const m1 = raw.match(/^([A-Z0-9_-]{3,})\s+(\d+)\s+uses?\s*[·•\-]\s*\$?([\d,]+\.?\d*)/i);
+                  if (m1) {
+                    promos.push({ code: m1[1].toUpperCase(), uses: parseInt(m1[2]), revenue: parseFloat(m1[3].replace(/,/g, "")), note: null });
+                    continue;
+                  }
+                  // Pattern 2: "N CODE code usages..."  e.g. "3 VIP code usages..."
+                  const m2 = raw.match(/^(\d+)\s+([A-Z0-9_-]{2,})\s+code\s+usages?/i);
+                  if (m2) {
+                    promos.push({ code: m2[2].toUpperCase(), uses: parseInt(m2[1]), revenue: null, note: raw });
+                    continue;
+                  }
+                  // Pattern 3: anything with a promo-code-like ALL_CAPS word + "uses"
+                  const m3 = raw.match(/\b([A-Z0-9_-]{4,})\b.*?(\d+)\s+uses?/i);
+                  if (m3) {
+                    promos.push({ code: m3[1].toUpperCase(), uses: parseInt(m3[2]), revenue: null, note: raw });
+                  }
+                }
+
+                if (!promos.length) {
+                  return (
+                    <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
+                      <div className="text-[28px]">🏷️</div>
+                      <div className="text-[14px] font-semibold text-slate-700">No promo code data for this client</div>
+                      <div className="text-[12px] text-slate-400 max-w-xs">Promo code usage will appear here when noted in the ROI sheet.</div>
+                    </div>
+                  );
+                }
+
+                return (
+                  <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                    {promos.map((p, i) => (
+                      <div key={i} className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 py-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                        <div className="flex items-center justify-between mb-4">
+                          <code className="text-[15px] font-bold tracking-wide text-slate-900 bg-[rgba(47,102,229,0.08)] px-3 py-1 rounded-lg">{p.code}</code>
+                          {p.uses != null && (
+                            <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-1 rounded-full">{p.uses} use{p.uses !== 1 ? "s" : ""}</span>
+                          )}
+                        </div>
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Uses</div>
+                            <div className="mt-1 text-[20px] font-bold tracking-[-0.03em] text-slate-900">{p.uses ?? "—"}</div>
+                          </div>
+                          <div>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Revenue</div>
+                            <div className="mt-1 text-[20px] font-bold tracking-[-0.03em] text-slate-900">
+                              {p.revenue != null ? `$${p.revenue.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : "—"}
+                            </div>
+                          </div>
+                        </div>
+                        {p.note && p.note !== `${p.code} ${p.uses} uses` && (
+                          <p className="mt-3 text-[11px] text-slate-500 leading-relaxed border-t border-[#dbe6f3] pt-3">{p.note}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                );
+              })()}
 
               {/* ── 03 Facebook Campaign Stats ── */}
               <div className="mt-10 flex items-center gap-3">
