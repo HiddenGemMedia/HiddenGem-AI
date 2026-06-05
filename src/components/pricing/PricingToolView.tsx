@@ -40,12 +40,36 @@ function occupancyClass(v: number) {
   if (v >= 40) return "mid";
   return "low";
 }
+// Solid color that shifts shade based on value within the band.
+// Higher value within a band = richer/deeper; lower = lighter/softer.
 function occupancyColor(v: number) {
   const c = occupancyClass(v);
-  if (c === "full") return "#22c55e";
-  if (c === "high") return "#2f66e5";
-  if (c === "mid") return "#f59e0b";
-  return "#f87171";
+
+  if (c === "full") {
+    // 90–100 %: green — deeper as it approaches 100
+    const t = (v - 90) / 10;
+    const l = Math.round(52 - t * 10); // 52 → 42 %
+    return `hsl(134, 50%, ${l}%)`;
+  }
+  if (c === "high") {
+    // 60–89 %: cornflower blue — lighter at 60, richer at 89
+    const t = (v - 60) / 29;
+    const s = Math.round(55 + t * 18); // 55 → 73 %
+    const l = Math.round(68 - t * 16); // 68 → 52 %
+    return `hsl(220, ${s}%, ${l}%)`;
+  }
+  if (c === "mid") {
+    // 40–59 %: golden amber — lighter at 40, deeper at 59
+    const t = (v - 40) / 19;
+    const s = Math.round(62 + t * 18); // 62 → 80 %
+    const l = Math.round(63 - t * 14); // 63 → 49 %
+    return `hsl(38, ${s}%, ${l}%)`;
+  }
+  // Under 40 %: salmon/pink — very light at near-0, deeper pink at 39
+  const t = Math.min(v / 39, 1);
+  const s = Math.round(58 + t * 22); // 58 → 80 %
+  const l = Math.round(82 - t * 22); // 82 → 60 %
+  return `hsl(4, ${s}%, ${l}%)`;
 }
 function occupancyTone(v: number) {
   const c = occupancyClass(v);
@@ -245,7 +269,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                           setDetailWindowByRow((prev) => ({ ...prev, [p.id]: w }));
                         }}
                         className="rounded-[7px] px-2 py-[6px] text-center text-[11px] font-bold"
-                        style={{ backgroundColor: occupancyColor(v), color: v >= 40 ? "#fff" : "#111827" }}
+                        style={{ backgroundColor: occupancyColor(v), color: "#fff" }}
                         title={`${w}D: ${pct(v)}`}
                       >
                         {pct(v)}
@@ -351,7 +375,8 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                       setOpenRowId((cur) => (cur === p.id && detailWindow === w ? "" : p.id));
                                       setDetailWindowByRow((prev) => ({ ...prev, [p.id]: w }));
                                     }}
-                                    className={`inline-flex min-w-[64px] justify-center rounded-[10px] border bg-white px-3 py-1.5 text-[12px] font-extrabold ${occupancyTone(v)} ${activePill ? "rounded-b-none border-transparent pb-4" : ""}`}
+                                    className={`inline-flex min-w-[64px] justify-center rounded-[10px] px-3 py-1.5 text-[12px] font-extrabold text-white ${activePill ? "rounded-b-none pb-4" : ""}`}
+                                    style={{ backgroundColor: occupancyColor(v) }}
                                   >
                                     {pct(v)}
                                   </button>
