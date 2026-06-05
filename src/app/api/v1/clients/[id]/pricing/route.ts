@@ -100,19 +100,31 @@ export async function GET(
       .then(r => includedIds
         ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) }
         : r),
-    // Forward-looking: get bookings with check_in in the next 90 days
-    // Also include bookings already checked-in (check_in <= today, check_out > today)
+    // Forward-looking: bookings with check_in ≤ today+90 and check_out ≥ today.
+    // Filter to included property IDs first (critical for large portfolios like Paradise Pointe
+    // which has 253 total properties but only 46 included — without this filter the 1000-row
+    // PostgREST cap is hit before returning bookings for the displayed properties).
+    // Two parallel range pages cover up to 2000 bookings, enough for any 90-day window.
     (() => {
       const future = new Date();
       future.setDate(future.getDate() + 90);
-      const todayStr = new Date().toISOString().split("T")[0];
-      return db
-        .from("pms_bookings")
-        .select("property_id, check_in, check_out, total_revenue, status")
-        .eq("tenant_id", id)
-        .lte("check_in", future.toISOString().split("T")[0])
-        .gte("check_out", todayStr)
-        .limit(10000);
+      const todayStr  = new Date().toISOString().split("T")[0];
+      const futureStr = future.toISOString().split("T")[0];
+      const bq = (start: number, end: number) => {
+        let q = db
+          .from("pms_bookings")
+          .select("property_id, check_in, check_out, total_revenue, status")
+          .eq("tenant_id", id)
+          .lte("check_in", futureStr)
+          .gte("check_out", todayStr)
+          .range(start, end);
+        if (includedIds) q = q.in("property_id", includedIds);
+        return q;
+      };
+      return Promise.all([bq(0, 999), bq(1000, 1999)]).then(([p0, p1]) => ({
+        data: [...(p0.data ?? []), ...(p1.data ?? [])],
+        error: p0.error ?? p1.error,
+      }));
     })(),
   ]);
 

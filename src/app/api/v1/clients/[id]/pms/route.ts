@@ -68,24 +68,44 @@ export async function GET(
         if (propertyIds?.length === 0) return NextResponse.json({ ...empty, bookingCount: 0 });
       }
 
-      let query = db
-        .from("pms_bookings")
-        .select("check_in, check_out, total_revenue, status")
-        .eq("tenant_id", id)
-        .not("status", "in", "(cancelled,canceled,inquiry,declined)")
-        .order("check_in", { ascending: false })
-        .limit(5000);
+      // Date bounds for the rolling 12-month window (months12 already built above)
+      const windowStart = months12[0].key + "-01";
+      const [wLastYear, wLastMonth] = months12[11].key.split("-").map(Number);
+      const windowEnd = new Date(Date.UTC(wLastYear, wLastMonth, 0)).toISOString().split("T")[0];
 
-      if (propertyIds) query = query.in("property_id", propertyIds);
+      // Supabase PostgREST hard-caps at 1000 rows regardless of .limit(); use
+      // parallel range() pages to retrieve all bookings in the 12-month window.
+      const pageQuery = (start: number, end: number) => {
+        let q = db
+          .from("pms_bookings")
+          .select("check_in, check_out, total_revenue, status")
+          .eq("tenant_id", id)
+          .not("status", "in", "(cancelled,canceled,inquiry,declined)")
+          .gte("check_in", windowStart)
+          .lte("check_in", windowEnd)
+          .order("check_in", { ascending: true })
+          .range(start, end);
+        if (propertyIds) q = q.in("property_id", propertyIds);
+        return q;
+      };
 
-      const { data: rows, error: qErr } = await query;
+      const [page0, page1, page2] = await Promise.all([
+        pageQuery(0, 999),
+        pageQuery(1000, 1999),
+        pageQuery(2000, 2999),
+      ]);
 
+      const qErr = page0.error ?? page1.error ?? page2.error;
       if (qErr) {
         console.error("[pms/analytics] db error:", qErr.message);
         return NextResponse.json({ ...empty, dbError: qErr.message });
       }
 
-      const bookings = rows ?? [];
+      const bookings = [
+        ...(page0.data ?? []),
+        ...(page1.data ?? []),
+        ...(page2.data ?? []),
+      ];
       const monthMap = new Map<string, { revenue: number; nights: number }>();
       const stayBuckets = [0, 0, 0, 0, 0];
 
