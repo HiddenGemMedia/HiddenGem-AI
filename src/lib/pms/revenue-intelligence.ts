@@ -81,7 +81,7 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   // handle large portfolios without sequential round-trips.
   // Filter by includedIds when set — critical for portfolios like Paradise Pointe
   // (253 total properties, 46 included) so pages aren't wasted on excluded properties.
-  const bookingSelect = "property_id, check_in, check_out, total_revenue, status, guests";
+  const bookingSelect = "property_id, check_in, check_out, total_revenue, status, guests, platform";
   const bookingFilter = (start: number, end: number) => {
     let q = db.from("pms_bookings")
       .select(bookingSelect)
@@ -133,9 +133,20 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     "reserved",  // some PMS adapters
   ]);
 
-  const validBookings = allBookings.filter((b: { property_id: string; status: string | null }) => {
+  // Direct bookings only — exclude OTA channel bookings (Airbnb, VRBO, HomeAway,
+  // Booking.com, etc.). Pattern-match on platform so new OTA aliases are caught
+  // automatically. Bookings with no platform value are treated as direct.
+  const OTA_PATTERNS = ["airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor", "marriott", "str-import", "uploaded_"];
+  function isDirectBooking(platform: string | null | undefined): boolean {
+    if (!platform) return true;
+    const p = platform.toLowerCase();
+    return !OTA_PATTERNS.some(ota => p.includes(ota));
+  }
+
+  const validBookings = allBookings.filter((b: { property_id: string; status: string | null; platform?: string | null }) => {
     if (!propIds.has(b.property_id)) return false;
-    return REVENUE_STATUSES.has((b.status ?? "").toLowerCase());
+    if (!REVENUE_STATUSES.has((b.status ?? "").toLowerCase())) return false;
+    return isDirectBooking(b.platform);
   });
 
   // ── Monthly buckets: current month + next 11 = 12 months forward ─────────

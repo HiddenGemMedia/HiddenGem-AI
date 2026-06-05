@@ -13,6 +13,7 @@ type BookingRow = {
   check_out: string | null;
   total_revenue: number | null;
   status: string | null;
+  platform?: string | null;
 };
 
 // Always parse as UTC midnight so all date arithmetic is timezone-consistent.
@@ -35,6 +36,13 @@ const PRICING_REVENUE_STATUSES = new Set([
   "reserved",
 ]);
 
+const OTA_PATTERNS = ["airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor", "marriott", "str-import", "uploaded_"];
+function isDirectBooking(platform: string | null | undefined): boolean {
+  if (!platform) return true;
+  const p = platform.toLowerCase();
+  return !OTA_PATTERNS.some(ota => p.includes(ota));
+}
+
 function computeWindows(bookings: BookingRow[], today: Date) {
   const result = {} as Record<WindowKey, {
     totalDays: number;
@@ -55,6 +63,7 @@ function computeWindows(bookings: BookingRow[], today: Date) {
       if (!b.check_in || !b.check_out) continue;
       const s = (b.status ?? "").toLowerCase();
       if (!PRICING_REVENUE_STATUSES.has(s)) continue;
+      if (!isDirectBooking(b.platform)) continue;
 
       const bStart = parseDate(b.check_in);
       const bEnd = parseDate(b.check_out);
@@ -118,7 +127,7 @@ export async function GET(
       const bq = (start: number, end: number) => {
         let q = db
           .from("pms_bookings")
-          .select("property_id, check_in, check_out, total_revenue, status")
+          .select("property_id, check_in, check_out, total_revenue, status, platform")
           .eq("tenant_id", id)
           .lte("check_in", futureStr)
           .gte("check_out", todayStr)
