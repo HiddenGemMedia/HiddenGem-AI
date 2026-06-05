@@ -8,6 +8,9 @@
 [functions]
   node_bundler = "esbuild"
 
+[functions."ads-roi-sync"]
+  schedule = "0 */4 * * *"
+
 [functions."pms-sync"]
   schedule = "0 */4 * * *"
 
