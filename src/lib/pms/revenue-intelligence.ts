@@ -70,11 +70,26 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   const today = new Date();
   today.setUTCHours(0, 0, 0, 0);
 
-  const oneYearAgo = new Date(today); oneYearAgo.setUTCFullYear(today.getUTCFullYear() - 1);
-  const twoYearsAgo = new Date(today); twoYearsAgo.setUTCFullYear(today.getUTCFullYear() - 2);
-  const twelveMonthsOut = new Date(today); twelveMonthsOut.setUTCFullYear(today.getUTCFullYear() + 1);
+  const twelveMonthsOut = new Date(today);
+  twelveMonthsOut.setUTCFullYear(today.getUTCFullYear() + 1);
 
-  const [propsRes, bookingsRes] = await Promise.all([
+  const todayStr           = today.toISOString().split("T")[0];
+  const twelveMonthsOutStr = twelveMonthsOut.toISOString().split("T")[0];
+
+  // Supabase PostgREST caps responses at 1000 rows regardless of .limit().
+  // Fetch three pages in parallel (covers up to 3000 upcoming bookings) to
+  // handle large portfolios without sequential round-trips.
+  const bookingSelect = "property_id, check_in, check_out, total_revenue, status, guests";
+  const bookingFilter = (start: number, end: number) =>
+    db.from("pms_bookings")
+      .select(bookingSelect)
+      .eq("tenant_id", tenantId)
+      .gte("check_out", todayStr)
+      .lte("check_in", twelveMonthsOutStr)
+      .order("check_in", { ascending: true })
+      .range(start, end);
+
+  const [propsRes, page0, page1, page2] = await Promise.all([
     db.from("pms_properties")
       .select("id, name, bedrooms, base_price, currency")
       .eq("tenant_id", tenantId)
@@ -83,28 +98,38 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
       .then(r => includedIds
         ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) }
         : r),
-    db.from("pms_bookings")
-      .select("property_id, check_in, check_out, total_revenue, status, guests")
-      .eq("tenant_id", tenantId)
-      .gte("check_in", twoYearsAgo.toISOString().split("T")[0])
-      .lte("check_in", twelveMonthsOut.toISOString().split("T")[0])
-      .limit(10000),
+    bookingFilter(0, 999),
+    bookingFilter(1000, 1999),
+    bookingFilter(2000, 2999),
   ]);
 
   const properties = propsRes.data ?? [];
   const propIds = new Set(properties.map((p: { id: string }) => p.id));
 
-  const validBookings = (bookingsRes.data ?? []).filter((b: { property_id: string; status: string | null }) => {
+  // Merge pages, dedupe by (property_id, check_in) since check_in boundaries can overlap
+  const seen = new Set<string>();
+  const allBookings = [
+    ...(page0.data ?? []),
+    ...(page1.data ?? []),
+    ...(page2.data ?? []),
+  ].filter(b => {
+    const key = `${b.property_id}:${b.check_in}`;
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+
+  const validBookings = allBookings.filter((b: { property_id: string; status: string | null }) => {
     if (!propIds.has(b.property_id)) return false;
     const s = (b.status ?? "").toLowerCase();
     return s !== "cancelled" && s !== "canceled" && s !== "inquiry" && s !== "declined";
   });
 
-  // ── Monthly buckets: 12 months past + 12 months forward = 24 total ──────
-  const monthBuckets: Record<string, { revenue: number; nights: number; bookings: number; guests: number; isProjected: boolean }> = {};
-  for (let i = -11; i <= 12; i++) {
+  // ── Monthly buckets: current month + next 11 = 12 months forward ─────────
+  const monthBuckets: Record<string, { revenue: number; nights: number; bookings: number; guests: number }> = {};
+  for (let i = 0; i <= 11; i++) {
     const d = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth() + i, 1));
-    monthBuckets[monthKey(d)] = { revenue: 0, nights: 0, bookings: 0, guests: 0, isProjected: i > 0 };
+    monthBuckets[monthKey(d)] = { revenue: 0, nights: 0, bookings: 0, guests: 0 };
   }
 
   const availableByMonth: Record<string, number> = {};
@@ -121,13 +146,15 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     if (totalNights <= 0) continue;
     const revenue = Number(b.total_revenue) || 0;
     const guests = Number(b.guests) || 1;
+    // Pro-rate revenue across nights — only count nights inside the 12-month window
     for (let d = new Date(bStart); d < bEnd; d.setUTCDate(d.getUTCDate() + 1)) {
       const key = monthKey(d);
       if (!monthBuckets[key]) continue;
       monthBuckets[key].nights += 1;
       monthBuckets[key].revenue += revenue / totalNights;
     }
-    const ck = monthKey(bStart);
+    // Count the booking in the month it starts (clamped to window start if already in progress)
+    const ck = monthKey(bStart < today ? today : bStart);
     if (monthBuckets[ck]) { monthBuckets[ck].bookings += 1; monthBuckets[ck].guests += guests; }
   }
 
@@ -138,19 +165,10 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
       const adr = m.nights > 0 ? Math.round(m.revenue / m.nights) : 0;
       const revpar = available > 0 ? Math.round(m.revenue / available) : 0;
       const occupancy = available > 0 ? Math.min(100, Math.round((m.nights / available) * 100)) : 0;
-      return { key, label: monthShort(key), revenue: Math.round(m.revenue), nights: m.nights, bookings: m.bookings, guests: m.guests, adr, revpar, occupancy, available, isProjected: m.isProjected };
+      return { key, label: monthShort(key), revenue: Math.round(m.revenue), nights: m.nights, bookings: m.bookings, guests: m.guests, adr, revpar, occupancy, available, isProjected: false };
     });
 
-  // ── YoY ────────────────────────────────────────────────────────────────
-  const currentYear = today.getUTCFullYear();
-  const todayMk = monthKey(today);
-  const ytdMonths = monthlyTrend.filter(m => m.key.startsWith(`${currentYear}-`) && m.key <= todayMk && !m.isProjected);
-  const priorYtdMonths = monthlyTrend.filter(m => m.key.startsWith(`${currentYear - 1}-`) && m.key.slice(5) <= todayMk.slice(5));
-  const ytdRevenue = ytdMonths.reduce((s, m) => s + m.revenue, 0);
-  const priorYtdRevenue = priorYtdMonths.reduce((s, m) => s + m.revenue, 0);
-  const yoyPct = priorYtdRevenue > 0 ? Math.round(((ytdRevenue - priorYtdRevenue) / priorYtdRevenue) * 100) : null;
-
-  // ── Per-property breakdown + 30/60/90 windows (same logic as pricing tool) ─
+  // ── Per-property breakdown + 30/60/90 windows ────────────────────────────
   type PropAccum = { revenue: number; nights: number; bookings: number; bookedW: Record<number, number>; revenueW: Record<number, number> };
   const propData: Record<string, PropAccum> = {};
   for (const p of properties) propData[p.id] = { revenue: 0, nights: 0, bookings: 0, bookedW: { 30: 0, 60: 0, 90: 0 }, revenueW: { 30: 0, 60: 0, 90: 0 } };
@@ -169,14 +187,12 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     if (totalNights <= 0) continue;
     const revenue = Number(b.total_revenue) || 0;
 
-    // Historical 12m
-    if (bStart >= oneYearAgo) {
-      propData[b.property_id].revenue += revenue;
-      propData[b.property_id].nights += totalNights;
-      propData[b.property_id].bookings += 1;
-    }
+    // 12-month forward totals per property
+    propData[b.property_id].revenue += revenue;
+    propData[b.property_id].nights += totalNights;
+    propData[b.property_id].bookings += 1;
 
-    // Forward windows — pro-rate exactly like pricing tool
+    // 30/60/90-day windows — pro-rate by overlap
     for (const days of [30, 60, 90]) {
       const windowEnd = windowEnds[days];
       const overlapMs = Math.min(windowEnd.getTime(), bEnd.getTime()) - Math.max(today.getTime(), bStart.getTime());
@@ -215,23 +231,20 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     };
   }).sort((a, b) => b.revenue12m - a.revenue12m);
 
-  // ── Summary ─────────────────────────────────────────────────────────────
-  const last12 = monthlyTrend.filter(m => !m.isProjected).slice(-12);
-  const totalRevenue12m = last12.reduce((s, m) => s + m.revenue, 0);
-  const totalNights12m = last12.reduce((s, m) => s + m.nights, 0);
-  const totalAvail12m = last12.reduce((s, m) => s + m.available, 0);
-  const totalBookings12m = last12.reduce((s, m) => s + m.bookings, 0);
-  const forecast = monthlyTrend.filter(m => m.isProjected); // all 12 forward months
-  const rankedMonths = [...last12].sort((a, b) => b.revenue - a.revenue);
+  // ── Summary ──────────────────────────────────────────────────────────────
+  const totalRevenue12m  = monthlyTrend.reduce((s, m) => s + m.revenue, 0);
+  const totalNights12m   = monthlyTrend.reduce((s, m) => s + m.nights, 0);
+  const totalAvail12m    = monthlyTrend.reduce((s, m) => s + m.available, 0);
+  const totalBookings12m = monthlyTrend.reduce((s, m) => s + m.bookings, 0);
+  const rankedMonths     = [...monthlyTrend].sort((a, b) => b.revenue - a.revenue);
 
   // Portfolio-level windows (sum across all properties)
   const portfolioWindows = (["30", "60", "90"] as const).reduce((acc, w) => {
     const days = Number(w);
-    const booked = propertyBreakdown.reduce((s, p) => s + p.windows[w].bookedNights, 0);
+    const booked  = propertyBreakdown.reduce((s, p) => s + p.windows[w].bookedNights, 0);
     const revenue = propertyBreakdown.reduce((s, p) => s + p.windows[w].totalRevenue, 0);
-    const totalDays = days * properties.length; // total available across all properties
-    acc[w] = buildWindow(totalDays, booked, revenue);
-    (acc[w] as { totalDays: number }).totalDays = days; // keep as per-night window, not total
+    acc[w] = buildWindow(days * properties.length, booked, revenue);
+    (acc[w] as { totalDays: number }).totalDays = days;
     return acc;
   }, {} as Record<"30" | "60" | "90", WindowData & { totalDays: number }>);
 
@@ -244,14 +257,16 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
       avgOccupancy: totalAvail12m > 0 ? Math.min(100, Math.round((totalNights12m / totalAvail12m) * 100)) : 0,
       alos: totalBookings12m > 0 ? Math.round((totalNights12m / totalBookings12m) * 10) / 10 : 0,
       totalBookings12m,
-      ytdRevenue,
-      yoyPct,
+      ytdRevenue: monthlyTrend
+        .filter(m => m.key.startsWith(String(today.getUTCFullYear())))
+        .reduce((s, m) => s + m.revenue, 0),
+      yoyPct: null,
       totalLostRevenue30: propertyBreakdown.reduce((s, p) => s + p.windows["30"].availableNights, 0),
       totalOpenNights30: propertyBreakdown.reduce((s, p) => s + p.windows["30"].availableNights, 0),
-      forecast90Revenue: forecast.slice(0, 3).reduce((s, m) => s + m.revenue, 0),
-      forecast90Nights: forecast.slice(0, 3).reduce((s, m) => s + m.nights, 0),
-      forecast12mRevenue: forecast.reduce((s, m) => s + m.revenue, 0),
-      forecast12mNights: forecast.reduce((s, m) => s + m.nights, 0),
+      forecast90Revenue: monthlyTrend.slice(0, 3).reduce((s, m) => s + m.revenue, 0),
+      forecast90Nights: monthlyTrend.slice(0, 3).reduce((s, m) => s + m.nights, 0),
+      forecast12mRevenue: totalRevenue12m,
+      forecast12mNights: totalNights12m,
       windows: portfolioWindows,
     },
     monthlyTrend,
