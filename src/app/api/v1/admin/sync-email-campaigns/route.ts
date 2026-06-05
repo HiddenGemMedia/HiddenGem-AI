@@ -114,7 +114,7 @@ export async function POST(req: NextRequest) {
     return error("INTERNAL_ERROR", "No rows matched any mapped client. Check that email_sheet_client names match the sheet exactly.");
   }
 
-  // Deduplicate on conflict key (tenant_id + date_sent + subject_line) — sheet may have duplicate rows
+  // Deduplicate sheet rows (same date + subject per tenant)
   const dedupedRows = Object.values(
     rows.reduce<Record<string, typeof rows[0]>>((acc, r) => {
       const key = `${r.tenant_id}|${r.date_sent}|${r.subject_line ?? ""}`;
@@ -123,13 +123,23 @@ export async function POST(req: NextRequest) {
     }, {})
   );
 
-  // Upsert in batches of 200
+  // Delete existing rows for all affected tenants, then insert fresh.
+  // Upsert with subject_line as conflict key fails silently when subject_line is NULL
+  // (PostgreSQL treats NULL != NULL so every null-subject row looks unique and duplicates pile up).
+  const affectedTenantIds = [...new Set(dedupedRows.map((r) => r.tenant_id))];
+  const { error: deleteErr } = await db
+    .from("email_campaigns")
+    .delete()
+    .in("tenant_id", affectedTenantIds);
+  if (deleteErr) return error("INTERNAL_ERROR", deleteErr.message);
+
+  // Insert in batches of 200
   let inserted = 0;
   for (let i = 0; i < dedupedRows.length; i += 200) {
-    const { error: upsertErr } = await db
+    const { error: insertErr } = await db
       .from("email_campaigns")
-      .upsert(dedupedRows.slice(i, i + 200), { onConflict: "tenant_id,date_sent,subject_line" });
-    if (upsertErr) return error("INTERNAL_ERROR", upsertErr.message);
+      .insert(dedupedRows.slice(i, i + 200));
+    if (insertErr) return error("INTERNAL_ERROR", insertErr.message);
     inserted += Math.min(200, dedupedRows.length - i);
   }
 
