@@ -220,29 +220,52 @@ type RoiRow = {
 const CAMPAIGN_TYPES: Record<string, string> = {
   followers: "followers",
   "new leads": "new_leads",
+  lead: "new_leads",
+  "cold lead": "new_leads",
   retargeting: "retargeting",
+  retarget: "retargeting",
 };
+
+// ── schema detection ───────────────────────────────────────────────────────
+
+type TabSchema = "standard" | "legacyA" | "legacyB";
+
+function detectSchema(lines: string[]): TabSchema {
+  // Standard: header row (row 1) contains "Campaign Type"
+  for (let i = 0; i <= 1 && i < lines.length; i++) {
+    if (parseCSVRow(lines[i]).some(c => c.trim().toLowerCase() === "campaign type")) {
+      return "standard";
+    }
+  }
+  // Legacy: no "Campaign Type" column; client at col[0], campaign type at col[1]
+  // Legacy A: col[3] = "Impressions"
+  // Legacy B: col[3] = "Leads/Visitors" / "CPL" / etc.
+  const h = parseCSVRow(lines[0] ?? "");
+  if (h[3]?.trim().toLowerCase() === "impressions") return "legacyA";
+  return "legacyB";
+}
 
 // ── parse one tab's CSV into RoiRows ───────────────────────────────────────
 
 function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, string>, syncedAt: string): RoiRow[] {
   const lines = csv.split("\n").map(l => l.replace(/\r$/, ""));
   const rowMap = new Map<string, RoiRow>();
-  const month = `${monthKey}-01`; // "YYYY-MM-01"
+  const month = `${monthKey}-01`;
 
-  // Detect column offset by scanning the header row (row index 1) for "Campaign Type".
-  // Standard layout has it at col[3]; some tabs insert an extra column before it.
+  const schema = detectSchema(lines);
+
+  // Standard: detect column offset by finding "Campaign Type" in header row (row 1)
   let colOffset = 0;
-  if (lines[1]) {
+  if (schema === "standard" && lines[1]) {
     const headerCols = parseCSVRow(lines[1]);
     for (let c = 0; c < headerCols.length; c++) {
       if (headerCols[c].trim().toLowerCase() === "campaign type") {
-        colOffset = c - 3; // positive = extra columns inserted before standard position
+        colOffset = c - 3;
         break;
       }
     }
   }
-  const C = (base: number) => base + colOffset; // adjusted column index
+  const C = (base: number) => base + colOffset;
 
   let currentTenantId: string | null = null;
 
@@ -255,6 +278,83 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
     return null;
   }
 
+  // Legacy: client at col[0], campaign type at col[1], data from col[2]
+  // Start at row 1 (legacyB has data immediately after header; legacyA has a blank row 1)
+  if (schema === "legacyA" || schema === "legacyB") {
+    const dataStart = schema === "legacyA" ? 2 : 1;
+    for (let i = dataStart; i < lines.length; i++) {
+      const cols = parseCSVRow(lines[i]);
+      const rawClient = cols[0]?.trim();
+      const campaignTypeRaw = cols[1]?.trim().toLowerCase();
+
+      if (rawClient) currentTenantId = resolveTenant(rawClient);
+      if (!currentTenantId) continue;
+
+      const campaignType = CAMPAIGN_TYPES[campaignTypeRaw];
+      if (!campaignType) continue;
+
+      const key = `${currentTenantId}|${campaignType}`;
+      let row: RoiRow;
+
+      if (schema === "legacyA") {
+        // col[2]=Spend, [3]=Impressions, [4]=Website Visits, [5]=CostPerVisit,
+        // [6]=Leads/Followers, [7]=Cost/Lead, [8]=EmailBookings, [9]=FBBookings,
+        // [10]=Cost/Booking, [11]=AvgBookingValue, [12]=Revenue, [13]=ROAS, [14]=Notes
+        row = {
+          tenant_id: currentTenantId, campaign_type: campaignType, month,
+          spend:                        parseMoney(cols[2]),
+          impressions:                  parseInt2(cols[3]),
+          website_visits:               parseInt2(cols[4]),
+          followers_leads:              parseInt2(cols[6]),
+          cost_per_follower_lead:       parseMoney(cols[7]),
+          email_bookings:               parseInt2(cols[8]),
+          fb_bookings:                  parseInt2(cols[9]),
+          cost_per_booking:             parseMoney(cols[10]),
+          avg_booking_value:            parseMoney(cols[11]),
+          ad_revenue:                   parseMoney(cols[12]),
+          roas:                         parseMoney(cols[13]),
+          blended_roas:                 parseMoney(cols[13]),
+          total_direct_booking_revenue: parseMoney(cols[12]),
+          recommended_action:           cols[14]?.trim() || null,
+          fb_ads_revenue: null, fb_roas: null, ig_bio_leads: null,
+          pct_booking_value_spend: null, synced_at: syncedAt,
+        };
+      } else {
+        // legacyB: col[2]=Spend, [3]=Leads/Visitors, [4]=CPL, [5]=Bookings,
+        // [6]=Cost/Booking, [7]=Revenue, [8]=ROAS, [9]=OverallROAS, [10]=Notes
+        row = {
+          tenant_id: currentTenantId, campaign_type: campaignType, month,
+          spend:                        parseMoney(cols[2]),
+          followers_leads:              parseInt2(cols[3]),
+          cost_per_follower_lead:       parseMoney(cols[4]),
+          email_bookings:               parseInt2(cols[5]),
+          cost_per_booking:             parseMoney(cols[6]),
+          ad_revenue:                   parseMoney(cols[7]),
+          roas:                         parseMoney(cols[8]),
+          blended_roas:                 parseMoney(cols[9]),
+          total_direct_booking_revenue: parseMoney(cols[7]),
+          recommended_action:           cols[10]?.trim() || null,
+          impressions: null, website_visits: null, fb_bookings: null,
+          fb_ads_revenue: null, fb_roas: null, ig_bio_leads: null,
+          avg_booking_value: null, pct_booking_value_spend: null, synced_at: syncedAt,
+        };
+      }
+
+      if (rowMap.has(key)) {
+        const existing = rowMap.get(key)!;
+        for (const [k, v] of Object.entries(row) as [keyof RoiRow, unknown][]) {
+          if (v !== null && v !== undefined && (existing[k] === null || existing[k] === undefined)) {
+            (existing as Record<string, unknown>)[k] = v;
+          }
+        }
+      } else {
+        rowMap.set(key, row);
+      }
+    }
+    return [...rowMap.values()];
+  }
+
+  // Standard format
   for (let i = 2; i < lines.length; i++) {
     const cols = parseCSVRow(lines[i]);
     if (cols.length < 4) continue;
