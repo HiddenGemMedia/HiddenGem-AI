@@ -129,6 +129,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   useEffect(() => { load(); }, [load]);
 
+  // All available months, most recent first — must be before any early returns
+  const availableMonths = useMemo(() => {
+    const s = new Set<string>();
+    for (const r of roiRows) { if (r.month) s.add(r.month); }
+    return [...s].sort().reverse();
+  }, [roiRows]);
+
   if (loading) return <PageLoader label="Loading campaigns data…" />;
 
   if (roiRows.length === 0) {
@@ -141,13 +148,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
       </div>
     );
   }
-
-  // All available months, most recent first
-  const availableMonths = useMemo(() => {
-    const s = new Set<string>();
-    for (const r of roiRows) { if (r.month) s.add(r.month); }
-    return [...s].sort().reverse();
-  }, [roiRows]);
 
   const latestMonth  = availableMonths[0] ?? null;
   const currentMonth = selectedMonth === "latest" || !availableMonths.includes(selectedMonth)
