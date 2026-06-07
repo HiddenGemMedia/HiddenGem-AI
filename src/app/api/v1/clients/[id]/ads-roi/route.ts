@@ -11,6 +11,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     .from("ads_roi")
     .select("*")
     .eq("tenant_id", id)
+    .order("month", { ascending: false })
     .order("campaign_type");
   if (dbErr) return error("INTERNAL_ERROR", dbErr.message);
   return ok({ rows: data ?? [], synced_at: data?.[0]?.synced_at ?? null });
