@@ -79,7 +79,7 @@ type Props = { clientId: string; clientName: string };
 
 // ── formatters ─────────────────────────────────────────────────────────────
 
-const moneyFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const moneyFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const numFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 function $n(v: number) { return moneyFmt.format(v); }
 function n(v: number)  { return numFmt.format(v); }
