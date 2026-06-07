@@ -66,24 +66,29 @@ function Badge({ children, color, bg }: { children: React.ReactNode; color: stri
   );
 }
 
-/* ────────────────────────── kpi card ────────────────────────── */
-function KpiCard({ icon, value, label, sub, accent }: {
-  icon: string; value: string; label: string; sub?: string; accent?: boolean;
+/* ────────────────────────── kpi card (matches PMSDashboardView exactly) ─────── */
+function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
+  icon: string; value: string; label: string; delta: string; deltaUp?: boolean | null; accent?: boolean;
 }) {
   const bg         = accent ? C.brand : C.surface;
   const textColor  = accent ? "#fff" : C.ink;
   const labelColor = accent ? "rgba(255,255,255,0.65)" : C.sub;
   const iconBg     = accent ? "rgba(255,255,255,0.15)" : C.offWhite;
+  let badgeBg: string, badgeColor: string;
+  if (accent)               { badgeBg = "rgba(255,255,255,0.18)"; badgeColor = "#fff"; }
+  else if (deltaUp === true)  { badgeBg = C.emeraldBg;  badgeColor = "#059669"; }
+  else if (deltaUp === false) { badgeBg = C.redBg;      badgeColor = C.red; }
+  else                        { badgeBg = C.amberBg;    badgeColor = "#b45309"; }
   return (
     <div style={{ ...card, background: bg, padding: "22px 20px 18px" }}>
       <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, marginBottom: 14 }}>
         {icon}
       </div>
-      <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>
+      <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>
         {value}
       </div>
-      <div style={{ fontSize: 12, fontWeight: 500, color: labelColor }}>{label}</div>
-      {sub && <div style={{ marginTop: 8, fontSize: 11, color: accent ? "rgba(255,255,255,0.5)" : C.muted }}>{sub}</div>}
+      <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 10, color: labelColor }}>{label}</div>
+      <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 99, background: badgeBg, color: badgeColor }}>{delta}</span>
     </div>
   );
 }
@@ -276,32 +281,29 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         zIndex: 100,
         gap: 16,
       }}>
-        <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink, flexShrink: 0 }}>
-          <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 14 }}>
-            📈
-          </div>
+        <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink, flexShrink: 0 }}>
+          <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 13, fontWeight: 700 }}>✦</div>
           Campaigns{clientName ? ` · ${clientName}` : ""}
         </div>
 
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           {syncedAt && (
-            <div style={{ fontSize: 11, fontWeight: 600, color: C.muted }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 99, border: `1px solid rgba(16,185,129,0.20)` }}>
+              <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%" }}/>
               Synced {new Date(syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
             </div>
           )}
-          {availableMonths.length > 1 ? (
-            <select
-              value={currentMonth ?? ""}
-              onChange={e => setSelectedMonth(e.target.value)}
-              style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
-            >
-              {availableMonths.map(m => (
-                <option key={m} value={m}>{monthLabel(m)}</option>
-              ))}
-            </select>
-          ) : currentMonth ? (
-            <Badge color={C.brand} bg={C.brandLight}>{monthLabel(currentMonth)}</Badge>
-          ) : null}
+          {/* Always render the month select so it's always visible */}
+          <select
+            value={currentMonth ?? ""}
+            onChange={e => setSelectedMonth(e.target.value)}
+            disabled={availableMonths.length <= 1}
+            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: availableMonths.length > 1 ? "pointer" : "default", outline: "none", color: C.ink, opacity: availableMonths.length <= 1 ? 0.7 : 1 }}
+          >
+            {availableMonths.map(m => (
+              <option key={m} value={m}>{monthLabel(m)}</option>
+            ))}
+          </select>
         </div>
       </header>
 
@@ -314,32 +316,37 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
             icon="💸" accent
             value={$m(totalSpend > 0 ? totalSpend : null)}
             label="Total Ad Spend"
-            sub={currentMonth ? monthLabel(currentMonth) : undefined}
+            delta={currentMonth ? monthLabel(currentMonth) : "All months"}
+            deltaUp={null}
           />
           <KpiCard
             icon="💰"
             value={$m(totalAdRevenue > 0 ? totalAdRevenue : null)}
             label="Ad Revenue"
-            sub="Attributed from ads"
+            delta={totalAdRevenue > totalSpend ? "Positive return" : totalAdRevenue > 0 ? "Attributed from ads" : "No revenue data"}
+            deltaUp={totalAdRevenue > 0 ? totalAdRevenue >= totalSpend : null}
           />
           <KpiCard
             icon="📊"
             value={blendedRoas != null ? `${blendedRoas.toFixed(2)}x` : "—"}
             label="Blended ROAS"
-            sub="Revenue ÷ spend"
+            delta={blendedRoas != null ? (blendedRoas >= 3 ? "Strong performance" : blendedRoas >= 1 ? "Moderate return" : "Below breakeven") : "Revenue ÷ spend"}
+            deltaUp={blendedRoas != null ? blendedRoas >= 2 : null}
           />
           <KpiCard
             icon="📧"
             value={nm(totalEmailBookings > 0 ? totalEmailBookings : null)}
             label="Email Bookings"
-            sub="From campaigns"
+            delta={totalEmailBookings > 0 ? `${totalEmailBookings} booking${totalEmailBookings !== 1 ? "s" : ""} tracked` : "From campaigns"}
+            deltaUp={totalEmailBookings > 0 ? true : null}
           />
           {totalDirectRevenue > 0 && (
             <KpiCard
               icon="🏠"
               value={$m(totalDirectRevenue)}
               label="Direct Booking Rev"
-              sub="Total direct channel"
+              delta="Total direct channel"
+              deltaUp={null}
             />
           )}
         </div>
