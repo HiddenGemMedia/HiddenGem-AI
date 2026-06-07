@@ -8,36 +8,50 @@ const SHEET_ID = "1zXHn-sj5R0ka4CFuc8T8sCv3d6brWmoeoQQsEakjgas";
 
 type TabInfo = { gid: string; title: string; monthKey: string };
 
+// Full + abbreviated month name → month number
 const MONTH_NAMES: Record<string, number> = {
-  january: 1, february: 2, march: 3, april: 4, may: 5, june: 6,
-  july: 7, august: 8, september: 9, october: 10, november: 11, december: 12,
+  january: 1, jan: 1,
+  february: 2, feb: 2,
+  march: 3, mar: 3,
+  april: 4, apr: 4,
+  may: 5,
+  june: 6, jun: 6,
+  july: 7, jul: 7,
+  august: 8, aug: 8,
+  september: 9, sep: 9, sept: 9,
+  october: 10, oct: 10,
+  november: 11, nov: 11,
+  december: 12, dec: 12,
 };
 
-function parseMonthKey(title: string): string | null {
-  // Accept "January 2025", "Jan 2025", "January-2025", "1/2025", "01/2025", "2025-01", etc.
-  const t = title.trim();
+function parseMonthKey(rawTitle: string): string | null {
+  // Strip common prefixes/suffixes before attempting to parse a month
+  let t = rawTitle.trim()
+    .replace(/^ROI\s*[-–]+\s*/i, "")        // "ROI - Dec 2025" → "Dec 2025"
+    .replace(/^Updated\s*[-–]+\s*/i, "")     // "Updated - April 2026" → "April 2026"
+    .replace(/\s*\(.*\)\s*$/, "")            // "April 2026 (notes)" → "April 2026"
+    .replace(/\s*-\s*Data Sheet\s*$/i, "")   // "Nov - Data Sheet" → "Nov"
+    .trim();
 
-  // "Month Year" or "Month-Year"
-  const nameYear = t.match(/^([A-Za-z]+)[\s\-]+(\d{4})$/);
+  // "MonthName Year" — full or abbreviated
+  const nameYear = t.match(/^([A-Za-z]+)[.\s-]+(\d{4})$/);
   if (nameYear) {
-    const m = MONTH_NAMES[nameYear[1].toLowerCase()];
+    const num = MONTH_NAMES[nameYear[1].toLowerCase()];
     const y = parseInt(nameYear[2], 10);
-    if (m && y >= 2020 && y <= 2030) return `${y}-${String(m).padStart(2, "0")}`;
+    if (num && y >= 2020 && y <= 2030) return `${y}-${String(num).padStart(2, "0")}`;
   }
 
   // "MM/YYYY" or "M/YYYY"
   const slashFmt = t.match(/^(\d{1,2})\/(\d{4})$/);
   if (slashFmt) {
-    const m = parseInt(slashFmt[1], 10);
-    const y = parseInt(slashFmt[2], 10);
+    const m = parseInt(slashFmt[1], 10), y = parseInt(slashFmt[2], 10);
     if (m >= 1 && m <= 12 && y >= 2020 && y <= 2030) return `${y}-${String(m).padStart(2, "0")}`;
   }
 
   // "YYYY-MM"
   const isoFmt = t.match(/^(\d{4})-(\d{2})$/);
   if (isoFmt) {
-    const y = parseInt(isoFmt[1], 10);
-    const m = parseInt(isoFmt[2], 10);
+    const y = parseInt(isoFmt[1], 10), m = parseInt(isoFmt[2], 10);
     if (m >= 1 && m <= 12 && y >= 2020 && y <= 2030) return `${y}-${String(m).padStart(2, "0")}`;
   }
 
@@ -46,13 +60,16 @@ function parseMonthKey(title: string): string | null {
 
 /**
  * Fetch the spreadsheet HTML and extract all tab GIDs + titles.
- * Works for any public ("Anyone with the link can view") Google Sheet.
+ * Tested against the Ads ROI sheet HTML format.
+ *
+ * The HTML embeds a JSON list of tabs as: [index,0,\"GID\",[{...
+ * and separately renders <div class="docs-sheet-tab-caption">Title</div>
+ * Both lists are in the same order, so we zip them by position.
  */
 async function discoverTabs(sheetId: string): Promise<TabInfo[]> {
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}`;
   const res = await fetch(url, {
     headers: {
-      // Identify as a browser to avoid bot-redirect pages
       "User-Agent": "Mozilla/5.0 (compatible; HiddenGemSync/1.0)",
       "Accept": "text/html,application/xhtml+xml",
     },
@@ -62,41 +79,57 @@ async function discoverTabs(sheetId: string): Promise<TabInfo[]> {
   if (!res.ok) throw new Error(`Sheet HTML fetch failed: HTTP ${res.status}`);
   const html = await res.text();
 
+  // Step 1: extract ordered GIDs from embedded JSON
+  // Pattern: [index,0,\"GID\"  — the \" is a literal backslash+quote in the HTML
+  const gidByIndex = new Map<number, string>();
+  const gidRe = /\[(\d+),0,\\"(\d+)\\"/g;
+  for (const m of html.matchAll(gidRe)) {
+    const idx = parseInt(m[1], 10);
+    if (!gidByIndex.has(idx)) gidByIndex.set(idx, m[2]);
+  }
+
+  // Step 2: extract ordered tab captions from rendered HTML
+  const captions: string[] = [];
+  const captionRe = /docs-sheet-tab-caption">([^<]+)</g;
+  for (const m of html.matchAll(captionRe)) {
+    captions.push(decodeHTMLEntities(m[1].trim()));
+  }
+
+  // Step 3: zip by position — first tab per (gid, monthKey) wins
   const tabs: TabInfo[] = [];
-  const seen = new Set<string>();
+  const seenGid = new Set<string>();
+  const seenMonth = new Set<string>();
 
-  // Pattern 1: JSON inside script tags — "sheetId":N,"title":"T"
-  const re1 = /"sheetId"\s*:\s*(\d+)[^}]{0,200}?"title"\s*:\s*"([^"]+)"/g;
-  for (const m of html.matchAll(re1)) {
-    const gid = m[1], title = decodeHTMLEntities(m[2]);
-    if (!seen.has(gid)) { seen.add(gid); tabs.push({ gid, title, monthKey: "" }); }
+  captions.forEach((title, idx) => {
+    const gid = gidByIndex.get(idx);
+    if (!gid || seenGid.has(gid)) return;
+    seenGid.add(gid);
+    const monthKey = parseMonthKey(title) ?? "";
+    if (!monthKey || seenMonth.has(monthKey)) return;
+    seenMonth.add(monthKey);
+    tabs.push({ gid, title, monthKey });
+  });
+
+  // Fallback patterns if the primary approach finds nothing
+  if (!tabs.length) {
+    const seen2 = new Set<string>();
+
+    // Fallback A: "sheetId":N,"title":"T"
+    const re1 = /"sheetId"\s*:\s*(\d+)[^}]{0,200}?"title"\s*:\s*"([^"]+)"/g;
+    for (const m of html.matchAll(re1)) {
+      const gid = m[1], title = decodeHTMLEntities(m[2]);
+      if (!seen2.has(gid)) { seen2.add(gid); tabs.push({ gid, title, monthKey: parseMonthKey(title) ?? "" }); }
+    }
+
+    // Fallback B: href="#gid=N">Title<
+    const re4 = /(?:href=["']#gid=|data-id=["'])(\d+)["'][^>]*>([^<]{2,60})</g;
+    for (const m of html.matchAll(re4)) {
+      const gid = m[1], title = decodeHTMLEntities(m[2].trim());
+      if (!seen2.has(gid)) { seen2.add(gid); tabs.push({ gid, title, monthKey: parseMonthKey(title) ?? "" }); }
+    }
   }
 
-  // Pattern 2: reversed order — "title":"T",...,"sheetId":N
-  const re2 = /"title"\s*:\s*"([^"]+)"[^}]{0,200}?"sheetId"\s*:\s*(\d+)/g;
-  for (const m of html.matchAll(re2)) {
-    const gid = m[2], title = decodeHTMLEntities(m[1]);
-    if (!seen.has(gid)) { seen.add(gid); tabs.push({ gid, title, monthKey: "" }); }
-  }
-
-  // Pattern 3: JSON-escaped strings — \\"sheetId\\":N,\\"title\\":\\"T\\"
-  const re3 = /\\"sheetId\\":\s*(\d+)[^"]{0,200}?\\"title\\":\s*\\"([^\\"]+)\\"/g;
-  for (const m of html.matchAll(re3)) {
-    const gid = m[1], title = decodeHTMLEntities(m[2]);
-    if (!seen.has(gid)) { seen.add(gid); tabs.push({ gid, title, monthKey: "" }); }
-  }
-
-  // Pattern 4: tab anchor links — href="#gid=N" or data-id="N">Title<
-  const re4 = /(?:href=["']#gid=|data-id=["'])(\d+)["'][^>]*>([^<]{2,60})</g;
-  for (const m of html.matchAll(re4)) {
-    const gid = m[1], title = decodeHTMLEntities(m[2].trim());
-    if (!seen.has(gid)) { seen.add(gid); tabs.push({ gid, title, monthKey: "" }); }
-  }
-
-  // Resolve month keys
-  return tabs
-    .map(t => ({ ...t, monthKey: parseMonthKey(t.title) ?? "" }))
-    .filter(t => t.monthKey !== "");
+  return tabs.filter(t => t.monthKey !== "");
 }
 
 function decodeHTMLEntities(s: string): string {
@@ -197,6 +230,20 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
   const rowMap = new Map<string, RoiRow>();
   const month = `${monthKey}-01`; // "YYYY-MM-01"
 
+  // Detect column offset by scanning the header row (row index 1) for "Campaign Type".
+  // Standard layout has it at col[3]; some tabs insert an extra column before it.
+  let colOffset = 0;
+  if (lines[1]) {
+    const headerCols = parseCSVRow(lines[1]);
+    for (let c = 0; c < headerCols.length; c++) {
+      if (headerCols[c].trim().toLowerCase() === "campaign type") {
+        colOffset = c - 3; // positive = extra columns inserted before standard position
+        break;
+      }
+    }
+  }
+  const C = (base: number) => base + colOffset; // adjusted column index
+
   let currentTenantId: string | null = null;
 
   function resolveTenant(sheetName: string): string | null {
@@ -213,7 +260,7 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
     if (cols.length < 4) continue;
 
     const rawClient = cols[0]?.trim();
-    const campaignTypeRaw = cols[3]?.trim().toLowerCase();
+    const campaignTypeRaw = cols[C(3)]?.trim().toLowerCase();
 
     if (rawClient) currentTenantId = resolveTenant(rawClient);
     if (!currentTenantId) continue;
@@ -222,30 +269,30 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
     if (!campaignType) continue;
 
     const key = `${currentTenantId}|${campaignType}`;
-    const spend = parseMoney(cols[5]) ?? parseMoney(cols[4]);
+    const spend = parseMoney(cols[C(5)]) ?? parseMoney(cols[C(4)]);
 
     const row: RoiRow = {
       tenant_id: currentTenantId,
       campaign_type: campaignType,
       month,
       spend,
-      impressions:                  parseInt2(cols[6]),
-      website_visits:               parseInt2(cols[7]),
-      followers_leads:              parseInt2(cols[8]),
-      cost_per_follower_lead:       parseMoney(cols[9]),
-      fb_bookings:                  parseInt2(cols[10]),
-      fb_ads_revenue:               parseMoney(cols[11]),
-      fb_roas:                      parseMoney(cols[12]),
-      ig_bio_leads:                 parseInt2(cols[13]),
-      email_bookings:               parseInt2(cols[14]),
-      avg_booking_value:            parseMoney(cols[15]),
-      cost_per_booking:             parseMoney(cols[16]),
-      pct_booking_value_spend:      parseMoney(cols[17]),
-      ad_revenue:                   parseMoney(cols[18]),
-      roas:                         parseMoney(cols[19]),
-      blended_roas:                 parseMoney(cols[20]),
-      total_direct_booking_revenue: parseMoney(cols[21]),
-      recommended_action:           cols[22]?.trim() || null,
+      impressions:                  parseInt2(cols[C(6)]),
+      website_visits:               parseInt2(cols[C(7)]),
+      followers_leads:              parseInt2(cols[C(8)]),
+      cost_per_follower_lead:       parseMoney(cols[C(9)]),
+      fb_bookings:                  parseInt2(cols[C(10)]),
+      fb_ads_revenue:               parseMoney(cols[C(11)]),
+      fb_roas:                      parseMoney(cols[C(12)]),
+      ig_bio_leads:                 parseInt2(cols[C(13)]),
+      email_bookings:               parseInt2(cols[C(14)]),
+      avg_booking_value:            parseMoney(cols[C(15)]),
+      cost_per_booking:             parseMoney(cols[C(16)]),
+      pct_booking_value_spend:      parseMoney(cols[C(17)]),
+      ad_revenue:                   parseMoney(cols[C(18)]),
+      roas:                         parseMoney(cols[C(19)]),
+      blended_roas:                 parseMoney(cols[C(20)]),
+      total_direct_booking_revenue: parseMoney(cols[C(21)]),
+      recommended_action:           cols[C(22)]?.trim() || null,
       synced_at: syncedAt,
     };
 
