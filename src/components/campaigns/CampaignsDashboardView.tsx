@@ -1,11 +1,117 @@
 "use client";
 
-import { useState, useEffect, useCallback, useMemo } from "react";
-import { ChevronDown } from "lucide-react";
+import React, { useState, useEffect, useCallback, useMemo } from "react";
 import { PageLoader } from "@/components/ui/PageLoader";
 
-// ── types ──────────────────────────────────────────────────────────────────
+/* ────────────────────────── colour tokens ────────────────────────── */
+const C = {
+  brand:      "#2f66e5",
+  brandLight: "rgba(47,102,229,0.10)",
+  purple:     "#7c4df3",
+  emerald:    "#10b981",
+  emeraldBg:  "rgba(16,185,129,0.10)",
+  amber:      "#f59e0b",
+  amberBg:    "rgba(245,158,11,0.10)",
+  red:        "#ef4444",
+  redBg:      "rgba(239,68,68,0.10)",
+  ink:        "#0f172a",
+  sub:        "#64748b",
+  muted:      "#94a3b8",
+  border:     "#dbe6f3",
+  bg:         "#eef4fd",
+  surface:    "#ffffff",
+  offWhite:   "#f8fafc",
+};
 
+/* ────────────────────────── shared styles ────────────────────────── */
+const card: React.CSSProperties = {
+  background: C.surface,
+  borderRadius: 22,
+  border: `1px solid ${C.border}`,
+  boxShadow: "0 8px 22px rgba(15,23,42,0.04)",
+  padding: 26,
+};
+
+const sectionLabelStyle: React.CSSProperties = {
+  fontSize: 11,
+  fontWeight: 700,
+  letterSpacing: "0.14em",
+  textTransform: "uppercase",
+  color: C.sub,
+  marginBottom: 16,
+  marginTop: 36,
+  display: "flex",
+  alignItems: "center",
+  gap: 10,
+};
+
+/* ────────────────────────── section rail ────────────────────────── */
+function SectionRail({ num, title }: { num: string; title: string }) {
+  return (
+    <div style={sectionLabelStyle}>
+      <span style={{ color: C.sub }}>{num}</span>
+      <span style={{ color: C.sub }}>{title}</span>
+      <div style={{ flex: 1, height: 1, background: C.border }}/>
+      <div style={{ width: 24, height: 4, borderRadius: 99, background: C.brand }}/>
+    </div>
+  );
+}
+
+/* ────────────────────────── badge ────────────────────────── */
+function Badge({ children, color, bg }: { children: React.ReactNode; color: string; bg: string }) {
+  return (
+    <span style={{ fontSize: 11, fontWeight: 700, padding: "4px 12px", borderRadius: 99, color, background: bg, display: "inline-block" }}>
+      {children}
+    </span>
+  );
+}
+
+/* ────────────────────────── kpi card ────────────────────────── */
+function KpiCard({ icon, value, label, sub, accent }: {
+  icon: string; value: string; label: string; sub?: string; accent?: boolean;
+}) {
+  const bg         = accent ? C.brand : C.surface;
+  const textColor  = accent ? "#fff" : C.ink;
+  const labelColor = accent ? "rgba(255,255,255,0.65)" : C.sub;
+  const iconBg     = accent ? "rgba(255,255,255,0.15)" : C.offWhite;
+  return (
+    <div style={{ ...card, background: bg, padding: "22px 20px 18px" }}>
+      <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, marginBottom: 14 }}>
+        {icon}
+      </div>
+      <div style={{ fontSize: 28, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>
+        {value}
+      </div>
+      <div style={{ fontSize: 12, fontWeight: 500, color: labelColor }}>{label}</div>
+      {sub && <div style={{ marginTop: 8, fontSize: 11, color: accent ? "rgba(255,255,255,0.5)" : C.muted }}>{sub}</div>}
+    </div>
+  );
+}
+
+/* ────────────────────────── metric mini-grid ────────────────────────── */
+function MetricGrid({ rows }: { rows: { label: string; value: string; dark?: boolean }[] }) {
+  return (
+    <div style={{ display: "grid", gridTemplateColumns: "repeat(2, 1fr)", gap: 10 }}>
+      {rows.map(({ label, value, dark }) => (
+        <div key={label} style={{
+          background: dark ? C.ink : C.offWhite,
+          border: dark ? "none" : `1px solid ${C.border}`,
+          borderRadius: 12,
+          padding: "10px 14px",
+        }}>
+          <div style={{ fontSize: 10, fontWeight: 700, color: dark ? "rgba(255,255,255,0.5)" : C.muted, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 4 }}>
+            {label}
+          </div>
+          <div style={{ fontSize: 18, fontWeight: 800, letterSpacing: "-0.03em", color: dark ? "#fff" : C.ink }}>
+            {value}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+/* ────────────────────────── types ────────────────────────── */
 type AdsRoiRow = {
   campaign_type: string;
   month: string | null;
@@ -32,86 +138,41 @@ type AdsRoiRow = {
 
 type Props = { clientId: string; clientName: string };
 
-// ── formatters ─────────────────────────────────────────────────────────────
-
+/* ────────────────────────── formatters ────────────────────────── */
 const moneyFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
 const numFmt   = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 function $m(v: number | null) { return v == null ? "—" : moneyFmt.format(v); }
 function nm(v: number | null) { return v == null ? "—" : numFmt.format(v); }
-function shortK(v: number | null) {
-  if (v == null) return "—";
-  return v >= 1000 ? `${Math.round(v / 1000)}K` : String(v);
-}
+function shortK(v: number | null) { return v == null ? "—" : v >= 1000 ? `${Math.round(v / 1000)}K` : String(v); }
 function monthLabel(m: string) {
   return new Date(`${m}T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 }
-function syncLabel(iso: string) {
-  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
-}
 
-// ── stat card ──────────────────────────────────────────────────────────────
-
-function StatCard({ label, value, dark = false }: { label: string; value: string; dark?: boolean }) {
-  return (
-    <div className={`rounded-[18px] px-5 py-5 ${dark ? "bg-[#0f1e3c]" : "border border-[#dbe6f3] bg-white"}`}>
-      <div className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">{label}</div>
-      <div className={`mt-1.5 text-[26px] font-bold tracking-[-0.04em] ${dark ? "text-white" : "text-slate-900"}`}>
-        {value}
-      </div>
-    </div>
-  );
-}
-
-// ── campaign tab content ───────────────────────────────────────────────────
-
-function CampaignTabContent({ row }: { row: AdsRoiRow }) {
+/* ────────────────────────── build metric rows ────────────────────────── */
+function buildMetrics(row: AdsRoiRow, isNewLeads: boolean): { label: string; value: string; dark?: boolean }[] {
+  const out: { label: string; value: string; dark?: boolean }[] = [];
   const blended = row.blended_roas ?? row.roas;
-  const isNewLeads = row.campaign_type === "new_leads";
-
-  type CardDef = { label: string; value: string; dark?: boolean; wide?: boolean };
-  const cards: CardDef[] = [];
-
-  if (row.spend != null)               cards.push({ label: "Spend",                          value: $m(row.spend), dark: true });
-  if (row.impressions != null)         cards.push({ label: "Impressions",                    value: shortK(row.impressions) });
-  if (row.followers_leads != null)     cards.push({ label: isNewLeads ? "Leads" : "Followers", value: nm(row.followers_leads) });
-  if (row.cost_per_follower_lead != null) cards.push({ label: isNewLeads ? "Cost / Lead" : "Cost / Follower", value: $m(row.cost_per_follower_lead) });
-  if (row.email_bookings != null)      cards.push({ label: "Email Bookings",                 value: nm(row.email_bookings) });
-  if (row.avg_booking_value != null)   cards.push({ label: "Avg Booking Value",              value: $m(row.avg_booking_value) });
-  if (row.cost_per_booking != null)    cards.push({ label: "Cost / Booking",                 value: $m(row.cost_per_booking) });
-  if (blended != null)                 cards.push({ label: "Blended ROAS",                   value: `${blended.toFixed(2)}x`, dark: true });
-  if (row.total_direct_booking_revenue != null) cards.push({ label: "Total Direct Booking Revenue", value: $m(row.total_direct_booking_revenue), dark: true, wide: true });
-  if (row.ig_bio_leads != null)        cards.push({ label: "IG Bio Leads",                   value: nm(row.ig_bio_leads) });
-  if (row.ad_revenue != null)          cards.push({ label: "Ad Revenue",                     value: $m(row.ad_revenue) });
-  if (row.fb_bookings != null)         cards.push({ label: "FB Bookings",                    value: nm(row.fb_bookings) });
-  if (row.fb_ads_revenue != null)      cards.push({ label: "FB Ad Revenue",                  value: $m(row.fb_ads_revenue) });
-  if (row.website_visits != null)      cards.push({ label: "Website Visits",                 value: nm(row.website_visits) });
-  if (row.roas != null && blended == null) cards.push({ label: "ROAS", value: `${row.roas.toFixed(2)}x`, dark: true });
-
-  return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-4">
-        {cards.map((c) => (
-          <div key={c.label} className={c.wide ? "col-span-2" : ""}>
-            <StatCard label={c.label} value={c.value} dark={c.dark} />
-          </div>
-        ))}
-      </div>
-      {row.recommended_action && (
-        <div className="rounded-[14px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.6)] px-5 py-3">
-          <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">Recommended Action · </span>
-          <span className="text-[12px] font-medium text-slate-700">{row.recommended_action}</span>
-        </div>
-      )}
-    </div>
-  );
+  if (row.spend != null)                  out.push({ label: "Spend",                               value: $m(row.spend), dark: true });
+  if (row.impressions != null)            out.push({ label: "Impressions",                         value: shortK(row.impressions) });
+  if (row.followers_leads != null)        out.push({ label: isNewLeads ? "Leads" : "Followers",    value: nm(row.followers_leads) });
+  if (row.cost_per_follower_lead != null) out.push({ label: isNewLeads ? "Cost / Lead" : "Cost / Follower", value: $m(row.cost_per_follower_lead) });
+  if (row.email_bookings != null)         out.push({ label: "Email Bookings",                      value: nm(row.email_bookings) });
+  if (row.ad_revenue != null)             out.push({ label: "Ad Revenue",                          value: $m(row.ad_revenue) });
+  if (row.cost_per_booking != null)       out.push({ label: "Cost / Booking",                      value: $m(row.cost_per_booking) });
+  if (blended != null)                    out.push({ label: "Blended ROAS",                        value: `${blended.toFixed(2)}x`, dark: true });
+  if (row.total_direct_booking_revenue != null) out.push({ label: "Direct Rev",                   value: $m(row.total_direct_booking_revenue), dark: true });
+  if (row.ig_bio_leads != null)           out.push({ label: "IG Bio Leads",                        value: nm(row.ig_bio_leads) });
+  if (row.avg_booking_value != null)      out.push({ label: "Avg Booking Value",                   value: $m(row.avg_booking_value) });
+  if (row.fb_bookings != null)            out.push({ label: "FB Bookings",                         value: nm(row.fb_bookings) });
+  if (row.fb_ads_revenue != null)         out.push({ label: "FB Ad Revenue",                       value: $m(row.fb_ads_revenue) });
+  if (row.website_visits != null)         out.push({ label: "Website Visits",                      value: nm(row.website_visits) });
+  return out;
 }
 
-// ── main ───────────────────────────────────────────────────────────────────
-
+/* ────────────────────────── main ────────────────────────── */
 export default function CampaignsDashboardView({ clientId, clientName }: Props) {
-  const [roiRows, setRoiRows]     = useState<AdsRoiRow[]>([]);
-  const [loading, setLoading]     = useState(true);
-  const [activeTab, setActiveTab] = useState<string>("Discovery");
+  const [roiRows, setRoiRows]         = useState<AdsRoiRow[]>([]);
+  const [loading, setLoading]         = useState(true);
   const [selectedMonth, setSelectedMonth] = useState<string>("latest");
 
   const load = useCallback(async () => {
@@ -129,7 +190,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   useEffect(() => { load(); }, [load]);
 
-  // All available months, most recent first — must be before any early returns
+  // Must be before early returns (Rules of Hooks)
   const availableMonths = useMemo(() => {
     const s = new Set<string>();
     for (const r of roiRows) { if (r.month) s.add(r.month); }
@@ -140,52 +201,40 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   if (roiRows.length === 0) {
     return (
-      <div className="flex h-full flex-col items-center justify-center gap-4 px-6 py-24 text-center">
-        <p className="text-[15px] font-semibold text-slate-800">No campaign data available</p>
-        <p className="mt-1 text-[13px] text-slate-500">
-          Campaign data for {clientName} will appear here once the ROI sheet has been synced.
-        </p>
+      <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+        <div style={{ textAlign: "center" }}>
+          <div style={{ fontSize: 32, marginBottom: 12 }}>📊</div>
+          <div style={{ fontSize: 15, fontWeight: 700, color: C.ink, marginBottom: 8 }}>No campaign data available</div>
+          <div style={{ fontSize: 13, color: C.sub }}>
+            Campaign data for {clientName} will appear here once the ROI sheet has been synced.
+          </div>
+        </div>
       </div>
     );
   }
 
+  /* ── Resolve current month ── */
   const latestMonth  = availableMonths[0] ?? null;
-  const currentMonth = selectedMonth === "latest" || !availableMonths.includes(selectedMonth)
+  const currentMonth = (selectedMonth === "latest" || !availableMonths.includes(selectedMonth))
     ? latestMonth
     : selectedMonth;
 
   const activeRows = currentMonth ? roiRows.filter(r => r.month === currentMonth) : roiRows;
   const syncedAt   = activeRows[0]?.synced_at ?? null;
 
-  // ── Aggregate summary across all campaign types ─────────────────────────
-  const totalSpend          = activeRows.reduce((s, r) => s + (r.spend ?? 0), 0);
-  const totalAdRevenue      = activeRows.reduce((s, r) => s + (r.ad_revenue ?? 0), 0);
-  const totalEmailBookings  = activeRows.reduce((s, r) => s + (r.email_bookings ?? 0), 0);
-  const totalDirectRevenue  = activeRows.reduce((s, r) => s + (r.total_direct_booking_revenue ?? 0), 0);
-  const blendedRoas         = activeRows.find(r => r.blended_roas != null)?.blended_roas;
+  /* ── Per-type rows ── */
+  const followersRow   = activeRows.find(r => r.campaign_type === "followers");
+  const retargetRow    = activeRows.find(r => r.campaign_type === "retargeting");
+  const newLeadsRow    = activeRows.find(r => r.campaign_type === "new_leads");
 
-  type StatItem = { label: string; value: string };
-  const statItems: StatItem[] = [
-    { label: "Ad Spend",       value: $m(totalSpend > 0 ? totalSpend : null) },
-    { label: "Ad Revenue",     value: $m(totalAdRevenue > 0 ? totalAdRevenue : null) },
-    { label: "Blended ROAS",   value: blendedRoas != null ? `${blendedRoas.toFixed(2)}x` : "—" },
-    { label: "Email Bookings", value: nm(totalEmailBookings > 0 ? totalEmailBookings : null) },
-    ...(totalDirectRevenue > 0 ? [{ label: "Direct Rev", value: $m(totalDirectRevenue) }] : []),
-  ];
+  /* ── Aggregate KPIs ── */
+  const totalSpend         = activeRows.reduce((s, r) => s + (r.spend ?? 0), 0);
+  const totalAdRevenue     = activeRows.reduce((s, r) => s + (r.ad_revenue ?? 0), 0);
+  const totalEmailBookings = activeRows.reduce((s, r) => s + (r.email_bookings ?? 0), 0);
+  const totalDirectRevenue = activeRows.reduce((s, r) => s + (r.total_direct_booking_revenue ?? 0), 0);
+  const blendedRoas        = activeRows.find(r => r.blended_roas != null)?.blended_roas;
 
-  // ── Tabs ────────────────────────────────────────────────────────────────
-  const TAB_TO_TYPE: Record<string, string> = {
-    Discovery:   "followers",
-    Retargeting: "retargeting",
-    "New Leads": "new_leads",
-  };
-  const availableTabs = Object.keys(TAB_TO_TYPE).filter(
-    tab => activeRows.some(r => r.campaign_type === TAB_TO_TYPE[tab])
-  );
-  const currentTab = availableTabs.includes(activeTab) ? activeTab : (availableTabs[0] ?? "Discovery");
-  const currentRow = activeRows.find(r => r.campaign_type === TAB_TO_TYPE[currentTab]);
-
-  // ── Promo code analysis ─────────────────────────────────────────────────
+  /* ── Promo codes ── */
   type PromoEntry = { code: string; uses: number | null; revenue: number | null; note: string | null };
   const promos: PromoEntry[] = [];
   for (const row of activeRows) {
@@ -199,154 +248,221 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     if (m3) promos.push({ code: m3[1].toUpperCase(), uses: parseInt(m3[2]), revenue: null, note: raw });
   }
 
-  // ── render ───────────────────────────────────────────────────────────────
+  /* ── Recommended actions (non-promo) ── */
+  const recommendations = activeRows
+    .filter(r => r.recommended_action)
+    .filter(r => !promos.some(p => r.recommended_action?.toUpperCase().includes(p.code)))
+    .map(r => ({
+      type: r.campaign_type === "followers" ? "Discovery" : r.campaign_type === "retargeting" ? "Retargeting" : "New Leads",
+      text: r.recommended_action!,
+    }));
+
+  /* ── render ── */
   return (
-    <div
-      className="relative min-h-full overflow-y-auto text-slate-900"
-      style={{
-        background: `
-          radial-gradient(circle at top right, rgba(47,102,229,0.1), transparent 32%),
-          radial-gradient(circle at bottom left, rgba(191,90,242,0.07), transparent 28%),
-          #eef4fd
-        `,
-      }}
-    >
-      <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-8 lg:px-12 xl:px-16">
+    <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>
 
-        {/* ── Header ───────────────────────────────────────────────────── */}
-        <div className="mb-8 flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
-          <div>
-            <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
-              Campaign Performance
-            </h1>
-            <p className="mt-1 text-[13px] font-medium text-slate-500">
-              {currentMonth ? monthLabel(currentMonth) : ""}
-              {syncedAt ? ` · Synced ${syncLabel(syncedAt)}` : ""}
-            </p>
+      {/* ── HEADER ── */}
+      <header style={{
+        background: C.surface,
+        borderBottom: `1px solid ${C.border}`,
+        padding: "0 clamp(16px, 4vw, 36px)",
+        height: 64,
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "space-between",
+        boxShadow: "0 2px 12px rgba(15,23,42,0.04)",
+        position: "sticky",
+        top: 0,
+        zIndex: 100,
+        gap: 16,
+      }}>
+        <div style={{ fontWeight: 800, fontSize: 17, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink, flexShrink: 0 }}>
+          <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 14 }}>
+            📈
           </div>
+          Campaigns{clientName ? ` · ${clientName}` : ""}
+        </div>
 
-          {availableMonths.length > 1 && (
-            <div className="flex flex-col items-start gap-1 min-w-[160px]">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
-              <div className="relative w-full">
-                <select
-                  value={currentMonth ?? ""}
-                  onChange={(e) => setSelectedMonth(e.target.value)}
-                  className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
-                >
-                  {availableMonths.map(m => (
-                    <option key={m} value={m}>{monthLabel(m)}</option>
-                  ))}
-                </select>
-                <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
-              </div>
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          {syncedAt && (
+            <div style={{ fontSize: 11, fontWeight: 600, color: C.muted }}>
+              Synced {new Date(syncedAt).toLocaleDateString("en-US", { month: "short", day: "numeric" })}
             </div>
+          )}
+          {availableMonths.length > 1 ? (
+            <select
+              value={currentMonth ?? ""}
+              onChange={e => setSelectedMonth(e.target.value)}
+              style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
+            >
+              {availableMonths.map(m => (
+                <option key={m} value={m}>{monthLabel(m)}</option>
+              ))}
+            </select>
+          ) : currentMonth ? (
+            <Badge color={C.brand} bg={C.brandLight}>{monthLabel(currentMonth)}</Badge>
+          ) : null}
+        </div>
+      </header>
+
+      <main style={{ padding: "clamp(16px, 4vw, 28px) clamp(16px, 4vw, 36px) 60px", maxWidth: 1480, margin: "0 auto" }}>
+
+        {/* ── 01 SUMMARY KPIs ── */}
+        <SectionRail num="01" title="Campaign Summary" />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 16 }}>
+          <KpiCard
+            icon="💸" accent
+            value={$m(totalSpend > 0 ? totalSpend : null)}
+            label="Total Ad Spend"
+            sub={currentMonth ? monthLabel(currentMonth) : undefined}
+          />
+          <KpiCard
+            icon="💰"
+            value={$m(totalAdRevenue > 0 ? totalAdRevenue : null)}
+            label="Ad Revenue"
+            sub="Attributed from ads"
+          />
+          <KpiCard
+            icon="📊"
+            value={blendedRoas != null ? `${blendedRoas.toFixed(2)}x` : "—"}
+            label="Blended ROAS"
+            sub="Revenue ÷ spend"
+          />
+          <KpiCard
+            icon="📧"
+            value={nm(totalEmailBookings > 0 ? totalEmailBookings : null)}
+            label="Email Bookings"
+            sub="From campaigns"
+          />
+          {totalDirectRevenue > 0 && (
+            <KpiCard
+              icon="🏠"
+              value={$m(totalDirectRevenue)}
+              label="Direct Booking Rev"
+              sub="Total direct channel"
+            />
           )}
         </div>
 
-        {/* ── Stats bar ────────────────────────────────────────────────── */}
-        <div className="mb-10 overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
-          <div className="flex flex-wrap">
-            {statItems.map(({ label, value }) => (
-              <div
-                key={label}
-                className="flex min-h-[108px] w-1/2 flex-col justify-center border-b border-r border-[rgba(211,223,244,0.92)] px-4 py-5 text-center sm:w-auto sm:flex-1 last:border-r-0 [&:nth-last-child(-n+2)]:border-b-0 sm:[&:nth-last-child(-n+5)]:border-b-0"
-              >
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
-                <div className="mt-3 text-[clamp(16px,1.2vw,22px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">
-                  {value}
+        {/* ── 02 CAMPAIGN BREAKDOWN ── */}
+        <SectionRail num="02" title="Campaign Type Breakdown" />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20 }}>
+
+          {followersRow && (
+            <div style={card}>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Discovery</div>
+                  <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Followers growth campaign</div>
                 </div>
+                <Badge color="#059669" bg={C.emeraldBg}>Top-of-funnel</Badge>
+              </div>
+              <MetricGrid rows={buildMetrics(followersRow, false)} />
+              {followersRow.recommended_action && !promos.some(p => followersRow.recommended_action?.toUpperCase().includes(p.code)) && (
+                <div style={{ marginTop: 14, padding: "8px 12px", background: C.brandLight, borderRadius: 10, fontSize: 12, color: C.ink }}>
+                  <span style={{ fontWeight: 700, color: C.brand }}>Recommended · </span>
+                  {followersRow.recommended_action}
+                </div>
+              )}
+            </div>
+          )}
+
+          {retargetRow && (
+            <div style={card}>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Retargeting</div>
+                  <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>High-intent conversion campaign</div>
+                </div>
+                <Badge color="#b45309" bg={C.amberBg}>Conversion</Badge>
+              </div>
+              <MetricGrid rows={buildMetrics(retargetRow, false)} />
+              {retargetRow.recommended_action && !promos.some(p => retargetRow.recommended_action?.toUpperCase().includes(p.code)) && (
+                <div style={{ marginTop: 14, padding: "8px 12px", background: C.brandLight, borderRadius: 10, fontSize: 12, color: C.ink }}>
+                  <span style={{ fontWeight: 700, color: C.brand }}>Recommended · </span>
+                  {retargetRow.recommended_action}
+                </div>
+              )}
+            </div>
+          )}
+
+          {newLeadsRow && (
+            <div style={card}>
+              <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+                <div>
+                  <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>New Leads</div>
+                  <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Lead generation campaign</div>
+                </div>
+                <Badge color={C.brand} bg={C.brandLight}>Lead gen</Badge>
+              </div>
+              <MetricGrid rows={buildMetrics(newLeadsRow, true)} />
+              {newLeadsRow.recommended_action && !promos.some(p => newLeadsRow.recommended_action?.toUpperCase().includes(p.code)) && (
+                <div style={{ marginTop: 14, padding: "8px 12px", background: C.brandLight, borderRadius: 10, fontSize: 12, color: C.ink }}>
+                  <span style={{ fontWeight: 700, color: C.brand }}>Recommended · </span>
+                  {newLeadsRow.recommended_action}
+                </div>
+              )}
+            </div>
+          )}
+
+        </div>
+
+        {/* Standalone recommendations (non-promo, multi-line) */}
+        {recommendations.length > 0 && (
+          <div style={{ marginTop: 16, display: "flex", flexDirection: "column", gap: 8 }}>
+            {recommendations.map(r => (
+              <div key={r.type} style={{ display: "flex", alignItems: "flex-start", gap: 10, background: C.brandLight, borderRadius: 12, border: `1px solid rgba(47,102,229,0.18)`, padding: "10px 16px" }}>
+                <span style={{ fontSize: 11, fontWeight: 700, color: C.brand, flexShrink: 0, textTransform: "uppercase", letterSpacing: "0.08em", paddingTop: 1 }}>
+                  {r.type} ·
+                </span>
+                <span style={{ fontSize: 12, color: C.ink }}>{r.text}</span>
               </div>
             ))}
           </div>
-        </div>
+        )}
 
-        {/* ── 01 Promo Code Analysis ────────────────────────────────────── */}
-        <div className="flex items-center gap-3">
-          <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">01</span>
-          <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Promo Code Analysis</span>
-          <div className="h-px flex-1 bg-[#dbe6f3]" />
-          <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
-        </div>
+        {/* ── 03 PROMO CODE ANALYSIS ── */}
+        <SectionRail num="03" title="Promo Code Analysis" />
 
         {promos.length === 0 ? (
-          <div className="mt-5 mb-10 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
-            <div className="text-[28px]">🏷️</div>
-            <div className="text-[14px] font-semibold text-slate-700">No promo code data for this client</div>
-            <div className="text-[12px] text-slate-400 max-w-xs">Promo code usage will appear here when noted in the ROI sheet.</div>
+          <div style={{ ...card, textAlign: "center", padding: "40px 26px" }}>
+            <div style={{ fontSize: 28, marginBottom: 10 }}>🏷️</div>
+            <div style={{ fontSize: 14, fontWeight: 700, color: C.ink, marginBottom: 6 }}>No promo code data for this client</div>
+            <div style={{ fontSize: 12, color: C.sub }}>Promo code usage will appear here when noted in the ROI sheet.</div>
           </div>
         ) : (
-          <div className="mt-5 mb-10 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 16 }}>
             {promos.map((p, i) => (
-              <div key={i} className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 py-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                <div className="flex items-center justify-between mb-4">
-                  <code className="text-[15px] font-bold tracking-wide text-slate-900 bg-[rgba(47,102,229,0.08)] px-3 py-1 rounded-lg">
+              <div key={i} style={card}>
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
+                  <code style={{ fontSize: 15, fontWeight: 800, letterSpacing: "0.04em", color: C.brand, background: C.brandLight, padding: "4px 12px", borderRadius: 8 }}>
                     {p.code}
                   </code>
                   {p.uses != null && (
-                    <span className="text-[11px] font-semibold text-slate-500 bg-slate-100 px-2 py-1 rounded-full">
-                      {p.uses} use{p.uses !== 1 ? "s" : ""}
-                    </span>
+                    <Badge color={C.sub} bg={C.offWhite}>{p.uses} use{p.uses !== 1 ? "s" : ""}</Badge>
                   )}
                 </div>
-                <div className="grid grid-cols-2 gap-3">
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Uses</div>
-                    <div className="mt-1 text-[20px] font-bold tracking-[-0.03em] text-slate-900">{p.uses ?? "—"}</div>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  <div style={{ background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 14px" }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 4 }}>Uses</div>
+                    <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.03em", color: C.ink }}>{p.uses ?? "—"}</div>
                   </div>
-                  <div>
-                    <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">Revenue</div>
-                    <div className="mt-1 text-[20px] font-bold tracking-[-0.03em] text-slate-900">
+                  <div style={{ background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 14px" }}>
+                    <div style={{ fontSize: 10, fontWeight: 700, color: C.muted, textTransform: "uppercase", letterSpacing: "0.1em", marginBottom: 4 }}>Revenue</div>
+                    <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: "-0.03em", color: C.ink }}>
                       {p.revenue != null ? `$${p.revenue.toLocaleString("en-US", { maximumFractionDigits: 0 })}` : "—"}
                     </div>
                   </div>
                 </div>
-                {p.note && p.note !== `${p.code} ${p.uses} uses` && (
-                  <p className="mt-3 text-[11px] text-slate-500 leading-relaxed border-t border-[#dbe6f3] pt-3">{p.note}</p>
+                {p.note && (
+                  <div style={{ marginTop: 12, fontSize: 11, color: C.sub, borderTop: `1px solid ${C.border}`, paddingTop: 12 }}>{p.note}</div>
                 )}
               </div>
             ))}
           </div>
         )}
 
-        {/* ── 02 Campaign Stats ─────────────────────────────────────────── */}
-        <div className="flex items-center gap-3">
-          <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">02</span>
-          <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Campaign Stats</span>
-          <div className="h-px flex-1 bg-[#dbe6f3]" />
-          <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
-        </div>
-
-        <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-          {availableTabs.length > 0 ? (
-            <>
-              <div className="mb-5 flex gap-0 border-b border-[#dbe6f3]">
-                {availableTabs.map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => setActiveTab(tab)}
-                    className={`mr-6 pb-3 pt-1 text-[14px] font-semibold transition-colors ${
-                      currentTab === tab
-                        ? "border-b-2 border-slate-900 text-slate-900"
-                        : "text-slate-400 hover:text-slate-600"
-                    }`}
-                  >
-                    {tab}
-                  </button>
-                ))}
-              </div>
-              {currentRow
-                ? <CampaignTabContent row={currentRow} />
-                : <p className="text-[13px] text-slate-400 py-4">No data for this campaign type.</p>
-              }
-            </>
-          ) : (
-            <p className="text-[13px] text-slate-400 py-4">No campaign stats available in ROI sheet.</p>
-          )}
-        </div>
-
-      </div>
+      </main>
     </div>
   );
 }
