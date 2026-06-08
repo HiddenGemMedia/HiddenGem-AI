@@ -67,11 +67,14 @@ export async function POST(req: NextRequest) {
   }
 
   // Parse rows — row 0 = header, data starts at row 1
-  // col[0]=empty, col[1]=Client, col[3]=Date Sent, col[6]=Subject, col[7]=Segment, col[8]=Size, col[9]=Open Rate, col[10]=CTR, col[11]=CTOR
+  // col[0]=empty, col[1]=Client, col[2]=Created By, col[3]=Date Sent,
+  // col[4]=Week Day, col[5]=Time Deployed, col[6]=Subject, col[7]=Segment,
+  // col[8]=Size, col[9]=Open Rate, col[10]=CTR, col[11]=CTOR, col[12]=Link, col[13]=Notes
   const rows: {
     tenant_id: string; date_sent: string; subject_line: string | null;
     audience_segment: string | null; audience_size: number | null;
     open_rate: number | null; ctr: number | null; ctor: number | null;
+    send_day: string | null; send_time: string | null; notes: string | null;
     synced_at: string;
   }[] = [];
 
@@ -100,12 +103,15 @@ export async function POST(req: NextRequest) {
     rows.push({
       tenant_id: tenantId,
       date_sent: dateSent,
-      subject_line: cols[6]?.trim() || null,
+      send_day:  cols[4]?.trim() || null,
+      send_time: cols[5]?.trim() || null,
+      subject_line:     cols[6]?.trim() || null,
       audience_segment: cols[7]?.trim() || null,
-      audience_size: parseSize(cols[8]),
-      open_rate: parsePct(cols[9]),
-      ctr: parsePct(cols[10]),
-      ctor: parsePct(cols[11]),
+      audience_size:    parseSize(cols[8]),
+      open_rate:        parsePct(cols[9]),
+      ctr:              parsePct(cols[10]),
+      ctor:             parsePct(cols[11]),
+      notes:            cols[13]?.trim() || null,
       synced_at: now,
     });
   }
@@ -114,15 +120,24 @@ export async function POST(req: NextRequest) {
     return error("INTERNAL_ERROR", "No rows matched any mapped client. Check that email_sheet_client names match the sheet exactly.");
   }
 
+  // Deduplicate by (tenant_id, date_sent, subject_line) — sheet may have duplicate rows
+  const seen = new Set<string>();
+  const deduped = rows.filter((r) => {
+    const k = `${r.tenant_id}|${r.date_sent}|${r.subject_line ?? ""}`;
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+
   // Upsert in batches of 200
   let inserted = 0;
-  for (let i = 0; i < rows.length; i += 200) {
+  for (let i = 0; i < deduped.length; i += 200) {
     const { error: upsertErr } = await db
       .from("email_campaigns")
-      .upsert(rows.slice(i, i + 200), { onConflict: "tenant_id,date_sent,subject_line" });
+      .upsert(deduped.slice(i, i + 200), { onConflict: "tenant_id,date_sent,subject_line" });
     if (upsertErr) return error("INTERNAL_ERROR", upsertErr.message);
-    inserted += Math.min(200, rows.length - i);
+    inserted += Math.min(200, deduped.length - i);
   }
 
-  return ok({ inserted, mappedClients: [...clientMap.keys()] });
+  return ok({ inserted, total: deduped.length, mappedClients: [...clientMap.keys()] });
 }

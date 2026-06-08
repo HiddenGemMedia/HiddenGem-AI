@@ -12,33 +12,94 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.5"
   }
-  graphql_public: {
-    Tables: {
-      [_ in never]: never
-    }
-    Views: {
-      [_ in never]: never
-    }
-    Functions: {
-      graphql: {
-        Args: {
-          extensions?: Json
-          operationName?: string
-          query?: string
-          variables?: Json
-        }
-        Returns: Json
-      }
-    }
-    Enums: {
-      [_ in never]: never
-    }
-    CompositeTypes: {
-      [_ in never]: never
-    }
-  }
   public: {
     Tables: {
+      ads_roi: {
+        Row: {
+          ad_revenue: number | null
+          avg_booking_value: number | null
+          blended_roas: number | null
+          campaign_type: string
+          cost_per_booking: number | null
+          cost_per_follower_lead: number | null
+          email_bookings: number | null
+          fb_ads_revenue: number | null
+          fb_bookings: number | null
+          fb_roas: number | null
+          followers_leads: number | null
+          id: string
+          ig_bio_leads: number | null
+          impressions: number | null
+          month: string
+          pct_booking_value_spend: number | null
+          recommended_action: string | null
+          roas: number | null
+          spend: number | null
+          synced_at: string | null
+          tenant_id: string
+          total_direct_booking_revenue: number | null
+          website_visits: number | null
+        }
+        Insert: {
+          ad_revenue?: number | null
+          avg_booking_value?: number | null
+          blended_roas?: number | null
+          campaign_type: string
+          cost_per_booking?: number | null
+          cost_per_follower_lead?: number | null
+          email_bookings?: number | null
+          fb_ads_revenue?: number | null
+          fb_bookings?: number | null
+          fb_roas?: number | null
+          followers_leads?: number | null
+          id?: string
+          ig_bio_leads?: number | null
+          impressions?: number | null
+          month?: string
+          pct_booking_value_spend?: number | null
+          recommended_action?: string | null
+          roas?: number | null
+          spend?: number | null
+          synced_at?: string | null
+          tenant_id: string
+          total_direct_booking_revenue?: number | null
+          website_visits?: number | null
+        }
+        Update: {
+          ad_revenue?: number | null
+          avg_booking_value?: number | null
+          blended_roas?: number | null
+          campaign_type?: string
+          cost_per_booking?: number | null
+          cost_per_follower_lead?: number | null
+          email_bookings?: number | null
+          fb_ads_revenue?: number | null
+          fb_bookings?: number | null
+          fb_roas?: number | null
+          followers_leads?: number | null
+          id?: string
+          ig_bio_leads?: number | null
+          impressions?: number | null
+          month?: string
+          pct_booking_value_spend?: number | null
+          recommended_action?: string | null
+          roas?: number | null
+          spend?: number | null
+          synced_at?: string | null
+          tenant_id?: string
+          total_direct_booking_revenue?: number | null
+          website_visits?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ads_roi_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       agency_users: {
         Row: {
           created_at: string | null
@@ -71,6 +132,7 @@ export type Database = {
           last_used_at: string | null
           name: string
           rate_limit: number | null
+          requests_count: number
           scopes: string[] | null
           tenant_id: string
         }
@@ -84,6 +146,7 @@ export type Database = {
           last_used_at?: string | null
           name: string
           rate_limit?: number | null
+          requests_count?: number
           scopes?: string[] | null
           tenant_id: string
         }
@@ -97,6 +160,7 @@ export type Database = {
           last_used_at?: string | null
           name?: string
           rate_limit?: number | null
+          requests_count?: number
           scopes?: string[] | null
           tenant_id?: string
         }
@@ -160,70 +224,6 @@ export type Database = {
           },
         ]
       }
-      client_memories: {
-        Row: {
-          category: string
-          content: string
-          created_at: string
-          id: string
-          tenant_id: string
-        }
-        Insert: {
-          category?: string
-          content: string
-          created_at?: string
-          id?: string
-          tenant_id: string
-        }
-        Update: {
-          category?: string
-          content?: string
-          created_at?: string
-          id?: string
-          tenant_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "client_memories_tenant_id_fkey"
-            columns: ["tenant_id"]
-            isOneToOne: false
-            referencedRelation: "tenants"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
-      client_users: {
-        Row: {
-          created_at: string | null
-          email: string
-          id: string
-          role: string
-          tenant_id: string
-        }
-        Insert: {
-          created_at?: string | null
-          email: string
-          id: string
-          role?: string
-          tenant_id: string
-        }
-        Update: {
-          created_at?: string | null
-          email?: string
-          id?: string
-          role?: string
-          tenant_id?: string
-        }
-        Relationships: [
-          {
-            foreignKeyName: "client_users_tenant_id_fkey"
-            columns: ["tenant_id"]
-            isOneToOne: false
-            referencedRelation: "tenants"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       client_contacts: {
         Row: {
           created_at: string
@@ -268,6 +268,38 @@ export type Database = {
           },
         ]
       }
+      client_memories: {
+        Row: {
+          category: string
+          content: string
+          created_at: string
+          id: string
+          tenant_id: string
+        }
+        Insert: {
+          category?: string
+          content: string
+          created_at?: string
+          id?: string
+          tenant_id: string
+        }
+        Update: {
+          category?: string
+          content?: string
+          created_at?: string
+          id?: string
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_memories_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       client_notes: {
         Row: {
           content: string
@@ -303,78 +335,161 @@ export type Database = {
           },
         ]
       }
-      monthly_performance: {
+      client_performance_metrics: {
         Row: {
-          id: string; tenant_id: string; month_date: string;
-          ly_total_booking_revenue: number | null; ly_direct_booking_revenue: number | null; ly_direct_booking_split_pct: number | null;
-          total_booking_revenue: number | null; direct_booking_revenue: number | null; direct_booking_split_pct: number | null;
-          website_traffic: number | null; ad_spend: number | null; cost_per_follower: number | null; cost_per_lead: number | null; cost_per_booking: number | null;
-          new_leads: number | null; ttl_leads: number | null; lead_growth_pct: number | null;
-          ig_followers: number | null; fb_followers: number | null; tiktok_followers: number | null; ttl_followers: number | null; follower_growth_pct: number | null;
-          ig_views: number | null; fb_views: number | null; tiktok_views: number | null; total_views: number | null; total_view_growth: number | null;
-          notes: string | null; synced_at: string | null;
-        }
-        Insert: {
-          id?: string; tenant_id: string; month_date: string;
-          ly_total_booking_revenue?: number | null; ly_direct_booking_revenue?: number | null; ly_direct_booking_split_pct?: number | null;
-          total_booking_revenue?: number | null; direct_booking_revenue?: number | null; direct_booking_split_pct?: number | null;
-          website_traffic?: number | null; ad_spend?: number | null; cost_per_follower?: number | null; cost_per_lead?: number | null; cost_per_booking?: number | null;
-          new_leads?: number | null; ttl_leads?: number | null; lead_growth_pct?: number | null;
-          ig_followers?: number | null; fb_followers?: number | null; tiktok_followers?: number | null; ttl_followers?: number | null; follower_growth_pct?: number | null;
-          ig_views?: number | null; fb_views?: number | null; tiktok_views?: number | null; total_views?: number | null; total_view_growth?: number | null;
-          notes?: string | null; synced_at?: string | null;
-        }
-        Update: {
-          id?: string; tenant_id?: string; month_date?: string;
-          ly_total_booking_revenue?: number | null; ly_direct_booking_revenue?: number | null; ly_direct_booking_split_pct?: number | null;
-          total_booking_revenue?: number | null; direct_booking_revenue?: number | null; direct_booking_split_pct?: number | null;
-          website_traffic?: number | null; ad_spend?: number | null; cost_per_follower?: number | null; cost_per_lead?: number | null; cost_per_booking?: number | null;
-          new_leads?: number | null; ttl_leads?: number | null; lead_growth_pct?: number | null;
-          ig_followers?: number | null; fb_followers?: number | null; tiktok_followers?: number | null; ttl_followers?: number | null; follower_growth_pct?: number | null;
-          ig_views?: number | null; fb_views?: number | null; tiktok_views?: number | null; total_views?: number | null; total_view_growth?: number | null;
-          notes?: string | null; synced_at?: string | null;
-        }
-        Relationships: [{ foreignKeyName: "monthly_performance_tenant_id_fkey"; columns: ["tenant_id"]; referencedRelation: "tenants"; referencedColumns: ["id"] }]
-      }
-      email_campaigns: {
-        Row: {
-          audience_segment: string | null
-          audience_size: number | null
-          ctr: number | null
-          ctor: number | null
-          date_sent: string
+          ad_spend: number | null
+          checkouts_initiated: number | null
+          client_name: string
+          cost_per_booking: number | null
+          cost_per_follower: number | null
+          cost_per_lead: number | null
+          created_at: string | null
+          direct_booking_revenue: number | null
+          direct_booking_split: number | null
+          fb_followers: number | null
+          fb_views: number | null
+          follower_growth: number | null
           id: string
-          open_rate: number | null
-          subject_line: string | null
-          synced_at: string | null
+          ig_followers: number | null
+          ig_views: number | null
+          lead_growth: number | null
+          ly_direct_booking_revenue: number | null
+          ly_direct_booking_split: number | null
+          ly_occupancy_rate: number | null
+          ly_total_booking_revenue: number | null
+          month_year: string
+          new_leads: number | null
+          occupancy_rate: number | null
+          occupancy_rate_2024: number | null
+          tenant_id: string | null
+          tiktok_followers: number | null
+          tiktok_views: number | null
+          total_booking_revenue: number | null
+          total_view_growth: number | null
+          total_views: number | null
+          ttl_email_contacts: number | null
+          ttl_followers: number | null
+          ttl_leads: number | null
+          updated_at: string | null
+          website_searches: number | null
+          website_traffic: number | null
+        }
+        Insert: {
+          ad_spend?: number | null
+          checkouts_initiated?: number | null
+          client_name: string
+          cost_per_booking?: number | null
+          cost_per_follower?: number | null
+          cost_per_lead?: number | null
+          created_at?: string | null
+          direct_booking_revenue?: number | null
+          direct_booking_split?: number | null
+          fb_followers?: number | null
+          fb_views?: number | null
+          follower_growth?: number | null
+          id?: string
+          ig_followers?: number | null
+          ig_views?: number | null
+          lead_growth?: number | null
+          ly_direct_booking_revenue?: number | null
+          ly_direct_booking_split?: number | null
+          ly_occupancy_rate?: number | null
+          ly_total_booking_revenue?: number | null
+          month_year: string
+          new_leads?: number | null
+          occupancy_rate?: number | null
+          occupancy_rate_2024?: number | null
+          tenant_id?: string | null
+          tiktok_followers?: number | null
+          tiktok_views?: number | null
+          total_booking_revenue?: number | null
+          total_view_growth?: number | null
+          total_views?: number | null
+          ttl_email_contacts?: number | null
+          ttl_followers?: number | null
+          ttl_leads?: number | null
+          updated_at?: string | null
+          website_searches?: number | null
+          website_traffic?: number | null
+        }
+        Update: {
+          ad_spend?: number | null
+          checkouts_initiated?: number | null
+          client_name?: string
+          cost_per_booking?: number | null
+          cost_per_follower?: number | null
+          cost_per_lead?: number | null
+          created_at?: string | null
+          direct_booking_revenue?: number | null
+          direct_booking_split?: number | null
+          fb_followers?: number | null
+          fb_views?: number | null
+          follower_growth?: number | null
+          id?: string
+          ig_followers?: number | null
+          ig_views?: number | null
+          lead_growth?: number | null
+          ly_direct_booking_revenue?: number | null
+          ly_direct_booking_split?: number | null
+          ly_occupancy_rate?: number | null
+          ly_total_booking_revenue?: number | null
+          month_year?: string
+          new_leads?: number | null
+          occupancy_rate?: number | null
+          occupancy_rate_2024?: number | null
+          tenant_id?: string | null
+          tiktok_followers?: number | null
+          tiktok_views?: number | null
+          total_booking_revenue?: number | null
+          total_view_growth?: number | null
+          total_views?: number | null
+          ttl_email_contacts?: number | null
+          ttl_followers?: number | null
+          ttl_leads?: number | null
+          updated_at?: string | null
+          website_searches?: number | null
+          website_traffic?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "client_performance_metrics_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      client_users: {
+        Row: {
+          created_at: string | null
+          email: string
+          id: string
+          role: string
           tenant_id: string
         }
         Insert: {
-          audience_segment?: string | null
-          audience_size?: number | null
-          ctr?: number | null
-          ctor?: number | null
-          date_sent: string
-          id?: string
-          open_rate?: number | null
-          subject_line?: string | null
-          synced_at?: string | null
+          created_at?: string | null
+          email: string
+          id: string
+          role?: string
           tenant_id: string
         }
         Update: {
-          audience_segment?: string | null
-          audience_size?: number | null
-          ctr?: number | null
-          ctor?: number | null
-          date_sent?: string
+          created_at?: string | null
+          email?: string
           id?: string
-          open_rate?: number | null
-          subject_line?: string | null
-          synced_at?: string | null
+          role?: string
           tenant_id?: string
         }
         Relationships: [
-          { foreignKeyName: "email_campaigns_tenant_id_fkey"; columns: ["tenant_id"]; referencedRelation: "tenants"; referencedColumns: ["id"] }
+          {
+            foreignKeyName: "client_users_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
         ]
       }
       conversations: {
@@ -414,6 +529,62 @@ export type Database = {
         Relationships: [
           {
             foreignKeyName: "conversations_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      email_campaigns: {
+        Row: {
+          audience_segment: string | null
+          audience_size: number | null
+          ctor: number | null
+          ctr: number | null
+          date_sent: string
+          id: string
+          notes: string | null
+          open_rate: number | null
+          send_day: string | null
+          send_time: string | null
+          subject_line: string | null
+          synced_at: string | null
+          tenant_id: string
+        }
+        Insert: {
+          audience_segment?: string | null
+          audience_size?: number | null
+          ctor?: number | null
+          ctr?: number | null
+          date_sent: string
+          id?: string
+          notes?: string | null
+          open_rate?: number | null
+          send_day?: string | null
+          send_time?: string | null
+          subject_line?: string | null
+          synced_at?: string | null
+          tenant_id: string
+        }
+        Update: {
+          audience_segment?: string | null
+          audience_size?: number | null
+          ctor?: number | null
+          ctr?: number | null
+          date_sent?: string
+          id?: string
+          notes?: string | null
+          open_rate?: number | null
+          send_day?: string | null
+          send_time?: string | null
+          subject_line?: string | null
+          synced_at?: string | null
+          tenant_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "email_campaigns_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: false
             referencedRelation: "tenants"
@@ -980,6 +1151,110 @@ export type Database = {
           },
         ]
       }
+      monthly_performance: {
+        Row: {
+          ad_spend: number | null
+          cost_per_booking: number | null
+          cost_per_follower: number | null
+          cost_per_lead: number | null
+          direct_booking_revenue: number | null
+          direct_booking_split_pct: number | null
+          fb_followers: number | null
+          fb_views: number | null
+          follower_growth_pct: number | null
+          id: string
+          ig_followers: number | null
+          ig_views: number | null
+          lead_growth_pct: number | null
+          ly_direct_booking_revenue: number | null
+          ly_direct_booking_split_pct: number | null
+          ly_total_booking_revenue: number | null
+          month_date: string
+          new_leads: number | null
+          notes: string | null
+          synced_at: string | null
+          tenant_id: string
+          tiktok_followers: number | null
+          tiktok_views: number | null
+          total_booking_revenue: number | null
+          total_view_growth: number | null
+          total_views: number | null
+          ttl_followers: number | null
+          ttl_leads: number | null
+          website_traffic: number | null
+        }
+        Insert: {
+          ad_spend?: number | null
+          cost_per_booking?: number | null
+          cost_per_follower?: number | null
+          cost_per_lead?: number | null
+          direct_booking_revenue?: number | null
+          direct_booking_split_pct?: number | null
+          fb_followers?: number | null
+          fb_views?: number | null
+          follower_growth_pct?: number | null
+          id?: string
+          ig_followers?: number | null
+          ig_views?: number | null
+          lead_growth_pct?: number | null
+          ly_direct_booking_revenue?: number | null
+          ly_direct_booking_split_pct?: number | null
+          ly_total_booking_revenue?: number | null
+          month_date: string
+          new_leads?: number | null
+          notes?: string | null
+          synced_at?: string | null
+          tenant_id: string
+          tiktok_followers?: number | null
+          tiktok_views?: number | null
+          total_booking_revenue?: number | null
+          total_view_growth?: number | null
+          total_views?: number | null
+          ttl_followers?: number | null
+          ttl_leads?: number | null
+          website_traffic?: number | null
+        }
+        Update: {
+          ad_spend?: number | null
+          cost_per_booking?: number | null
+          cost_per_follower?: number | null
+          cost_per_lead?: number | null
+          direct_booking_revenue?: number | null
+          direct_booking_split_pct?: number | null
+          fb_followers?: number | null
+          fb_views?: number | null
+          follower_growth_pct?: number | null
+          id?: string
+          ig_followers?: number | null
+          ig_views?: number | null
+          lead_growth_pct?: number | null
+          ly_direct_booking_revenue?: number | null
+          ly_direct_booking_split_pct?: number | null
+          ly_total_booking_revenue?: number | null
+          month_date?: string
+          new_leads?: number | null
+          notes?: string | null
+          synced_at?: string | null
+          tenant_id?: string
+          tiktok_followers?: number | null
+          tiktok_views?: number | null
+          total_booking_revenue?: number | null
+          total_view_growth?: number | null
+          total_views?: number | null
+          ttl_followers?: number | null
+          ttl_leads?: number | null
+          website_traffic?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "monthly_performance_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
       performance_metrics: {
         Row: {
           created_at: string | null
@@ -1053,8 +1328,8 @@ export type Database = {
           total_revenue?: number | null
         }
         Update: {
-          check_in?: string | null
           capi_sent_at?: string | null
+          check_in?: string | null
           check_out?: string | null
           external_id?: string
           guests?: number | null
@@ -1139,7 +1414,7 @@ export type Database = {
           currency: string | null
           external_id: string
           id: string
-          is_active: boolean
+          is_active: boolean | null
           name: string
           raw_data: Json | null
           synced_at: string | null
@@ -1155,7 +1430,7 @@ export type Database = {
           currency?: string | null
           external_id: string
           id?: string
-          is_active?: boolean
+          is_active?: boolean | null
           name: string
           raw_data?: Json | null
           synced_at?: string | null
@@ -1171,7 +1446,7 @@ export type Database = {
           currency?: string | null
           external_id?: string
           id?: string
-          is_active?: boolean
+          is_active?: boolean | null
           name?: string
           raw_data?: Json | null
           synced_at?: string | null
@@ -1260,9 +1535,10 @@ export type Database = {
           id: string
           is_active: boolean | null
           marketing_assistant: string | null
-          performance_sheet_gid: string | null
-          pms_property_filter: string | null
           name: string
+          performance_sheet_gid: string | null
+          pms_included_property_ids: string[] | null
+          pms_property_filter: string | null
           settings: Json | null
           slug: string
           system_prompt: string | null
@@ -1278,6 +1554,7 @@ export type Database = {
           marketing_assistant?: string | null
           name: string
           performance_sheet_gid?: string | null
+          pms_included_property_ids?: string[] | null
           pms_property_filter?: string | null
           settings?: Json | null
           slug: string
@@ -1292,9 +1569,10 @@ export type Database = {
           id?: string
           is_active?: boolean | null
           marketing_assistant?: string | null
-          performance_sheet_gid?: string | null
-          pms_property_filter?: string | null
           name?: string
+          performance_sheet_gid?: string | null
+          pms_included_property_ids?: string[] | null
+          pms_property_filter?: string | null
           settings?: Json | null
           slug?: string
           system_prompt?: string | null
@@ -1571,9 +1849,6 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
-  graphql_public: {
-    Enums: {},
-  },
   public: {
     Enums: {},
   },
