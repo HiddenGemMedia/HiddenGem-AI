@@ -16,19 +16,18 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
   }
 
   return (
-    <div className="fixed inset-0 z-[60] flex items-end sm:items-center justify-center bg-slate-900/50 backdrop-blur-md">
-      <div className="animate-slide-up w-full sm:max-w-[400px] sm:mx-4 rounded-t-3xl sm:rounded-3xl bg-white shadow-[0_-20px_60px_rgba(15,23,42,0.18)] sm:shadow-[0_40px_120px_rgba(15,23,42,0.22)] p-6 sm:p-8 text-center">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 backdrop-blur-md">
+      <div className="animate-slide-up w-full max-w-[360px] mx-4 rounded-3xl bg-white shadow-[0_40px_120px_rgba(15,23,42,0.22)] p-8 text-center">
 
         {/* Gem icon */}
-        <div className="relative mx-auto mb-5 sm:mb-6 flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center">
+        <div className="relative mx-auto mb-6 flex h-14 w-14 items-center justify-center">
           <div aria-hidden className="absolute -inset-6 rounded-full bg-[rgba(41,151,255,0.16)] blur-3xl" />
-          <div className="relative flex h-12 w-12 sm:h-14 sm:w-14 items-center justify-center rounded-[1.25rem] sm:rounded-[1.375rem] border border-[rgba(193,209,236,1)] bg-white shadow-[0_22px_50px_rgba(41,151,255,0.14)]">
-            <Gem size={22} className="text-[var(--brand)] sm:hidden" strokeWidth={1.3} />
-            <Gem size={26} className="text-[var(--brand)] hidden sm:block" strokeWidth={1.3} />
+          <div className="relative flex h-14 w-14 items-center justify-center rounded-[1.375rem] border border-[rgba(193,209,236,1)] bg-white shadow-[0_22px_50px_rgba(41,151,255,0.14)]">
+            <Gem size={26} className="text-[var(--brand)]" strokeWidth={1.3} />
           </div>
         </div>
 
-        <h1 className="text-[20px] sm:text-[22px] font-semibold tracking-[-0.03em] text-slate-900">HiddenGem AI</h1>
+        <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-slate-900">HiddenGem AI</h1>
         <p className="mt-2 text-[13px] text-slate-600">Sign in to access your dashboard</p>
 
         {authError === "domain" && (
@@ -45,7 +44,7 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
         <button
           onClick={signInWithGoogle}
           disabled={loading}
-          className="mt-5 sm:mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-[var(--brand)] px-4 py-3.5 sm:py-3 text-[15px] sm:text-[14px] font-semibold text-white shadow-[0_4px_14px_rgba(41,151,255,0.35)] transition-all hover:bg-[#1579d6] active:scale-[0.98] disabled:opacity-60"
+          className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-[var(--brand)] px-4 py-3 text-[14px] font-semibold text-white shadow-[0_4px_14px_rgba(41,151,255,0.35)] transition-all hover:bg-[#1579d6] active:scale-[0.98] disabled:opacity-60"
         >
           {/* Google G SVG */}
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
@@ -57,7 +56,7 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
           {loading ? "Redirecting…" : "Sign in with Google"}
         </button>
 
-        <p className="mt-4 sm:mt-5 text-[12px] text-slate-500 pb-safe">Restricted to the HiddenGem Team</p>
+        <p className="mt-5 text-[12px] text-slate-500">Restricted to the HiddenGem Team</p>
       </div>
     </div>
   );
