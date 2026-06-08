@@ -42,6 +42,10 @@ body {
   /* background-attachment: fixed causes repaint bugs on iOS Safari — removed */
 }
 
+button, [role="button"] {
+  cursor: pointer;
+}
+
 ::selection {
   background: rgba(47, 102, 229, 0.18);
 }
