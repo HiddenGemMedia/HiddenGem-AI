@@ -5,7 +5,14 @@ import { NextRequest, NextResponse } from "next/server";
 // headers rather than browser JS, which is more reliable across browsers and avoids
 // race conditions with signOut cookie-clearing operations.
 export async function GET(req: NextRequest) {
-  const origin = req.nextUrl.origin;
+  // Netlify resolves req.nextUrl to the deploy-specific URL (e.g. abc123--site.netlify.app),
+  // not the public domain. Use x-forwarded-host to get the real public-facing origin
+  // so the OAuth redirect_to matches what Supabase has in its allowed list.
+  const forwardedHost = req.headers.get("x-forwarded-host");
+  const forwardedProto = req.headers.get("x-forwarded-proto") ?? "https";
+  const origin = forwardedHost
+    ? `${forwardedProto}://${forwardedHost}`
+    : req.nextUrl.origin;
 
   const cookiesToSet: { name: string; value: string; options: Record<string, unknown> }[] = [];
 
