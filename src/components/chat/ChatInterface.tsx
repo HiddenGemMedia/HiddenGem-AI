@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { PanelLeft, PanelRight, Gem, LogOut } from "lucide-react";
+import { PanelLeft, PanelRight, Gem } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ConversationSidebar from "./ConversationSidebar";
 import ConversationHistory from "./ConversationHistory";
@@ -514,18 +514,6 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             <PanelRight size={15} />
           </button>
 
-          {/* Sign out */}
-          <button
-            onClick={async () => {
-              const { getSupabaseBrowserClient } = await import("@/lib/supabase/browser");
-              await getSupabaseBrowserClient().auth.signOut();
-              window.location.reload();
-            }}
-            className="flex-shrink-0 rounded-xl border border-transparent p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
-            aria-label="Sign out"
-          >
-            <LogOut size={15} />
-          </button>
         </header>
 
         {/* Messages */}

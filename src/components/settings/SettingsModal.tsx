@@ -13,6 +13,7 @@ import {
   Trash2,
   Search,
   Code2,
+  LogOut,
 } from "lucide-react";
 import ApiReferencePage from "./ApiReferencePage";
 import { cn } from "@/lib/utils";
@@ -718,6 +719,16 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
               )}
             >
               <Code2 size={12} strokeWidth={2} /> API Reference
+            </button>
+            <button
+              onClick={async () => {
+                const { getSupabaseBrowserClient } = await import("@/lib/supabase/browser");
+                await getSupabaseBrowserClient().auth.signOut();
+                window.location.reload();
+              }}
+              className="flex items-center gap-1.5 w-full text-[12px] text-slate-500 hover:text-red-500 px-2.5 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2"
+            >
+              <LogOut size={12} /> Sign out
             </button>
             <button onClick={onClose} className="flex items-center gap-1.5 w-full text-[12px] text-slate-500 hover:text-slate-600 px-2.5 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
               <X size={12} /> Close
