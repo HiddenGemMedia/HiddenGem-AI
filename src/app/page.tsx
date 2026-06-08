@@ -27,9 +27,10 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   const isAuthenticated = !!user?.email?.endsWith("@hiddengem.media");
+  const userId = isAuthenticated ? (user?.id ?? null) : null;
 
   const params = await searchParams;
   const authError = params?.auth_error ?? null;
 
-  return <ChatInterface initialClients={clients} isAuthenticated={isAuthenticated} authError={authError} />;
+  return <ChatInterface initialClients={clients} isAuthenticated={isAuthenticated} authError={authError} userId={userId} />;
 }

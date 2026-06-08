@@ -56,6 +56,7 @@ type Props = {
   initialClients: Client[];
   isAuthenticated: boolean;
   authError?: string | null;
+  userId?: string | null;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -67,7 +68,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients, isAuthenticated, authError }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError, userId }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -144,7 +145,10 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
   // Fetch conversations whenever the selected client changes
   useEffect(() => {
     if (!selectedClient) { setConversations([]); return; }
-    fetch(`/api/v1/clients/${selectedClient.id}/conversations`, {
+    const convUrl = userId
+      ? `/api/v1/clients/${selectedClient.id}/conversations?user_id=${userId}`
+      : `/api/v1/clients/${selectedClient.id}/conversations`;
+    fetch(convUrl, {
       headers: { "X-Dashboard-Session": "1" },
     })
       .then((r) => r.json())
@@ -312,6 +316,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             message: content,
             conversation_id: selectedConversationId,
             tenant_id: selectedClient.id,
+            user_id: userId ?? undefined,
             stream: true,
             attachments: apiAttachments.map(({ name, mediaType, data }) => ({ name, mediaType, data })),
           }),

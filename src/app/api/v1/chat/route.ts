@@ -22,7 +22,7 @@ function friendlyError(err: unknown): string {
 
 export async function POST(req: NextRequest) {
   type ApiAttachment = { name: string; mediaType: string; data: string };
-  let body: { message: string; conversation_id?: string; stream?: boolean; tenant_id?: string; attachments?: ApiAttachment[] };
+  let body: { message: string; conversation_id?: string; stream?: boolean; tenant_id?: string; user_id?: string; attachments?: ApiAttachment[] };
   try {
     body = await req.json();
   } catch {
@@ -64,6 +64,7 @@ export async function POST(req: NextRequest) {
     userMessage: body.message,
     attachments: body.attachments ?? [],
     source: "api" as const,
+    userId: body.user_id ?? undefined,
   };
 
   // Streaming response (SSE)

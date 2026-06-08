@@ -68,6 +68,7 @@ export type AgentRunOptions = {
   userMessage: string;
   attachments?: AgentAttachment[];
   source?: "api" | "dashboard" | "widget";
+  userId?: string;
 };
 
 export type AgentRunResult = {
@@ -80,7 +81,7 @@ export type AgentRunResult = {
 
 export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   const db = getServiceClient();
-  const { tenantId, userMessage, attachments = [], source = "api" } = opts;
+  const { tenantId, userMessage, attachments = [], source = "api", userId } = opts;
 
   // Ensure conversation exists
   let conversationId = opts.conversationId;
@@ -88,7 +89,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
     const title = userMessage.slice(0, 80);
     const { data: conv, error } = await db
       .from("conversations")
-      .insert({ tenant_id: tenantId, title, source })
+      .insert({ tenant_id: tenantId, title, source, user_id: userId ?? null })
       .select("id")
       .single();
     if (error) throw new Error(`Failed to create conversation: ${error.message}`);
@@ -259,7 +260,7 @@ export async function* runAgentStream(
 > {
   const dbEnabled = isSupabaseConfigured();
   const db = dbEnabled ? getServiceClient() : null;
-  const { tenantId, userMessage, attachments = [], source = "api" } = opts;
+  const { tenantId, userMessage, attachments = [], source = "api", userId } = opts;
 
   let conversationId = opts.conversationId;
 
@@ -268,7 +269,7 @@ export async function* runAgentStream(
       const title = userMessage.slice(0, 80);
       const { data: conv } = await db
         .from("conversations")
-        .insert({ tenant_id: tenantId, title, source })
+        .insert({ tenant_id: tenantId, title, source, user_id: userId ?? null })
         .select("id")
         .single();
       conversationId = conv?.id ?? crypto.randomUUID();
