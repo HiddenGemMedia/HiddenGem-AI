@@ -32,10 +32,13 @@ export async function GET(req: NextRequest) {
       return successResponse;
     }
 
-    // Wrong domain — sign out
-    if (!error) {
-      await supabase.auth.signOut();
+    if (error) {
+      // PKCE mismatch or expired code — tell user to try again
+      return NextResponse.redirect(`${origin}/?auth_error=retry`);
     }
+
+    // Wrong domain — sign out
+    await supabase.auth.signOut();
   }
 
   return NextResponse.redirect(`${origin}/?auth_error=domain`);
