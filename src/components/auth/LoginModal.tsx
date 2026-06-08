@@ -2,23 +2,17 @@
 
 import { useState } from "react";
 import { Gem } from "lucide-react";
-import { getSupabaseBrowserClient } from "@/lib/supabase/browser";
 
 export default function LoginModal({ isOpen, authError }: { isOpen: boolean; authError?: string | null }) {
   const [loading, setLoading] = useState(false);
 
   if (!isOpen) return null;
 
-  async function signInWithGoogle() {
+  function signInWithGoogle() {
     setLoading(true);
-    const supabase = getSupabaseBrowserClient();
-    await supabase.auth.signInWithOAuth({
-      provider: "google",
-      options: {
-        redirectTo: `${window.location.origin}/auth/callback`,
-      },
-    });
-    // Page navigates away — no need to setLoading(false)
+    // Server-side route sets the PKCE code verifier via response Set-Cookie headers,
+    // which is more reliable than browser-side signInWithOAuth across all browsers.
+    window.location.href = "/auth/login";
   }
 
   return (
