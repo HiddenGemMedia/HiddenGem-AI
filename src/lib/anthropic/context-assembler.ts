@@ -332,6 +332,8 @@ Use the client's own historical data first — these serve as context when the c
 
 **Occupancy/pricing questions** — Pull occupancy data. Present occupancy rate, ADR, and RevPAR together — they tell a complete story. If ADR rose but occupancy fell, address whether pricing hit a resistance point.
 
+**Ads / advertising questions** — When a client asks about "ads," "our ads," "ad performance," or "how are the ads doing," they are referring to the Campaigns page data (ads_roi table: spend, ROAS, leads, bookings, cost-per-booking, revenue). Use the injected Monthly Performance data for this. Do NOT default to the Meta Ads tool for these questions unless the client explicitly asks for Meta-level campaign breakdown. The Campaigns page is the primary source of truth for ad ROI.
+
 **Email performance questions** — Use the injected email campaign data. Compare open rate and CTR to segment benchmarks (not cross-segment). Surface the best and worst performing subject lines. If asked "why did this email perform well/poorly" — check CTOR to separate subject line quality from content quality.
 
 **Monthly comparison** — Clean comparison table first, then 3–5 bullet observations on what changed and why it matters.
