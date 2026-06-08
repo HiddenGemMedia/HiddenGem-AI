@@ -23,21 +23,21 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
 
   return (
     <div className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-900/50 backdrop-blur-md">
-      <div className="animate-slide-up w-full max-w-[400px] mx-4 rounded-3xl bg-white/95 shadow-[0_40px_120px_rgba(15,23,42,0.22)] p-8 text-center">
+      <div className="animate-slide-up w-full max-w-[400px] mx-4 rounded-3xl bg-white shadow-[0_40px_120px_rgba(15,23,42,0.22)] p-8 text-center">
 
         {/* Gem icon */}
         <div className="relative mx-auto mb-6 flex h-14 w-14 items-center justify-center">
           <div aria-hidden className="absolute -inset-6 rounded-full bg-[rgba(41,151,255,0.16)] blur-3xl" />
-          <div className="relative flex h-14 w-14 items-center justify-center rounded-[1.375rem] border border-[rgba(193,209,236,1)] bg-[rgba(255,255,255,0.74)] shadow-[0_22px_50px_rgba(41,151,255,0.14)]">
+          <div className="relative flex h-14 w-14 items-center justify-center rounded-[1.375rem] border border-[rgba(193,209,236,1)] bg-white shadow-[0_22px_50px_rgba(41,151,255,0.14)]">
             <Gem size={26} className="text-[var(--brand)]" strokeWidth={1.3} />
           </div>
         </div>
 
         <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-slate-900">HiddenGem AI</h1>
-        <p className="mt-2 text-[13px] text-slate-500">Sign in to access your dashboard</p>
+        <p className="mt-2 text-[13px] text-slate-600">Sign in to access your dashboard</p>
 
         {authError === "domain" && (
-          <div className="mt-4 rounded-xl bg-red-50 border border-red-100 px-4 py-3 text-[13px] text-red-600">
+          <div className="mt-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-[13px] text-red-700">
             Only @hiddengem.media accounts are permitted.
           </div>
         )}
@@ -57,7 +57,7 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
           {loading ? "Redirecting…" : "Sign in with Google"}
         </button>
 
-        <p className="mt-5 text-[12px] text-slate-400">Restricted to the HiddenGem Team</p>
+        <p className="mt-5 text-[12px] text-slate-500">Restricted to the HiddenGem Team</p>
       </div>
     </div>
   );
