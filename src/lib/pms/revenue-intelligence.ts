@@ -133,6 +133,14 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     "reserved",  // some PMS adapters
   ]);
 
+  const OTA_PATTERNS = ["airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor", "marriott", "str-import", "uploaded_"];
+  function isDirectBooking(platform: string | null | undefined): boolean {
+    if (!platform) return true;
+    const p = platform.toLowerCase();
+    return !OTA_PATTERNS.some(ota => p.includes(ota));
+  }
+
+  // All status-valid bookings — used for occupancy/nights
   const validBookings = allBookings.filter((b: { property_id: string; status: string | null; platform?: string | null }) => {
     if (!propIds.has(b.property_id)) return false;
     if (!REVENUE_STATUSES.has((b.status ?? "").toLowerCase())) return false;
@@ -158,14 +166,14 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     const bEnd = parseUTC(b.check_out);
     const totalNights = nightsBetween(bStart, bEnd);
     if (totalNights <= 0) continue;
-    const revenue = Number(b.total_revenue) || 0;
+    const revenue = isDirectBooking(b.platform) ? (Number(b.total_revenue) || 0) : 0;
     const guests = Number(b.guests) || 1;
     // Pro-rate revenue across nights — only count nights inside the 12-month window
     for (let d = new Date(bStart); d < bEnd; d.setUTCDate(d.getUTCDate() + 1)) {
       const key = monthKey(d);
       if (!monthBuckets[key]) continue;
       monthBuckets[key].nights += 1;
-      monthBuckets[key].revenue += revenue / totalNights;
+      if (revenue > 0) monthBuckets[key].revenue += revenue / totalNights;
     }
     // Count the booking in the month it starts (clamped to window start if already in progress)
     const ck = monthKey(bStart < today ? today : bStart);
@@ -199,10 +207,10 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     const bEnd = parseUTC(b.check_out);
     const totalNights = nightsBetween(bStart, bEnd);
     if (totalNights <= 0) continue;
-    const revenue = Number(b.total_revenue) || 0;
+    const revenue = isDirectBooking(b.platform) ? (Number(b.total_revenue) || 0) : 0;
 
     // 12-month forward totals per property
-    propData[b.property_id].revenue += revenue;
+    if (revenue > 0) propData[b.property_id].revenue += revenue;
     propData[b.property_id].nights += totalNights;
     propData[b.property_id].bookings += 1;
 
@@ -213,7 +221,7 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
       if (overlapMs <= 0) continue;
       const overlapNights = Math.round(overlapMs / 86400000);
       propData[b.property_id].bookedW[days] += overlapNights;
-      propData[b.property_id].revenueW[days] += revenue * (overlapNights / totalNights);
+      if (revenue > 0) propData[b.property_id].revenueW[days] += revenue * (overlapNights / totalNights);
     }
   }
 
