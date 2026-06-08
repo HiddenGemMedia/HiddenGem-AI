@@ -73,17 +73,34 @@ export class GuestyAdapter implements PMSAdapter {
       const body = new URLSearchParams(bodyParams);
       let delay = 3000;
       for (let attempt = 0; attempt <= 5; attempt++) {
+        // 10-second per-request timeout so a hanging host doesn't stall the entire sync
+        const reqAbort = new AbortController();
+        const reqTimer = setTimeout(() => reqAbort.abort(), 10_000);
+        const combined = signal
+          ? (() => {
+              signal.addEventListener("abort", () => reqAbort.abort(), { once: true });
+              return reqAbort.signal;
+            })()
+          : reqAbort.signal;
         let res: Response;
         try {
           res = await fetch(host.auth, {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body,
-            signal,
+            signal: combined,
           });
         } catch (err) {
+          clearTimeout(reqTimer);
+          if (reqAbort.signal.aborted && !(signal?.aborted)) {
+            // Per-request timeout — try next host rather than giving up entirely
+            if (h < HOSTS.length - 1) break;
+            throw new Error(`Guesty auth timed out on all endpoints — Guesty may be unreachable`);
+          }
           const cause = err instanceof Error && err.cause instanceof Error ? `: ${err.cause.message}` : "";
           throw new Error(`Guesty auth network error${cause}`);
+        } finally {
+          clearTimeout(reqTimer);
         }
         if (res.status === 429) {
           if (attempt === 5) throw new Error("Guesty auth rate limited after 5 retries");
@@ -184,9 +201,21 @@ export class GuestyAdapter implements PMSAdapter {
 
     let delay = 2000;
     for (let attempt = 0; attempt <= 5; attempt++) {
-      const res = await fetch(url.toString(), {
-        headers: { Authorization: `Bearer ${token}` },
-      });
+      const reqAbort = new AbortController();
+      const reqTimer = setTimeout(() => reqAbort.abort(), 30_000);
+      let res: Response;
+      try {
+        res = await fetch(url.toString(), {
+          headers: { Authorization: `Bearer ${token}` },
+          signal: reqAbort.signal,
+        });
+      } catch (err) {
+        clearTimeout(reqTimer);
+        if (reqAbort.signal.aborted) throw new Error(`Guesty API timed out: ${path}`);
+        throw err;
+      } finally {
+        clearTimeout(reqTimer);
+      }
       if (res.status === 429) {
         if (attempt === 5) throw new Error(`Guesty API rate limited: ${path}`);
         const retryAfter = Number(res.headers.get("Retry-After") ?? 0) * 1000;
