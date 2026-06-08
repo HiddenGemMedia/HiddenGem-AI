@@ -15,6 +15,7 @@ import KnowledgeBaseView from "@/components/knowledge/KnowledgeBaseView";
 import PricingToolView from "@/components/pricing/PricingToolView";
 import CampaignsDashboardView from "@/components/campaigns/CampaignsDashboardView";
 import PMSDashboardView from "@/components/pms/PMSDashboardView";
+import LoginModal from "@/components/auth/LoginModal";
 
 export type Client = {
   id: string;
@@ -53,6 +54,8 @@ type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing" 
 
 type Props = {
   initialClients: Client[];
+  isAuthenticated: boolean;
+  authError?: string | null;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -64,7 +67,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -602,6 +605,7 @@ export default function ChatInterface({ initialClients }: Props) {
       </div>
 
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onClientsChange={refreshClients} />
+      <LoginModal isOpen={!isAuthenticated} authError={authError} />
     </div>
   );
 }

@@ -2,8 +2,9 @@ export const dynamic = "force-dynamic";
 
 import ChatInterface from "@/components/chat/ChatInterface";
 import { getServiceClient } from "@/lib/supabase/service";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
 
-export default async function Home() {
+export default async function Home({ searchParams }: { searchParams?: Promise<{ auth_error?: string }> }) {
   let clients: { id: string; name: string; slug: string }[] = [];
 
   try {
@@ -23,5 +24,12 @@ export default async function Home() {
     // Supabase not configured yet — render UI without clients
   }
 
-  return <ChatInterface initialClients={clients} />;
+  const supabase = await createSupabaseServerClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  const isAuthenticated = !!user?.email?.endsWith("@hiddengem.media");
+
+  const params = await searchParams;
+  const authError = params?.auth_error ?? null;
+
+  return <ChatInterface initialClients={clients} isAuthenticated={isAuthenticated} authError={authError} />;
 }
