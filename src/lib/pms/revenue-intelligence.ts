@@ -133,20 +133,10 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     "reserved",  // some PMS adapters
   ]);
 
-  // Direct bookings only — exclude OTA channel bookings (Airbnb, VRBO, HomeAway,
-  // Booking.com, etc.). Pattern-match on platform so new OTA aliases are caught
-  // automatically. Bookings with no platform value are treated as direct.
-  const OTA_PATTERNS = ["airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor", "marriott", "str-import", "uploaded_"];
-  function isDirectBooking(platform: string | null | undefined): boolean {
-    if (!platform) return true;
-    const p = platform.toLowerCase();
-    return !OTA_PATTERNS.some(ota => p.includes(ota));
-  }
-
   const validBookings = allBookings.filter((b: { property_id: string; status: string | null; platform?: string | null }) => {
     if (!propIds.has(b.property_id)) return false;
     if (!REVENUE_STATUSES.has((b.status ?? "").toLowerCase())) return false;
-    return isDirectBooking(b.platform);
+    return true;
   });
 
   // ── Monthly buckets: current month + next 11 = 12 months forward ─────────
