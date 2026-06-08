@@ -274,18 +274,12 @@ export async function* runAgentStream(
         .single();
       conversationId = conv?.id ?? crypto.randomUUID();
     }
-
-    await db.from("messages").insert({
-      tenant_id: tenantId,
-      conversation_id: conversationId,
-      role: "user",
-      content: userMessage,
-    });
   } else {
     conversationId = conversationId ?? crypto.randomUUID();
   }
 
-  // Load history only when DB is available
+  // Load history before inserting the current message so it doesn't appear twice.
+  // Mirrors the order in runAgent (non-streaming).
   const messages: MessageParam[] = [];
   if (dbEnabled && db && opts.conversationId) {
     const { data: history } = await db
@@ -301,6 +295,16 @@ export async function* runAgentStream(
     );
   }
   messages.push({ role: "user", content: buildUserContent(userMessage, attachments) });
+
+  // Persist user message (text only — no base64 in DB) after history is loaded
+  if (dbEnabled && db) {
+    await db.from("messages").insert({
+      tenant_id: tenantId,
+      conversation_id: conversationId,
+      role: "user",
+      content: userMessage,
+    });
+  }
 
   const systemPrompt = dbEnabled
     ? await assembleSystemPrompt(tenantId, userId)
