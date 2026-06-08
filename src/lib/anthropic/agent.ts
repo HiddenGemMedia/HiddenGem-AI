@@ -120,7 +120,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   });
 
   // Assemble system prompt (uses prompt caching for the static portion)
-  const systemPrompt = await assembleSystemPrompt(tenantId);
+  const systemPrompt = await assembleSystemPrompt(tenantId, userId);
 
   // Check for active GHL connection → use beta MCP API (mutable: cleared on MCP failure)
   let ghlMcpServer = await getGhlMcpServer(tenantId);
@@ -303,7 +303,7 @@ export async function* runAgentStream(
   messages.push({ role: "user", content: buildUserContent(userMessage, attachments) });
 
   const systemPrompt = dbEnabled
-    ? await assembleSystemPrompt(tenantId)
+    ? await assembleSystemPrompt(tenantId, userId)
     : "You are a helpful AI assistant for a hospitality marketing agency.";
 
   let ghlMcpServer = dbEnabled ? await getGhlMcpServer(tenantId) : null;

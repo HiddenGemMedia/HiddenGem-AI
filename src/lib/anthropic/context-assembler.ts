@@ -1,7 +1,7 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
-export async function assembleSystemPrompt(tenantId: string): Promise<string> {
+export async function assembleSystemPrompt(tenantId: string, userId?: string): Promise<string> {
   const db = getServiceClient();
 
   const { data: tenant } = await db
@@ -25,6 +25,19 @@ export async function assembleSystemPrompt(tenantId: string): Promise<string> {
       .order("updated_at", { ascending: false })
       .limit(5),
   ]);
+
+  let userConvs: { summary: string | null }[] | null = null;
+  if (userId) {
+    const { data } = await db
+      .from("conversations")
+      .select("summary, updated_at")
+      .eq("tenant_id", tenantId)
+      .eq("user_id", userId)
+      .not("summary", "is", null)
+      .order("updated_at", { ascending: false })
+      .limit(5);
+    userConvs = data;
+  }
 
   const includedIds = await resolvePropertyIds(db, tenantId);
   const propCountQuery = db
@@ -459,5 +472,11 @@ Use the client's own historical data first — these serve as context when the c
     summarySection = `\n\n## Recent Conversation Summaries\n(For context only — do NOT use any GHL contact counts, sync dates, or CRM numbers from these summaries. Always query GHL live via MCP tools.)\n${summaries}`;
   }
 
-  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + summarySection + customPrompt;
+  let userHistorySection = "";
+  if (userConvs && userConvs.length > 0) {
+    const summaries = userConvs.map((c, i) => `${i + 1}. ${c.summary}`).join("\n");
+    userHistorySection = `\n\n## This User's Previous Conversations\nThe user you are currently speaking with has had the following past conversations. Use this to address them personally and build on prior context — reference what they've asked before when relevant.\n${summaries}`;
+  }
+
+  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + summarySection + userHistorySection + customPrompt;
 }
