@@ -57,7 +57,7 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
           {loading ? "Redirecting…" : "Sign in with Google"}
         </button>
 
-        <p className="mt-5 text-[12px] text-slate-400">Restricted to @hiddengem.media accounts</p>
+        <p className="mt-5 text-[12px] text-slate-400">Restricted to the HiddenGem Team</p>
       </div>
     </div>
   );

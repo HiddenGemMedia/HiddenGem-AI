@@ -57,6 +57,7 @@ type Props = {
   isAuthenticated: boolean;
   authError?: string | null;
   userId?: string | null;
+  userName?: string | null;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -68,7 +69,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients, isAuthenticated, authError, userId }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -480,6 +481,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           hasPricingData={hasPricingData}
           hasPms={hasPms}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
+          userName={userName}
         />
       </div>
 

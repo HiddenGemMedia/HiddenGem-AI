@@ -37,6 +37,7 @@ type Props = {
   hasPricingData?: boolean;
   hasPms?: boolean;
   onFilterApply?: (month: number, year: number) => void;
+  userName?: string | null;
 };
 
 const NAV_ITEMS = [
@@ -63,6 +64,7 @@ export default function ConversationSidebar({
   hasPricingData = false,
   hasPms = false,
   onFilterApply: _onFilterApply,
+  userName,
 }: Props) {
   const [helpOpen, setHelpOpen] = useState(false);
   const helpCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -114,7 +116,7 @@ export default function ConversationSidebar({
               HiddenGem AI
             </span>
             <span className="mt-1 text-[12px] font-medium text-slate-500">
-              Welcome Nicole
+              Welcome{userName ? ` ${userName}` : ""}
             </span>
           </div>
         </div>
