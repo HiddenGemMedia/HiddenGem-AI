@@ -165,7 +165,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
             </h1>
             <SyncBadge lastSyncedAt={lastSyncedAt} />
           </div>
-          <p className="mt-1 text-[13px] text-slate-600">Upcoming occupancy and projected revenue over the next 30, 60, and 90 days.</p>
+          <p className="mt-1 text-[13px] text-slate-600">Upcoming occupancy and projected direct booking revenue over the next 30, 60, and 90 days.</p>
         </section>
 
         {/* Summary + window tabs */}
@@ -176,7 +176,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
               {[
                 { label: filterState === "ALL" ? "Properties" : `${visibleProperties.length} of ${properties.length}`, value: filterState === "ALL" ? String(properties.length) : "Filtered", tone: "text-slate-900" },
                 { label: "Avg Occupancy", value: pct(avgOccupancy), tone: "text-[#10b981]" },
-                { label: "Revenue", value: $n(summary.totalRevenue), tone: "text-[#2f66e5]" },
+                { label: "Direct Revenue", value: $n(summary.totalRevenue), tone: "text-[#2f66e5]" },
               ].map((item) => (
                 <div key={item.label} className="min-w-0 rounded-[12px] border border-[#dbe6f3] bg-[#f8fbff] px-3 py-3 sm:min-w-[110px] sm:px-4">
                   <div className={`text-[20px] font-bold tracking-[-0.04em] sm:text-[22px] ${item.tone}`}>{item.value}</div>
@@ -310,7 +310,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                     {WINDOW_KEYS.map((w) => (
                       <th key={w} className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Next {w}D Occ.</th>
                     ))}
-                    <th className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Revenue (Next {activeWindow}D)</th>
+                    <th className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Direct Revenue (Next {activeWindow}D)</th>
                     <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Trend</th>
                     <th className="px-4 py-3" />
                   </tr>
@@ -408,7 +408,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                     </div>
                                     <div className="rounded-[10px] border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] px-4 py-2.5">
                                       <div className="text-[16px] font-bold text-[#2f66e5]">{$n(detailData.totalRevenue)}</div>
-                                      <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">Revenue · {detailWindow}D</div>
+                                      <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">Direct Revenue · {detailWindow}D</div>
                                     </div>
                                     {detailData.bookedNights > 0 && (
                                       <div className="rounded-[10px] border border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.06)] px-4 py-2.5">
@@ -491,7 +491,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                         })}
                       </div>
                       <div className="mt-2 text-[12px] text-slate-500">
-                        Revenue ({activeWindow}D): <span className="font-semibold text-slate-800">{$n(p.windows[activeWindow].totalRevenue)}</span>
+                        Direct revenue ({activeWindow}D): <span className="font-semibold text-slate-800">{$n(p.windows[activeWindow].totalRevenue)}</span>
                       </div>
                     </button>
 
