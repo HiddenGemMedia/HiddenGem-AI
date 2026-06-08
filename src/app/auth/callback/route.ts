@@ -1,9 +1,21 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
+// On Netlify, req.nextUrl.origin resolves to the deploy-specific URL.
+// Use URL env var (Netlify's main site URL) or x-forwarded-host for the real public origin.
+function getPublicOrigin(req: NextRequest): string {
+  if (process.env.URL) return process.env.URL;
+  const fwdHost = req.headers.get("x-forwarded-host");
+  if (fwdHost) {
+    const proto = req.headers.get("x-forwarded-proto") ?? "https";
+    return `${proto}://${fwdHost}`;
+  }
+  return req.nextUrl.origin;
+}
+
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
-  const origin = req.nextUrl.origin;
+  const origin = getPublicOrigin(req);
 
   if (code) {
     const successResponse = NextResponse.redirect(`${origin}/`);

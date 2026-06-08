@@ -1,18 +1,23 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
-// Server-side OAuth initiation: sets the PKCE code verifier via response Set-Cookie
-// headers rather than browser JS, which is more reliable across browsers and avoids
-// race conditions with signOut cookie-clearing operations.
+// Netlify resolves req.nextUrl.origin to the deploy-specific URL (abc123--site.netlify.app).
+// Build the public-facing origin from headers/env so redirect_to matches Supabase's allowlist.
+function getPublicOrigin(req: NextRequest): string {
+  // 1. Netlify injects URL env as the main production URL at runtime
+  if (process.env.URL) return process.env.URL;
+  // 2. Netlify sets x-forwarded-host to the host the browser requested
+  const fwdHost = req.headers.get("x-forwarded-host");
+  if (fwdHost) {
+    const proto = req.headers.get("x-forwarded-proto") ?? "https";
+    return `${proto}://${fwdHost}`;
+  }
+  // 3. Local dev fallback
+  return req.nextUrl.origin;
+}
+
 export async function GET(req: NextRequest) {
-  // Netlify resolves req.nextUrl to the deploy-specific URL (e.g. abc123--site.netlify.app),
-  // not the public domain. Use x-forwarded-host to get the real public-facing origin
-  // so the OAuth redirect_to matches what Supabase has in its allowed list.
-  const forwardedHost = req.headers.get("x-forwarded-host");
-  const forwardedProto = req.headers.get("x-forwarded-proto") ?? "https";
-  const origin = forwardedHost
-    ? `${forwardedProto}://${forwardedHost}`
-    : req.nextUrl.origin;
+  const origin = getPublicOrigin(req);
 
   const cookiesToSet: { name: string; value: string; options: Record<string, unknown> }[] = [];
 
