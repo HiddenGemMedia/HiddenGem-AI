@@ -48,19 +48,6 @@ export async function POST(req: NextRequest) {
 
   const db = getServiceClient();
 
-  // Pixel ID requires an active PMS connection — CAPI sends booking data from the PMS
-  if (body.pixel_id !== undefined) {
-    const { data: pmsConn } = await db
-      .from("pms_connections")
-      .select("id")
-      .eq("tenant_id", body.tenant_id)
-      .eq("is_active", true)
-      .maybeSingle();
-    if (!pmsConn) {
-      return error("BAD_REQUEST", "A PMS connection is required before adding a Meta Pixel. Connect a PMS in the PMS tab first.");
-    }
-  }
-
   const { data, error: dbErr } = await db
     .from("meta_client_assignments")
     .upsert(

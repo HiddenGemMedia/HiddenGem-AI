@@ -37,4 +37,4 @@ export const OTA_PLATFORM_FILTER = `(${OTA_PLATFORMS.join(",")})`;
  * NULL platform = no channel set = direct booking.
  * Use as: query.or(DIRECT_BOOKING_OR_FILTER)
  */
-export const DIRECT_BOOKING_OR_FILTER = `platform.is.null,not.platform.in.${OTA_PLATFORM_FILTER}`;
+export const DIRECT_BOOKING_OR_FILTER = `platform.is.null,platform.not.in.${OTA_PLATFORM_FILTER}`;

@@ -337,6 +337,7 @@ export default function ApiAdminView() {
   const [secret, setSecret] = useState<string | null>(null);
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
+  const [capiTenants, setCapiTenants] = useState<Tenant[]>([]);
   const [loading, setLoading] = useState(false);
   const [showCreate, setShowCreate] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
@@ -352,16 +353,19 @@ export default function ApiAdminView() {
     ]);
     const keysJson = await keysRes.json();
     const tenantsJson = await tenantsRes.json();
-    const capiJson = capiTenantsRes.ok ? await capiTenantsRes.json() : { clients: [] };
+    const capiJson = capiTenantsRes.ok ? await capiTenantsRes.json() : { clients: [], pms_tenant_ids: [] };
     setKeys(keysJson.keys ?? []);
     // Build map keyed by tenant_id (the field the capi-pixels endpoint returns)
     type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null };
     const capiMap = Object.fromEntries((capiJson.clients ?? []).map((c: CapiClient) => [c.tenant_id, c]));
-    setTenants((tenantsJson.clients ?? []).map((c: Tenant) => ({
+    const pmsIds = new Set<string>(capiJson.pms_tenant_ids ?? []);
+    const allTenants: Tenant[] = (tenantsJson.clients ?? []).map((c: Tenant) => ({
       ...c,
       pixel_id: capiMap[c.id]?.pixel_id ?? null,
       ad_account_id: capiMap[c.id]?.ad_account_id ?? null,
-    })));
+    }));
+    setTenants(allTenants);
+    setCapiTenants(allTenants.filter(t => pmsIds.has(t.id)));
     setLoading(false);
   }, []);
 
@@ -523,7 +527,7 @@ export default function ApiAdminView() {
           </div>
         )}
 
-        {activeTab === "capi" && <CapiSection tenants={tenants} />}
+        {activeTab === "capi" && <CapiSection tenants={capiTenants} />}
       </div>
 
       {/* Create key modal */}

@@ -103,11 +103,11 @@ export class GuestyAdapter implements PMSAdapter {
           clearTimeout(reqTimer);
         }
         if (res.status === 429) {
-          if (attempt === 5) throw new Error("Guesty auth rate limited after 5 retries");
-          const retryAfter = Number(res.headers.get("Retry-After") ?? 0) * 1000;
-          await new Promise((r) => setTimeout(r, retryAfter || delay));
-          delay *= 2;
-          continue;
+          // Guesty auth is rate-limited to 5 requests/day per client — fail immediately,
+          // never retry, to avoid burning the remaining daily quota on doomed attempts.
+          const retryAfter = res.headers.get("Retry-After");
+          const waitHours = retryAfter ? Math.ceil(Number(retryAfter) / 3600) : "unknown";
+          throw new Error(`Guesty auth rate limited (5/day quota exceeded). Retry after ~${waitHours}h or generate new API credentials in Guesty.`);
         }
         if (!res.ok) {
           const text = await res.text().catch(() => "");

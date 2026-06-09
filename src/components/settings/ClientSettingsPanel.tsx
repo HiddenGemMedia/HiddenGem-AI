@@ -637,20 +637,16 @@ function MetaTab({ clientId }: { clientId: string }) {
   const [systemToken, setSystemToken]       = useState("");
   const [savingToken, setSavingToken]       = useState(false);
   const [showPassword, setShowPassword]     = useState(false);
-  const [hasPms, setHasPms]               = useState<boolean | null>(null);
-
   const loadAll = useCallback(async () => {
     setStatusLoading(true); setErr(null);
     try {
-      const [sr, ar, pr] = await Promise.all([
+      const [sr, ar] = await Promise.all([
         fetch("/api/v1/meta-ads/status", { headers: { "X-Dashboard-Session": "1" } }),
         fetch(`/api/v1/meta-ads/assign?tenant_id=${clientId}`, { headers: { "X-Dashboard-Session": "1" } }),
-        fetch(`/api/v1/clients/${clientId}/pms`, { headers: { "X-Dashboard-Session": "1" } }),
       ]);
-      const [sj, aj, pj] = await Promise.all([sr.json(), ar.json(), pr.json()]);
+      const [sj, aj] = await Promise.all([sr.json(), ar.json()]);
       if (sr.ok) setStatus(sj.data);
       if (ar.ok) { setAssignment(aj.data.assignment); setSelectedId(aj.data.assignment?.ad_account_id ?? ""); }
-      if (pr.ok) setHasPms(!!(pj.connection?.is_active));
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed to load"); }
     finally { setStatusLoading(false); }
   }, [clientId]);
@@ -853,15 +849,6 @@ function MetaTab({ clientId }: { clientId: string }) {
                       <p className="text-[12px] font-semibold text-slate-700">Meta Conversions API (CAPI)</p>
                       <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Send confirmed bookings from the PMS directly to your Meta Pixel to improve ad attribution and ROAS accuracy.</p>
                     </div>
-                    {hasPms === false ? (
-                      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-2.5">
-                        <span className="text-[15px] mt-0.5">⚠️</span>
-                        <div>
-                          <p className="text-[12px] font-semibold text-amber-800">PMS connection required</p>
-                          <p className="text-[11px] text-amber-700 mt-0.5">A Meta Pixel can only be added once this client has an active PMS connection. Connect a PMS in the PMS tab first.</p>
-                        </div>
-                      </div>
-                    ) : (
                     <div>
                       <label className={lbl}>Pixel ID</label>
                       <div className="flex gap-2">
@@ -892,7 +879,6 @@ function MetaTab({ clientId }: { clientId: string }) {
                         </button>
                       </div>
                     </div>
-                    )}
                     {(assignment.pixel_id || pixelId) && (
                       <div className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-[#f8faff] px-4 py-3 flex items-start gap-3">
                         <span className="text-[16px] mt-0.5">🛡️</span>

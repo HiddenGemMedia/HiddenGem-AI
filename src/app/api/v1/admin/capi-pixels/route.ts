@@ -6,13 +6,14 @@ function isAdmin(req: NextRequest) {
   return secret && req.headers.get("X-Admin-Secret") === secret;
 }
 
-// GET — list all clients with their pixel_id
+// GET — list pixel assignments and PMS-connected tenant IDs
 export async function GET(req: NextRequest) {
   if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const db = getServiceClient();
-  const { data } = await db
-    .from("meta_client_assignments")
-    .select("tenant_id, pixel_id, capi_last_sent_at, ad_account_id")
-    .order("tenant_id");
-  return NextResponse.json({ clients: data ?? [] });
+  const [assignmentsResult, pmsResult] = await Promise.all([
+    db.from("meta_client_assignments").select("tenant_id, pixel_id, capi_last_sent_at, ad_account_id").order("tenant_id"),
+    db.from("pms_connections").select("tenant_id").eq("is_active", true),
+  ]);
+  const pms_tenant_ids = (pmsResult.data ?? []).map(p => p.tenant_id);
+  return NextResponse.json({ clients: assignmentsResult.data ?? [], pms_tenant_ids });
 }

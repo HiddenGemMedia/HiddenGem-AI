@@ -23,7 +23,7 @@ export async function POST(req: NextRequest) {
 
   const { data: connections } = await db
     .from("pms_connections")
-    .select("id, provider, credentials, last_sync_at, sync_status")
+    .select("id, provider, credentials, last_sync_at, sync_status, created_at")
     .eq("tenant_id", tenantId)
     .eq("is_active", true);
 
@@ -31,12 +31,15 @@ export async function POST(req: NextRequest) {
     return ok({ started: false, message: "No active PMS connections" });
   }
 
-  // Skip if a sync started within the last 20 minutes to prevent concurrent runs
+  // Lock if running within the last 20 minutes.
+  // For first-ever syncs (last_sync_at is null), use created_at as the start time
+  // so a stuck first sync doesn't prevent any retry after the window expires.
   const LOCK_WINDOW_MS = 20 * 60 * 1000;
-  const alreadyRunning = connections.some(
-    (c) => c.sync_status === "running" && c.last_sync_at &&
-      Date.now() - new Date(c.last_sync_at).getTime() < LOCK_WINDOW_MS
-  );
+  const alreadyRunning = connections.some((c) => {
+    if (c.sync_status !== "running") return false;
+    const startTime = c.last_sync_at ?? c.created_at;
+    return startTime ? Date.now() - new Date(startTime).getTime() < LOCK_WINDOW_MS : false;
+  });
   if (alreadyRunning) {
     return ok({ started: false, message: "Sync already in progress" });
   }
