@@ -1,4 +1,4 @@
-import { OTA_PLATFORM_FILTER } from "@/lib/meta/direct-booking-platforms";
+import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
@@ -54,7 +54,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         .is("capi_sent_at", null)
         .not("total_revenue", "is", null)
         .gt("total_revenue", 0)
-        .not("platform", "in", OTA_PLATFORM_FILTER)
+        .or(DIRECT_BOOKING_OR_FILTER)
         .order("check_in", { ascending: false });
       if (includedPropertyIds) q = q.in("property_id", includedPropertyIds);
       return q;
@@ -70,7 +70,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
           .is("capi_sent_at", null)
           .not("total_revenue", "is", null)
           .gt("total_revenue", 0)
-          .not("platform", "in", OTA_PLATFORM_FILTER);
+          .or(DIRECT_BOOKING_OR_FILTER);
         if (includedPropertyIds) q = q.in("property_id", includedPropertyIds);
         return q;
       })(),

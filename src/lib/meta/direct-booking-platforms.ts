@@ -28,5 +28,13 @@ export const OTA_PLATFORMS = [
 
 /**
  * Supabase .not("platform", "in", ...) filter string for all known OTAs.
+ * @deprecated Use DIRECT_BOOKING_OR_FILTER with .or() instead — .not("in") drops NULL rows.
  */
 export const OTA_PLATFORM_FILTER = `(${OTA_PLATFORMS.join(",")})`;
+
+/**
+ * Supabase .or() filter that keeps direct bookings (platform IS NULL or not an OTA).
+ * NULL platform = no channel set = direct booking.
+ * Use as: query.or(DIRECT_BOOKING_OR_FILTER)
+ */
+export const DIRECT_BOOKING_OR_FILTER = `platform.is.null,not.platform.in.${OTA_PLATFORM_FILTER}`;
