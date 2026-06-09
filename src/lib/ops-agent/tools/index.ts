@@ -8,7 +8,7 @@ import { teamWorkloadTool, executeTeamWorkload } from "./team-workload";
 import { clientHealthTool, executeClientHealth } from "./client-health";
 import { checkWebsiteTool, executeCheckWebsite, checkDomainTool, executeCheckDomain, checkVendorStatusTool, executeCheckVendorStatus } from "./monitoring";
 import { triageTicketTool, executeTriageTicket } from "./triage";
-import { checkEmailDeliveryTool, executeCheckEmailDelivery, asanaTaskTool, executeAsanaTask } from "./integrations";
+import { checkEmailDeliveryTool, executeCheckEmailDelivery, asanaTaskTool, executeAsanaTask, meetingActionsTool, executeMeetingActions } from "./integrations";
 
 export const OPS_TOOLS = [
   manageTasksTool,
@@ -20,6 +20,7 @@ export const OPS_TOOLS = [
   checkVendorStatusTool,
   checkEmailDeliveryTool,
   asanaTaskTool,
+  meetingActionsTool,
   listCalendarEventsTool,
   createCalendarEventTool,
   sendEmailTool,
@@ -40,6 +41,7 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "check_vendor_status":    return executeCheckVendorStatus(input);
     case "check_email_delivery":   return executeCheckEmailDelivery(input);
     case "asana_task":             return executeAsanaTask(input);
+    case "meeting_actions":        return executeMeetingActions(input);
     case "list_calendar_events":   return executeListCalendarEvents(input);
     case "create_calendar_event":  return executeCreateCalendarEvent(input);
     case "send_email":             return executeSendEmail(input);
