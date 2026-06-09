@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { PanelLeft, PanelRight, Gem } from "lucide-react";
+import { PanelLeft, PanelRight, Gem, Volume2, VolumeX } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ConversationSidebar from "./ConversationSidebar";
 import ConversationHistory from "./ConversationHistory";
@@ -16,6 +16,7 @@ import PricingToolView from "@/components/pricing/PricingToolView";
 import CampaignsDashboardView from "@/components/campaigns/CampaignsDashboardView";
 import PMSDashboardView from "@/components/pms/PMSDashboardView";
 import LoginModal from "@/components/auth/LoginModal";
+import VoiceOutput from "@/components/agents/VoiceOutput";
 
 export type Client = {
   id: string;
@@ -99,6 +100,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
   const [hasPricingData, setHasPricingData] = useState(false);
   const [hasPms, setHasPms] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
+  const [lastAssistantMessage, setLastAssistantMessage] = useState<string | null>(null);
 
   const refreshClients = useCallback(() => {
     fetch("/api/v1/clients", { headers: { "X-Dashboard-Session": "1" } })
@@ -369,6 +372,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           }
         }
 
+        setLastAssistantMessage(fullContent);
         setMessages((prev) => [
           ...prev,
           {
@@ -511,6 +515,23 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             <span className="truncate font-medium text-slate-900">{headerTitle}</span>
           </nav>
 
+          {/* Voice output toggle */}
+          {activeView === "chat" && (
+            <button
+              onClick={() => setVoiceOutputEnabled((v) => !v)}
+              className={cn(
+                "flex-shrink-0 rounded-xl border p-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
+                voiceOutputEnabled
+                  ? "border-[var(--brand)] bg-[rgba(47,102,229,0.08)] text-[var(--brand)]"
+                  : "border-transparent text-slate-500 hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)]"
+              )}
+              aria-label={voiceOutputEnabled ? "Disable voice output" : "Enable voice output"}
+              title={voiceOutputEnabled ? "Voice output on" : "Voice output off"}
+            >
+              {voiceOutputEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            </button>
+          )}
+
           {/* Toggle right history panel */}
           <button
             onClick={() => setHistoryOpen((v) => !v)}
@@ -583,6 +604,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             />
           </div>
         ) : null}
+        <VoiceOutput text={lastAssistantMessage} enabled={voiceOutputEnabled} />
       </div>
 
       {/* Mobile overlay backdrop — right */}

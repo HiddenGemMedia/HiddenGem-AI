@@ -5,6 +5,7 @@ import { Mic, MicOff, Loader2 } from "lucide-react";
 type Props = {
   onTranscript: (text: string) => void;
   disabled?: boolean;
+  compact?: boolean;
 };
 
 type SpeechRecognitionInstance = {
@@ -40,7 +41,7 @@ declare global {
   }
 }
 
-export default function VoiceInput({ onTranscript, disabled }: Props) {
+export default function VoiceInput({ onTranscript, disabled, compact }: Props) {
   const [state, setState] = useState<"idle" | "listening" | "processing">("idle");
   const [interimText, setInterimText] = useState("");
   const recogRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -89,7 +90,7 @@ export default function VoiceInput({ onTranscript, disabled }: Props) {
 
   return (
     <div className="flex items-center gap-2">
-      {interimText && (
+      {interimText && !compact && (
         <span className="text-xs text-[var(--muted)] italic truncate max-w-48">{interimText}</span>
       )}
       <button

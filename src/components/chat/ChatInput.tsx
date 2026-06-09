@@ -9,6 +9,7 @@ import {
 } from "react";
 import { ArrowUp, Plus, X, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
+import VoiceInput from "@/components/agents/VoiceInput";
 
 export type AttachedFile = {
   file: File;
@@ -161,6 +162,8 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
             disabled && "cursor-not-allowed"
           )}
         />
+
+        <VoiceInput onTranscript={(text) => onSend(text, [])} disabled={disabled} compact />
 
         <button
           onClick={handleSend}
