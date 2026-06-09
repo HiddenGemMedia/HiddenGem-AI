@@ -13,6 +13,7 @@ type Message = { id: string; role: "user" | "assistant"; content: string };
 type Props = {
   onClose: () => void;
   initialPrompt?: string;
+  onTasksChanged?: () => void;
 };
 
 const SUGGESTED = [
@@ -24,7 +25,7 @@ const SUGGESTED = [
   "Create a campaign launch checklist",
 ];
 
-export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
+export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }: Props) {
   const [messages,      setMessages]      = useState<Message[]>([]);
   const [input,         setInput]         = useState("");
   const [streaming,     setStreaming]      = useState<string | null>(null);
@@ -80,6 +81,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
       const decoder = new TextDecoder();
       let full = "";
       let buf  = "";
+      let tasksTouched = false;
 
       while (true) {
         const { done, value } = await reader.read();
@@ -92,7 +94,10 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
           try {
             const evt = JSON.parse(line.slice(6));
             if (evt.type === "delta")      { full += evt.content; setStreaming(full); }
-            if (evt.type === "tool_start") setActiveTool(evt.tool ?? null);
+            if (evt.type === "tool_start") {
+              setActiveTool(evt.tool ?? null);
+              if (evt.tool === "manage_tasks") tasksTouched = true;
+            }
             if (evt.type === "tool_end")   setActiveTool(null);
             if (evt.type === "done" && evt.session_id) setSessionId(evt.session_id);
           } catch { continue; }
@@ -101,6 +106,9 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
 
       setLastResponse(full);
       setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", content: full }]);
+
+      // If Aria created/updated/deleted tasks, refresh the feed behind the panel.
+      if (tasksTouched) onTasksChanged?.();
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Something went wrong";
       setMessages((prev) => [...prev, { id: `e-${Date.now()}`, role: "assistant", content: `⚠️ ${msg}` }]);
@@ -109,7 +117,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
       setActiveTool(null);
       setIsLoading(false);
     }
-  }, [isLoading, sessionId]);
+  }, [isLoading, sessionId, onTasksChanged]);
 
   // Auto-send initialPrompt on mount
   useEffect(() => {

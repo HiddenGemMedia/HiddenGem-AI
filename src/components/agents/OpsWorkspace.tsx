@@ -2,13 +2,13 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Plus, LayoutGrid, List, Sparkles, Search, X, Gem,
+  Plus, LayoutGrid, Rows3, Sparkles, Search, X, Gem,
   Menu, AlertTriangle, Clock, CheckCircle2, Activity, Flame,
-  CalendarCheck, Mail, ListChecks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import OpsTaskBoard from "./OpsTaskBoard";
-import OpsTaskList from "./OpsTaskList";
+import OpsTaskFeed from "./OpsTaskFeed";
+import OpsComposer from "./OpsComposer";
 import OpsNewTaskModal from "./OpsNewTaskModal";
 import OpsTaskDetail from "./OpsTaskDetail";
 import OpsAriaPanel from "./OpsAriaPanel";
@@ -29,7 +29,7 @@ export type OpsTask = {
   updated_at: string;
 };
 
-type View   = "board" | "list";
+type View   = "feed" | "board";
 type Filter = "all" | "today" | "overdue" | "priority";
 
 type Props = {
@@ -58,21 +58,12 @@ const FILTERS: { key: Filter; label: string; icon: React.ElementType }[] = [
   { key: "priority", label: "High Priority", icon: Flame },
 ];
 
-const QUICK_PROMPTS: { label: string; prompt: string; icon: React.ElementType }[] = [
-  { label: "Daily Brief",        icon: CalendarCheck, prompt: "Give me a daily briefing — what's overdue, what's due today, and what's most urgent?" },
-  { label: "Plan My Week",       icon: ListChecks,    prompt: "Help me plan and prioritize this week's tasks." },
-  { label: "Draft Status Email", icon: Mail,          prompt: "Help me draft a status update email for a client." },
-  { label: "Campaign Checklist", icon: CheckCircle2,  prompt: "Create a campaign launch checklist as tasks." },
-  { label: "Check Calendar",     icon: CalendarCheck, prompt: "What do I have coming up on my Google Calendar this week?" },
-  { label: "Search Gmail",       icon: Mail,          prompt: "Search my Gmail for any urgent emails I may have missed." },
-];
-
 // ─── Component ───────────────────────────────────────────────────────────────
 
 export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) {
   const [tasks,        setTasks]        = useState<OpsTask[]>([]);
   const [loading,      setLoading]      = useState(true);
-  const [view,         setView]         = useState<View>("board");
+  const [view,         setView]         = useState<View>("feed");
   const [filter,       setFilter]       = useState<Filter>("all");
   const [search,       setSearch]       = useState("");
   const [selectedTask, setSelectedTask] = useState<OpsTask | null>(null);
@@ -163,6 +154,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
   }
 
   const openCount = filteredTasks.filter((t) => t.status !== "done").length;
+  const filterLabel = FILTERS.find((f) => f.key === filter)?.label ?? "All Tasks";
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -174,7 +166,6 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
         className="flex flex-shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[rgba(255,255,255,0.68)] px-3 backdrop-blur-xl sm:px-4"
         style={{ minHeight: "3.5rem", paddingTop: "max(0px, env(safe-area-inset-top))" }}
       >
-        {/* Mobile sidebar toggle */}
         <button
           className="flex-shrink-0 rounded-xl p-2.5 text-slate-500 transition-colors hover:bg-white/70 hover:text-[var(--brand)] lg:hidden"
           onClick={() => setSidebarOpen((v) => !v)}
@@ -193,16 +184,16 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
               Operations Hub
             </span>
             <span className="mt-1 truncate text-[12px] font-medium text-slate-500">
-              Tasks &amp; workflows, powered by Aria
+              Your AI ops manager
             </span>
           </div>
         </div>
 
-        <div className="hidden lg:block ml-1 h-5 w-px bg-[var(--border)]" />
+        <div className="ml-1 hidden h-5 w-px bg-[var(--border)] lg:block" />
 
         {/* View switcher */}
         <div className="hidden items-center gap-1 rounded-xl border border-[var(--border)] bg-white/70 p-1 sm:flex">
-          {(["board", "list"] as View[]).map((v) => (
+          {([["feed", Rows3, "Feed"], ["board", LayoutGrid, "Board"]] as const).map(([v, Icon, label]) => (
             <button
               key={v}
               onClick={() => setView(v)}
@@ -213,8 +204,8 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
                   : "text-slate-500 hover:text-slate-700"
               )}
             >
-              {v === "board" ? <LayoutGrid size={12} /> : <List size={12} />}
-              {v === "board" ? "Board" : "List"}
+              <Icon size={12} />
+              {label}
             </button>
           ))}
         </div>
@@ -223,10 +214,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
         <div className="relative ml-auto w-40 sm:w-56">
           <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           {search && (
-            <button
-              onClick={() => setSearch("")}
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600"
-            >
+            <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
               <X size={12} />
             </button>
           )}
@@ -239,7 +227,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
           />
         </div>
 
-        {/* CTA buttons */}
+        {/* CTAs */}
         <button
           onClick={() => openAria()}
           className="hidden items-center gap-1.5 rounded-xl border border-[rgba(47,102,229,0.16)] bg-white px-3 py-2 text-[13px] font-semibold text-slate-600 transition-all hover:border-[rgba(47,102,229,0.4)] hover:text-[var(--brand)] sm:flex"
@@ -249,7 +237,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
         </button>
         <button
           onClick={() => setNewTaskOpen(true)}
-          className="flex flex-shrink-0 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-3 py-2 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
+          className="flex flex-shrink-0 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-3 py-2 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95"
         >
           <Plus size={14} strokeWidth={2.5} />
           <span className="hidden sm:inline">New Task</span>
@@ -274,26 +262,22 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
             "fixed z-40 flex w-[248px] flex-col overflow-y-auto border-r border-[var(--border)] bg-white transition-transform duration-200 lg:relative lg:z-0 lg:translate-x-0",
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           )}
-          style={{ top: "3.5rem", bottom: 0, height: "auto" }}
+          style={{ top: "3.5rem", bottom: 0 }}
         >
-          {/* Stats grid */}
+          {/* Stats */}
           <div className="px-3 pt-4">
-            <p className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">
-              Overview
-            </p>
+            <p className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">Overview</p>
             <div className="grid grid-cols-2 gap-2">
-              <StatTile label="Active"     value={stats.active}  icon={Activity}      tone="brand" />
-              <StatTile label="Due Today"  value={stats.today}   icon={Clock}         tone="orange" />
-              <StatTile label="Overdue"    value={stats.overdue} icon={AlertTriangle} tone="red" />
-              <StatTile label="Completed"  value={stats.done}    icon={CheckCircle2}  tone="green" />
+              <StatTile label="Active"    value={stats.active}  icon={Activity}      tone="brand" />
+              <StatTile label="Due Today" value={stats.today}   icon={Clock}         tone="orange" />
+              <StatTile label="Overdue"   value={stats.overdue} icon={AlertTriangle} tone="red" />
+              <StatTile label="Completed" value={stats.done}    icon={CheckCircle2}  tone="green" />
             </div>
           </div>
 
           {/* Filters */}
           <nav className="px-2 pt-5" aria-label="Task filters">
-            <p className="mb-2 px-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">
-              Views
-            </p>
+            <p className="mb-2 px-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">Views</p>
             <div className="space-y-1">
               {FILTERS.map(({ key, label, icon: Icon }) => {
                 const isActive = filter === key;
@@ -334,28 +318,6 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
             </div>
           </nav>
 
-          {/* Quick actions */}
-          <nav className="px-2 pt-5" aria-label="Aria quick actions">
-            <p className="mb-2 flex items-center gap-1.5 px-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">
-              <Sparkles size={11} className="text-[var(--brand)]" />
-              Ask Aria
-            </p>
-            <div className="space-y-0.5">
-              {QUICK_PROMPTS.map(({ label, prompt, icon: Icon }) => (
-                <button
-                  key={label}
-                  onClick={() => openAria(prompt)}
-                  className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800"
-                >
-                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
-                    <Icon size={13} strokeWidth={1.75} className="text-current" />
-                  </div>
-                  <span className="text-[12.5px] font-medium">{label}</span>
-                </button>
-              ))}
-            </div>
-          </nav>
-
           <div className="flex-1" />
 
           {/* Google connection */}
@@ -382,65 +344,54 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
 
         {/* ── Main Content ──────────────────────────────────────────────────── */}
         <main className="flex flex-1 flex-col overflow-hidden bg-transparent">
-          {/* Context bar */}
-          <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[rgba(255,255,255,0.5)] px-4 py-2.5 backdrop-blur-sm">
-            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">
-              {FILTERS.find((f) => f.key === filter)?.label ?? "All Tasks"}
-            </h2>
-            <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
-              {search ? `${filteredTasks.length} found` : `${openCount} open`}
-            </span>
-
-            <div className="ml-auto flex items-center gap-2">
-              {/* Mobile view toggle */}
-              <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-white p-1 sm:hidden">
-                {(["board", "list"] as View[]).map((v) => (
-                  <button
-                    key={v}
-                    onClick={() => setView(v)}
-                    className={cn(
-                      "rounded-lg p-1.5 transition",
-                      view === v ? "bg-[#2f66e5] text-white" : "text-slate-400"
-                    )}
-                  >
-                    {v === "board" ? <LayoutGrid size={13} /> : <List size={13} />}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
           {loading ? (
             <div className="flex flex-1 items-center justify-center">
               <div className="h-7 w-7 animate-spin rounded-full border-[2.5px] border-[var(--brand)] border-t-transparent" />
             </div>
-          ) : view === "board" ? (
-            <OpsTaskBoard
-              tasks={filteredTasks}
-              onSelect={setSelectedTask}
-              onStatusChange={(id, status) => updateTask(id, { status })}
-              onNewTask={() => setNewTaskOpen(true)}
-            />
+          ) : view === "feed" ? (
+            <div className="flex-1 overflow-y-auto">
+              <div className="mx-auto w-full max-w-[760px] px-4 py-5 sm:px-6 sm:py-7">
+                {/* Hero composer */}
+                <OpsComposer onAsk={openAria} onNewTask={() => setNewTaskOpen(true)} />
+
+                {/* Feed header */}
+                <div className="mb-3 mt-7 flex items-center gap-2 px-1">
+                  <h2 className="text-[13px] font-bold uppercase tracking-[0.1em] text-slate-700">{filterLabel}</h2>
+                  <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
+                    {search ? `${filteredTasks.length} found` : `${openCount} open`}
+                  </span>
+                </div>
+
+                {/* Feed */}
+                {filteredTasks.length === 0 ? (
+                  <EmptyFeed onNewTask={() => setNewTaskOpen(true)} filtered={filter !== "all" || !!search} />
+                ) : (
+                  <OpsTaskFeed
+                    tasks={filteredTasks}
+                    onSelect={setSelectedTask}
+                    onStatusChange={(id, status) => updateTask(id, { status })}
+                  />
+                )}
+              </div>
+            </div>
           ) : (
-            <OpsTaskList
-              tasks={filteredTasks}
-              onSelect={setSelectedTask}
-              onStatusChange={(id, status) => updateTask(id, { status })}
-              onNewTask={() => setNewTaskOpen(true)}
-            />
+            <>
+              <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[rgba(255,255,255,0.5)] px-4 py-2.5 backdrop-blur-sm">
+                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">{filterLabel}</h2>
+                <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
+                  {search ? `${filteredTasks.length} found` : `${openCount} open`}
+                </span>
+              </div>
+              <OpsTaskBoard
+                tasks={filteredTasks}
+                onSelect={setSelectedTask}
+                onStatusChange={(id, status) => updateTask(id, { status })}
+                onNewTask={() => setNewTaskOpen(true)}
+              />
+            </>
           )}
         </main>
       </div>
-
-      {/* Floating Aria button (mobile) */}
-      <button
-        onClick={() => openAria()}
-        className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] px-4 py-3 text-[13px] font-semibold text-white shadow-[0_12px_32px_rgba(47,102,229,0.4)] transition-transform active:scale-95 sm:hidden"
-        aria-label="Ask Aria"
-      >
-        <Sparkles size={16} />
-        Aria
-      </button>
 
       {/* ── Drawers / Modals ──────────────────────────────────────────────── */}
 
@@ -457,6 +408,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
         <OpsAriaPanel
           key={ariaPrompt ?? "aria"}
           onClose={() => { setAriaOpen(false); setAriaPrompt(undefined); }}
+          onTasksChanged={fetchTasks}
           initialPrompt={ariaPrompt}
         />
       )}
@@ -466,6 +418,33 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
           onClose={() => setNewTaskOpen(false)}
           onCreate={async (data) => { await createTask(data); setNewTaskOpen(false); }}
         />
+      )}
+    </div>
+  );
+}
+
+// ─── Empty Feed ───────────────────────────────────────────────────────────────
+
+function EmptyFeed({ onNewTask, filtered }: { onNewTask: () => void; filtered: boolean }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-[22px] border border-dashed border-[var(--border)] bg-white/40 py-14 text-center">
+      <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-white shadow-[0_8px_22px_rgba(15,23,42,0.04)]">
+        <CheckCircle2 size={22} className="text-slate-300" strokeWidth={1.5} />
+      </div>
+      <p className="mt-3.5 text-[14.5px] font-semibold tracking-[-0.01em] text-slate-700">
+        {filtered ? "No tasks match this view" : "No tasks yet"}
+      </p>
+      <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-slate-500">
+        {filtered ? "Try a different filter or clear your search." : "Ask Aria above to plan your work, or add a task manually."}
+      </p>
+      {!filtered && (
+        <button
+          onClick={onNewTask}
+          className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95"
+        >
+          <Plus size={14} strokeWidth={2.5} />
+          New Task
+        </button>
       )}
     </div>
   );
@@ -491,7 +470,7 @@ function StatTile({
   return (
     <div className="rounded-2xl border border-[var(--border)] bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.03)]">
       <div className="flex items-center justify-between">
-        <span className={cn("text-[24px] font-bold leading-none tabular-nums tracking-[-0.03em]", value === 0 && "text-slate-300", value !== 0 && TONES.num)}>
+        <span className={cn("text-[24px] font-bold leading-none tabular-nums tracking-[-0.03em]", value === 0 ? "text-slate-300" : TONES.num)}>
           {value}
         </span>
         <span className={cn("flex h-6 w-6 items-center justify-center rounded-lg", TONES.chip)}>
