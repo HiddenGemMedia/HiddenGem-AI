@@ -24,6 +24,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "HiddenGem AI",
   description: "Intelligent client assistant platform",
+  robots: { index: false, follow: false, nocache: true, googleBot: { index: false, follow: false } },
   icons: {
     icon: [
       { url: "/favicon.svg", type: "image/svg+xml" },
