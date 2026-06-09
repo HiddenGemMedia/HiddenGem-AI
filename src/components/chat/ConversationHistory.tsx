@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo } from "react";
-import { Plus } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { Conversation } from "./ChatInterface";
 
@@ -10,6 +10,7 @@ type Props = {
   selectedId: string | null;
   onSelect: (id: string) => void;
   onNew: () => void;
+  onDelete: (id: string) => void;
 };
 
 function groupConversations(convos: Conversation[]) {
@@ -63,6 +64,7 @@ export default function ConversationHistory({
   selectedId,
   onSelect,
   onNew,
+  onDelete,
 }: Props) {
   const groups = useMemo(() => groupConversations(conversations), [conversations]);
 
@@ -107,30 +109,36 @@ export default function ConversationHistory({
                 {items.map((convo) => {
                   const isActive = selectedId === convo.id;
                   return (
-                    <button
+                    <div
                       key={convo.id}
-                      onClick={() => onSelect(convo.id)}
-                      aria-current={isActive ? "true" : undefined}
                       className={cn(
-                        "flex w-full flex-col rounded-xl border px-3 py-2.5 text-left transition-colors",
-                        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-white",
+                        "group relative flex items-center rounded-xl border transition-colors",
                         isActive
                           ? "border-[rgba(47,102,229,0.18)] bg-[linear-gradient(145deg,rgba(47,102,229,0.12)_0%,rgba(191,90,242,0.08)_100%)] shadow-[0_12px_24px_rgba(47,102,229,0.08)]"
                           : "border-transparent hover:border-[var(--border)] hover:bg-white/60"
                       )}
                     >
-                      <p
-                        className={cn(
-                          "truncate text-[12.5px] leading-snug",
-                          isActive ? "text-black" : "text-black hover:text-black"
-                        )}
+                      <button
+                        onClick={() => onSelect(convo.id)}
+                        aria-current={isActive ? "true" : undefined}
+                        className="flex min-w-0 flex-1 flex-col px-3 py-2.5 pr-9 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded-xl"
                       >
-                        {convo.title}
-                      </p>
-                      <p className="mt-0.5 text-[12px] text-slate-500">
-                        {formatTime(convo.updated_at)}
-                      </p>
-                    </button>
+                        <p className="truncate text-[12.5px] leading-snug text-black">
+                          {convo.title}
+                        </p>
+                        <p className="mt-0.5 text-[12px] text-slate-500">
+                          {formatTime(convo.updated_at)}
+                        </p>
+                      </button>
+                      <button
+                        onClick={() => onDelete(convo.id)}
+                        aria-label={`Delete conversation: ${convo.title}`}
+                        title="Delete conversation"
+                        className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 opacity-0 transition-all hover:bg-red-50 hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200 group-hover:opacity-100"
+                      >
+                        <Trash2 size={13} strokeWidth={2} />
+                      </button>
+                    </div>
                   );
                 })}
               </div>

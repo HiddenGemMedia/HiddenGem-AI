@@ -229,6 +229,42 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     setActiveTool(null);
   }, []);
 
+  const handleDeleteConversation = useCallback(
+    async (conversationId: string) => {
+      if (!selectedClient) return;
+      if (!confirm("Delete this conversation? This can't be undone.")) return;
+
+      // Optimistically remove from the list
+      setConversations((prev) => prev.filter((c) => c.id !== conversationId));
+      // If the open conversation was deleted, reset to a fresh chat
+      if (selectedConversationId === conversationId) {
+        setSelectedConversationId(null);
+        setMessages([]);
+        setStreamingMessage(null);
+        setActiveTool(null);
+      }
+
+      try {
+        const res = await fetch(
+          `/api/v1/conversations/${conversationId}?tenant_id=${selectedClient.id}`,
+          { method: "DELETE", headers: { "X-Dashboard-Session": "1" } }
+        );
+        if (!res.ok) throw new Error("delete failed");
+      } catch {
+        // Roll back by refetching the list
+        const convUrl = userId
+          ? `/api/v1/clients/${selectedClient.id}/conversations?user_id=${userId}`
+          : `/api/v1/clients/${selectedClient.id}/conversations`;
+        fetch(convUrl, { headers: { "X-Dashboard-Session": "1" } })
+          .then((r) => r.json())
+          .then((j) => setConversations(j.conversations ?? []))
+          .catch(() => {});
+        alert("Couldn't delete the conversation. Please try again.");
+      }
+    },
+    [selectedClient, selectedConversationId, userId]
+  );
+
   const fetchMessages = useCallback(
     async (conversationId: string) => {
       if (!selectedClient) return;
@@ -630,6 +666,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           selectedId={selectedConversationId}
           onSelect={setSelectedConversationId}
           onNew={handleNewConversation}
+          onDelete={handleDeleteConversation}
         />
       </div>
 
