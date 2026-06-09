@@ -35,7 +35,7 @@ type ApiKey = {
   scopes: string[]; rate_limit: number; is_active: boolean;
   last_used_at: string | null; created_at: string; requests_count: number;
 };
-type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null };
+type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null; capi_last_sent_at?: string | null };
 
 type CapiPreview = {
   pending_count: number;
@@ -125,11 +125,17 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
   const [confirmId, setConfirmId] = useState<string | null>(null);
   const [confirmText, setConfirmText] = useState("");
   const [sending, setSending] = useState<string | null>(null);
+  const [lastSentMap, setLastSentMap] = useState<Record<string, string>>({});
 
   useEffect(() => {
-    const map: Record<string, string> = {};
-    tenants.forEach(t => { if (t.pixel_id) map[t.id] = t.pixel_id; });
-    setPixelMap(map);
+    const pMap: Record<string, string> = {};
+    const lMap: Record<string, string> = {};
+    tenants.forEach(t => {
+      if (t.pixel_id) pMap[t.id] = t.pixel_id;
+      if (t.capi_last_sent_at) lMap[t.id] = t.capi_last_sent_at;
+    });
+    setPixelMap(pMap);
+    setLastSentMap(lMap);
   }, [tenants]);
 
   async function savePixel(tenantId: string) {
@@ -170,6 +176,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
     const j = await r.json().catch(() => ({}));
     setSending(null);
     setResults(prev => ({ ...prev, [tenantId]: r.ok ? `✓ ${j.sent ?? 0} events sent to Meta` : `Error: ${j.error}` }));
+    if (r.ok) setLastSentMap(prev => ({ ...prev, [tenantId]: new Date().toISOString() }));
     setExpandedId(null);
     setPreviewData(d => { const n = { ...d }; delete n[tenantId]; return n; });
   }
@@ -216,7 +223,12 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                 <div className="flex flex-col md:grid md:grid-cols-[1fr_220px_auto] md:items-center gap-3">
                   <div className="flex items-center gap-3">
                     <div className={cn("h-2 w-2 rounded-full flex-shrink-0", hasPixel ? "bg-[#30d158]" : "bg-amber-400")} />
-                    <span className="text-[13px] font-semibold text-slate-800">{t.name}</span>
+                    <div>
+                      <span className="text-[13px] font-semibold text-slate-800">{t.name}</span>
+                      <p className="text-[11px] text-slate-400 mt-0.5">
+                        Last sent: {lastSentMap[t.id] ? new Date(lastSentMap[t.id]).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "Never"}
+                      </p>
+                    </div>
                   </div>
                   <input
                     value={pixelMap[t.id] ?? ""}
@@ -356,13 +368,14 @@ export default function ApiAdminView() {
     const capiJson = capiTenantsRes.ok ? await capiTenantsRes.json() : { clients: [], pms_tenant_ids: [] };
     setKeys(keysJson.keys ?? []);
     // Build map keyed by tenant_id (the field the capi-pixels endpoint returns)
-    type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null };
+    type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null; capi_last_sent_at: string | null };
     const capiMap = Object.fromEntries((capiJson.clients ?? []).map((c: CapiClient) => [c.tenant_id, c]));
     const pmsIds = new Set<string>(capiJson.pms_tenant_ids ?? []);
     const allTenants: Tenant[] = (tenantsJson.clients ?? []).map((c: Tenant) => ({
       ...c,
       pixel_id: capiMap[c.id]?.pixel_id ?? null,
       ad_account_id: capiMap[c.id]?.ad_account_id ?? null,
+      capi_last_sent_at: capiMap[c.id]?.capi_last_sent_at ?? null,
     }));
     setTenants(allTenants);
     setCapiTenants(allTenants.filter(t => pmsIds.has(t.id)));
