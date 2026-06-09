@@ -1,6 +1,14 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
+// Routes under /api/v1/ that have their own auth and must NOT require a session.
+// Everything else under /api/v1/ is a dashboard route that requires a valid Supabase session.
+const SELF_AUTHED_PREFIXES = [
+  "/api/v1/public/",   // Bearer API-key auth
+  "/api/v1/cron/",     // CRON_SECRET Bearer auth (called by Netlify scheduler)
+  "/api/v1/webhooks/", // Bearer API-key auth (called by external systems)
+];
+
 export async function middleware(request: NextRequest) {
   let response = NextResponse.next({ request });
 
@@ -23,13 +31,31 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  // Refresh session so tokens don't expire mid-visit
-  await supabase.auth.getUser();
+  // Validates the session and refreshes tokens when needed.
+  // getUser() contacts the Supabase Auth server — safe for auth decisions.
+  const { data: { user } } = await supabase.auth.getUser();
+
+  const { pathname } = request.nextUrl;
+
+  // Enforce session auth on all dashboard API routes
+  if (
+    pathname.startsWith("/api/v1/") &&
+    !SELF_AUTHED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+  ) {
+    if (!user) {
+      return NextResponse.json(
+        { error: "Unauthorized — valid session required" },
+        { status: 401 }
+      );
+    }
+  }
 
   return response;
 }
 
 export const config = {
-  // Exclude auth callback so the middleware's getUser() doesn't interfere with PKCE exchange
-  matcher: ["/((?!_next/static|_next/image|favicon.ico|auth/|.*\\.(?:svg|png|jpg|ico)).*)" ],
+  // Exclude auth routes (PKCE exchange), static assets, and the MCP edge route
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|auth/|api/mcp/|.*\\.(?:svg|png|jpg|ico)).*)",
+  ],
 };
