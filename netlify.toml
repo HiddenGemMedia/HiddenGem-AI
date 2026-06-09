@@ -35,6 +35,13 @@
 [functions."ghl-sync"]
   schedule = "0 */4 * * *"
 
+# Ops Agent scheduled jobs
+[functions."ops-morning-brief"]
+  schedule = "30 8 * * 1-5"
+
+[functions."ops-deadline-check"]
+  schedule = "0 * * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) — override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6
 #                           defaults to claude-opus-4-8 if not set
@@ -45,3 +52,5 @@
 # CRON_SECRET            — random secret; authenticates /api/v1/cron/pms-sync and pms-sync-bg background function
 # URL                    — set automatically by Netlify (deploy URL); used to invoke pms-sync-bg
 # PMS_ENCRYPTION_KEY     — 64-char hex string (32 bytes); encrypts PMS credentials at rest. Generate: openssl rand -hex 32
+# OPS_GOOGLE_REDIRECT_URI — e.g. https://your-site.netlify.app/api/v1/agents/google/callback
+# OPS_MANAGER_EMAIL       — email address to send daily briefs and deadline reminders to

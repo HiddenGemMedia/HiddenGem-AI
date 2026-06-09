@@ -1,0 +1,132 @@
+import Anthropic from "@anthropic-ai/sdk";
+import type { MessageParam } from "@anthropic-ai/sdk/resources";
+import { getOpsDb } from "@/lib/supabase/ops-service";
+import { buildOpsSystemPrompt } from "./persona";
+import { OPS_TOOLS, executeOpsTool } from "./tools";
+
+let _anthropic: Anthropic | null = null;
+function getAnthropic() {
+  if (!_anthropic) _anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  return _anthropic;
+}
+
+const MODEL = process.env.CLAUDE_MODEL ?? "claude-sonnet-4-6";
+const MAX_ITERATIONS = 10;
+
+export type OpsStreamEvent =
+  | { type: "tool_start"; name: string }
+  | { type: "delta"; text: string }
+  | { type: "done"; sessionId: string };
+
+export async function* runOpsAgentStream(
+  userMessage: string,
+  sessionId: string | null
+): AsyncGenerator<OpsStreamEvent> {
+  const db = getOpsDb();
+  const today = new Date().toISOString().split("T")[0];
+
+  // Resolve or create session
+  let sid = sessionId;
+  if (!sid) {
+    const { data: session } = await db
+      .from("ops_sessions")
+      .insert({ title: userMessage.slice(0, 80) })
+      .select("id")
+      .single();
+    sid = session!.id;
+  }
+
+  // Load history
+  const { data: history } = await db
+    .from("ops_messages")
+    .select("role, content")
+    .eq("session_id", sid)
+    .order("created_at", { ascending: true });
+
+  const messages: MessageParam[] = (history ?? []).map((m) => ({
+    role: m.role as "user" | "assistant",
+    content: m.content,
+  }));
+  messages.push({ role: "user", content: userMessage });
+
+  // Persist user message
+  await db.from("ops_messages").insert({ session_id: sid, role: "user", content: userMessage });
+
+  const systemPrompt = await buildOpsSystemPrompt(today);
+  const system = [{ type: "text" as const, text: systemPrompt, cache_control: { type: "ephemeral" as const } }];
+
+  let fullContent = "";
+  let iterations = 0;
+
+  while (iterations < MAX_ITERATIONS) {
+    iterations++;
+
+    const stream = getAnthropic().messages.stream({
+      model: MODEL,
+      max_tokens: 4096,
+      system,
+      tools: OPS_TOOLS,
+      messages,
+    });
+
+    const assistantBlocks: Anthropic.ContentBlock[] = [];
+
+    for await (const event of stream) {
+      if (event.type === "content_block_start" && event.content_block.type === "tool_use") {
+        yield { type: "tool_start", name: event.content_block.name };
+      }
+      if (event.type === "content_block_delta" && event.delta.type === "text_delta") {
+        fullContent += event.delta.text;
+        yield { type: "delta", text: event.delta.text };
+      }
+    }
+
+    const final = await stream.finalMessage();
+    assistantBlocks.push(...(final.content as Anthropic.ContentBlock[]));
+    messages.push({ role: "assistant", content: assistantBlocks as MessageParam["content"] });
+
+    if (final.stop_reason === "end_turn") break;
+
+    if (final.stop_reason === "tool_use") {
+      type ToolBlock = { type: "tool_use"; id: string; name: string; input: unknown };
+      const toolBlocks = (final.content as Array<{ type: string }>).filter(
+        (b): b is ToolBlock => b.type === "tool_use"
+      );
+      if (!toolBlocks.length) break;
+
+      const toolResults: MessageParam = {
+        role: "user",
+        content: await Promise.all(
+          toolBlocks.map(async (block) => {
+            try {
+              const result = await executeOpsTool(block.name, block.input as Record<string, unknown>);
+              return { type: "tool_result" as const, tool_use_id: block.id, content: JSON.stringify(result) };
+            } catch (err) {
+              return {
+                type: "tool_result" as const,
+                tool_use_id: block.id,
+                content: `Error: ${err instanceof Error ? err.message : "Unknown error"}`,
+                is_error: true,
+              };
+            }
+          })
+        ),
+      };
+      messages.push(toolResults);
+      continue;
+    }
+
+    break;
+  }
+
+  // Persist assistant response
+  if (fullContent) {
+    await db.from("ops_messages").insert({ session_id: sid, role: "assistant", content: fullContent });
+    // Update session title if it was just created (first response)
+    if (!sessionId) {
+      await db.from("ops_sessions").update({ updated_at: new Date().toISOString() } as Record<string, unknown>).eq("id", sid);
+    }
+  }
+
+  yield { type: "done", sessionId: sid! };
+}
