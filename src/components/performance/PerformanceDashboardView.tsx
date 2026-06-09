@@ -260,7 +260,10 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     return () => document.removeEventListener("mousedown", handlePointerDown);
   }, []);
 
-  const availableYears = ["All", "2025", "2026"];
+  const availableYears = useMemo(() => {
+    const years = [...new Set(allMetrics.map(m => m.month_year.slice(0, 4)))].sort();
+    return ["All", ...years];
+  }, [allMetrics]);
   const availableMonthMap = useMemo(() => {
     const map = new Set(allMetrics.map(metric => monthLong(metric.month_year)));
     return map;

@@ -21,7 +21,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     month_year: r.month_date?.slice(0, 7) ?? "",
     direct_booking_split: r.direct_booking_split_pct != null ? r.direct_booking_split_pct / 100 : null,
     lead_growth: r.lead_growth_pct,
-    follower_growth: r.follower_growth_pct,
+    follower_growth: r.follower_growth_pct != null ? r.follower_growth_pct / 100 : null,
+    total_view_growth: r.total_view_growth != null ? r.total_view_growth / 100 : null,
   }));
   const lastSyncedAt = rows.reduce((best, r) => {
     if (!r.synced_at) return best;
