@@ -29,10 +29,12 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
+  let apiKeyTenantId: string | null = null;
 
   if (!isDashboard) {
     const auth = await validateApiKey(req);
     if (!auth) return error("UNAUTHORIZED", "Invalid or missing API key");
+    apiKeyTenantId = auth.tenantId; // API key callers are scoped to their own tenant
   }
 
   let body: { tenant_id?: string; ad_account_id?: string; account_name?: string; pixel_id?: string };
@@ -42,7 +44,9 @@ export async function POST(req: NextRequest) {
     return error("BAD_REQUEST", "Invalid JSON");
   }
 
-  if (!body.tenant_id || !body.ad_account_id) {
+  // API key callers: ignore body.tenant_id — always use the key's scoped tenant
+  const tenantId = apiKeyTenantId ?? body.tenant_id;
+  if (!tenantId || !body.ad_account_id) {
     return error("BAD_REQUEST", "tenant_id and ad_account_id required");
   }
 
@@ -52,7 +56,7 @@ export async function POST(req: NextRequest) {
     .from("meta_client_assignments")
     .upsert(
       {
-        tenant_id: body.tenant_id,
+        tenant_id: tenantId,
         ad_account_id: body.ad_account_id,
         account_name: body.account_name ?? null,
         is_active: true,

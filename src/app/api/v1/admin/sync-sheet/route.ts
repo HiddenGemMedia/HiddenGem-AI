@@ -31,7 +31,8 @@ function parseCSVRow(line: string): string[] {
 }
 
 export async function POST(req: NextRequest) {
-  if (req.headers.get("X-Dashboard-Session") !== "1") {
+  function isAuthorized(r: import("next/server").NextRequest) { const s = process.env.ADMIN_SECRET; return r.headers.get("X-Dashboard-Session") === "1" || (!!s && r.headers.get("X-Admin-Secret") === s); }
+  if (!isAuthorized(req)) {
     return error("UNAUTHORIZED", "Dashboard session required");
   }
 

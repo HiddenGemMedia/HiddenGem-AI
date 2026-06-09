@@ -462,12 +462,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>
 
       {/* ── HEADER ── */}
-      <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "0 clamp(16px, 4vw, 36px)", height: 64, display: "flex", alignItems: "center", justifyContent: "space-between", boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
+      <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "8px clamp(16px, 4vw, 36px)", minHeight: 64, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink }}>
           <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 13, fontWeight: 700 }}>✦</div>
           StayMetrics{clientName ? ` · ${clientName}` : ""}
         </div>
-        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+        <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <div onClick={triggerSync}
             style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 99, cursor: "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
             <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
@@ -477,7 +477,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <select
             value={selectedPropertyId}
             onChange={e => setSelectedPropertyId(e.target.value)}
-            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(80px, 35vw, 220px)" }}
+            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 12px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink, maxWidth: "clamp(80px, 40vw, 220px)" }}
           >
             <option value="all">🏡 All Properties ({liveProps.length})</option>
             {liveProps.map(p => <option key={p.id} value={p.id}>🏡 {p.name}</option>)}
@@ -486,7 +486,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <select
             value={windowState}
             onChange={e => setWindowState(e.target.value as "30"|"60"|"90")}
-            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 14px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
+            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 12px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
           >
             <option value="30">Next 30 days</option>
             <option value="60">Next 60 days</option>

@@ -2,13 +2,33 @@ import { NextRequest, NextResponse } from "next/server";
 import { exchangeCode, getLongLivedToken } from "@/lib/meta/oauth";
 import { getServiceClient } from "@/lib/supabase/service";
 import { encryptToken } from "@/lib/crypto/credentials";
+import { cookies } from "next/headers";
 
 export async function GET(req: NextRequest) {
   const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? process.env.URL ?? "";
   const code = req.nextUrl.searchParams.get("code");
+  const state = req.nextUrl.searchParams.get("state");
 
   if (!code) {
     return NextResponse.redirect(`${siteUrl}/?meta_error=missing_code`);
+  }
+
+  // Verify CSRF state nonce — prevents an attacker from replacing the agency token
+  // by crafting a callback URL with a code from their own Facebook account.
+  try {
+    const cookieStore = await cookies();
+    const storedNonce = cookieStore.get("meta_oauth_nonce")?.value;
+    cookieStore.delete("meta_oauth_nonce");
+
+    if (!state || !storedNonce) {
+      return NextResponse.redirect(`${siteUrl}/?meta_error=invalid_state`);
+    }
+    const { nonce } = JSON.parse(Buffer.from(state, "base64url").toString());
+    if (nonce !== storedNonce) {
+      return NextResponse.redirect(`${siteUrl}/?meta_error=invalid_state`);
+    }
+  } catch {
+    return NextResponse.redirect(`${siteUrl}/?meta_error=invalid_state`);
   }
 
   try {

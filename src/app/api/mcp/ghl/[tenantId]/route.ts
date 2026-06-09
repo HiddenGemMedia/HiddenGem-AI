@@ -32,7 +32,7 @@ function forwardMcpHeaders(from: Headers): Record<string, string> {
 export async function POST(req: NextRequest, { params }: { params: Promise<{ tenantId: string }> }) {
   const { tenantId } = await params;
 
-  const internalSecret = process.env.CRON_SECRET ?? process.env.ANTHROPIC_API_KEY;
+  const internalSecret = process.env.CRON_SECRET;
   if (!internalSecret || req.headers.get("authorization") !== `Bearer ${internalSecret}`) {
     return new Response("Unauthorized", { status: 401 });
   }
@@ -94,7 +94,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenantId: string }> }) {
   const { tenantId } = await params;
 
-  const internalSecret = process.env.CRON_SECRET ?? process.env.ANTHROPIC_API_KEY;
+  const internalSecret = process.env.CRON_SECRET;
   if (!internalSecret || req.headers.get("authorization") !== `Bearer ${internalSecret}`) {
     return new Response("Unauthorized", { status: 401 });
   }

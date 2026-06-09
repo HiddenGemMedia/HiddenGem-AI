@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 
 function isAdmin(req: NextRequest) {
-  const secret = process.env.ADMIN_SECRET ?? process.env.CRON_SECRET;
+  const secret = process.env.ADMIN_SECRET;
   return secret && req.headers.get("X-Admin-Secret") === secret;
 }
 

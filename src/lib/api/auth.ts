@@ -20,23 +20,25 @@ async function sha256hex(text: string): Promise<string> {
     .join("");
 }
 
-let _ratelimit: Ratelimit | null = null;
+// One limiter per distinct rate_limit value so keys with different limits
+// each get their own sliding window rather than sharing the first key's window.
+const _ratelimiters = new Map<number, Ratelimit>();
 
 function getRatelimiter(limit: number): Ratelimit | null {
   if (!process.env.UPSTASH_REDIS_REST_URL || !process.env.UPSTASH_REDIS_REST_TOKEN) {
     return null;
   }
-  if (!_ratelimit) {
-    _ratelimit = new Ratelimit({
+  if (!_ratelimiters.has(limit)) {
+    _ratelimiters.set(limit, new Ratelimit({
       redis: new Redis({
         url: process.env.UPSTASH_REDIS_REST_URL,
         token: process.env.UPSTASH_REDIS_REST_TOKEN,
       }),
       limiter: Ratelimit.slidingWindow(limit, "60 s"),
       prefix: "hgm_rl",
-    });
+    }));
   }
-  return _ratelimit;
+  return _ratelimiters.get(limit)!;
 }
 
 export async function validateApiKey(

@@ -5,28 +5,32 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default async function Home({ searchParams }: { searchParams?: Promise<{ auth_error?: string }> }) {
-  let clients: { id: string; name: string; slug: string }[] = [];
-
-  try {
-    const db = getServiceClient();
-    const { data: tenants } = await db
-      .from("tenants")
-      .select("id, name, slug")
-      .eq("is_active", true)
-      .order("name");
-
-    clients = (tenants ?? []).map((t) => ({
-      id: t.id,
-      name: t.name,
-      slug: t.slug,
-    }));
-  } catch {
-    // Supabase not configured yet — render UI without clients
-  }
-
+  // Verify auth before fetching tenant list — unauthenticated users must not
+  // see internal client names and UUIDs embedded in the page HTML.
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
   const isAuthenticated = !!user?.email?.endsWith("@hiddengem.media");
+
+  let clients: { id: string; name: string; slug: string }[] = [];
+
+  if (isAuthenticated) {
+    try {
+      const db = getServiceClient();
+      const { data: tenants } = await db
+        .from("tenants")
+        .select("id, name, slug")
+        .eq("is_active", true)
+        .order("name");
+
+      clients = (tenants ?? []).map((t) => ({
+        id: t.id,
+        name: t.name,
+        slug: t.slug,
+      }));
+    } catch {
+      // Supabase not configured yet — render UI without clients
+    }
+  }
   const userId = isAuthenticated ? (user?.id ?? null) : null;
   const userName = isAuthenticated
     ? ((user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "") as string).split(" ")[0] || null

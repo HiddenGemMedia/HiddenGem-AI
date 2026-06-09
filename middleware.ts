@@ -10,7 +10,10 @@ const SELF_AUTHED_PREFIXES = [
 ];
 
 export async function middleware(request: NextRequest) {
-  let response = NextResponse.next({ request });
+  // Capture any session-refresh cookies Supabase wants to set, so we can apply
+  // them to our final response (built at the end with modified request headers).
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  let pendingCookies: Array<{ name: string; value: string; options: any }> = [];
 
   const supabase = createServerClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -22,16 +25,12 @@ export async function middleware(request: NextRequest) {
         },
         setAll(cookiesToSet) {
           cookiesToSet.forEach(({ name, value }) => request.cookies.set(name, value));
-          response = NextResponse.next({ request });
-          cookiesToSet.forEach(({ name, value, options }) =>
-            response.cookies.set(name, value, options)
-          );
+          pendingCookies = cookiesToSet; // applied to the final response below
         },
       },
     }
   );
 
-  // Validates the session and refreshes tokens when needed.
   // getUser() contacts the Supabase Auth server — safe for auth decisions.
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -48,6 +47,20 @@ export async function middleware(request: NextRequest) {
         { status: 401 }
       );
     }
+  }
+
+  // Strip the client-supplied X-Dashboard-Session header so routes cannot be
+  // fooled by a forged header — only this middleware sets it, after verifying
+  // a valid Supabase session above.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.delete("X-Dashboard-Session");
+  if (user) requestHeaders.set("X-Dashboard-Session", "1");
+
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+
+  // Re-apply any Supabase session-refresh cookies
+  for (const { name, value, options } of pendingCookies) {
+    response.cookies.set(name, value, options);
   }
 
   response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noimageindex");

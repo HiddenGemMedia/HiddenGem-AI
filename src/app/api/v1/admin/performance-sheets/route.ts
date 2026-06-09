@@ -5,7 +5,9 @@ const SHEET_ID = "1VnojM0GKQV7RpAvqmrU3WsEFCkA9bMqU5uOtNu4NZaY";
 const OVERVIEW_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=Overview`;
 
 function isDashboard(req: NextRequest) {
-  return req.headers.get("X-Dashboard-Session") === "1";
+  const adminSecret = process.env.ADMIN_SECRET;
+  return req.headers.get("X-Dashboard-Session") === "1" ||
+    (!!adminSecret && req.headers.get("X-Admin-Secret") === adminSecret);
 }
 
 export async function GET(req: NextRequest) {

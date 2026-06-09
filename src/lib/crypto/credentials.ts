@@ -8,7 +8,12 @@ type Encrypted = { v: 1; iv: string; ct: string };
 
 async function getKey(): Promise<CryptoKey | null> {
   const hex = process.env.PMS_ENCRYPTION_KEY;
-  if (!hex || hex.length !== 64) return null;
+  if (!hex || hex.length !== 64) {
+    if (process.env.NODE_ENV === "production") {
+      console.error("[SECURITY] PMS_ENCRYPTION_KEY is not set — credentials are stored unencrypted. Generate a 64-char hex key and add it to your environment variables immediately.");
+    }
+    return null;
+  }
   const bytes = new Uint8Array(32);
   for (let i = 0; i < 32; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
   return crypto.subtle.importKey("raw", bytes, { name: "AES-GCM" }, false, ["encrypt", "decrypt"]);

@@ -3,6 +3,7 @@ import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getMetaAuthUrl } from "@/lib/meta/oauth";
 import { nanoid } from "nanoid";
+import { cookies } from "next/headers";
 
 export async function GET(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
@@ -17,11 +18,18 @@ export async function GET(req: NextRequest) {
     return error("BAD_REQUEST", "META_APP_ID is not configured. Set it in your Netlify environment variables.");
   }
 
-  // State carries only a CSRF nonce — this is now an agency-level connection,
-  // not tied to any specific tenant.
-  const state = Buffer.from(
-    JSON.stringify({ nonce: nanoid(16) })
-  ).toString("base64url");
+  const nonce = nanoid(16);
+  const state = Buffer.from(JSON.stringify({ nonce })).toString("base64url");
+
+  // Store nonce in an httpOnly cookie so the callback can verify it (CSRF protection)
+  const cookieStore = await cookies();
+  cookieStore.set("meta_oauth_nonce", nonce, {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    maxAge: 600, // 10 minutes
+    path: "/",
+  });
 
   const authUrl = getMetaAuthUrl(state);
   return ok({ auth_url: authUrl });

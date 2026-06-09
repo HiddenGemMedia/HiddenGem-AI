@@ -14,6 +14,21 @@ const VALID_EVENTS: WebhookEventType[] = [
   "analysis.ready",
 ];
 
+function validateWebhookUrl(rawUrl: string): string | null {
+  let url: URL;
+  try { url = new URL(rawUrl); } catch { return "must be a valid URL"; }
+  if (url.protocol !== "https:") return "must use HTTPS";
+  const host = url.hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
+  if (
+    host === "localhost" || host.endsWith(".local") ||
+    /^127\./.test(host) || /^10\./.test(host) ||
+    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
+    /^192\.168\./.test(host) || /^169\.254\./.test(host) ||
+    host === "::1" || host === "0.0.0.0" || host === "0"
+  ) return "must not point to a private or internal address";
+  return null;
+}
+
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey(req);
   if (!auth) return error("UNAUTHORIZED", "Invalid or missing API key");
@@ -48,11 +63,8 @@ export async function POST(req: NextRequest) {
     return error("BAD_REQUEST", `Unknown events: ${invalidEvents.join(", ")}`);
   }
 
-  try {
-    new URL(body.url);
-  } catch {
-    return error("BAD_REQUEST", "Invalid 'url' — must be a valid HTTPS URL");
-  }
+  const urlErr = validateWebhookUrl(body.url);
+  if (urlErr) return error("BAD_REQUEST", `Invalid 'url' — ${urlErr}`);
 
   const secret = body.secret ?? `whsec_${nanoid(32)}`;
   const db = getServiceClient();

@@ -414,9 +414,10 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
 // ── route handler ──────────────────────────────────────────────────────────
 
 export async function POST(req: NextRequest) {
-  const isCron = req.headers.get("authorization") === `Bearer ${process.env.CRON_SECRET}`;
+  const isCron  = req.headers.get("authorization") === `Bearer ${process.env.CRON_SECRET}`;
+  const isAdmin = !!process.env.ADMIN_SECRET && req.headers.get("X-Admin-Secret") === process.env.ADMIN_SECRET;
   const isDash  = req.headers.get("X-Dashboard-Session") === "1";
-  if (!isCron && !isDash) return error("UNAUTHORIZED", "Unauthorized");
+  if (!isCron && !isAdmin && !isDash) return error("UNAUTHORIZED", "Unauthorized");
 
   const db = getServiceClient();
   const { data: tenants } = await db.from("tenants").select("id, name").eq("is_active", true);
