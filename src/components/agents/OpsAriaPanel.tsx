@@ -1,0 +1,252 @@
+"use client";
+
+import { useState, useRef, useEffect, useCallback } from "react";
+import { X, ArrowUp, Volume2, VolumeX, Sparkles } from "lucide-react";
+import ReactMarkdown from "react-markdown";
+import remarkGfm from "remark-gfm";
+import { cn } from "@/lib/utils";
+import VoiceInput from "./VoiceInput";
+import VoiceOutput from "./VoiceOutput";
+
+type Message = { id: string; role: "user" | "assistant"; content: string };
+
+type Props = {
+  onClose: () => void;
+  initialPrompt?: string;
+};
+
+const SUGGESTED = [
+  "What's overdue and needs attention?",
+  "Give me a daily briefing",
+  "Help me prioritize this week",
+  "Draft a client status update email",
+  "What tasks are due today?",
+  "Create a campaign launch checklist",
+];
+
+export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
+  const [messages,      setMessages]      = useState<Message[]>([]);
+  const [input,         setInput]         = useState("");
+  const [streaming,     setStreaming]      = useState<string | null>(null);
+  const [isLoading,     setIsLoading]     = useState(false);
+  const [sessionId,     setSessionId]     = useState<string | null>(null);
+  const [voiceEnabled,  setVoiceEnabled]  = useState(false);
+  const [lastResponse,  setLastResponse]  = useState<string | null>(null);
+  const [activeTool,    setActiveTool]    = useState<string | null>(null);
+  const bottomRef   = useRef<HTMLDivElement>(null);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+  }, [messages, streaming]);
+
+  // Auto-resize textarea
+  useEffect(() => {
+    const ta = textareaRef.current;
+    if (!ta) return;
+    ta.style.height = "auto";
+    ta.style.height = `${Math.min(ta.scrollHeight, 120)}px`;
+  }, [input]);
+
+  const TOOL_LABELS: Record<string, string> = {
+    manage_tasks:          "Managing tasks…",
+    list_calendar_events:  "Checking calendar…",
+    create_calendar_event: "Creating event…",
+    send_email:            "Drafting email…",
+    search_emails:         "Searching inbox…",
+    search_drive:          "Searching Drive…",
+    save_memory:           "Saving to memory…",
+    search_web:            "Searching the web…",
+  };
+
+  const handleSend = useCallback(async (msg: string) => {
+    const text = msg.trim();
+    if (!text || isLoading) return;
+    setInput("");
+    setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", content: text }]);
+    setIsLoading(true);
+    setStreaming("");
+
+    try {
+      const res = await fetch("/api/v1/agents/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+        body: JSON.stringify({ message: text, sessionId }),
+      });
+
+      if (!res.ok || !res.body) throw new Error("Failed to reach Aria");
+
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let full = "";
+      let buf  = "";
+
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buf += decoder.decode(value, { stream: true });
+        const lines = buf.split("\n");
+        buf = lines.pop() ?? "";
+        for (const line of lines) {
+          if (!line.startsWith("data: ")) continue;
+          try {
+            const evt = JSON.parse(line.slice(6));
+            if (evt.type === "delta")      { full += evt.content; setStreaming(full); }
+            if (evt.type === "tool_start") setActiveTool(evt.tool ?? null);
+            if (evt.type === "tool_end")   setActiveTool(null);
+            if (evt.type === "done" && evt.session_id) setSessionId(evt.session_id);
+          } catch { continue; }
+        }
+      }
+
+      setLastResponse(full);
+      setMessages((prev) => [...prev, { id: `a-${Date.now()}`, role: "assistant", content: full }]);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Something went wrong";
+      setMessages((prev) => [...prev, { id: `e-${Date.now()}`, role: "assistant", content: `⚠️ ${msg}` }]);
+    } finally {
+      setStreaming(null);
+      setActiveTool(null);
+      setIsLoading(false);
+    }
+  }, [isLoading, sessionId]);
+
+  // Auto-send initialPrompt on mount
+  useEffect(() => {
+    if (initialPrompt) handleSend(initialPrompt);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  return (
+    <>
+      {/* Backdrop */}
+      <div className="fixed inset-0 z-40" onClick={onClose} />
+
+      {/* Panel */}
+      <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-2xl sm:max-w-[420px]">
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 shadow-sm">
+              <Sparkles size={14} className="text-white" />
+            </div>
+            <div>
+              <p className="text-[13px] font-semibold text-slate-900">Aria</p>
+              <p className="text-[10.5px] text-slate-400">Operations AI</p>
+            </div>
+          </div>
+          <div className="flex items-center gap-1">
+            <button
+              onClick={() => setVoiceEnabled((v) => !v)}
+              className={cn(
+                "rounded-lg p-1.5 transition",
+                voiceEnabled
+                  ? "bg-[rgba(47,102,229,0.08)] text-[var(--brand)]"
+                  : "text-slate-400 hover:bg-slate-100"
+              )}
+              aria-label={voiceEnabled ? "Disable voice" : "Enable voice"}
+            >
+              {voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+            </button>
+            <button
+              onClick={onClose}
+              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100"
+              aria-label="Close"
+            >
+              <X size={16} />
+            </button>
+          </div>
+        </div>
+
+        {/* Messages */}
+        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
+          {messages.length === 0 && streaming === null && (
+            <div className="space-y-4">
+              <p className="text-[13px] leading-relaxed text-slate-500">
+                Hi! I'm <strong className="text-slate-700">Aria</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail & Drive, draft emails, and more.
+              </p>
+              <div className="grid grid-cols-1 gap-2">
+                {SUGGESTED.map((s) => (
+                  <button
+                    key={s}
+                    onClick={() => handleSend(s)}
+                    className="rounded-xl border border-[var(--border)] px-3.5 py-2.5 text-left text-[12.5px] font-medium text-slate-600 transition hover:border-[var(--brand)] hover:bg-[rgba(47,102,229,0.03)] hover:text-[var(--brand)]"
+                  >
+                    {s}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {messages.map((msg) => (
+            <div key={msg.id} className={cn(msg.role === "user" ? "flex justify-end" : "")}>
+              {msg.role === "user" ? (
+                <div className="max-w-[88%] rounded-2xl bg-[var(--brand)] px-3.5 py-2.5 text-[13px] leading-relaxed text-white">
+                  {msg.content}
+                </div>
+              ) : (
+                <div className="prose prose-sm max-w-none text-[13px] text-slate-700 [&_p]:leading-relaxed [&_ul]:mt-1 [&_li]:my-0.5">
+                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                </div>
+              )}
+            </div>
+          ))}
+
+          {/* Streaming */}
+          {streaming !== null && (
+            <div className="prose prose-sm max-w-none text-[13px] text-slate-700">
+              <ReactMarkdown remarkPlugins={[remarkGfm]}>{streaming || " "}</ReactMarkdown>
+            </div>
+          )}
+
+          {/* Tool activity */}
+          {activeTool && (
+            <div className="flex items-center gap-2 text-[12px] text-slate-400">
+              <div className="flex gap-0.5">
+                {[0, 1, 2].map((i) => (
+                  <span
+                    key={i}
+                    className="inline-block h-1.5 w-1.5 animate-bounce rounded-full bg-slate-300"
+                    style={{ animationDelay: `${i * 0.15}s` }}
+                  />
+                ))}
+              </div>
+              {TOOL_LABELS[activeTool] ?? "Working…"}
+            </div>
+          )}
+
+          <div ref={bottomRef} />
+        </div>
+
+        <VoiceOutput text={lastResponse} enabled={voiceEnabled} />
+
+        {/* Input */}
+        <div className="border-t border-[var(--border)] p-3">
+          <div className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-slate-50 px-3 py-2 focus-within:border-[rgba(47,102,229,0.4)] focus-within:bg-white transition-colors">
+            <textarea
+              ref={textareaRef}
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(input); }
+              }}
+              placeholder="Ask Aria anything…"
+              rows={1}
+              disabled={isLoading}
+              className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"
+            />
+            <VoiceInput onTranscript={handleSend} disabled={isLoading} compact />
+            <button
+              onClick={() => handleSend(input)}
+              disabled={!input.trim() || isLoading}
+              className="mb-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-white transition hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed"
+            >
+              <ArrowUp size={13} strokeWidth={2.5} />
+            </button>
+          </div>
+        </div>
+      </aside>
+    </>
+  );
+}
