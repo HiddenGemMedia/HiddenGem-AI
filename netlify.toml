@@ -42,6 +42,9 @@
 [functions."ops-deadline-check"]
   schedule = "0 * * * *"
 
+[functions."ops-scheduled"]
+  schedule = "0 * * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) — override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6
 #                           defaults to claude-opus-4-8 if not set

@@ -16,6 +16,7 @@ type Props = {
   onClose: () => void;
   initialPrompt?: string;
   onTasksChanged?: () => void;
+  onSchedule?: (prompt: string) => void;
 };
 
 const SUGGESTED = [
@@ -27,7 +28,7 @@ const SUGGESTED = [
   "Create a campaign launch checklist",
 ];
 
-export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }: Props) {
+export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, onSchedule }: Props) {
   const [messages,      setMessages]      = useState<Message[]>([]);
   const [input,         setInput]         = useState("");
   const [streaming,     setStreaming]      = useState<string | null>(null);
@@ -69,6 +70,15 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
   const handleSend = useCallback(async (msg: string) => {
     const text = msg.trim();
     if (!text || isLoading) return;
+
+    // /schedule [prompt] — hand off to the Scheduled Tasks creator
+    if (text.toLowerCase().startsWith("/schedule")) {
+      const rest = text.slice("/schedule".length).trim();
+      setInput("");
+      onSchedule?.(rest);
+      return;
+    }
+
     setInput("");
     setMessages((prev) => [...prev, { id: `u-${Date.now()}`, role: "user", content: text }]);
     setIsLoading(true);
@@ -123,7 +133,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
       setActiveTool(null);
       setIsLoading(false);
     }
-  }, [isLoading, sessionId, onTasksChanged]);
+  }, [isLoading, sessionId, onTasksChanged, onSchedule]);
 
   // Auto-send initialPrompt on mount
   useEffect(() => {

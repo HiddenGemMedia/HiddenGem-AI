@@ -2,11 +2,11 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Plus, LayoutGrid, Rows3, Sparkles, Search, X, Gem,
-  Menu, AlertTriangle, Clock, CheckCircle2, Activity, Flame,
+  Plus, Clock, Rows3, Sparkles, Search, X, Gem,
+  Menu, AlertTriangle, CheckCircle2, Activity, Flame,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import OpsTaskBoard from "./OpsTaskBoard";
+import OpsScheduledView from "./OpsScheduledView";
 import OpsTaskFeed from "./OpsTaskFeed";
 import OpsContextRail from "./OpsContextRail";
 import OpsComposer from "./OpsComposer";
@@ -30,7 +30,7 @@ export type OpsTask = {
   updated_at: string;
 };
 
-type View   = "feed" | "board";
+type View   = "feed" | "scheduled";
 type Filter = "all" | "today" | "overdue" | "priority";
 
 type Props = {
@@ -65,6 +65,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
   const [tasks,        setTasks]        = useState<OpsTask[]>([]);
   const [loading,      setLoading]      = useState(true);
   const [view,         setView]         = useState<View>("feed");
+  const [schedulePrompt, setSchedulePrompt] = useState<string | null>(null);
   const [filter,       setFilter]       = useState<Filter>("all");
   const [search,       setSearch]       = useState("");
   const [selectedTask, setSelectedTask] = useState<OpsTask | null>(null);
@@ -194,7 +195,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
 
         {/* View switcher */}
         <div className="hidden items-center gap-1 rounded-xl border border-[var(--border)] bg-white/70 p-1 sm:flex">
-          {([["feed", Rows3, "Feed"], ["board", LayoutGrid, "Board"]] as const).map(([v, Icon, label]) => (
+          {([["feed", Rows3, "Tasks"], ["scheduled", Clock, "Scheduled"]] as const).map(([v, Icon, label]) => (
             <button
               key={v}
               onClick={() => setView(v)}
@@ -383,20 +384,10 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
               </div>
             </div>
           ) : (
-            <>
-              <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[rgba(255,255,255,0.5)] px-4 py-2.5 backdrop-blur-sm">
-                <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">{filterLabel}</h2>
-                <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
-                  {search ? `${filteredTasks.length} found` : `${openCount} open`}
-                </span>
-              </div>
-              <OpsTaskBoard
-                tasks={filteredTasks}
-                onSelect={setSelectedTask}
-                onStatusChange={(id, status) => updateTask(id, { status })}
-                onNewTask={() => setNewTaskOpen(true)}
-              />
-            </>
+            <OpsScheduledView
+              createPrompt={schedulePrompt}
+              onConsumeCreatePrompt={() => setSchedulePrompt(null)}
+            />
           )}
         </main>
       </div>
@@ -417,6 +408,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
           key={ariaPrompt ?? "aria"}
           onClose={() => { setAriaOpen(false); setAriaPrompt(undefined); }}
           onTasksChanged={fetchTasks}
+          onSchedule={(prompt) => { setAriaOpen(false); setAriaPrompt(undefined); setView("scheduled"); setSchedulePrompt(prompt); }}
           initialPrompt={ariaPrompt}
         />
       )}
