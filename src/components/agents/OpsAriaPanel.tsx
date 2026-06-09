@@ -135,18 +135,19 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
               <p className="text-[10.5px] text-slate-400">Operations AI</p>
             </div>
           </div>
-          <div className="flex items-center gap-1">
+          <div className="flex items-center gap-2">
             <button
               onClick={() => setVoiceEnabled((v) => !v)}
               className={cn(
-                "rounded-lg p-1.5 transition",
+                "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-all",
                 voiceEnabled
-                  ? "bg-[rgba(47,102,229,0.08)] text-[var(--brand)]"
-                  : "text-slate-400 hover:bg-slate-100"
+                  ? "bg-[var(--brand)] text-white shadow-sm"
+                  : "border border-[var(--border)] text-slate-500 hover:border-[var(--brand)] hover:text-[var(--brand)]"
               )}
               aria-label={voiceEnabled ? "Disable voice" : "Enable voice"}
             >
-              {voiceEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
+              {voiceEnabled ? <Volume2 size={12} /> : <VolumeX size={12} />}
+              {voiceEnabled ? "Voice on" : "Voice"}
             </button>
             <button
               onClick={onClose}
@@ -236,7 +237,12 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
               disabled={isLoading}
               className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"
             />
-            <VoiceInput onTranscript={handleSend} disabled={isLoading} compact />
+            <VoiceInput
+              onTranscript={handleSend}
+              onVoiceStart={() => setVoiceEnabled(true)}
+              disabled={isLoading}
+              compact
+            />
             <button
               onClick={() => handleSend(input)}
               disabled={!input.trim() || isLoading}

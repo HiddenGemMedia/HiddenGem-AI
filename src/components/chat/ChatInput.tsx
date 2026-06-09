@@ -21,11 +21,12 @@ const MAX_MB = 10;
 
 type Props = {
   onSend: (message: string, attachments: AttachedFile[]) => void;
+  onVoiceStart?: () => void;
   disabled?: boolean;
   placeholder?: string;
 };
 
-export default function ChatInput({ onSend, disabled, placeholder }: Props) {
+export default function ChatInput({ onSend, onVoiceStart, disabled, placeholder }: Props) {
   const [value, setValue] = useState("");
   const [attachments, setAttachments] = useState<AttachedFile[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -163,7 +164,22 @@ export default function ChatInput({ onSend, disabled, placeholder }: Props) {
           )}
         />
 
-        <VoiceInput onTranscript={(text) => onSend(text, [])} disabled={disabled} compact />
+        {/* Compact icon on mobile, pill with label on desktop */}
+        <span className="sm:hidden">
+          <VoiceInput
+            onTranscript={(text) => onSend(text, [])}
+            onVoiceStart={onVoiceStart}
+            disabled={disabled}
+            compact
+          />
+        </span>
+        <span className="hidden sm:block">
+          <VoiceInput
+            onTranscript={(text) => onSend(text, [])}
+            onVoiceStart={onVoiceStart}
+            disabled={disabled}
+          />
+        </span>
 
         <button
           onClick={handleSend}

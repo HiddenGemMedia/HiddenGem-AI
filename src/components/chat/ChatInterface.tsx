@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useRef, useEffect, useCallback } from "react";
-import { PanelLeft, PanelRight, Gem, Volume2, VolumeX } from "lucide-react";
+import { PanelLeft, PanelRight, Gem } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ConversationSidebar from "./ConversationSidebar";
 import ConversationHistory from "./ConversationHistory";
@@ -515,22 +515,6 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             <span className="truncate font-medium text-slate-900">{headerTitle}</span>
           </nav>
 
-          {/* Voice output toggle */}
-          {activeView === "chat" && (
-            <button
-              onClick={() => setVoiceOutputEnabled((v) => !v)}
-              className={cn(
-                "flex-shrink-0 rounded-xl border p-2.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent",
-                voiceOutputEnabled
-                  ? "border-[var(--brand)] bg-[rgba(47,102,229,0.08)] text-[var(--brand)]"
-                  : "border-transparent text-slate-500 hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)]"
-              )}
-              aria-label={voiceOutputEnabled ? "Disable voice output" : "Enable voice output"}
-              title={voiceOutputEnabled ? "Voice output on" : "Voice output off"}
-            >
-              {voiceOutputEnabled ? <Volume2 size={15} /> : <VolumeX size={15} />}
-            </button>
-          )}
 
           {/* Toggle right history panel */}
           <button
@@ -593,8 +577,23 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         {/* Input */}
         {activeView === "chat" ? (
           <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pt-4" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
+            {voiceOutputEnabled && (
+              <div className="mb-2 flex items-center justify-between rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
+                <div className="flex items-center gap-2">
+                  <span className="inline-flex h-2 w-2 rounded-full bg-[var(--brand)] animate-pulse" />
+                  <span className="text-[12px] font-medium text-[var(--brand)]">Voice mode — replies will be read aloud</span>
+                </div>
+                <button
+                  onClick={() => setVoiceOutputEnabled(false)}
+                  className="text-[11px] font-medium text-[rgba(47,102,229,0.6)] hover:text-[var(--brand)] transition-colors"
+                >
+                  Turn off
+                </button>
+              </div>
+            )}
             <ChatInput
               onSend={handleSend}
+              onVoiceStart={() => setVoiceOutputEnabled(true)}
               disabled={isLoading || !selectedClient}
               placeholder={
                 selectedClient

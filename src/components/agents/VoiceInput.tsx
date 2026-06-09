@@ -1,9 +1,11 @@
 "use client";
 import { useState, useRef, useCallback } from "react";
-import { Mic, MicOff, Loader2 } from "lucide-react";
+import { Mic, Square, Loader2 } from "lucide-react";
+import { cn } from "@/lib/utils";
 
 type Props = {
   onTranscript: (text: string) => void;
+  onVoiceStart?: () => void;
   disabled?: boolean;
   compact?: boolean;
 };
@@ -41,12 +43,14 @@ declare global {
   }
 }
 
-export default function VoiceInput({ onTranscript, disabled, compact }: Props) {
+export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compact }: Props) {
   const [state, setState] = useState<"idle" | "listening" | "processing">("idle");
   const [interimText, setInterimText] = useState("");
   const recogRef = useRef<SpeechRecognitionInstance | null>(null);
 
-  const isSupported = typeof window !== "undefined" && !!(window.SpeechRecognition || window.webkitSpeechRecognition);
+  const isSupported =
+    typeof window !== "undefined" &&
+    !!(window.SpeechRecognition || window.webkitSpeechRecognition);
 
   const startListening = useCallback(() => {
     if (!isSupported || state !== "idle") return;
@@ -73,12 +77,13 @@ export default function VoiceInput({ onTranscript, disabled, compact }: Props) {
     };
 
     recog.onerror = () => { setState("idle"); setInterimText(""); };
-    recog.onend = () => { setState((s) => s === "listening" ? "idle" : s); setInterimText(""); };
+    recog.onend   = () => { setState((s) => s === "listening" ? "idle" : s); setInterimText(""); };
 
     recogRef.current = recog;
     recog.start();
     setState("listening");
-  }, [isSupported, state, onTranscript]);
+    onVoiceStart?.();
+  }, [isSupported, state, onTranscript, onVoiceStart]);
 
   const stopListening = useCallback(() => {
     recogRef.current?.stop();
@@ -88,29 +93,66 @@ export default function VoiceInput({ onTranscript, disabled, compact }: Props) {
 
   if (!isSupported) return null;
 
+  const isListening   = state === "listening";
+  const isProcessing  = state === "processing";
+
+  if (compact) {
+    // Compact: icon-only button that fits inside an input bar
+    return (
+      <button
+        type="button"
+        onClick={isListening ? stopListening : startListening}
+        disabled={disabled || isProcessing}
+        aria-label={isListening ? "Stop recording" : "Start voice input"}
+        title={isListening ? "Stop recording" : "Speak to send"}
+        className={cn(
+          "mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
+          isListening
+            ? "animate-pulse bg-red-500 text-white shadow-[0_0_0_4px_rgba(239,68,68,0.2)]"
+            : "bg-slate-100 text-slate-500 hover:bg-[rgba(47,102,229,0.08)] hover:text-[var(--brand)]",
+          (disabled || isProcessing) && "cursor-not-allowed opacity-40"
+        )}
+      >
+        {isProcessing ? (
+          <Loader2 size={14} className="animate-spin" />
+        ) : isListening ? (
+          <Square size={12} fill="currentColor" />
+        ) : (
+          <Mic size={14} />
+        )}
+      </button>
+    );
+  }
+
+  // Full: pill button with label + interim text
   return (
     <div className="flex items-center gap-2">
-      {interimText && !compact && (
-        <span className="text-xs text-[var(--muted)] italic truncate max-w-48">{interimText}</span>
+      {interimText && (
+        <span className="max-w-48 truncate text-xs italic text-slate-400">{interimText}</span>
       )}
       <button
         type="button"
-        onClick={state === "listening" ? stopListening : startListening}
-        disabled={disabled || state === "processing"}
-        title={state === "listening" ? "Stop listening" : "Start voice input"}
-        className={`flex items-center justify-center w-9 h-9 rounded-full transition-all border ${
-          state === "listening"
-            ? "bg-red-50 border-red-200 text-red-500 animate-pulse"
-            : "bg-white border-[var(--border)] text-[var(--muted)] hover:text-[var(--brand)] hover:border-[var(--brand)]"
-        } disabled:opacity-40`}
-      >
-        {state === "processing" ? (
-          <Loader2 size={16} className="animate-spin" />
-        ) : state === "listening" ? (
-          <MicOff size={16} />
-        ) : (
-          <Mic size={16} />
+        onClick={isListening ? stopListening : startListening}
+        disabled={disabled || isProcessing}
+        aria-label={isListening ? "Stop recording" : "Start voice input"}
+        className={cn(
+          "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150",
+          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
+          isListening
+            ? "animate-pulse bg-red-500 text-white shadow-[0_0_0_6px_rgba(239,68,68,0.15)]"
+            : "border border-[var(--border)] bg-white text-slate-600 hover:border-[var(--brand)] hover:text-[var(--brand)]",
+          (disabled || isProcessing) && "cursor-not-allowed opacity-40"
         )}
+      >
+        {isProcessing ? (
+          <Loader2 size={13} className="animate-spin" />
+        ) : isListening ? (
+          <Square size={11} fill="currentColor" />
+        ) : (
+          <Mic size={13} />
+        )}
+        {isProcessing ? "Processing…" : isListening ? "Listening…" : "Speak"}
       </button>
     </div>
   );
