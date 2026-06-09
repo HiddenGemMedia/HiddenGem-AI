@@ -47,7 +47,7 @@ const RESERVATION_FIELDS = [
   "_id status checkInDateLocalized checkOutDateLocalized checkIn checkOut",
   "guestsCount numberOfGuests nightsCount confirmationCode",
   "guest listing listingId money source channel integration",
-  "lastUpdatedAt plannedArrival plannedDeparture notes",
+  "lastUpdatedAt createdAt plannedArrival plannedDeparture notes",
 ].join(" ");
 
 export class GuestyAdapter implements PMSAdapter {
