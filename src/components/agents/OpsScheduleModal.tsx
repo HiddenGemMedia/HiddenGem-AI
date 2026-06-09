@@ -23,10 +23,11 @@ export const SCHEDULE_OPTIONS: { value: Schedule; label: string; hint: string }[
 ];
 
 const EXAMPLES = [
-  "Summarize my unread emails and flag anything urgent",
-  "Give me a daily brief of overdue and due-today tasks",
-  "Compile a weekly KPI report from this week's bookings",
-  "Check the calendar and list tomorrow's meetings",
+  "Give me a daily operations brief",
+  "Scan all clients for lead drops and flag anything concerning",
+  "Summarize team workload and who's overloaded",
+  "Compile a weekly KPI report across clients",
+  "Check that all client websites are online",
 ];
 
 const FIELD = "w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]";
