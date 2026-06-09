@@ -81,3 +81,61 @@ export async function executeCheckDomain(input: Record<string, unknown>) {
     return { domain, error: err instanceof Error ? err.message : "lookup failed" };
   }
 }
+
+// ── Vendor status (public Statuspage / Instatus JSON — free, no key) ──────────
+
+export const checkVendorStatusTool: Tool = {
+  name: "check_vendor_status",
+  description:
+    "Check a vendor's public status page for outages (works for Statuspage.io-backed vendors). Known vendors: gohighlevel, guesty, mailgun, hostfully, twilio, slack, github. Pass a known vendor name or a custom status_url. Returns the current indicator (none/minor/major/critical). If the vendor isn't reachable this way, suggest a web search instead.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      vendor: { type: "string", description: "Known vendor name, e.g. gohighlevel, guesty, mailgun" },
+      status_url: { type: "string", description: "Custom status page base URL, e.g. https://status.example.com" },
+    },
+  },
+};
+
+const VENDOR_STATUS_BASES: Record<string, string> = {
+  gohighlevel: "https://status.gohighlevel.com",
+  highlevel:   "https://status.gohighlevel.com",
+  ghl:         "https://status.gohighlevel.com",
+  guesty:      "https://status.guesty.com",
+  mailgun:     "https://status.mailgun.com",
+  hostfully:   "https://status.hostfully.com",
+  twilio:      "https://status.twilio.com",
+  slack:       "https://status.slack.com",
+  github:      "https://www.githubstatus.com",
+};
+
+export async function executeCheckVendorStatus(input: Record<string, unknown>) {
+  const vendorRaw = String(input.vendor ?? "").trim().toLowerCase();
+  let base = String(input.status_url ?? "").trim().replace(/\/$/, "");
+  if (!base && vendorRaw) base = VENDOR_STATUS_BASES[vendorRaw] ?? "";
+
+  if (!base) {
+    return {
+      known: false,
+      message: `No known status page for "${vendorRaw || "(none)"}". Use search_web for "${vendorRaw || "vendor"} status" instead, or pass a status_url.`,
+    };
+  }
+
+  try {
+    const res = await fetch(`${base}/api/v2/status.json`, {
+      signal: AbortSignal.timeout(12000),
+      headers: { Accept: "application/json" },
+    });
+    if (!res.ok) return { vendor: vendorRaw || base, known: false, error: `Status page returned ${res.status}. Try search_web instead.` };
+    const data = (await res.json()) as { status?: { indicator?: string; description?: string }; page?: { name?: string } };
+    return {
+      vendor: data.page?.name ?? vendorRaw ?? base,
+      indicator: data.status?.indicator ?? "unknown",
+      description: data.status?.description ?? "Unknown",
+      operational: (data.status?.indicator ?? "none") === "none",
+      source: base,
+    };
+  } catch (err) {
+    return { vendor: vendorRaw || base, known: false, error: err instanceof Error ? err.message : "lookup failed. Try search_web." };
+  }
+}

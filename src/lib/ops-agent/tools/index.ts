@@ -6,14 +6,20 @@ import { saveMemoryTool, executeSaveMemory } from "./save-memory";
 import { searchWebTool, executeSearchWeb } from "./search-web";
 import { teamWorkloadTool, executeTeamWorkload } from "./team-workload";
 import { clientHealthTool, executeClientHealth } from "./client-health";
-import { checkWebsiteTool, executeCheckWebsite, checkDomainTool, executeCheckDomain } from "./monitoring";
+import { checkWebsiteTool, executeCheckWebsite, checkDomainTool, executeCheckDomain, checkVendorStatusTool, executeCheckVendorStatus } from "./monitoring";
+import { triageTicketTool, executeTriageTicket } from "./triage";
+import { checkEmailDeliveryTool, executeCheckEmailDelivery, asanaTaskTool, executeAsanaTask } from "./integrations";
 
 export const OPS_TOOLS = [
   manageTasksTool,
   teamWorkloadTool,
   clientHealthTool,
+  triageTicketTool,
   checkWebsiteTool,
   checkDomainTool,
+  checkVendorStatusTool,
+  checkEmailDeliveryTool,
+  asanaTaskTool,
   listCalendarEventsTool,
   createCalendarEventTool,
   sendEmailTool,
@@ -28,8 +34,12 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "manage_tasks":           return executeManageTasks(input);
     case "team_workload":          return executeTeamWorkload();
     case "client_health":          return executeClientHealth(input);
+    case "triage_ticket":          return executeTriageTicket(input);
     case "check_website":          return executeCheckWebsite(input);
     case "check_domain":           return executeCheckDomain(input);
+    case "check_vendor_status":    return executeCheckVendorStatus(input);
+    case "check_email_delivery":   return executeCheckEmailDelivery(input);
+    case "asana_task":             return executeAsanaTask(input);
     case "list_calendar_events":   return executeListCalendarEvents(input);
     case "create_calendar_event":  return executeCreateCalendarEvent(input);
     case "send_email":             return executeSendEmail(input);
