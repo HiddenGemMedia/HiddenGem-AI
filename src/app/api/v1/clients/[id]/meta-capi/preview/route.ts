@@ -102,6 +102,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const now = Math.floor(Date.now() / 1000);
+    const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
     const preview = (bookings ?? []).map((b) => {
       const raw = (b.raw_data ?? {}) as Record<string, unknown>;
@@ -120,6 +121,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
       const eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
 
+      // Stale = outside Meta's 7-day attribution window; will be cleared without sending
+      const isStale =
+        (reservationTs !== null && reservationTs < now - SEVEN_DAYS) ||
+        (reservationTs === null && checkInTs !== null && checkInTs < now - SEVEN_DAYS && checkInTs < now);
+
       const signals: string[] = [];
       if (enrichedEmail) signals.push("email");
       if (enrichedPhone) signals.push("phone");
@@ -133,6 +139,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         revenue:       b.total_revenue,
         status:        b.status,
         event_time:    new Date(eventTime * 1000).toISOString(),
+        will_send:     !isStale,
+        skip_reason:   isStale ? "outside_7_day_window" : null,
         guest: {
           name:          name ?? "Unknown",
           email_found:   !!enrichedEmail,
@@ -147,14 +155,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       };
     });
 
+    const sendable = preview.filter(p => p.will_send);
+    const stale    = preview.filter(p => !p.will_send);
+
     return NextResponse.json({
       pixel_id: assignment.pixel_id,
       last_sent: assignment.capi_last_sent_at,
       pending_count: preview.length,
+      sendable_count: sendable.length,
+      stale_count: stale.length,
       match_summary: {
-        high:   preview.filter(p => p.match_quality === "high").length,
-        medium: preview.filter(p => p.match_quality === "medium").length,
-        none:   preview.filter(p => p.match_quality === "none").length,
+        high:   sendable.filter(p => p.match_quality === "high").length,
+        medium: sendable.filter(p => p.match_quality === "medium").length,
+        none:   sendable.filter(p => p.match_quality === "none").length,
       },
       events: preview,
     });

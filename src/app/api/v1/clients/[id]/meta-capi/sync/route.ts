@@ -126,8 +126,43 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const now = Math.floor(Date.now() / 1000);
+    const SEVEN_DAYS = 7 * 24 * 60 * 60;
 
-    const events = bookings.map((b) => {
+    // Separate bookings into sendable (event within Meta's 7-day window) and stale.
+    // Stale bookings (reservation made more than 7 days ago with no usable timestamp)
+    // cannot be attributed — sending them with a fake timestamp poisons Meta's data.
+    const sendable: typeof bookings = [];
+    const stale: typeof bookings = [];
+
+    for (const b of bookings) {
+      const raw = (b.raw_data ?? {}) as Record<string, unknown>;
+      const { reservationTs } = extractGuestData(raw);
+      const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
+
+      if (reservationTs && reservationTs >= now - SEVEN_DAYS) {
+        sendable.push(b); // booking created within the last 7 days — attributable
+      } else if (!reservationTs && checkInTs && checkInTs >= now - SEVEN_DAYS) {
+        sendable.push(b); // no creation date but check-in is recent — use check-in
+      } else if (!reservationTs && (!checkInTs || checkInTs >= now)) {
+        sendable.push(b); // no dates at all or future check-in — use now, still valid
+      } else {
+        stale.push(b);    // older than 7 days, no valid attribution window
+      }
+    }
+
+    // Mark stale bookings as sent (without sending) so they don't clog the queue
+    if (stale.length > 0) {
+      const staleAt = new Date().toISOString();
+      for (let i = 0; i < stale.length; i += 500) {
+        await db.from("pms_bookings").update({ capi_sent_at: staleAt }).in("id", stale.slice(i, i + 500).map(b => b.id));
+      }
+    }
+
+    if (!sendable.length) {
+      return NextResponse.json({ sent: 0, skipped: stale.length, message: `No attributable bookings — ${stale.length} older than 7 days were cleared from the queue` });
+    }
+
+    const events = sendable.map((b) => {
       const raw = (b.raw_data ?? {}) as Record<string, unknown>;
       const { email, phone, name, reservationTs } = extractGuestData(raw);
       const propertyName = (b.property as { name?: string } | null)?.name ?? "";
@@ -149,8 +184,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (enrichedPhone) userData.ph = [sha256(enrichedPhone)];
       if (firstName)     userData.fn = [sha256(firstName)]; // first name as tiebreaker
 
-      // event_time: reservation creation > check-in (capped at now) > now
-      // Meta requires a timestamp within the last 7 days — never send a future date.
+      // event_time: reservation creation > recent check-in > now (all capped at now)
       const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
       const eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
 
@@ -170,16 +204,33 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           order_id: b.external_id, // links to any existing pixel purchase event
         },
         user_data: Object.keys(userData).length > 0 ? userData : undefined,
+        _booking_id: b.id, // internal — stripped before sending to Meta
       };
     });
+
+    // Meta requires at least one customer info param (em/ph/fn) per event.
+    // Events with no signals cannot be matched and will be rejected by Meta (error_subcode 2804050).
+    // Mark them as sent now so they don't clog the queue forever.
+    const eventsToSend = events.filter((e) => e.user_data !== undefined);
+    const noSignalBookingIds = events.filter((e) => e.user_data === undefined).map((e) => e._booking_id as string);
+
+    if (noSignalBookingIds.length > 0) {
+      const noSigAt = new Date().toISOString();
+      for (let i = 0; i < noSignalBookingIds.length; i += 500) {
+        await db.from("pms_bookings").update({ capi_sent_at: noSigAt }).in("id", noSignalBookingIds.slice(i, i + 500));
+      }
+    }
+
+    // Strip internal _booking_id before sending to Meta
+    const metaEvents = eventsToSend.map(({ _booking_id: _drop, ...e }) => e);
 
     // Send to Meta in batches of 1000 (API limit per request)
     const capiUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${assignment.pixel_id}/events`;
     let totalReceived = 0;
     const BATCH = 1000;
 
-    for (let i = 0; i < events.length; i += BATCH) {
-      const batch = events.slice(i, i + BATCH);
+    for (let i = 0; i < metaEvents.length; i += BATCH) {
+      const batch = metaEvents.slice(i, i + BATCH);
       const capiRes = await fetch(capiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -194,27 +245,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     const sentAt = new Date().toISOString();
-    // Mark in batches of 500 (Supabase IN clause limit)
-    for (let i = 0; i < bookings.length; i += 500) {
-      await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", bookings.slice(i, i + 500).map((b) => b.id));
+    // Mark only sendable bookings that had signals as sent
+    const sentIds = eventsToSend.map((e) => e._booking_id as string);
+    for (let i = 0; i < sentIds.length; i += 500) {
+      await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", sentIds.slice(i, i + 500));
     }
-    await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
+    if (metaEvents.length > 0) {
+      await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
+    }
 
-    const withPhone = events.filter((e) => e.user_data?.ph).length;
-    const withEmail = events.filter((e) => e.user_data?.em).length;
-    const withBoth  = events.filter((e) => e.user_data?.ph && e.user_data?.em).length;
+    const withPhone = metaEvents.filter((e) => e.user_data?.ph).length;
+    const withEmail = metaEvents.filter((e) => e.user_data?.em).length;
+    const withBoth  = metaEvents.filter((e) => e.user_data?.ph && e.user_data?.em).length;
 
     return NextResponse.json({
-      sent: events.length,
+      sent: metaEvents.length,
+      skipped_stale: stale.length,
+      skipped_no_signals: noSignalBookingIds.length,
       events_received: totalReceived,
       match_quality: {
         with_phone_and_email: withBoth,
         with_phone_only: withPhone - withBoth,
         with_email_only: withEmail - withBoth,
-        no_contact: events.length - Math.max(withPhone, withEmail),
+        no_contact: noSignalBookingIds.length,
         ghl_contacts_loaded: phoneMap.size,
       },
-      message: `${events.length} bookings sent to Meta Pixel ${assignment.pixel_id} — ${withBoth} with email+phone (best match), ${withPhone - withBoth} phone only`,
+      message: `${metaEvents.length} bookings sent to Meta Pixel ${assignment.pixel_id}${stale.length ? ` — ${stale.length} cleared (>7 days old)` : ""}${noSignalBookingIds.length ? ` — ${noSignalBookingIds.length} cleared (no contact info)` : ""} — ${withBoth} with email+phone (best match), ${withPhone - withBoth} phone only`,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
