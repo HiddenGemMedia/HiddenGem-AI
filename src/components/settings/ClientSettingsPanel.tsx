@@ -637,17 +637,20 @@ function MetaTab({ clientId }: { clientId: string }) {
   const [systemToken, setSystemToken]       = useState("");
   const [savingToken, setSavingToken]       = useState(false);
   const [showPassword, setShowPassword]     = useState(false);
+  const [hasPms, setHasPms]               = useState<boolean | null>(null);
 
   const loadAll = useCallback(async () => {
     setStatusLoading(true); setErr(null);
     try {
-      const [sr, ar] = await Promise.all([
+      const [sr, ar, pr] = await Promise.all([
         fetch("/api/v1/meta-ads/status", { headers: { "X-Dashboard-Session": "1" } }),
         fetch(`/api/v1/meta-ads/assign?tenant_id=${clientId}`, { headers: { "X-Dashboard-Session": "1" } }),
+        fetch(`/api/v1/clients/${clientId}/pms`, { headers: { "X-Dashboard-Session": "1" } }),
       ]);
-      const [sj, aj] = await Promise.all([sr.json(), ar.json()]);
+      const [sj, aj, pj] = await Promise.all([sr.json(), ar.json(), pr.json()]);
       if (sr.ok) setStatus(sj.data);
       if (ar.ok) { setAssignment(aj.data.assignment); setSelectedId(aj.data.assignment?.ad_account_id ?? ""); }
+      if (pr.ok) setHasPms(!!(pj.connection?.is_active));
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed to load"); }
     finally { setStatusLoading(false); }
   }, [clientId]);
@@ -850,6 +853,15 @@ function MetaTab({ clientId }: { clientId: string }) {
                       <p className="text-[12px] font-semibold text-slate-700">Meta Conversions API (CAPI)</p>
                       <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Send confirmed bookings from the PMS directly to your Meta Pixel to improve ad attribution and ROAS accuracy.</p>
                     </div>
+                    {hasPms === false ? (
+                      <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 flex items-start gap-2.5">
+                        <span className="text-[15px] mt-0.5">⚠️</span>
+                        <div>
+                          <p className="text-[12px] font-semibold text-amber-800">PMS connection required</p>
+                          <p className="text-[11px] text-amber-700 mt-0.5">A Meta Pixel can only be added once this client has an active PMS connection. Connect a PMS in the PMS tab first.</p>
+                        </div>
+                      </div>
+                    ) : (
                     <div>
                       <label className={lbl}>Pixel ID</label>
                       <div className="flex gap-2">
@@ -880,6 +892,7 @@ function MetaTab({ clientId }: { clientId: string }) {
                         </button>
                       </div>
                     </div>
+                    )}
                     {(assignment.pixel_id || pixelId) && (
                       <div className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-[#f8faff] px-4 py-3 flex items-start gap-3">
                         <span className="text-[16px] mt-0.5">🛡️</span>
@@ -1771,9 +1784,9 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
         </span>
       </div>
 
-      <div className="flex flex-1 gap-0 overflow-hidden">
-        {/* Left nav */}
-        <nav className="flex w-[152px] flex-shrink-0 flex-col gap-0.5 border-r border-[var(--border)] pr-2 pt-1 overflow-y-auto">
+      <div className="flex flex-col sm:flex-row flex-1 gap-0 overflow-hidden">
+        {/* Tab nav — horizontal scroll on mobile, vertical sidebar on sm+ */}
+        <nav className="flex sm:flex-col w-full sm:w-[152px] flex-shrink-0 gap-0.5 border-b sm:border-b-0 sm:border-r border-[var(--border)] overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto pb-1 sm:pb-0 sm:pr-2 sm:pt-1">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1782,7 +1795,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)]",
+                  "flex flex-shrink-0 sm:w-full items-center gap-2 sm:gap-2.5 rounded-xl px-2.5 py-1.5 sm:py-2 text-left text-[12px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] whitespace-nowrap sm:whitespace-normal",
                   isActive
                     ? "bg-[rgba(47,102,229,0.08)] text-[var(--brand)] font-semibold"
                     : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
@@ -1796,7 +1809,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
         </nav>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto pl-4">
+        <div className="flex-1 overflow-y-auto pl-0 pt-3 sm:pt-0 sm:pl-4">
           {activeTab === "general"              && <GeneralTab client={client} onUpdate={onUpdate} onDelete={onDelete} />}
           {activeTab === "knowledge"            && <KnowledgeTab clientId={client.id} />}
           {activeTab === "pms"                  && <PmsTab clientId={client.id} savedPropertyIds={(client as { pms_included_property_ids?: string[] | null }).pms_included_property_ids ?? null} />}
