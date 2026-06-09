@@ -54,6 +54,13 @@ export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compa
 
   const startListening = useCallback(() => {
     if (!isSupported || state !== "idle") return;
+
+    // Stop Aria from speaking so the mic doesn't pick up her voice and the
+    // user can interrupt a reply to talk again.
+    if (typeof window !== "undefined" && window.speechSynthesis) {
+      window.speechSynthesis.cancel();
+    }
+
     const SpeechRec = window.SpeechRecognition ?? window.webkitSpeechRecognition!;
     const recog = new SpeechRec();
     recog.continuous = false;
@@ -70,14 +77,16 @@ export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compa
       }
       setInterimText(interim);
       if (final.trim()) {
-        setState("processing");
         onTranscript(final.trim());
         setInterimText("");
       }
     };
 
+    // Always return to idle when recognition stops, regardless of prior state.
+    // (Previously a final-result left state in "processing" and onend never
+    // cleared it, so the button stayed disabled and you couldn't speak again.)
     recog.onerror = () => { setState("idle"); setInterimText(""); };
-    recog.onend   = () => { setState((s) => s === "listening" ? "idle" : s); setInterimText(""); };
+    recog.onend   = () => { setState("idle"); setInterimText(""); };
 
     recogRef.current = recog;
     recog.start();

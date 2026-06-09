@@ -2,8 +2,9 @@
 
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
-  Plus, LayoutGrid, List, Sparkles, Search, X,
-  ChevronRight, Menu, AlertTriangle, Clock, CheckSquare, Activity,
+  Plus, LayoutGrid, List, Sparkles, Search, X, Gem,
+  Menu, AlertTriangle, Clock, CheckCircle2, Activity, Flame,
+  CalendarCheck, Mail, ListChecks,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import OpsTaskBoard from "./OpsTaskBoard";
@@ -51,19 +52,19 @@ function isDueToday(t: OpsTask) {
 }
 
 const FILTERS: { key: Filter; label: string; icon: React.ElementType }[] = [
-  { key: "all",      label: "All Tasks",  icon: Activity },
-  { key: "today",    label: "Due Today",  icon: Clock },
-  { key: "overdue",  label: "Overdue",    icon: AlertTriangle },
-  { key: "priority", label: "High Priority", icon: CheckSquare },
+  { key: "all",      label: "All Tasks",     icon: Activity },
+  { key: "today",    label: "Due Today",     icon: Clock },
+  { key: "overdue",  label: "Overdue",       icon: AlertTriangle },
+  { key: "priority", label: "High Priority", icon: Flame },
 ];
 
-const QUICK_PROMPTS: { label: string; prompt: string }[] = [
-  { label: "Daily Brief",       prompt: "Give me a daily briefing — what's overdue, what's due today, and what's most urgent?" },
-  { label: "Plan My Week",      prompt: "Help me plan and prioritize this week's tasks." },
-  { label: "Draft Status Email", prompt: "Help me draft a status update email for a client." },
-  { label: "Campaign Checklist", prompt: "Create a campaign launch checklist as tasks." },
-  { label: "Check Calendar",    prompt: "What do I have coming up on my Google Calendar this week?" },
-  { label: "Search Gmail",      prompt: "Search my Gmail for any urgent emails I may have missed." },
+const QUICK_PROMPTS: { label: string; prompt: string; icon: React.ElementType }[] = [
+  { label: "Daily Brief",        icon: CalendarCheck, prompt: "Give me a daily briefing — what's overdue, what's due today, and what's most urgent?" },
+  { label: "Plan My Week",       icon: ListChecks,    prompt: "Help me plan and prioritize this week's tasks." },
+  { label: "Draft Status Email", icon: Mail,          prompt: "Help me draft a status update email for a client." },
+  { label: "Campaign Checklist", icon: CheckCircle2,  prompt: "Create a campaign launch checklist as tasks." },
+  { label: "Check Calendar",     icon: CalendarCheck, prompt: "What do I have coming up on my Google Calendar this week?" },
+  { label: "Search Gmail",       icon: Mail,          prompt: "Search my Gmail for any urgent emails I may have missed." },
 ];
 
 // ─── Component ───────────────────────────────────────────────────────────────
@@ -158,56 +159,69 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
   function openAria(prompt?: string) {
     setAriaPrompt(prompt);
     setAriaOpen(true);
+    setSidebarOpen(false);
   }
+
+  const openCount = filteredTasks.filter((t) => t.status !== "done").length;
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[#f5f6f8]">
+    <div className="flex h-screen flex-col overflow-hidden">
 
       {/* ── Top Header ─────────────────────────────────────────────────────── */}
-      <header className="flex h-14 flex-shrink-0 items-center gap-3 border-b border-[var(--border)] bg-white px-3 sm:px-4">
+      <header
+        className="flex flex-shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[rgba(255,255,255,0.68)] px-3 backdrop-blur-xl sm:px-4"
+        style={{ minHeight: "3.5rem", paddingTop: "max(0px, env(safe-area-inset-top))" }}
+      >
         {/* Mobile sidebar toggle */}
         <button
-          className="rounded-lg p-2 text-slate-500 lg:hidden hover:bg-slate-100"
+          className="flex-shrink-0 rounded-xl p-2.5 text-slate-500 transition-colors hover:bg-white/70 hover:text-[var(--brand)] lg:hidden"
           onClick={() => setSidebarOpen((v) => !v)}
           aria-label="Toggle sidebar"
         >
           <Menu size={16} />
         </button>
 
-        {/* Logo */}
-        <div className="flex items-center gap-2 flex-shrink-0">
-          <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-gradient-to-br from-violet-500 to-indigo-600">
-            <Sparkles size={13} className="text-white" />
+        {/* Logo / breadcrumb */}
+        <div className="flex min-w-0 items-center gap-2.5">
+          <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl border border-[rgba(193,209,236,1)] bg-[rgba(41,151,255,0.1)]">
+            <Gem size={17} className="text-[var(--brand)]" strokeWidth={1.5} />
           </div>
-          <span className="hidden font-semibold text-slate-900 text-[14.5px] sm:block">Ops Workspace</span>
+          <div className="hidden min-w-0 flex-col sm:flex">
+            <span className="text-[14px] font-semibold leading-none tracking-[-0.02em] text-slate-900">
+              Operations Hub
+            </span>
+            <span className="mt-1 truncate text-[12px] font-medium text-slate-500">
+              Tasks &amp; workflows, powered by Aria
+            </span>
+          </div>
         </div>
 
-        <div className="hidden lg:block h-4 w-px bg-slate-200" />
+        <div className="hidden lg:block ml-1 h-5 w-px bg-[var(--border)]" />
 
         {/* View switcher */}
-        <div className="hidden sm:flex items-center gap-1 rounded-lg border border-[var(--border)] bg-slate-50 p-1">
+        <div className="hidden items-center gap-1 rounded-xl border border-[var(--border)] bg-white/70 p-1 sm:flex">
           {(["board", "list"] as View[]).map((v) => (
             <button
               key={v}
               onClick={() => setView(v)}
               className={cn(
-                "flex items-center gap-1.5 rounded-md px-2.5 py-1 text-[12px] font-medium transition-all capitalize",
+                "flex items-center gap-1.5 rounded-lg px-2.5 py-1 text-[12px] font-semibold transition-all",
                 view === v
-                  ? "bg-white text-slate-900 shadow-sm"
+                  ? "bg-[#2f66e5] text-white shadow-[0_4px_12px_rgba(47,102,229,0.3)]"
                   : "text-slate-500 hover:text-slate-700"
               )}
             >
               {v === "board" ? <LayoutGrid size={12} /> : <List size={12} />}
-              {v.charAt(0).toUpperCase() + v.slice(1)}
+              {v === "board" ? "Board" : "List"}
             </button>
           ))}
         </div>
 
         {/* Search */}
-        <div className="relative flex-1 max-w-xs">
-          <Search size={13} className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+        <div className="relative ml-auto w-40 sm:w-56">
+          <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           {search && (
             <button
               onClick={() => setSearch("")}
@@ -221,25 +235,23 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Search tasks…"
-            className="w-full rounded-lg border border-[var(--border)] bg-slate-50 py-1.5 pl-8 pr-7 text-[12.5px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[rgba(47,102,229,0.4)] focus:bg-white transition-colors"
+            className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white py-2 pl-8 pr-7 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none transition-all focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
           />
         </div>
-
-        <div className="flex-1" />
 
         {/* CTA buttons */}
         <button
           onClick={() => openAria()}
-          className="hidden sm:flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-white px-3 py-1.5 text-[12.5px] font-medium text-slate-600 transition hover:border-[var(--brand)] hover:text-[var(--brand)]"
+          className="hidden items-center gap-1.5 rounded-xl border border-[rgba(47,102,229,0.16)] bg-white px-3 py-2 text-[13px] font-semibold text-slate-600 transition-all hover:border-[rgba(47,102,229,0.4)] hover:text-[var(--brand)] sm:flex"
         >
-          <Sparkles size={13} />
+          <Sparkles size={13} className="text-[var(--brand)]" />
           Ask Aria
         </button>
         <button
           onClick={() => setNewTaskOpen(true)}
-          className="flex items-center gap-1.5 rounded-xl bg-[var(--brand)] px-3 py-1.5 text-[12.5px] font-semibold text-white transition hover:opacity-90 active:scale-95"
+          className="flex flex-shrink-0 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-3 py-2 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
         >
-          <Plus size={13} strokeWidth={2.5} />
+          <Plus size={14} strokeWidth={2.5} />
           <span className="hidden sm:inline">New Task</span>
         </button>
       </header>
@@ -248,147 +260,187 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
 
         {/* ── Sidebar ──────────────────────────────────────────────────────── */}
 
-        {/* Mobile overlay */}
         {sidebarOpen && (
-          <div
-            className="fixed inset-0 z-30 bg-slate-900/20 backdrop-blur-sm lg:hidden"
+          <button
+            type="button"
+            aria-label="Close sidebar"
+            className="fixed inset-0 z-30 cursor-default border-0 bg-slate-900/24 backdrop-blur-[2px] lg:hidden"
             onClick={() => setSidebarOpen(false)}
           />
         )}
 
         <aside
           className={cn(
-            "fixed inset-y-0 left-0 z-40 flex w-64 flex-col border-r border-[var(--border)] bg-white transition-transform duration-200 lg:relative lg:translate-x-0",
+            "fixed z-40 flex w-[248px] flex-col overflow-y-auto border-r border-[var(--border)] bg-white transition-transform duration-200 lg:relative lg:z-0 lg:translate-x-0",
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           )}
-          style={{ top: "3.5rem", height: "calc(100% - 3.5rem)" }}
+          style={{ top: "3.5rem", bottom: 0, height: "auto" }}
         >
           {/* Stats grid */}
-          <div className="grid grid-cols-2 gap-2 p-3">
-            <StatTile label="Active"   value={stats.active}  color="blue" />
-            <StatTile label="Done"     value={stats.done}    color="green" />
-            <StatTile label="Overdue"  value={stats.overdue} color="red" />
-            <StatTile label="Due Today" value={stats.today}  color="orange" />
+          <div className="px-3 pt-4">
+            <p className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+              Overview
+            </p>
+            <div className="grid grid-cols-2 gap-2">
+              <StatTile label="Active"     value={stats.active}  icon={Activity}      tone="brand" />
+              <StatTile label="Due Today"  value={stats.today}   icon={Clock}         tone="orange" />
+              <StatTile label="Overdue"    value={stats.overdue} icon={AlertTriangle} tone="red" />
+              <StatTile label="Completed"  value={stats.done}    icon={CheckCircle2}  tone="green" />
+            </div>
           </div>
 
-          <div className="mx-3 border-t border-[var(--border)]" />
-
           {/* Filters */}
-          <nav className="p-3 space-y-0.5">
-            <p className="px-2 pb-1.5 text-[10.5px] font-bold uppercase tracking-widest text-slate-400">View</p>
-            {FILTERS.map(({ key, label, icon: Icon }) => (
-              <button
-                key={key}
-                onClick={() => { setFilter(key); setSidebarOpen(false); }}
-                className={cn(
-                  "flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-[12.5px] font-medium text-left transition-all",
-                  filter === key
-                    ? "bg-[rgba(47,102,229,0.08)] text-[var(--brand)]"
-                    : "text-slate-600 hover:bg-slate-50 hover:text-slate-900"
-                )}
-              >
-                <Icon size={13} className="flex-shrink-0" />
-                {label}
-                {filter === key && <ChevronRight size={11} className="ml-auto" />}
-              </button>
-            ))}
+          <nav className="px-2 pt-5" aria-label="Task filters">
+            <p className="mb-2 px-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+              Views
+            </p>
+            <div className="space-y-1">
+              {FILTERS.map(({ key, label, icon: Icon }) => {
+                const isActive = filter === key;
+                const count =
+                  key === "today"    ? stats.today :
+                  key === "overdue"  ? stats.overdue :
+                  key === "priority" ? tasks.filter((t) => (t.priority === "urgent" || t.priority === "high") && t.status !== "done" && t.status !== "cancelled").length :
+                  stats.active;
+                return (
+                  <button
+                    key={key}
+                    onClick={() => { setFilter(key); setSidebarOpen(false); }}
+                    className={cn(
+                      "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
+                      isActive
+                        ? "bg-[#2f66e5] text-white shadow-[0_8px_20px_rgba(47,102,229,0.34)]"
+                        : "text-slate-500 hover:bg-white/70 hover:text-slate-800"
+                    )}
+                  >
+                    <div className={cn(
+                      "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
+                      isActive ? "bg-white/20" : "bg-[rgba(15,23,42,0.06)]"
+                    )}>
+                      <Icon size={15} strokeWidth={isActive ? 2 : 1.75} className={isActive ? "text-white" : "text-current"} />
+                    </div>
+                    <span className="flex-1 text-[12px] font-bold uppercase tracking-[0.08em]">{label}</span>
+                    {count > 0 && (
+                      <span className={cn(
+                        "rounded-full px-1.5 py-0.5 text-[11px] font-bold tabular-nums",
+                        isActive ? "bg-white/20 text-white" : "bg-[rgba(15,23,42,0.06)] text-slate-500"
+                      )}>
+                        {count}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
           </nav>
 
-          <div className="mx-3 border-t border-[var(--border)]" />
-
           {/* Quick actions */}
-          <nav className="p-3 space-y-0.5">
-            <p className="px-2 pb-1.5 text-[10.5px] font-bold uppercase tracking-widest text-slate-400">Ask Aria</p>
-            {QUICK_PROMPTS.map(({ label, prompt }) => (
-              <button
-                key={label}
-                onClick={() => { openAria(prompt); setSidebarOpen(false); }}
-                className="flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left text-[12px] font-medium text-slate-600 transition hover:bg-slate-50 hover:text-slate-900"
-              >
-                <Sparkles size={11} className="flex-shrink-0 text-violet-400" />
-                {label}
-              </button>
-            ))}
+          <nav className="px-2 pt-5" aria-label="Aria quick actions">
+            <p className="mb-2 flex items-center gap-1.5 px-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+              <Sparkles size={11} className="text-[var(--brand)]" />
+              Ask Aria
+            </p>
+            <div className="space-y-0.5">
+              {QUICK_PROMPTS.map(({ label, prompt, icon: Icon }) => (
+                <button
+                  key={label}
+                  onClick={() => openAria(prompt)}
+                  className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800"
+                >
+                  <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
+                    <Icon size={13} strokeWidth={1.75} className="text-current" />
+                  </div>
+                  <span className="text-[12.5px] font-medium">{label}</span>
+                </button>
+              ))}
+            </div>
           </nav>
 
           <div className="flex-1" />
 
-          {/* Google connection status */}
-          {!googleConnected && (
-            <div className="m-3 rounded-xl border border-amber-200 bg-amber-50 p-3">
-              <p className="text-[12px] font-semibold text-amber-800">Connect Google</p>
-              <p className="mt-0.5 text-[11px] text-amber-600 leading-snug">Enable Calendar, Gmail & Drive</p>
-              <a
-                href={googleAuthUrl}
-                className="mt-2 block rounded-lg bg-amber-500 px-3 py-1.5 text-center text-[11.5px] font-semibold text-white transition hover:bg-amber-600"
-              >
-                Connect →
-              </a>
-            </div>
-          )}
+          {/* Google connection */}
+          <div className="p-3">
+            {googleConnected ? (
+              <div className="flex items-center gap-2 rounded-xl border border-[rgba(48,209,88,0.2)] bg-[rgba(48,209,88,0.08)] px-3 py-2.5">
+                <span className="flex h-2 w-2 flex-shrink-0 rounded-full bg-[#30d158]" />
+                <span className="text-[12px] font-medium text-[#1c8a3c]">Google connected</span>
+              </div>
+            ) : (
+              <div className="rounded-[18px] border border-[rgba(255,159,10,0.25)] bg-[rgba(255,159,10,0.08)] p-3.5">
+                <p className="text-[13px] font-semibold text-[#b8740a]">Connect Google</p>
+                <p className="mt-0.5 text-[12px] leading-snug text-[#c98a2e]">Unlock Calendar, Gmail &amp; Drive for Aria</p>
+                <a
+                  href={googleAuthUrl}
+                  className="mt-2.5 block rounded-xl bg-[#ff9f0a] px-3 py-2 text-center text-[12px] font-semibold text-white transition-all hover:bg-[#e8870a]"
+                >
+                  Connect Google →
+                </a>
+              </div>
+            )}
+          </div>
         </aside>
 
         {/* ── Main Content ──────────────────────────────────────────────────── */}
-        <main className="flex flex-1 flex-col overflow-hidden">
-          {/* Filter label bar */}
-          <div className="flex items-center gap-2 border-b border-[var(--border)] bg-white px-4 py-2">
-            <span className="text-[12px] font-semibold text-slate-500">
+        <main className="flex flex-1 flex-col overflow-hidden bg-transparent">
+          {/* Context bar */}
+          <div className="flex items-center gap-2 border-b border-[var(--border)] bg-[rgba(255,255,255,0.5)] px-4 py-2.5 backdrop-blur-sm">
+            <h2 className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">
               {FILTERS.find((f) => f.key === filter)?.label ?? "All Tasks"}
+            </h2>
+            <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
+              {search ? `${filteredTasks.length} found` : `${openCount} open`}
             </span>
-            {search && (
-              <span className="text-[12px] text-slate-400">
-                · {filteredTasks.length} result{filteredTasks.length !== 1 ? "s" : ""} for "{search}"
-              </span>
-            )}
-            {!search && (
-              <span className="text-[12px] text-slate-400">· {filteredTasks.filter((t) => t.status !== "done").length} open</span>
-            )}
 
-            {/* Mobile view toggle */}
-            <div className="ml-auto flex sm:hidden items-center gap-1 rounded-lg border border-[var(--border)] bg-slate-50 p-1">
-              {(["board", "list"] as View[]).map((v) => (
-                <button
-                  key={v}
-                  onClick={() => setView(v)}
-                  className={cn(
-                    "rounded-md p-1 transition",
-                    view === v ? "bg-white shadow-sm text-slate-900" : "text-slate-400"
-                  )}
-                >
-                  {v === "board" ? <LayoutGrid size={13} /> : <List size={13} />}
-                </button>
-              ))}
+            <div className="ml-auto flex items-center gap-2">
+              {/* Mobile view toggle */}
+              <div className="flex items-center gap-1 rounded-xl border border-[var(--border)] bg-white p-1 sm:hidden">
+                {(["board", "list"] as View[]).map((v) => (
+                  <button
+                    key={v}
+                    onClick={() => setView(v)}
+                    className={cn(
+                      "rounded-lg p-1.5 transition",
+                      view === v ? "bg-[#2f66e5] text-white" : "text-slate-400"
+                    )}
+                  >
+                    {v === "board" ? <LayoutGrid size={13} /> : <List size={13} />}
+                  </button>
+                ))}
+              </div>
             </div>
-
-            {/* Mobile Ask Aria */}
-            <button
-              onClick={() => openAria()}
-              className="ml-2 flex items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 py-1 text-[11.5px] font-medium text-slate-600 sm:hidden hover:text-[var(--brand)]"
-            >
-              <Sparkles size={11} />
-              Aria
-            </button>
           </div>
 
           {loading ? (
             <div className="flex flex-1 items-center justify-center">
-              <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent" />
+              <div className="h-7 w-7 animate-spin rounded-full border-[2.5px] border-[var(--brand)] border-t-transparent" />
             </div>
           ) : view === "board" ? (
             <OpsTaskBoard
               tasks={filteredTasks}
               onSelect={setSelectedTask}
               onStatusChange={(id, status) => updateTask(id, { status })}
+              onNewTask={() => setNewTaskOpen(true)}
             />
           ) : (
             <OpsTaskList
               tasks={filteredTasks}
               onSelect={setSelectedTask}
               onStatusChange={(id, status) => updateTask(id, { status })}
+              onNewTask={() => setNewTaskOpen(true)}
             />
           )}
         </main>
       </div>
+
+      {/* Floating Aria button (mobile) */}
+      <button
+        onClick={() => openAria()}
+        className="fixed bottom-5 right-5 z-30 flex items-center gap-2 rounded-full bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] px-4 py-3 text-[13px] font-semibold text-white shadow-[0_12px_32px_rgba(47,102,229,0.4)] transition-transform active:scale-95 sm:hidden"
+        aria-label="Ask Aria"
+      >
+        <Sparkles size={16} />
+        Aria
+      </button>
 
       {/* ── Drawers / Modals ──────────────────────────────────────────────── */}
 
@@ -421,17 +473,32 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
 
 // ─── Stat Tile ────────────────────────────────────────────────────────────────
 
-function StatTile({ label, value, color }: { label: string; value: number; color: "blue" | "green" | "red" | "orange" }) {
-  const STYLES = {
-    blue:   "bg-blue-50 text-blue-700",
-    green:  "bg-green-50 text-green-700",
-    red:    "bg-red-50 text-red-700",
-    orange: "bg-orange-50 text-orange-700",
-  };
+function StatTile({
+  label, value, icon: Icon, tone,
+}: {
+  label: string;
+  value: number;
+  icon: React.ElementType;
+  tone: "brand" | "green" | "red" | "orange";
+}) {
+  const TONES = {
+    brand:  { num: "text-[#2f66e5]", chip: "bg-[rgba(47,102,229,0.1)] text-[var(--brand)]" },
+    green:  { num: "text-[#1c8a3c]", chip: "bg-[rgba(48,209,88,0.12)] text-[#1c8a3c]" },
+    red:    { num: "text-[#dc2626]", chip: "bg-[rgba(220,38,38,0.1)] text-[#dc2626]" },
+    orange: { num: "text-[#c98a2e]", chip: "bg-[rgba(255,159,10,0.14)] text-[#c98a2e]" },
+  }[tone];
+
   return (
-    <div className={cn("rounded-xl p-3", STYLES[color])}>
-      <p className="text-[22px] font-bold leading-none">{value}</p>
-      <p className="mt-0.5 text-[11px] font-medium opacity-75">{label}</p>
+    <div className="rounded-2xl border border-[var(--border)] bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.03)]">
+      <div className="flex items-center justify-between">
+        <span className={cn("text-[24px] font-bold leading-none tabular-nums tracking-[-0.03em]", value === 0 && "text-slate-300", value !== 0 && TONES.num)}>
+          {value}
+        </span>
+        <span className={cn("flex h-6 w-6 items-center justify-center rounded-lg", TONES.chip)}>
+          <Icon size={13} strokeWidth={2} />
+        </span>
+      </div>
+      <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{label}</p>
     </div>
   );
 }

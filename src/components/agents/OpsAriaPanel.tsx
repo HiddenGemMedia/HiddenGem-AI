@@ -123,16 +123,18 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
       <div className="fixed inset-0 z-40" onClick={onClose} />
 
       {/* Panel */}
-      <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-2xl sm:max-w-[420px]">
+      <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up sm:max-w-[420px]">
+        {/* Brand accent line */}
+        <div className="h-[3px] w-full flex-shrink-0 bg-[linear-gradient(90deg,#2f66e5_0%,#bf5af2_100%)]" />
         {/* Header */}
         <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
           <div className="flex items-center gap-2.5">
-            <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-violet-500 to-indigo-600 shadow-sm">
-              <Sparkles size={14} className="text-white" />
+            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_6px_16px_rgba(47,102,229,0.3)]">
+              <Sparkles size={15} className="text-white" />
             </div>
             <div>
-              <p className="text-[13px] font-semibold text-slate-900">Aria</p>
-              <p className="text-[10.5px] text-slate-400">Operations AI</p>
+              <p className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Aria</p>
+              <p className="text-[11px] font-medium text-slate-500">Operations AI Assistant</p>
             </div>
           </div>
           <div className="flex items-center gap-2">
@@ -163,15 +165,18 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {messages.length === 0 && streaming === null && (
             <div className="space-y-4">
-              <p className="text-[13px] leading-relaxed text-slate-500">
-                Hi! I'm <strong className="text-slate-700">Aria</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail & Drive, draft emails, and more.
-              </p>
+              <div className="rounded-[18px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.06)_0%,rgba(191,90,242,0.05)_100%)] p-4">
+                <p className="text-[13px] leading-relaxed text-slate-600">
+                  Hi! I'm <strong className="font-semibold text-slate-800">Aria</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail &amp; Drive, draft emails, and more.
+                </p>
+              </div>
+              <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Try asking</p>
               <div className="grid grid-cols-1 gap-2">
                 {SUGGESTED.map((s) => (
                   <button
                     key={s}
                     onClick={() => handleSend(s)}
-                    className="rounded-xl border border-[var(--border)] px-3.5 py-2.5 text-left text-[12.5px] font-medium text-slate-600 transition hover:border-[var(--brand)] hover:bg-[rgba(47,102,229,0.03)] hover:text-[var(--brand)]"
+                    className="rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-left text-[12.5px] font-medium text-slate-600 transition-all hover:border-[rgba(47,102,229,0.35)] hover:bg-[rgba(47,102,229,0.03)] hover:text-[var(--brand)]"
                   >
                     {s}
                   </button>
@@ -223,8 +228,8 @@ export default function OpsAriaPanel({ onClose, initialPrompt }: Props) {
         <VoiceOutput text={lastResponse} enabled={voiceEnabled} />
 
         {/* Input */}
-        <div className="border-t border-[var(--border)] p-3">
-          <div className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-slate-50 px-3 py-2 focus-within:border-[rgba(47,102,229,0.4)] focus-within:bg-white transition-colors">
+        <div className="border-t border-[var(--border)] p-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+          <div className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-white px-3 py-2 shadow-[0_2px_12px_rgba(15,23,42,0.05)] transition-all focus-within:border-[rgba(47,102,229,0.4)] focus-within:ring-2 focus-within:ring-[rgba(41,151,255,0.12)]">
             <textarea
               ref={textareaRef}
               value={input}
