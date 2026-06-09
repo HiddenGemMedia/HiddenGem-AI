@@ -117,7 +117,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       const enrichedPhone = phone || nameMatch?.phone || null;
       const matchedVia = phoneMatch ? "phone" : nameMatch ? "name" : null;
 
-      const eventTime = reservationTs ?? (b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : now);
+      const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
+      const eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
 
       const signals: string[] = [];
       if (enrichedEmail) signals.push("email");

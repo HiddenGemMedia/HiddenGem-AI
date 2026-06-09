@@ -149,9 +149,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (enrichedPhone) userData.ph = [sha256(enrichedPhone)];
       if (firstName)     userData.fn = [sha256(firstName)]; // first name as tiebreaker
 
-      // event_time: reservation creation > check-in > now
-      // Using reservation creation time gives Meta the correct attribution window
-      const eventTime = reservationTs ?? (b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : now);
+      // event_time: reservation creation > check-in (capped at now) > now
+      // Meta requires a timestamp within the last 7 days — never send a future date.
+      const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
+      const eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
 
       return {
         event_name: "Purchase",
