@@ -7,6 +7,8 @@ import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
 import VoiceInput from "./VoiceInput";
 import VoiceOutput from "./VoiceOutput";
+import VoicePicker from "./VoicePicker";
+import { type VoicePersonaId, readSavedPersona, savePersona } from "@/lib/voice-personas";
 
 type Message = { id: string; role: "user" | "assistant"; content: string };
 
@@ -32,7 +34,11 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
   const [isLoading,     setIsLoading]     = useState(false);
   const [sessionId,     setSessionId]     = useState<string | null>(null);
   const [voiceEnabled,  setVoiceEnabled]  = useState(false);
+  const [voicePersona,  setVoicePersona]  = useState<VoicePersonaId>("auto");
   const [lastResponse,  setLastResponse]  = useState<string | null>(null);
+
+  // Load saved voice preference on mount (client-only)
+  useEffect(() => { setVoicePersona(readSavedPersona()); }, []);
   const [activeTool,    setActiveTool]    = useState<string | null>(null);
   const bottomRef   = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -146,6 +152,12 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
             </div>
           </div>
           <div className="flex items-center gap-2">
+            {voiceEnabled && (
+              <VoicePicker
+                value={voicePersona}
+                onChange={(id) => { setVoicePersona(id); savePersona(id); }}
+              />
+            )}
             <button
               onClick={() => setVoiceEnabled((v) => !v)}
               className={cn(
@@ -233,7 +245,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
           <div ref={bottomRef} />
         </div>
 
-        <VoiceOutput text={lastResponse} enabled={voiceEnabled} />
+        <VoiceOutput text={lastResponse} enabled={voiceEnabled} persona={voicePersona} />
 
         {/* Input */}
         <div className="border-t border-[var(--border)] p-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
