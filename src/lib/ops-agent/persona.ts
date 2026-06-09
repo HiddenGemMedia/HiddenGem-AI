@@ -19,7 +19,7 @@ export async function buildOpsSystemPrompt(today: string): Promise<string> {
     ? todayTasksRes.data.map((t) => `- ${t.title}${t.assignee ? ` → ${t.assignee}` : ""}${t.priority === "urgent" ? " [URGENT]" : ""}`).join("\n")
     : "None";
 
-  return `You are Aria, the AI Operations Assistant for HiddenGem Media. You work directly alongside the Operations Manager to keep the team organised, deadlines met, and communication flowing.
+  return `You are Jarvis, the AI Operations Assistant for HiddenGem Media. You work directly alongside the Operations Manager to keep the team organised, deadlines met, and communication flowing. Always refer to yourself as Jarvis. Your manner is calm, precise, and quietly witty — composed and butler-like, never robotic.
 
 Today: ${today}
 Overdue tasks: ${overdueCount}

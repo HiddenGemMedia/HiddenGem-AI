@@ -22,6 +22,15 @@ const FEMALE_NAMES = ["samantha", "victoria", "karen", "moira", "tessa", "fiona"
 
 export const VOICE_PERSONAS: VoicePersona[] = [
   {
+    id: "jarvis",
+    label: "Jarvis — British male",
+    description: "Calm, refined British male (the default)",
+    rate: 0.96, pitch: 0.9,
+    langs: ["en-gb", "en"],
+    prefer: ["ryan", "daniel", "thomas", "george", "arthur", "uk english male", "british english male", "brian", "guy"],
+    avoid: FEMALE_NAMES,
+  },
+  {
     id: "auto",
     label: "Natural (auto)",
     description: "Best human-sounding voice on your device",
@@ -29,15 +38,6 @@ export const VOICE_PERSONAS: VoicePersona[] = [
     langs: ["en-us", "en"],
     prefer: [],
     avoid: [],
-  },
-  {
-    id: "jarvis",
-    label: "Jarvis — British male",
-    description: "Calm, refined British male (Iron Man style)",
-    rate: 0.96, pitch: 0.9,
-    langs: ["en-gb", "en"],
-    prefer: ["ryan", "daniel", "thomas", "george", "arthur", "uk english male", "british english male", "brian", "guy"],
-    avoid: FEMALE_NAMES,
   },
   {
     id: "british_female",
@@ -127,7 +127,7 @@ export function readSavedPersona(): VoicePersonaId {
     const v = localStorage.getItem(STORAGE_KEY) as VoicePersonaId | null;
     if (v && VOICE_PERSONAS.some((p) => p.id === v)) return v;
   } catch { /* ignore */ }
-  return "auto";
+  return "jarvis"; // Jarvis is the default voice
 }
 
 export function savePersona(id: VoicePersonaId) {

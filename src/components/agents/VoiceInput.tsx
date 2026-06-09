@@ -55,7 +55,7 @@ export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compa
   const startListening = useCallback(() => {
     if (!isSupported || state !== "idle") return;
 
-    // Stop Aria from speaking so the mic doesn't pick up her voice and the
+    // Stop Jarvis from speaking so the mic doesn't pick up his voice and the
     // user can interrupt a reply to talk again.
     if (typeof window !== "undefined" && window.speechSynthesis) {
       window.speechSynthesis.cancel();

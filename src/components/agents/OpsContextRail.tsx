@@ -95,7 +95,7 @@ export default function OpsContextRail({ tasks, onSelect, onAsk }: Props) {
         )}
       </RailCard>
 
-      {/* Aria nudge */}
+      {/* Jarvis nudge */}
       <section className="overflow-hidden rounded-[20px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.08)_0%,rgba(191,90,242,0.06)_100%)] p-4">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_4px_12px_rgba(47,102,229,0.3)]">
@@ -104,7 +104,7 @@ export default function OpsContextRail({ tasks, onSelect, onAsk }: Props) {
           <span className="text-[13px] font-semibold text-slate-800">Start your day</span>
         </div>
         <p className="mt-2 text-[12.5px] leading-relaxed text-slate-500">
-          Let Aria scan your tasks, calendar, and inbox and tell you what matters most today.
+          Let Jarvis scan your tasks, calendar, and inbox and tell you what matters most today.
         </p>
         <button
           onClick={() => onAsk("Give me a daily briefing — what's overdue, what's due today, and what's most urgent?")}

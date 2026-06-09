@@ -42,8 +42,8 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
           <Sparkles size={13} className="text-white" />
         </div>
         <div>
-          <p className="text-[13.5px] font-semibold tracking-[-0.01em] text-slate-900">Delegate to Aria</p>
-          <p className="text-[11.5px] text-slate-500">She'll plan, draft, organize, and track the work</p>
+          <p className="text-[13.5px] font-semibold tracking-[-0.01em] text-slate-900">Delegate to Jarvis</p>
+          <p className="text-[11.5px] text-slate-500">He'll plan, draft, organize, and track the work</p>
         </div>
       </div>
 
@@ -55,7 +55,7 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
           onChange={(e) => setValue(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
           rows={1}
-          placeholder="Ask Aria to plan a campaign, draft an email, organize your week…"
+          placeholder="Ask Jarvis to plan a campaign, draft an email, organize your week…"
           className="w-full resize-none bg-transparent text-[14.5px] leading-[1.6] text-slate-900 placeholder:text-slate-400 outline-none min-h-[28px] max-h-[160px]"
         />
 
@@ -75,7 +75,7 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
               disabled={!value.trim()}
               className="flex h-9 items-center gap-1.5 rounded-full bg-[var(--brand)] px-4 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
-              Ask Aria
+              Ask Jarvis
               <ArrowUp size={14} strokeWidth={2.5} />
             </button>
           </div>

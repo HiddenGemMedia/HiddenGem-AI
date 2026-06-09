@@ -34,7 +34,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
   const [isLoading,     setIsLoading]     = useState(false);
   const [sessionId,     setSessionId]     = useState<string | null>(null);
   const [voiceEnabled,  setVoiceEnabled]  = useState(false);
-  const [voicePersona,  setVoicePersona]  = useState<VoicePersonaId>("auto");
+  const [voicePersona,  setVoicePersona]  = useState<VoicePersonaId>("jarvis");
   const [lastResponse,  setLastResponse]  = useState<string | null>(null);
 
   // Load saved voice preference on mount (client-only)
@@ -81,7 +81,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
         body: JSON.stringify({ message: text, sessionId }),
       });
 
-      if (!res.ok || !res.body) throw new Error("Failed to reach Aria");
+      if (!res.ok || !res.body) throw new Error("Failed to reach Jarvis");
 
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
@@ -147,7 +147,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
               <Sparkles size={15} className="text-white" />
             </div>
             <div>
-              <p className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Aria</p>
+              <p className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Jarvis</p>
               <p className="text-[11px] font-medium text-slate-500">Operations AI Assistant</p>
             </div>
           </div>
@@ -187,7 +187,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
             <div className="space-y-4">
               <div className="rounded-[18px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.06)_0%,rgba(191,90,242,0.05)_100%)] p-4">
                 <p className="text-[13px] leading-relaxed text-slate-600">
-                  Hi! I'm <strong className="font-semibold text-slate-800">Aria</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail &amp; Drive, draft emails, and more.
+                  Good day. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail &amp; Drive, draft emails, and more.
                 </p>
               </div>
               <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Try asking</p>
@@ -257,7 +257,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged }:
               onKeyDown={(e) => {
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(input); }
               }}
-              placeholder="Ask Aria anything…"
+              placeholder="Ask Jarvis anything…"
               rows={1}
               disabled={isLoading}
               className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"

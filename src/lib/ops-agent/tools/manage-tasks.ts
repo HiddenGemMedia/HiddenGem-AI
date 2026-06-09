@@ -37,7 +37,7 @@ export async function executeManageTasks(input: Record<string, unknown>) {
       due_date: (input.due_date as string) ?? null,
       assignee: (input.assignee as string) ?? null,
       tags: (input.tags as string[]) ?? [],
-      created_by: "Aria",
+      created_by: "Jarvis",
     }).select().single();
     if (error) throw new Error(error.message);
     return { success: true, task: data };

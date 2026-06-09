@@ -234,7 +234,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
           className="hidden items-center gap-1.5 rounded-xl border border-[rgba(47,102,229,0.16)] bg-white px-3 py-2 text-[13px] font-semibold text-slate-600 transition-all hover:border-[rgba(47,102,229,0.4)] hover:text-[var(--brand)] sm:flex"
         >
           <Sparkles size={13} className="text-[var(--brand)]" />
-          Ask Aria
+          Ask Jarvis
         </button>
         <button
           onClick={() => setNewTaskOpen(true)}
@@ -330,7 +330,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
             ) : (
               <div className="rounded-[18px] border border-[rgba(255,159,10,0.25)] bg-[rgba(255,159,10,0.08)] p-3.5">
                 <p className="text-[13px] font-semibold text-[#b8740a]">Connect Google</p>
-                <p className="mt-0.5 text-[12px] leading-snug text-[#c98a2e]">Unlock Calendar, Gmail &amp; Drive for Aria</p>
+                <p className="mt-0.5 text-[12px] leading-snug text-[#c98a2e]">Unlock Calendar, Gmail &amp; Drive for Jarvis</p>
                 <a
                   href={googleAuthUrl}
                   className="mt-2.5 block rounded-xl bg-[#ff9f0a] px-3 py-2 text-center text-[12px] font-semibold text-white transition-all hover:bg-[#e8870a]"
@@ -443,7 +443,7 @@ function EmptyFeed({ onNewTask, filtered }: { onNewTask: () => void; filtered: b
         {filtered ? "No tasks match this view" : "No tasks yet"}
       </p>
       <p className="mt-1 max-w-xs text-[13px] leading-relaxed text-slate-500">
-        {filtered ? "Try a different filter or clear your search." : "Ask Aria above to plan your work, or add a task manually."}
+        {filtered ? "Try a different filter or clear your search." : "Ask Jarvis above to plan your work, or add a task manually."}
       </p>
       {!filtered && (
         <button

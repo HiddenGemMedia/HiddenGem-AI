@@ -188,7 +188,7 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
 
           {/* Meta */}
           <div className="space-y-0.5 rounded-xl border border-[var(--border)] bg-slate-50 px-3.5 py-3 text-[12px] text-slate-500">
-            <p>Created {new Date(task.created_at).toLocaleDateString()} by {task.created_by ?? "Aria"}</p>
+            <p>Created {new Date(task.created_at).toLocaleDateString()} by {task.created_by ?? "Jarvis"}</p>
             <p>Last updated {new Date(task.updated_at).toLocaleDateString()}</p>
           </div>
         </div>
