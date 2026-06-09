@@ -8,6 +8,7 @@ import {
 import { cn } from "@/lib/utils";
 import OpsTaskBoard from "./OpsTaskBoard";
 import OpsTaskFeed from "./OpsTaskFeed";
+import OpsContextRail from "./OpsContextRail";
 import OpsComposer from "./OpsComposer";
 import OpsNewTaskModal from "./OpsNewTaskModal";
 import OpsTaskDetail from "./OpsTaskDetail";
@@ -259,10 +260,9 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
 
         <aside
           className={cn(
-            "fixed z-40 flex w-[248px] flex-col overflow-y-auto border-r border-[var(--border)] bg-white transition-transform duration-200 lg:relative lg:z-0 lg:translate-x-0",
+            "fixed bottom-0 top-[3.5rem] z-40 flex w-[248px] flex-col overflow-y-auto border-r border-[var(--border)] bg-white pb-4 transition-transform duration-200 lg:relative lg:bottom-auto lg:top-auto lg:z-0 lg:translate-x-0",
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           )}
-          style={{ top: "3.5rem", bottom: 0 }}
         >
           {/* Stats */}
           <div className="px-3 pt-4">
@@ -350,28 +350,36 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
             </div>
           ) : view === "feed" ? (
             <div className="flex-1 overflow-y-auto">
-              <div className="mx-auto w-full max-w-[760px] px-4 py-5 sm:px-6 sm:py-7">
-                {/* Hero composer */}
-                <OpsComposer onAsk={openAria} onNewTask={() => setNewTaskOpen(true)} />
+              <div className="mx-auto flex w-full max-w-[1200px] gap-7 px-5 py-6 lg:px-8 lg:py-8">
+                {/* Main feed column */}
+                <div className="min-w-0 flex-1">
+                  {/* Hero composer */}
+                  <OpsComposer onAsk={openAria} onNewTask={() => setNewTaskOpen(true)} />
 
-                {/* Feed header */}
-                <div className="mb-3 mt-7 flex items-center gap-2 px-1">
-                  <h2 className="text-[13px] font-bold uppercase tracking-[0.1em] text-slate-700">{filterLabel}</h2>
-                  <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
-                    {search ? `${filteredTasks.length} found` : `${openCount} open`}
-                  </span>
+                  {/* Feed header */}
+                  <div className="mb-3 mt-7 flex items-center gap-2 px-1">
+                    <h2 className="text-[13px] font-bold uppercase tracking-[0.1em] text-slate-700">{filterLabel}</h2>
+                    <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
+                      {search ? `${filteredTasks.length} found` : `${openCount} open`}
+                    </span>
+                  </div>
+
+                  {/* Feed */}
+                  {filteredTasks.length === 0 ? (
+                    <EmptyFeed onNewTask={() => setNewTaskOpen(true)} filtered={filter !== "all" || !!search} />
+                  ) : (
+                    <OpsTaskFeed
+                      tasks={filteredTasks}
+                      onSelect={setSelectedTask}
+                      onStatusChange={(id, status) => updateTask(id, { status })}
+                    />
+                  )}
                 </div>
 
-                {/* Feed */}
-                {filteredTasks.length === 0 ? (
-                  <EmptyFeed onNewTask={() => setNewTaskOpen(true)} filtered={filter !== "all" || !!search} />
-                ) : (
-                  <OpsTaskFeed
-                    tasks={filteredTasks}
-                    onSelect={setSelectedTask}
-                    onStatusChange={(id, status) => updateTask(id, { status })}
-                  />
-                )}
+                {/* Right context rail (wide screens) */}
+                <aside className="hidden w-[300px] flex-shrink-0 xl:block">
+                  <OpsContextRail tasks={tasks} onSelect={setSelectedTask} onAsk={openAria} />
+                </aside>
               </div>
             </div>
           ) : (
