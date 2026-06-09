@@ -50,6 +50,7 @@
 # NEXT_PUBLIC_SUPABASE_ANON_KEY
 # SUPABASE_SERVICE_ROLE_KEY
 # CRON_SECRET            — random secret; authenticates /api/v1/cron/pms-sync and pms-sync-bg background function
+# ADMIN_SECRET           — secret for the /admin dashboard lock screen; without it every secret is rejected ("Incorrect secret")
 # URL                    — set automatically by Netlify (deploy URL); used to invoke pms-sync-bg
 # PMS_ENCRYPTION_KEY     — 64-char hex string (32 bytes); encrypts PMS credentials at rest. Generate: openssl rand -hex 32
 # OPS_GOOGLE_REDIRECT_URI — e.g. https://your-site.netlify.app/api/v1/agents/google/callback
