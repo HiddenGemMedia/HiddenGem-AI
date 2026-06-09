@@ -179,7 +179,7 @@ export default function ChatInterface({ initialClients }: Props) {
     })
       .then((r) => r.json())
       .then((j) => {
-        const has = j.assignment != null;
+        const has = j.assignment != null || Object.keys(j.adsRoi || {}).length > 0;
         setHasCampaigns(has);
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
       })

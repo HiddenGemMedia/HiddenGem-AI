@@ -1,7 +1,10 @@
 "use client";
 
 import React, { useMemo, useState, useEffect } from "react";
+import dynamic from "next/dynamic";
 import { PageLoader } from "@/components/ui/PageLoader";
+
+const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 /* ─────────────────────── colour tokens (match Performance page) ─────────────────────── */
 const C = {
@@ -51,71 +54,117 @@ const sectionLabelStyle: React.CSSProperties = {
   gap: 10,
 };
 
-/* ─────────────────────────── ADR SVG ─────────────────────────── */
+/* ─────────────────────────── ADR APEX CHART ─────────────────────────── */
 function AdrChart({ adrValues, priceValues, labels }: { adrValues: number[]; priceValues: number[]; labels: string[] }) {
-  const W = 700, H = 120, pad = { t: 20, b: 30, l: 10, r: 10 };
+  if (adrValues.length === 0) return null;
   const allVals = [...adrValues, ...priceValues].filter(v => v > 0);
-  const minV = allVals.length > 0 ? Math.max(0, Math.min(...allVals) * 0.85) : 180;
-  const maxV = allVals.length > 0 ? Math.max(...allVals) * 1.1 : 360;
-  const len = adrValues.length;
-  const xStep = len > 1 ? (W - pad.l - pad.r) / (len - 1) : 0;
-  const toY = (v: number) => pad.t + ((maxV - v) / Math.max(maxV - minV, 1)) * (H - pad.t - pad.b);
-  const toX = (i: number) => pad.l + i * xStep;
+  const maxV = allVals.length > 0 ? Math.ceil(Math.max(...allVals) * 1.15 / 100) * 100 : 500;
 
-  const adrPath  = adrValues.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
-  const prPath   = priceValues.map((v, i) => `${i === 0 ? "M" : "L"}${toX(i)},${toY(v)}`).join(" ");
-  const areaPath = len > 0 ? adrPath + ` L${toX(len - 1)},${H - pad.b} L${toX(0)},${H - pad.b} Z` : "";
+  const options: ApexCharts.ApexOptions = {
+    chart: {
+      type: "line",
+      toolbar: { show: false },
+      zoom: { enabled: false },
+      animations: { enabled: true, speed: 400 },
+      background: "transparent",
+      sparkline: { enabled: false },
+    },
+    stroke: {
+      curve: "smooth",
+      width: [3, 2],
+      dashArray: [0, 6],
+    },
+    colors: [C.brand, C.amber],
+    fill: {
+      type: ["gradient", "solid"],
+      gradient: {
+        shade: "light",
+        type: "vertical",
+        shadeIntensity: 0.3,
+        opacityFrom: 0.18,
+        opacityTo: 0,
+        stops: [0, 100],
+      },
+    },
+    markers: {
+      size: [4, 0],
+      colors: ["#fff"],
+      strokeColors: [C.brand],
+      strokeWidth: 2.5,
+      hover: { size: 6 },
+    },
+    xaxis: {
+      categories: labels,
+      axisBorder: { show: false },
+      axisTicks: { show: false },
+      labels: {
+        style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
+      },
+    },
+    yaxis: {
+      min: 0,
+      max: maxV,
+      tickAmount: 5,
+      labels: {
+        style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
+        formatter: (v: number) => `$${Math.round(v)}`,
+      },
+    },
+    grid: {
+      borderColor: "#e2e8f0",
+      strokeDashArray: 4,
+      xaxis: { lines: { show: false } },
+      yaxis: { lines: { show: true } },
+      padding: { top: 10, right: 10, bottom: 0, left: 10 },
+    },
+    tooltip: {
+      theme: "light",
+      shared: true,
+      intersect: false,
+      y: { formatter: (v: number) => `$${Math.round(v).toLocaleString()}` },
+      style: { fontSize: "12px", fontFamily: "inherit" },
+    },
+    legend: { show: false },
+    dataLabels: { enabled: false },
+  };
 
-  if (len === 0) return null;
-  return (
-    <svg viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" style={{ width: "100%", height: 120 }}>
-      <defs>
-        <linearGradient id="adrAreaGrad" x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0%" stopColor={C.brand} stopOpacity="0.12"/>
-          <stop offset="100%" stopColor={C.brand} stopOpacity="0"/>
-        </linearGradient>
-        <linearGradient id="adrLineGrad" x1="0" y1="0" x2="1" y2="0">
-          <stop offset="0%" stopColor={C.brand}/>
-          <stop offset="100%" stopColor={C.purple}/>
-        </linearGradient>
-      </defs>
-      <path d={areaPath} fill="url(#adrAreaGrad)"/>
-      <path d={prPath}   fill="none" stroke={C.amber} strokeWidth={2} strokeDasharray="5,4" opacity={0.8}/>
-      <path d={adrPath}  fill="none" stroke="url(#adrLineGrad)" strokeWidth={2.5} strokeLinecap="round"/>
-      {adrValues.map((v, i) => (
-        <circle key={i} cx={toX(i)} cy={toY(v)} r={3.5} fill="white" stroke={C.brand} strokeWidth={2.5}/>
-      ))}
-      {labels.map((m, i) => (
-        <text key={m} x={toX(i)} y={H - 6} textAnchor="middle" fontSize={9} fill={C.muted} fontFamily="inherit">{m}</text>
-      ))}
-    </svg>
-  );
+  const series = [
+    { name: "ADR", type: "area", data: adrValues },
+    { name: "Est. Listed Price", type: "line", data: priceValues },
+  ];
+
+  return <Chart type="line" height={320} width="100%" options={options} series={series} />;
 }
 
-/* ─────────────────────────── STAY DONUT SVG ─────────────────────────── */
+/* ─────────────────────────── STAY DONUT APEX ─────────────────────────── */
 function StayDonut({ data }: { data: Array<{ label: string; pct: number; color: string }> }) {
-  const cx = 40, cy = 40, r = 32;
-  const total = Math.max(data.reduce((s, d) => s + d.pct, 0), 1);
-  let angle = -90;
-  const slices = data.map(d => {
-    const sweep = (d.pct / total) * 360;
-    const rad1 = (angle * Math.PI) / 180;
-    const rad2 = ((angle + sweep) * Math.PI) / 180;
-    const x1 = cx + r * Math.cos(rad1), y1 = cy + r * Math.sin(rad1);
-    const x2 = cx + r * Math.cos(rad2), y2 = cy + r * Math.sin(rad2);
-    const large = sweep > 180 ? 1 : 0;
-    const path = `M${cx},${cy} L${x1},${y1} A${r},${r} 0 ${large},1 ${x2},${y2} Z`;
-    angle += sweep;
-    return { path, color: d.color };
-  });
-  return (
-    <svg width="100%" height={80} viewBox="0 0 200 80">
-      {slices.map((s, i) => <path key={i} d={s.path} fill={s.color} opacity={0.85}/>)}
-      <circle cx={cx} cy={cy} r={r - 8} fill="white"/>
-      <text x={cx} y={cy + 1} textAnchor="middle" dominantBaseline="middle" fontFamily="inherit" fontSize={11} fontWeight={700} fill={C.ink}>Stay</text>
-      <text x={cx} y={cy + 12} textAnchor="middle" dominantBaseline="middle" fontFamily="inherit" fontSize={8} fill={C.muted}>Mix</text>
-    </svg>
-  );
+  const options: ApexCharts.ApexOptions = {
+    chart: { type: "donut", background: "transparent", animations: { enabled: true, speed: 400 } },
+    labels: data.map(d => d.label),
+    colors: data.map(d => d.color),
+    dataLabels: { enabled: false },
+    legend: { show: false },
+    plotOptions: {
+      pie: {
+        donut: {
+          size: "62%",
+          labels: {
+            show: true,
+            name: { show: true, fontSize: "11px", fontFamily: "inherit", color: "#64748b", offsetY: 4 },
+            value: { show: true, fontSize: "18px", fontWeight: "800", fontFamily: "inherit", color: "#0f172a", offsetY: -4, formatter: (v: string) => `${Math.round(Number(v))}%` },
+            total: { show: true, label: "Stay Mix", fontSize: "10px", fontFamily: "inherit", color: "#94a3b8", fontWeight: "600", formatter: () => "" },
+          },
+        },
+      },
+    },
+    stroke: { width: 2, colors: ["#fff"] },
+    tooltip: {
+      theme: "light",
+      style: { fontSize: "12px", fontFamily: "inherit" },
+      y: { formatter: (v: number) => `${v}%` },
+    },
+  };
+  return <Chart type="donut" height={180} width="100%" options={options} series={data.map(d => d.pct)} />;
 }
 
 /* ─────────────────────────── CALENDAR ─────────────────────────── */
@@ -233,10 +282,18 @@ type AnalyticsData = {
   bookingCount: number;
 };
 
-const STAY_COLORS = [C.muted, C.brand, C.emerald, C.purple, C.amber];
+const STAY_COLORS = ["#6366f1", "#2f66e5", "#10b981", "#f59e0b", "#f43f5e"];
 const LEAD_COLORS = [C.red, C.amber, C.brand, C.emerald, C.purple];
 
 /* ─────────────────────────── KPI CARD ─────────────────────────── */
+const KPI_ICONS: Record<string, React.ReactNode> = {
+  "📅": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>,
+  "💰": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="1" x2="12" y2="23"/><path d="M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6"/></svg>,
+  "🌙": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>,
+  "🔓": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>,
+  "⏱": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+};
+
 function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
   icon: string; value: string; label: string; delta: string; deltaUp?: boolean | null; accent?: boolean;
 }) {
@@ -244,6 +301,7 @@ function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
   const textColor = accent ? "#fff" : C.ink;
   const labelColor = accent ? "rgba(255,255,255,0.65)" : C.sub;
   const iconBg = accent ? "rgba(255,255,255,0.15)" : C.offWhite;
+  const iconColor = accent ? "#fff" : C.brand;
   let badgeBg: string, badgeColor: string;
   if (accent)              { badgeBg = "rgba(255,255,255,0.18)"; badgeColor = "#fff"; }
   else if (deltaUp === true)  { badgeBg = C.emeraldBg; badgeColor = "#059669"; }
@@ -251,7 +309,7 @@ function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
   else                        { badgeBg = C.amberBg;   badgeColor = "#b45309"; }
   return (
     <div style={{ ...card, background: bg, padding: "22px 20px 18px" }}>
-      <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 17, marginBottom: 14 }}>{icon}</div>
+      <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 14, color: iconColor }}>{KPI_ICONS[icon] ?? null}</div>
       <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>{value}</div>
       <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 10, color: labelColor }}>{label}</div>
       <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 99, background: badgeBg, color: badgeColor }}>{delta}</span>
@@ -535,7 +593,36 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* ── PERFORMANCE BREAKDOWN ── */}
         <SectionRail num="02" title="Performance Breakdown"/>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20 }}>
+
+        {/* Row 1 — ADR + Dynamic Pricing Trend (full width) */}
+        <div style={card}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+            <div>
+              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price · rolling 12 months</div>
+            </div>
+          </div>
+          {liveAdrValues && liveAdrLabels && analytics ? (
+            <>
+              <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels}/>
+              <div style={{ display: "flex", gap: 20, marginTop: 4, fontSize: 11, fontWeight: 600, color: C.sub, justifyContent: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR
+                </div>
+                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
+                  <div style={{ width: 20, height: 3, background: C.amber, borderRadius: 2, borderTop: "2px dashed " + C.amber, opacity: 0.9 }}/> Est. Listed Price
+                </div>
+              </div>
+            </>
+          ) : (
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 320, fontSize: 12, color: C.muted }}>
+              No ADR data. Sync your PMS first.
+            </div>
+          )}
+        </div>
+
+        {/* Row 2 — Occupancy + Revenue by Month (two equal columns) */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 20 }}>
 
           {/* Occupancy by Property */}
           <div style={card}>
@@ -590,38 +677,47 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Monthly booked revenue · 6 months back to 6 months ahead</div>
               </div>
             </div>
-            {liveRevData && hasBookings ? (
-              <>
-                <div style={{ display: "flex", gap: 14, marginBottom: 12, fontSize: 12, fontWeight: 600, color: C.sub }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div style={{ width: 10, height: 10, borderRadius: 3, background: C.brand }}/> Revenue
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div style={{ width: 10, height: 10, borderRadius: 3, background: C.border }}/> Peak month
-                  </div>
-                </div>
-                <div style={{ display: "flex", alignItems: "flex-end", gap: 6, height: 140, paddingBottom: 22 }}>
-                  {liveRevData.map(d => {
-                    const bH = Math.round(d.booked / maxRevPotential * 110);
-                    const pH = 110; // ceiling bar always full height
-                    return (
-                      <div key={d.month} style={{ flex: 1, display: "flex", flexDirection: "column", alignItems: "center", gap: 4, height: "100%", justifyContent: "flex-end" }}>
-                        <div style={{ width: "100%", display: "flex", alignItems: "flex-end", gap: 2, height: 110 }}>
-                          <div style={{ flex: 1, height: pH, background: C.border, borderRadius: "5px 5px 0 0", opacity: 0.35 }}/>
-                          <div style={{ flex: 1, height: Math.max(bH, 2), background: d.booked > 0 ? C.brand : C.border, borderRadius: "5px 5px 0 0", opacity: 0.9 }}/>
-                        </div>
-                        <div style={{ fontSize: 9, color: C.muted, fontWeight: 600 }}>{d.month}</div>
-                      </div>
-                    );
-                  })}
-                </div>
-              </>
-            ) : (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
+            {liveRevData && hasBookings ? (() => {
+              const revOptions: ApexCharts.ApexOptions = {
+                chart: { type: "bar", toolbar: { show: false }, background: "transparent", animations: { enabled: true, speed: 400 } },
+                plotOptions: { bar: { columnWidth: "55%", borderRadius: 6, borderRadiusApplication: "end" } },
+                colors: [C.brand],
+                dataLabels: { enabled: false },
+                xaxis: {
+                  categories: liveRevData.map(d => d.month),
+                  axisBorder: { show: false },
+                  axisTicks: { show: false },
+                  labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" } },
+                },
+                yaxis: {
+                  labels: {
+                    style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
+                    formatter: (v: number) => v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`,
+                  },
+                },
+                grid: { borderColor: "#e2e8f0", strokeDashArray: 4, xaxis: { lines: { show: false } }, yaxis: { lines: { show: true } } },
+                tooltip: {
+                  theme: "light",
+                  style: { fontSize: "12px", fontFamily: "inherit" },
+                  y: { formatter: (v: number) => `$${Math.round(v).toLocaleString()}`, title: { formatter: () => "Revenue" } },
+                },
+                legend: { show: false },
+                fill: {
+                  type: "gradient",
+                  gradient: { shade: "light", type: "vertical", shadeIntensity: 0.2, opacityFrom: 1, opacityTo: 0.75, stops: [0, 100] },
+                },
+              };
+              return <Chart type="bar" height={260} width="100%" options={revOptions} series={[{ name: "Revenue", data: liveRevData.map(d => d.booked) }]} />;
+            })() : (
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 260, fontSize: 12, color: C.muted }}>
                 No booking revenue data. Sync your PMS first.
               </div>
             )}
           </div>
+        </div>
+
+        {/* Row 3 — Length of Stay + Booking Lead Time (two equal columns) */}
+        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 20 }}>
 
           {/* Length of Stay */}
           <div style={card}>
@@ -631,35 +727,30 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             </div>
             {liveStayData && hasBookings ? (
               <>
-                <div style={{ marginBottom: 16 }}>
-                  <StayDonut data={liveStayData}/>
-                </div>
-                <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                <StayDonut data={liveStayData}/>
+                <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
                   {liveStayData.map(d => (
-                    <div key={d.label} style={{ display: "flex", alignItems: "center", fontSize: 12 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 120 }}>
+                    <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 140 }}>
                         <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: d.color, flexShrink: 0 }}/>
                         <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{d.label}</span>
                       </div>
-                      <div style={{ flex: 1, margin: "0 10px", height: 5, background: C.border, borderRadius: 99, overflow: "hidden" }}>
-                        <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
+                      <div style={{ flex: 1, height: 5, background: C.border, borderRadius: 99, overflow: "hidden" }}>
+                        <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color, transition: "width 0.6s ease" }}/>
                       </div>
-                      <span style={{ fontWeight: 700, fontSize: 12, width: 30, textAlign: "right", color: d.color }}>{d.pct}%</span>
+                      <span style={{ fontWeight: 700, fontSize: 12, width: 34, textAlign: "right", color: d.color }}>{d.pct}%</span>
                     </div>
                   ))}
                 </div>
               </>
             ) : (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 260, fontSize: 12, color: C.muted }}>
                 No stay data. Sync your PMS first.
               </div>
             )}
           </div>
-        </div>
 
-        {/* ── LEAD TIME + ADR ── */}
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 20, marginTop: 20 }}>
-          {/* Lead Time */}
+          {/* Booking Lead Time */}
           <div style={card}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
@@ -670,50 +761,37 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </div>
               <Badge color="#b45309" bg={C.amberBg}>Key for campaigns</Badge>
             </div>
-            {liveLeadData ? (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
-                {liveLeadData.map(d => (
-                  <div key={d.label} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                    <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                      <span style={{ fontWeight: 600, color: C.ink }}>{d.label}</span>
-                      <span style={{ fontWeight: 700, color: d.color }}>{d.pct}%</span>
-                    </div>
-                    <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
-                      <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color }}/>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            ) : (
+            {liveLeadData ? (() => {
+              const leadOptions: ApexCharts.ApexOptions = {
+                chart: { type: "bar", toolbar: { show: false }, background: "transparent", animations: { enabled: true, speed: 400 } },
+                plotOptions: { bar: { horizontal: true, barHeight: "52%", borderRadius: 6, borderRadiusApplication: "end", distributed: true } },
+                colors: liveLeadData.map(d => d.color),
+                dataLabels: {
+                  enabled: true,
+                  formatter: (v: number) => `${v}%`,
+                  style: { fontSize: "11px", fontFamily: "inherit", fontWeight: "700", colors: ["#fff"] },
+                  dropShadow: { enabled: false },
+                },
+                xaxis: {
+                  max: 100,
+                  categories: liveLeadData.map(d => d.label),
+                  labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" }, formatter: (v: string) => `${v}%` },
+                  axisBorder: { show: false },
+                  axisTicks: { show: false },
+                },
+                yaxis: { labels: { style: { fontSize: "11px", colors: "#475569", fontWeight: "600", fontFamily: "inherit" } } },
+                grid: { borderColor: "#e2e8f0", strokeDashArray: 4, xaxis: { lines: { show: true } }, yaxis: { lines: { show: false } } },
+                tooltip: {
+                  theme: "light",
+                  style: { fontSize: "12px", fontFamily: "inherit" },
+                  y: { formatter: (v: number) => `${v}% of bookings`, title: { formatter: (s: string) => s } },
+                },
+                legend: { show: false },
+              };
+              return <Chart type="bar" height={260} width="100%" options={leadOptions} series={[{ name: "Bookings", data: liveLeadData.map(d => d.pct) }]} />;
+            })() : (
               <div style={{ fontSize: 12, color: C.muted, padding: "20px 0" }}>
                 Lead time data not available. Booking creation dates not found in PMS data.
-              </div>
-            )}
-          </div>
-
-          {/* ADR Trend — spans 2 cols */}
-          <div style={{ ...card, gridColumn: "span 2" }}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
-              <div>
-                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price · rolling 12 months</div>
-              </div>
-            </div>
-            {liveAdrValues && liveAdrLabels && analytics ? (
-              <>
-                <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels}/>
-                <div style={{ display: "flex", gap: 20, marginTop: 10, fontSize: 11, fontWeight: 600, color: C.sub }}>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR
-                  </div>
-                  <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                    <div style={{ width: 20, height: 3, background: C.amber, borderRadius: 2, opacity: 0.8 }}/> Est. Listed Price
-                  </div>
-                </div>
-              </>
-            ) : (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 120, fontSize: 12, color: C.muted }}>
-                No ADR data. Sync your PMS first.
               </div>
             )}
           </div>

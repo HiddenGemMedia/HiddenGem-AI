@@ -31,23 +31,30 @@ export async function GET(
         .from("meta_campaigns")
         .select("id, external_id, name, status, objective, budget_type, daily_budget, lifetime_budget, start_time, stop_time")
         .eq("tenant_id", id)
-        .not("status", "eq", "PAUSED")
+        // Include all campaigns (PAUSED included) so historical insights are captured
         .order("name", { ascending: true }),
       (() => {
+        // Look back 18 months to cover all historical data
         const cutoff = new Date();
-        cutoff.setDate(cutoff.getDate() - 90);
+        cutoff.setMonth(cutoff.getMonth() - 18);
+        cutoff.setDate(1); // Start from beginning of that month
         const since = cutoff.toISOString().split("T")[0];
+        // Exclude current month — data is partial and shouldn't appear in charts
+        const now = new Date();
+        const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
         return db
           .from("meta_ad_insights")
           .select("campaign_id, date_start, impressions, reach, clicks, spend, conversions, revenue, cpm, cpc, ctr, roas, raw_data")
           .eq("tenant_id", id)
           .gte("date_start", since)
+          .lt("date_start", currentMonthStart)
           .order("date_start", { ascending: true })
           .limit(10000);
       })(),
-      db
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (db as any)
         .from("ads_roi")
-        .select("campaign_type, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, recommended_action")
+        .select("campaign_type, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, ad_revenue, email_bookings, ig_bio_leads, recommended_action")
         .eq("tenant_id", id),
     ]);
 
@@ -118,8 +125,10 @@ export async function GET(
   );
 
   // Index ads_roi by campaign_type
-  const adsRoiByType: Record<string, typeof adsRoi extends (infer T)[] | null | undefined ? T : never> = {};
-  for (const row of adsRoi ?? []) {
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const adsRoiByType: Record<string, any> = {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const row of (adsRoi as any[]) ?? []) {
     if (row.campaign_type) adsRoiByType[row.campaign_type] = row;
   }
 

@@ -48,7 +48,26 @@ type Summary = {
   avg_ctr: number;
 };
 
-type AdsRoiRow = { campaign_type: string; spend: number | null; impressions: number | null; website_visits: number | null; followers_leads: number | null; cost_per_follower_lead: number | null; fb_bookings: number | null; fb_ads_revenue: number | null; fb_roas: number | null; roas: number | null; blended_roas: number | null; avg_booking_value: number | null; cost_per_booking: number | null; recommended_action: string | null };
+type AdsRoiRow = {
+  campaign_type: string;
+  spend: number | null;
+  impressions: number | null;
+  website_visits: number | null;
+  followers_leads: number | null;
+  cost_per_follower_lead: number | null;
+  fb_bookings: number | null;
+  fb_ads_revenue: number | null;
+  fb_roas: number | null;
+  roas: number | null;
+  blended_roas: number | null;
+  avg_booking_value: number | null;
+  cost_per_booking: number | null;
+  pct_booking_value_spend: number | null;
+  ad_revenue: number | null;
+  email_bookings: number | null;
+  ig_bio_leads: number | null;
+  recommended_action: string | null;
+};
 type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary; adsRoi?: Record<string, AdsRoiRow> };
 
 type Props = { clientId: string; clientName: string };
@@ -597,9 +616,19 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   // Reset expanded campaign row when month changes
   useEffect(() => { setOpenId(null); }, [selectedMonth]);
 
+  // Full dataset — used for monthly charts, calendar, and all aggregations
+  const allCampaigns = useMemo(() => data?.campaigns ?? [], [data]);
+
+  // Range-filtered dataset — used ONLY for the Campaign Performance table & KPI cards
   const filtered = useMemo(
     () => (data ? filterByRange(data.campaigns, range) : []),
     [data, range]
+  );
+
+  // Campaign Performance list: only ACTIVE campaigns (PAUSED still feed charts above)
+  const activeCampaigns = useMemo(
+    () => filtered.filter((c) => c.status === "ACTIVE"),
+    [filtered]
   );
 
   const filteredSummary = useMemo(() => {
@@ -621,7 +650,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const monthlyBuckets = useMemo<MonthlyBucket[]>(() => {
     const monthMap = new Map<string, MonthlyBucket>();
 
-    for (const campaign of filtered) {
+    for (const campaign of allCampaigns) {
       const type = detectCampaignType(campaign);
       for (const row of campaign.insights.daily) {
         const key = monthKeyFromDate(row.date);
@@ -713,7 +742,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
         return bucket;
       });
-  }, [filtered]);
+  }, [allCampaigns]);
 
   const recentMonths = useMemo(() => monthlyBuckets.slice(-3), [monthlyBuckets]);
 
@@ -1153,6 +1182,15 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               <div className="mt-5 grid gap-5 xl:grid-cols-3">
                 {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
                   const totals = channelTotals[type];
+                  const roiKey = type === "Discovery" ? "new_leads" : "retargeting";
+                  const roi = data?.adsRoi?.[roiKey];
+                  // Prefer ads_roi spend/roas when meta_ad_insights is zero
+                  const displaySpend = totals.spend > 0 ? $n(totals.spend) : (roi?.spend != null ? $n(roi.spend) : "—");
+                  const displayRevenue = totals.revenue > 0 ? $n(totals.revenue) : (roi?.ad_revenue != null ? $n(roi.ad_revenue) : "—");
+                  const displayRoas = roi?.roas != null ? `${Number(roi.roas).toFixed(2)}x` : (totals.roas > 0 ? `${totals.roas.toFixed(2)}x` : "—");
+                  const displayBlended = roi?.blended_roas != null ? `${Number(roi.blended_roas).toFixed(2)}x blended` : "";
+                  const displayBookings = roi?.fb_bookings != null ? `${roi.fb_bookings} FB bookings` : (roi?.email_bookings != null ? `${roi.email_bookings} bookings` : "");
+                  const displayCostPerBooking = roi?.cost_per_booking != null ? `$${Number(roi.cost_per_booking).toFixed(2)} / booking` : "";
                   return (
                     <div key={type} className="rounded-[28px] border border-[#dbe6f3] bg-white px-6 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                       <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">{type === "Discovery" ? "New Leads" : type}</div>
@@ -1161,9 +1199,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       </div>
                       <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
                         {[
-                          ["Total Spend", $n(totals.spend), viewMonths.length === 1 ? viewMonths[0].monthLong : `${viewMonths.length}-month total`],
-                          ["Revenue", $n(totals.revenue), "Attributed"],
-                          ["Peak Month", channelPeakMonth, ""],
+                          ["Total Spend", displaySpend, viewMonths.length === 1 ? viewMonths[0].monthLong : `${viewMonths.length}-month total`],
+                          ["Revenue", displayRevenue, "Attributed"],
+                          ["ROAS", displayRoas, displayBlended],
                         ].map(([label, value, note], index) => (
                           <div key={`${type}-${label}`} className={`px-5 py-4 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
                             <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
@@ -1172,6 +1210,20 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           </div>
                         ))}
                       </div>
+                      {/* ads_roi extra stats row */}
+                      {roi && (displayBookings || displayCostPerBooking) && (
+                        <div className="mt-3 flex flex-wrap gap-3">
+                          {displayBookings && (
+                            <span className="inline-flex items-center rounded-full bg-[#f0f9ff] px-3 py-1 text-[11px] font-semibold text-[#0369a1]">{displayBookings}</span>
+                          )}
+                          {displayCostPerBooking && (
+                            <span className="inline-flex items-center rounded-full bg-[#f0fdf4] px-3 py-1 text-[11px] font-semibold text-[#16a34a]">{displayCostPerBooking}</span>
+                          )}
+                          {roi?.followers_leads != null && type === "Discovery" && (
+                            <span className="inline-flex items-center rounded-full bg-[#faf5ff] px-3 py-1 text-[11px] font-semibold text-[#7c3aed]">{n(roi.followers_leads)} leads</span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   );
                 })}
@@ -1204,6 +1256,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               {/* Channel tables — outside the cards, above impressions */}
               {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
                 const channelRows = viewMonths.map((bucket) => ({ bucket, metrics: bucket.byType[type] })).reverse();
+                const roiKey = type === "Discovery" ? "new_leads" : "retargeting";
+                const roi = data?.adsRoi?.[roiKey];
                 return (
                   <div key={`table-${type}`} className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
                     <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
@@ -1213,7 +1267,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       <table className="min-w-full border-collapse">
                         <thead>
                           <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers (est.)", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
+                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers / Leads", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
                               <th key={`${type}-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                                 {heading}
                               </th>
@@ -1239,12 +1293,86 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               </td>
                             </tr>
                           ))}
+                          {/* ads_roi aggregate total row */}
+                          {roi && (roi.spend != null || roi.impressions != null) && (
+                            <tr className="border-t-2 border-[#dbe6f3] bg-[rgba(239,246,255,0.35)]">
+                              <td className="px-5 py-4">
+                                <span className="inline-flex rounded-full bg-[#1e3a8a]/10 px-4 py-2 text-[12px] font-bold text-[#1e3a8a]">Total</span>
+                              </td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{roi.spend != null ? $n(roi.spend) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{roi.ad_revenue != null ? $n(roi.ad_revenue) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] font-semibold text-slate-700">
+                                {roi.roas != null ? `${Number(roi.roas).toFixed(2)}x` : "—"}
+                                {roi.blended_roas != null ? <span className="ml-1 text-[11px] font-medium text-slate-400">({Number(roi.blended_roas).toFixed(2)}x blended)</span> : null}
+                              </td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.impressions != null ? n(roi.impressions) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.followers_leads != null ? n(roi.followers_leads) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.website_visits != null ? n(roi.website_visits) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">
+                                {roi.fb_bookings != null ? `${roi.fb_bookings} FB` : roi.email_bookings != null ? `${roi.email_bookings}` : "—"}
+                              </td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{roi.cost_per_booking != null ? $n(roi.cost_per_booking) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.pct_booking_value_spend != null ? `${Number(roi.pct_booking_value_spend).toFixed(1)}%` : "—"}</td>
+                            </tr>
+                          )}
                         </tbody>
                       </table>
                     </div>
                   </div>
                 );
               })}
+
+              {/* Followers table */}
+              {(() => {
+                const f = data?.adsRoi?.["followers"];
+                if (!f) return null;
+                const spend = Number(f.spend ?? 0);
+                const roas_val = Number(f.roas ?? 0);
+                const impressions = Number(f.impressions ?? 0);
+                const followers = Number(f.followers_leads ?? 0);
+                const linkClicks = Number(f.website_visits ?? 0);
+                const bookings = Number(f.fb_bookings ?? 0);
+                const costPerBooking = Number(f.cost_per_booking ?? 0);
+                const avgBookingValue = Number(f.avg_booking_value ?? 0);
+                return (
+                  <div className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                    <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Followers</span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
+                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
+                              <th key={`followers-tbl-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                {heading}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr className="border-b border-[#eef2f7] last:border-b-0">
+                            <td className="px-5 py-4">
+                              <span className="inline-flex rounded-full px-4 py-2 text-[12px] font-bold bg-[#f0fdf4] text-[#16a34a]">Total</span>
+                            </td>
+                            <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{$n(spend)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-400">—</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{roas_val > 0 ? `${roas_val.toFixed(2)}x` : "—"}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{n(impressions)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{n(followers)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{n(linkClicks)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{bookings > 0 ? n(bookings) : "—"}</td>
+                            <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{costPerBooking > 0 ? $n(costPerBooking) : "—"}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">
+                              {costPerBooking > 0 && avgBookingValue > 0 ? `${Math.round((costPerBooking / avgBookingValue) * 100)}%` : "—"}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
 
               {/* ── 04 Checkout & Purchase Funnel ── */}
               <div className="mt-10 flex items-center gap-3">
@@ -1472,10 +1600,10 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           <div className="mt-1 text-[12px] font-medium text-slate-500">Your existing campaign data stays below the Meta Ads dashboard summary.</div>
         </div>
 
-        {/* Campaign list */}
-        {filtered.length === 0 ? (
+        {/* Campaign list — active only */}
+        {activeCampaigns.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-[18px] border border-[#dbe6f3] bg-white py-20 text-center shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
-            <p className="text-[14px] font-medium text-slate-600">No campaigns found</p>
+            <p className="text-[14px] font-medium text-slate-600">No active campaigns found</p>
             <p className="text-[12px] text-slate-400">Run a sync to pull campaign data from Meta Ads.</p>
           </div>
         ) : (
@@ -1493,7 +1621,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <span />
               </div>
 
-              {filtered
+              {activeCampaigns
                 .sort((a, b) => b.insights.spend - a.insights.spend)
                 .map((campaign) => {
                   const isOpen = openId === campaign.id;
@@ -1534,7 +1662,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
             {/* ── Mobile cards (< md) ── */}
             <div className="divide-y divide-[#dbe6f3] md:hidden">
-              {filtered
+              {activeCampaigns
                 .sort((a, b) => b.insights.spend - a.insights.spend)
                 .map((campaign) => {
                   const isOpen = openId === campaign.id;
