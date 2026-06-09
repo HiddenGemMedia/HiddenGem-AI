@@ -142,10 +142,10 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
                   {/* enable toggle */}
                   <button
                     role="switch" aria-checked={t.enabled} onClick={() => toggle(t)}
-                    className={cn("relative h-5 w-9 flex-shrink-0 rounded-full transition-colors", t.enabled ? "bg-[var(--brand)]" : "bg-slate-200")}
+                    className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors", t.enabled ? "bg-[var(--brand)]" : "bg-slate-200")}
                     title={t.enabled ? "Enabled" : "Paused"}
                   >
-                    <span className={cn("absolute top-0.5 h-4 w-4 rounded-full bg-white shadow transition-transform", t.enabled ? "translate-x-4" : "translate-x-0.5")} />
+                    <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", t.enabled ? "translate-x-[18px]" : "translate-x-0.5")} />
                   </button>
 
                   <div className="min-w-0 flex-1">
