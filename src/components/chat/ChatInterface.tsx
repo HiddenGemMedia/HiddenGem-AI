@@ -528,7 +528,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           {activeView === "performance" ? (
             <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id ?? ""} />
           ) : activeView === "email" ? (
-            <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} />
+            <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} clientId={selectedClient?.id} emailSheetClient={selectedClient?.email_sheet_client} />
           ) : activeView === "knowledge" && selectedClient ? (
             <KnowledgeBaseView clientId={selectedClient.id} clientName={selectedClient.name} onDocsChange={(count) => setHasKnowledgeBase(count > 0)} />
           ) : activeView === "pricing" && selectedClient ? (
