@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { X, Plus } from "lucide-react";
 import { cn } from "@/lib/utils";
 import type { OpsTask } from "./OpsWorkspace";
@@ -35,6 +35,12 @@ export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
   const [tags,        setTags]        = useState("");
   const [activeTemplate, setActiveTemplate] = useState<string | null>(null);
   const [saving,      setSaving]      = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
 
   function applyTemplate(t: typeof TEMPLATES[number]) {
     setActiveTemplate(t.label);

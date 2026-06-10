@@ -90,7 +90,7 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
 
         {/* Description preview */}
         {task.description && (
-          <p className="mt-1 text-[12px] leading-relaxed text-slate-400 line-clamp-1">
+          <p className="mt-1 text-[12px] leading-relaxed text-slate-500 line-clamp-1">
             {task.description}
           </p>
         )}
@@ -101,14 +101,14 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
             {dateInfo && (
               <span className={cn(
                 "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
-                dateInfo.overdue ? "bg-[rgba(220,38,38,0.08)] text-[#dc2626]" : "text-slate-400"
+                dateInfo.overdue ? "bg-[rgba(220,38,38,0.08)] text-[#dc2626]" : "text-slate-500"
               )}>
                 <Calendar size={10} />
                 {dateInfo.label}
               </span>
             )}
             {task.assignee && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400">
+              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
                 <User size={10} />
                 {task.assignee.split(" ")[0]}
               </span>
@@ -119,7 +119,7 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
               </span>
             ))}
             {task.tags.length > 2 && (
-              <span className="text-[10.5px] font-medium text-slate-400">+{task.tags.length - 2}</span>
+              <span className="text-[10.5px] font-medium text-slate-500">+{task.tags.length - 2}</span>
             )}
           </div>
         )}

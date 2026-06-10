@@ -33,20 +33,20 @@ function StatusToggle({ task, onStatusChange }: { task: OpsTask; onStatusChange:
 
   if (task.status === "done") {
     return (
-      <button onClick={onClick} className="flex-shrink-0 text-[#30d158] transition hover:scale-110" aria-label="Reopen task" title="Reopen">
+      <button onClick={onClick} className="flex-shrink-0 -m-1 p-1 text-[#30d158] transition hover:scale-110" aria-label="Reopen task" title="Reopen">
         <CheckCircle2 size={20} className="fill-[rgba(48,209,88,0.15)]" strokeWidth={2} />
       </button>
     );
   }
   if (task.status === "in_progress") {
     return (
-      <button onClick={onClick} className="flex-shrink-0 text-[var(--brand)] transition hover:scale-110" aria-label="Mark done" title="Mark done">
+      <button onClick={onClick} className="flex-shrink-0 -m-1 p-1 text-[var(--brand)] transition hover:scale-110" aria-label="Mark done" title="Mark done">
         <Loader size={19} strokeWidth={2} />
       </button>
     );
   }
   return (
-    <button onClick={onClick} className="flex-shrink-0 text-slate-300 transition hover:scale-110 hover:text-[var(--brand)]" aria-label="Start task" title="Start">
+    <button onClick={onClick} className="flex-shrink-0 -m-1 p-1 text-slate-300 transition hover:scale-110 hover:text-[var(--brand)]" aria-label="Start task" title="Start">
       <Circle size={19} strokeWidth={2} />
     </button>
   );
@@ -80,7 +80,7 @@ function Row({ task, onSelect, onStatusChange }: { task: OpsTask; onSelect: () =
         )}>
           {task.title}
         </p>
-        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-slate-400">
+        <div className="mt-0.5 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-slate-500">
           <span className="inline-flex items-center gap-1.5">
             <span className={cn("h-1.5 w-1.5 rounded-full", PRIORITY_DOT[task.priority])} />
             <span className="capitalize">{task.priority}</span>
@@ -88,7 +88,7 @@ function Row({ task, onSelect, onStatusChange }: { task: OpsTask; onSelect: () =
           {dateInfo && (
             <>
               <span className="text-slate-300">·</span>
-              <span className={cn("inline-flex items-center gap-1 font-medium", dateInfo.overdue ? "text-[#dc2626]" : "text-slate-400")}>
+              <span className={cn("inline-flex items-center gap-1 font-medium", dateInfo.overdue ? "text-[#dc2626]" : "text-slate-500")}>
                 <Calendar size={11} />
                 {dateInfo.label}
               </span>
@@ -137,7 +137,7 @@ export default function OpsTaskFeed({ tasks, onSelect, onStatusChange }: Props) 
 
       {done.length > 0 && (
         <>
-          <p className="px-1 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">
+          <p className="px-1 pb-1 pt-4 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">
             Completed · {done.length}
           </p>
           {done.map((task) => (

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { X, Clock } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -45,6 +45,12 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
   const [schedule, setSchedule] = useState<Schedule>(initial?.schedule ?? "daily");
   const [enabled, setEnabled]   = useState(initial?.enabled ?? true);
   const [saving, setSaving]     = useState(false);
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
   const editing = !!initial?.id;
 
   async function save() {

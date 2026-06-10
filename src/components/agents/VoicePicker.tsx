@@ -76,11 +76,15 @@ export default function VoicePicker({ value, onChange }: Props) {
             const selected = p.id === value;
             const available = personaAvailable(voices, p.id);
             return (
-              <button
+              <div
                 key={p.id}
+                role="option"
+                aria-selected={selected}
+                tabIndex={0}
                 onClick={() => { onChange(p.id); setOpen(false); }}
+                onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onChange(p.id); setOpen(false); } }}
                 className={cn(
-                  "flex w-full items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-[rgba(47,102,229,0.04)]",
+                  "flex w-full cursor-pointer items-start gap-2.5 px-3 py-2 text-left transition-colors hover:bg-[rgba(47,102,229,0.04)] focus-visible:outline-none focus-visible:bg-[rgba(47,102,229,0.06)]",
                   selected && "bg-[rgba(47,102,229,0.06)]"
                 )}
               >
@@ -107,7 +111,7 @@ export default function VoicePicker({ value, onChange }: Props) {
                 >
                   <Play size={11} fill="currentColor" />
                 </button>
-              </button>
+              </div>
             );
           })}
           <p className="border-t border-[var(--border)] px-3 py-2 text-[11px] leading-snug text-slate-400">

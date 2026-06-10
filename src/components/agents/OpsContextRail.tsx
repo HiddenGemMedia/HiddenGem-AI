@@ -30,7 +30,7 @@ function MiniRow({ task, onSelect }: { task: OpsTask; onSelect: () => void }) {
       <span className={cn("h-1.5 w-1.5 flex-shrink-0 rounded-full", PRIORITY_DOT[task.priority])} />
       <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-slate-700">{task.title}</span>
       {dateInfo && (
-        <span className={cn("flex-shrink-0 text-[11px] font-medium", dateInfo.overdue ? "text-[#dc2626]" : "text-slate-400")}>
+        <span className={cn("flex-shrink-0 text-[11px] font-medium", dateInfo.overdue ? "text-[#dc2626]" : "text-slate-500")}>
           {dateInfo.label}
         </span>
       )}
@@ -77,7 +77,7 @@ export default function OpsContextRail({ tasks, onSelect, onAsk }: Props) {
             {dueToday.map((t) => <MiniRow key={t.id} task={t} onSelect={() => onSelect(t)} />)}
           </div>
         ) : (
-          <p className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-slate-400">
+          <p className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-slate-500">
             <CheckCircle2 size={13} className="text-[#30d158]" />
             Nothing due today
           </p>
@@ -91,7 +91,7 @@ export default function OpsContextRail({ tasks, onSelect, onAsk }: Props) {
             {attention.map((t) => <MiniRow key={t.id} task={t} onSelect={() => onSelect(t)} />)}
           </div>
         ) : (
-          <p className="px-2.5 py-2 text-[12.5px] text-slate-400">Nothing urgent right now</p>
+          <p className="px-2.5 py-2 text-[12.5px] text-slate-500">Nothing urgent right now</p>
         )}
       </RailCard>
 

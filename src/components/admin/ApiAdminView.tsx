@@ -64,10 +64,15 @@ function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
   async function attempt() {
     if (!value.trim()) return;
     setChecking(true); setError(false);
-    const res = await fetch("/api/v1/admin/keys", { headers: { "X-Admin-Secret": value } });
-    setChecking(false);
-    if (res.ok) onUnlock(value);
-    else { setError(true); setValue(""); }
+    try {
+      const res = await fetch("/api/v1/admin/keys", { headers: { "X-Admin-Secret": value } });
+      if (res.ok) onUnlock(value);
+      else { setError(true); setValue(""); }
+    } catch {
+      setError(true);
+    } finally {
+      setChecking(false);
+    }
   }
 
   return (
@@ -82,7 +87,7 @@ function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
         </div>
         <div className="bg-white/90 backdrop-blur-xl rounded-3xl shadow-[0_32px_80px_rgba(15,23,42,0.12)] border border-white/60 px-8 py-8 space-y-5">
           <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Admin secret</label>
+            <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Admin secret</label>
             <div className="relative">
               <input
                 type={show ? "text" : "password"}
@@ -96,7 +101,7 @@ function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
                   error ? "border-red-300 bg-red-50 focus:ring-2 focus:ring-red-100" : "border-[rgba(211,223,244,0.92)] bg-white focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)]"
                 )}
               />
-              <button type="button" onClick={() => setShow(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
+              <button type="button" onClick={() => setShow(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-600">
                 {show ? <EyeOff size={15} /> : <Eye size={15} />}
               </button>
             </div>
@@ -108,7 +113,7 @@ function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
             {checking ? "Verifying…" : "Access dashboard"}
           </button>
         </div>
-        <p className="text-center text-[12px] text-slate-400 mt-5">HiddenGem Media · Internal tools</p>
+        <p className="text-center text-[12px] text-slate-500 mt-5">HiddenGem Media · Internal tools</p>
       </div>
     </div>
   );
@@ -192,14 +197,14 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
       </div>
 
       {/* Summary */}
-      <div className="grid grid-cols-3 gap-3">
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
           { label: "Clients configured", value: String(configured.length), color: "text-[#2f66e5]" },
           { label: "Missing pixel ID", value: String(missing.length), color: "text-amber-500" },
           { label: "Total clients", value: String(tenants.length), color: "text-slate-800" },
         ].map(s => (
           <div key={s.label} className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white px-5 py-4 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
-            <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{s.label}</p>
+            <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{s.label}</p>
             <p className={cn("text-[28px] font-bold tracking-[-0.04em] mt-1", s.color)}>{s.value}</p>
           </div>
         ))}
@@ -207,7 +212,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
 
       {/* Client list */}
       <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-        <div className="hidden md:grid grid-cols-[1fr_220px_auto] px-5 py-3 border-b border-[rgba(211,223,244,0.6)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+        <div className="hidden md:grid grid-cols-[1fr_220px_auto] px-5 py-3 border-b border-[rgba(211,223,244,0.6)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
           <span>Client</span><span>Pixel ID</span><span>Actions</span>
         </div>
 
@@ -225,7 +230,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                     <div className={cn("h-2 w-2 rounded-full flex-shrink-0", hasPixel ? "bg-[#30d158]" : "bg-amber-400")} />
                     <div>
                       <span className="text-[13px] font-semibold text-slate-800">{t.name}</span>
-                      <p className="text-[11px] text-slate-400 mt-0.5">
+                      <p className="text-[11px] text-slate-500 mt-0.5">
                         Last sent: {lastSentMap[t.id] ? new Date(lastSentMap[t.id]).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "Never"}
                       </p>
                     </div>
@@ -234,7 +239,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                     value={pixelMap[t.id] ?? ""}
                     onChange={e => setPixelMap(m => ({ ...m, [t.id]: e.target.value }))}
                     placeholder="Enter Pixel ID"
-                    className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[12px] font-mono text-slate-800 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all placeholder:text-slate-300"
+                    className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[12px] font-mono text-slate-800 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all placeholder:text-slate-400"
                   />
                   <div className="flex items-center gap-2 flex-wrap">
                     <button onClick={() => savePixel(t.id)} disabled={saving === t.id}
@@ -270,14 +275,14 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                       <div className="flex gap-3 mt-1 flex-wrap">
                         <span className="text-[11px] text-[#30d158] font-medium">● {pData.match_summary.high} high quality</span>
                         <span className="text-[11px] text-amber-500 font-medium">● {pData.match_summary.medium} medium</span>
-                        <span className="text-[11px] text-slate-400">● {pData.match_summary.none} no match</span>
+                        <span className="text-[11px] text-slate-500">● {pData.match_summary.none} no match</span>
                       </div>
                     </div>
-                    <button onClick={() => setExpandedId(null)} className="p-1 text-slate-400 hover:text-slate-600"><X size={14} /></button>
+                    <button onClick={() => setExpandedId(null)} className="p-1 text-slate-500 hover:text-slate-600"><X size={14} /></button>
                   </div>
                   <div className="max-h-[280px] overflow-y-auto divide-y divide-[rgba(211,223,244,0.4)] rounded-xl border border-[rgba(211,223,244,0.92)] bg-white">
                     {pData.pending_count === 0
-                      ? <p className="px-4 py-6 text-center text-[12px] text-slate-400">No unsent bookings. All caught up.</p>
+                      ? <p className="px-4 py-6 text-center text-[12px] text-slate-500">No unsent bookings. All caught up.</p>
                       : pData.events.map(ev => (
                         <div key={ev.booking_id} className="px-4 py-3 flex items-start gap-3">
                           <span className={cn("mt-0.5 flex-shrink-0 h-2 w-2 rounded-full",
@@ -414,9 +419,9 @@ function AgentAccessSection({ secret }: { secret: string }) {
       {/* List */}
       <div className="mt-4 divide-y divide-[rgba(211,223,244,0.7)] rounded-xl border border-[rgba(211,223,244,0.92)]">
         {loading ? (
-          <p className="px-4 py-6 text-center text-[13px] text-slate-400">Loading…</p>
+          <p className="px-4 py-6 text-center text-[13px] text-slate-500">Loading…</p>
         ) : rows.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-slate-400">No one added yet - all @hiddengem.media users currently have access.</p>
+          <p className="px-4 py-6 text-center text-[13px] text-slate-500">No one added yet - all @hiddengem.media users currently have access.</p>
         ) : rows.map((r) => (
           <div key={r.email} className="flex items-center gap-3 px-4 py-2.5">
             <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
@@ -427,8 +432,8 @@ function AgentAccessSection({ secret }: { secret: string }) {
             >
               <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", r.allowed ? "translate-x-[18px]" : "translate-x-0.5")} />
             </button>
-            <span className={cn("w-16 text-[12px] font-semibold", r.allowed ? "text-[#1c8a3c]" : "text-slate-400")}>{r.allowed ? "Allowed" : "Blocked"}</span>
-            <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
+            <span className={cn("w-16 text-[12px] font-semibold", r.allowed ? "text-[#1c8a3c]" : "text-slate-500")}>{r.allowed ? "Allowed" : "Blocked"}</span>
+            <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
               <Trash2 size={14} />
             </button>
           </div>
@@ -524,7 +529,7 @@ export default function ApiAdminView() {
             </div>
             <div>
               <span className="text-[15px] font-bold tracking-[-0.02em] text-slate-900">HiddenGem AI</span>
-              <span className="ml-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Admin</span>
+              <span className="ml-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Admin</span>
             </div>
           </div>
           <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
@@ -544,8 +549,8 @@ export default function ApiAdminView() {
           ].map(({ icon: Icon, label, value }) => (
             <div key={label} className="rounded-2xl px-5 py-4 border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
               <div className="flex items-center gap-2 mb-2">
-                <Icon size={13} className="text-slate-400" strokeWidth={1.75} />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{label}</span>
+                <Icon size={13} className="text-slate-500" strokeWidth={1.75} />
+                <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</span>
               </div>
               <span className="text-[26px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
             </div>
@@ -567,7 +572,7 @@ export default function ApiAdminView() {
           <div className="space-y-4">
             <div className="flex items-center justify-between gap-4 flex-wrap">
               <input value={filter} onChange={e => setFilter(e.target.value)} placeholder="Search keys or clients…"
-                className="w-full sm:max-w-sm rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2.5 text-[13px] text-slate-700 placeholder:text-slate-400 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all shadow-[0_2px_4px_rgba(15,23,42,0.04)]" />
+                className="w-full sm:max-w-sm rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2.5 text-[13px] text-slate-700 placeholder:text-slate-500 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all shadow-[0_2px_4px_rgba(15,23,42,0.04)]" />
               <button onClick={() => setShowCreate(true)}
                 className="flex items-center gap-2 rounded-xl bg-[#2f66e5] px-4 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.3)] hover:bg-[#1f54cf] transition-colors">
                 <Plus size={14} strokeWidth={2.5} /> New API Key
@@ -576,19 +581,19 @@ export default function ApiAdminView() {
 
 
             <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                 <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Uses</span><span className="text-right">Expiry</span><span className="text-right">Actions</span>
               </div>
               {loading ? (
                 <div className="flex justify-center py-16"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
               ) : filtered.length === 0 ? (
-                <div className="py-16 text-center text-[13px] text-slate-400">{filter ? "No keys match." : "No API keys yet."}</div>
+                <div className="py-16 text-center text-[13px] text-slate-500">{filter ? "No keys match." : "No API keys yet."}</div>
               ) : filtered.map((key) => (
                 <div key={key.id} className={cn("border-b border-[rgba(211,223,244,0.4)] last:border-0 hover:bg-slate-50/60 transition-colors", !key.is_active && "opacity-50")}>
                   <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] items-center px-5 py-4">
                     <div>
                       <p className="text-[13px] font-semibold text-slate-900">{key.name}</p>
-                      <p className="text-[11px] text-slate-400 mt-0.5">Created {fmtDate(key.created_at)}</p>
+                      <p className="text-[11px] text-slate-500 mt-0.5">Created {fmtDate(key.created_at)}</p>
                     </div>
                     <span className="text-[12px] font-medium text-slate-700 truncate">{key.tenant_name}</span>
                     <code className="text-[11px] font-mono text-slate-500">{key.key_prefix}•••</code>
@@ -601,13 +606,13 @@ export default function ApiAdminView() {
                       <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.1)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">Never</span>
                     </span>
                     <div className="flex items-center justify-end gap-1.5">
-                      <button onClick={() => rotateKey(key.id, key.name)} title="Rotate key" className="p-1.5 rounded-lg text-slate-400 hover:text-amber-500 transition-colors">
+                      <button onClick={() => rotateKey(key.id, key.name)} title="Rotate key" className="p-1.5 rounded-lg text-slate-500 hover:text-amber-500 transition-colors">
                         <RotateCcw size={14} />
                       </button>
-                      <button onClick={() => toggleActive(key.id, key.is_active)} title={key.is_active ? "Disable" : "Enable"} className="p-1.5 rounded-lg text-slate-400 hover:text-[#2f66e5] transition-colors">
+                      <button onClick={() => toggleActive(key.id, key.is_active)} title={key.is_active ? "Disable" : "Enable"} className="p-1.5 rounded-lg text-slate-500 hover:text-[#2f66e5] transition-colors">
                         {key.is_active ? <ToggleRight size={16} className="text-[#2f66e5]" /> : <ToggleLeft size={16} />}
                       </button>
-                      <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 rounded-lg text-slate-400 hover:text-red-500 transition-colors">
+                      <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 rounded-lg text-slate-500 hover:text-red-500 transition-colors">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -620,14 +625,14 @@ export default function ApiAdminView() {
                         <p className="text-[12px] text-slate-500">{key.tenant_name}</p>
                       </div>
                       <div className="flex gap-1">
-                        <button onClick={() => rotateKey(key.id, key.name)} className="p-1.5 text-slate-400 hover:text-amber-500"><RotateCcw size={14} /></button>
-                        <button onClick={() => toggleActive(key.id, key.is_active)} className="p-1.5 text-slate-400">
+                        <button onClick={() => rotateKey(key.id, key.name)} className="p-1.5 text-slate-500 hover:text-amber-500"><RotateCcw size={14} /></button>
+                        <button onClick={() => toggleActive(key.id, key.is_active)} className="p-1.5 text-slate-500">
                           {key.is_active ? <ToggleRight size={18} className="text-[#2f66e5]" /> : <ToggleLeft size={18} />}
                         </button>
-                        <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 text-slate-400 hover:text-red-500"><Trash2 size={14} /></button>
+                        <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 text-slate-500 hover:text-red-500"><Trash2 size={14} /></button>
                       </div>
                     </div>
-                    <p className="text-[11px] text-slate-400 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)} · {fmtNum(key.requests_count ?? 0)} uses</p>
+                    <p className="text-[11px] text-slate-500 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)} · {fmtNum(key.requests_count ?? 0)} uses</p>
                   </div>
                 </div>
               ))}
@@ -686,7 +691,7 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
         <div className="px-6 py-6 space-y-4">
           {/* Key display */}
           <div>
-            <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400 block mb-2">Your API Key</label>
+            <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 block mb-2">Your API Key</label>
             <div className="relative">
               <code
                 onClick={handleCopy}
@@ -695,7 +700,7 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
               >
                 {rawKey}
               </code>
-              <span className="absolute right-3 top-3 text-[10px] text-slate-400">click to copy</span>
+              <span className="absolute right-3 top-3 text-[10px] text-slate-500">click to copy</span>
             </div>
           </div>
 
@@ -766,7 +771,7 @@ function CreateKeyModal({ tenants, secret, onCreated, onClose }: {
       <div className="relative w-full max-w-md bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)]">
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-[rgba(211,223,244,0.6)]">
           <h3 className="text-[16px] font-semibold text-slate-900">Create API Key</h3>
-          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600"><X size={16} /></button>
+          <button onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-600"><X size={16} /></button>
         </div>
         <div className="px-6 py-5 space-y-4">
           <div>

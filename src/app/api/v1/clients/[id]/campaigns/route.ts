@@ -124,12 +124,49 @@ export async function GET(
     { total_spend: 0, total_impressions: 0, total_clicks: 0, total_conversions: 0, total_revenue: 0 }
   );
 
-  // Index ads_roi by campaign_type
+  // Aggregate ads_roi per campaign_type. The sheet stores one row PER MONTH, so
+  // we sum the additive fields and recompute rate metrics from the totals (rather
+  // than showing one arbitrary month). Ratios the sheet pre-computes from data we
+  // don't sum (blended_roas, avg_booking_value, pct_booking_value_spend) use the
+  // most recent month's value; recommended_action uses the latest non-null.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const adsRoiRows = ((adsRoi as any[]) ?? []).slice()
+    .sort((a, b) => String(a.month ?? "").localeCompare(String(b.month ?? "")));
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const agg: Record<string, any> = {};
+  for (const row of adsRoiRows) {
+    const t = row.campaign_type;
+    if (!t) continue;
+    const a = (agg[t] ??= { spend: 0, ad_revenue: 0, impressions: 0, website_visits: 0, followers_leads: 0, fb_bookings: 0, email_bookings: 0, ig_bio_leads: 0, latest: null, latestAction: null });
+    a.spend += Number(row.spend) || 0;
+    a.ad_revenue += Number(row.ad_revenue) || 0;
+    a.impressions += Number(row.impressions) || 0;
+    a.website_visits += Number(row.website_visits) || 0;
+    a.followers_leads += Number(row.followers_leads) || 0;
+    a.fb_bookings += Number(row.fb_bookings) || 0;
+    a.email_bookings += Number(row.email_bookings) || 0;
+    a.ig_bio_leads += Number(row.ig_bio_leads) || 0;
+    a.latest = row; // rows are sorted ascending, so the last seen is the latest month
+    if (row.recommended_action) a.latestAction = row.recommended_action;
+  }
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const adsRoiByType: Record<string, any> = {};
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  for (const row of (adsRoi as any[]) ?? []) {
-    if (row.campaign_type) adsRoiByType[row.campaign_type] = row;
+  for (const [t, a] of Object.entries(agg)) {
+    const bookings = a.email_bookings + a.fb_bookings;
+    const latest = a.latest ?? {};
+    adsRoiByType[t] = {
+      campaign_type: t,
+      spend: a.spend, ad_revenue: a.ad_revenue, impressions: a.impressions,
+      website_visits: a.website_visits, followers_leads: a.followers_leads,
+      fb_bookings: a.fb_bookings, email_bookings: a.email_bookings, ig_bio_leads: a.ig_bio_leads,
+      roas: a.spend > 0 ? a.ad_revenue / a.spend : null,
+      cost_per_booking: bookings > 0 ? a.spend / bookings : null,
+      cost_per_follower_lead: a.followers_leads > 0 ? a.spend / a.followers_leads : null,
+      blended_roas: latest.blended_roas ?? null,
+      avg_booking_value: latest.avg_booking_value ?? null,
+      pct_booking_value_spend: latest.pct_booking_value_spend ?? null,
+      recommended_action: a.latestAction ?? latest.recommended_action ?? null,
+    };
   }
 
   // Aggregate ROI-sheet metrics by month ("YYYY-MM") across campaign types, so the

@@ -165,7 +165,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         }
       })
       .catch(() => setConversations([]));
-  }, [selectedClient]);
+  }, [selectedClient?.id]);
 
   // Check if the selected client has any knowledge base documents
   useEffect(() => {
@@ -180,7 +180,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         if (!hasKB) setActiveView((v) => v === "knowledge" ? "chat" : v);
       })
       .catch(() => setHasKnowledgeBase(false));
-  }, [selectedClient]);
+  }, [selectedClient?.id]);
 
   // Check if the selected client has a Meta Ads account assigned
   useEffect(() => {
@@ -197,7 +197,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
       })
       .catch(() => setHasCampaigns(false));
-  }, [selectedClient]);
+  }, [selectedClient?.id]);
 
   useEffect(() => {
     if (!selectedClient) { setHasEmailData(false); setHasPerformanceData(false); setHasPricingData(false); setHasPms(false); return; }

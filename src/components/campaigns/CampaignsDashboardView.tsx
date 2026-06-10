@@ -209,7 +209,7 @@ function StatusBadge({ status }: { status: string }) {
   const styles =
     s === "ACTIVE"   ? "bg-[rgba(22,163,74,0.1)] border-[rgba(22,163,74,0.25)] text-[#16a34a]" :
     s === "PAUSED"   ? "bg-[rgba(234,179,8,0.1)] border-[rgba(234,179,8,0.25)] text-[#a16207]" :
-    s === "ARCHIVED" ? "bg-slate-100 border-slate-200 text-slate-400" :
+    s === "ARCHIVED" ? "bg-slate-100 border-slate-200 text-slate-500" :
                        "bg-slate-50 border-slate-200 text-slate-500";
   return (
     <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] ${styles}`}>
@@ -225,9 +225,9 @@ function StatusBadge({ status }: { status: string }) {
 function KpiCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="flex flex-col gap-1 rounded-[16px] border border-[#dbe6f3] bg-white px-5 py-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</span>
+      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</span>
       <span className="text-[24px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
-      {sub && <span className="text-[11px] text-slate-400">{sub}</span>}
+      {sub && <span className="text-[11px] text-slate-500">{sub}</span>}
     </div>
   );
 }
@@ -235,9 +235,9 @@ function KpiCard({ label, value, sub }: { label: string; value: string; sub?: st
 function MetaSummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
     <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-8 py-7 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-      <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
+      <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</div>
       <div className="mt-4 text-[20px] font-bold leading-none tracking-[-0.04em] text-slate-900">{value}</div>
-      {sub ? <div className="mt-4 text-[13px] font-medium text-slate-400">{sub}</div> : null}
+      {sub ? <div className="mt-4 text-[13px] font-medium text-slate-500">{sub}</div> : null}
     </div>
   );
 }
@@ -345,7 +345,7 @@ function SpendTrendChart({ campaigns }: { campaigns: Campaign[] }) {
 
 function CampaignDetailChart({ daily }: { daily: DailyInsight[] }) {
   if (daily.length === 0) {
-    return <p className="py-4 text-[12px] text-slate-400">No daily data available.</p>;
+    return <p className="py-4 text-[12px] text-slate-500">No daily data available.</p>;
   }
   const labels = daily.map((d) => shortDate(d.date));
   const tickAmount = Math.min(10, Math.ceil(daily.length / 7));
@@ -388,7 +388,7 @@ function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: bool
       <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         {/* Metrics */}
         <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Period Metrics</p>
+          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Period Metrics</p>
           <div className="space-y-2.5">
             {[
               ["Total Spend", $n(campaign.insights.spend)],
@@ -415,7 +415,7 @@ function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: bool
         </div>
         {/* Daily chart */}
         <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Daily Spend</p>
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Daily Spend</p>
           <CampaignDetailChart daily={campaign.insights.daily} />
         </div>
       </div>
@@ -484,7 +484,7 @@ function MonthPickerDropdown({
         className="flex items-center gap-2 rounded-full border border-[rgba(47,102,229,0.18)] bg-white px-5 py-2.5 text-[13px] font-semibold text-slate-700 shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition hover:border-[#2f66e5] hover:text-[#2f66e5]"
       >
         {displayLabel}
-        <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
+        <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
       </button>
 
       {/* Dropdown panel */}
@@ -908,7 +908,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 px-6 py-24 text-center">
         <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border)] bg-white shadow-sm">
-          <Link2Off size={22} className="text-slate-400" strokeWidth={1.5} />
+          <Link2Off size={22} className="text-slate-500" strokeWidth={1.5} />
         </div>
         <div>
           <p className="text-[15px] font-semibold text-slate-800">Meta Ads not connected</p>
@@ -952,7 +952,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
             <div className="flex flex-wrap gap-3 sm:flex-row sm:items-end">
               <div className="flex flex-col items-start gap-1 flex-1 min-w-[140px]">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Breakdown</span>
                 <div className="relative w-full">
                   <select
                     value={breakdown}
@@ -967,7 +967,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               </div>
 
               <div className="flex flex-col items-start gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Month</span>
                 <MonthPickerDropdown
                   value={selectedMonth}
                   buckets={monthlyBuckets}
@@ -1000,7 +1000,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       : "text-slate-500";
                     return (
                     <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
-                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
+                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</div>
                       <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
                       <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note as string}</div>
                     </div>
@@ -1125,8 +1125,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   <table className="min-w-full border-collapse">
                     <thead>
                       <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Link Clicks", "New Leads", "Followers", "IG Bio Leads", "Bookings Email", "Bookings FB", "Cost/Booking"].map((heading) => (
-                          <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Visits", "New Leads", "Followers", "IG Bio Leads", "Bookings Email", "Bookings FB", "Cost/Booking"].map((heading) => (
+                          <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
                             {heading}
                           </th>
                         ))}
@@ -1177,7 +1177,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
                   <div className="text-[28px]">🏷️</div>
                   <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
-                  <div className="text-[12px] text-slate-400 max-w-xs">Promo code and recommended-action notes will appear here once added to the ROI sheet.</div>
+                  <div className="text-[12px] text-slate-500 max-w-xs">Promo code and recommended-action notes will appear here once added to the ROI sheet.</div>
                 </div>
               ) : (
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -1225,7 +1225,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           ["ROAS", displayRoas, displayBlended],
                         ].map(([label, value, note], index) => (
                           <div key={`${type}-${label}`} className={`px-5 py-4 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{label}</div>
                             <div className="mt-2 text-[15px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
                             {note ? <div className="mt-1 text-[11px] font-semibold text-slate-500">{note}</div> : null}
                           </div>
@@ -1263,7 +1263,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           ["ROAS",             f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : "-",       f?.blended_roas != null ? `${Number(f.blended_roas).toFixed(2)}x blended` : ""],
                         ].map(([label, value, note], index) => (
                           <div key={`followers-${label}`} className={`px-5 py-4 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-500">{label}</div>
                             <div className="mt-2 text-[15px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
                             {note ? <div className="mt-1 text-[11px] font-semibold text-slate-500">{note}</div> : null}
                           </div>
@@ -1289,7 +1289,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         <thead>
                           <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
                             {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers / Leads", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
-                              <th key={`${type}-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                              <th key={`${type}-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
                                 {heading}
                               </th>
                             ))}
@@ -1324,7 +1324,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{roi.ad_revenue != null ? $n(roi.ad_revenue) : "-"}</td>
                               <td className="px-5 py-4 text-[13px] font-semibold text-slate-700">
                                 {roi.roas != null ? `${Number(roi.roas).toFixed(2)}x` : "-"}
-                                {roi.blended_roas != null ? <span className="ml-1 text-[11px] font-medium text-slate-400">({Number(roi.blended_roas).toFixed(2)}x blended)</span> : null}
+                                {roi.blended_roas != null ? <span className="ml-1 text-[11px] font-medium text-slate-500">({Number(roi.blended_roas).toFixed(2)}x blended)</span> : null}
                               </td>
                               <td className="px-5 py-4 text-[13px] text-slate-700">{roi.impressions != null ? n(roi.impressions) : "-"}</td>
                               <td className="px-5 py-4 text-[13px] text-slate-700">{roi.followers_leads != null ? n(roi.followers_leads) : "-"}</td>
@@ -1365,7 +1365,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         <thead>
                           <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
                             {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
-                              <th key={`followers-tbl-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                              <th key={`followers-tbl-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
                                 {heading}
                               </th>
                             ))}
@@ -1377,7 +1377,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               <span className="inline-flex rounded-full px-4 py-2 text-[12px] font-bold bg-[#f0fdf4] text-[#16a34a]">Total</span>
                             </td>
                             <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{$n(spend)}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-400">-</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-500">-</td>
                             <td className="px-5 py-4 text-[13px] text-slate-700">{roas_val > 0 ? `${roas_val.toFixed(2)}x` : "-"}</td>
                             <td className="px-5 py-4 text-[13px] text-slate-700">{n(impressions)}</td>
                             <td className="px-5 py-4 text-[13px] text-slate-700">{n(followers)}</td>
@@ -1416,7 +1416,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     { label: "Cost Per Purchase", value: (() => { const sp = viewMonths.reduce((s, m) => s + m.spend, 0); const pu = viewMonths.reduce((s, m) => s + m.purchases, 0); return pu > 0 ? $n(sp / pu) : "-"; })(), color: "#7c4df3" },
                   ].map(({ label, value, color }) => (
                     <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-5 py-4">
-                      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</div>
+                      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
                       <div className="mt-2 text-[22px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
                     </div>
                   ))}
@@ -1479,7 +1479,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           { label: "Reach",        value: totalReach >= 1000 ? (totalReach / 1000).toFixed(1) + "K" : n(totalReach), color: "#f43f5e" },
                         ].map(({ label, value, color }) => (
                           <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-4 py-4">
-                            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</div>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
                             <div className="mt-2 text-[20px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
                           </div>
                         ))}
@@ -1588,7 +1588,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   className={`flex-1 rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] transition-all sm:flex-none sm:py-1.5 ${
                     range === r
                       ? "bg-[#2f66e5] text-white shadow-[0_2px_8px_rgba(47,102,229,0.3)]"
-                      : "text-slate-400 hover:text-slate-600"
+                      : "text-slate-500 hover:text-slate-600"
                   }`}
                 >
                   {r === "30d" ? "30D" : r === "60d" ? "60D" : "90D"}
@@ -1625,14 +1625,14 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         {activeCampaigns.length === 0 ? (
           <div className="flex flex-col items-center justify-center gap-3 rounded-[18px] border border-[#dbe6f3] bg-white py-20 text-center shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
             <p className="text-[14px] font-medium text-slate-600">No active campaigns found</p>
-            <p className="text-[12px] text-slate-400">Run a sync to pull campaign data from Meta Ads.</p>
+            <p className="text-[12px] text-slate-500">Run a sync to pull campaign data from Meta Ads.</p>
           </div>
         ) : (
           <div className="overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
 
             {/* ── Desktop table (md+) ── */}
             <div className="hidden lg:block">
-              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">
                 <span>Campaign</span>
                 <span className="text-center">Spend</span>
                 <span className="text-center">Impressions</span>
@@ -1661,7 +1661,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                             <StatusBadge status={campaign.status} />
                           </div>
                           {campaign.objective && (
-                            <span className="mt-0.5 block text-[11px] text-slate-400">{campaign.objective.replace(/_/g, " ")}</span>
+                            <span className="mt-0.5 block text-[11px] text-slate-500">{campaign.objective.replace(/_/g, " ")}</span>
                           )}
                         </div>
                         <span className="text-center text-[13px] font-bold text-slate-800">{$n(campaign.insights.spend)}</span>
@@ -1671,7 +1671,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         <span className={`text-center text-[13px] font-bold ${campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"}`}>
                           {roas(campaign.insights.avg_roas)}
                         </span>
-                        <span className="flex justify-center text-slate-400">
+                        <span className="flex justify-center text-slate-500">
                           {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
                         </span>
                       </button>
@@ -1704,10 +1704,10 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               <StatusBadge status={campaign.status} />
                             </div>
                             {campaign.objective && (
-                              <span className="mt-0.5 block text-[11px] text-slate-400">{campaign.objective.replace(/_/g, " ")}</span>
+                              <span className="mt-0.5 block text-[11px] text-slate-500">{campaign.objective.replace(/_/g, " ")}</span>
                             )}
                           </div>
-                          <span className="mt-0.5 flex-shrink-0 text-slate-400">
+                          <span className="mt-0.5 flex-shrink-0 text-slate-500">
                             {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
                           </span>
                         </div>
@@ -1719,7 +1719,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                             ["CTR", pct(campaign.insights.avg_ctr), "text-slate-700"],
                           ].map(([label, value, color]) => (
                             <div key={label} className="rounded-xl border border-[#dbe6f3] bg-white px-3 py-2">
-                              <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">{label}</p>
+                              <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-500">{label}</p>
                               <p className={`mt-0.5 text-[14px] font-bold ${color}`}>{value}</p>
                             </div>
                           ))}

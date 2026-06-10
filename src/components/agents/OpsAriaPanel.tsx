@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useRef, useEffect, useCallback } from "react";
+import { useState, useRef, useEffect, useCallback, type ComponentProps } from "react";
 import { X, ArrowUp, Volume2, VolumeX, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
@@ -27,6 +27,14 @@ const SUGGESTED = [
   "What tasks are due today?",
   "Create a campaign launch checklist",
 ];
+
+// Render markdown links so they open in a new tab (keeps chat state) and are
+// brand-colored / underlined for contrast.
+const MD_COMPONENTS = {
+  a: (props: ComponentProps<"a">) => (
+    <a {...props} target="_blank" rel="noopener noreferrer" className="text-[var(--brand)] underline underline-offset-2 hover:opacity-80" />
+  ),
+};
 
 export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, onSchedule }: Props) {
   const [messages,      setMessages]      = useState<Message[]>([]);
@@ -246,7 +254,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
                 </div>
               ) : (
                 <div className="prose prose-sm max-w-none text-[13px] text-slate-700 [&_p]:leading-relaxed [&_ul]:mt-1 [&_li]:my-0.5">
-                  <ReactMarkdown remarkPlugins={[remarkGfm]}>{msg.content}</ReactMarkdown>
+                  <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{msg.content}</ReactMarkdown>
                 </div>
               )}
             </div>
@@ -255,7 +263,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
           {/* Streaming */}
           {streaming !== null && (
             <div className="prose prose-sm max-w-none text-[13px] text-slate-700">
-              <ReactMarkdown remarkPlugins={[remarkGfm]}>{streaming || " "}</ReactMarkdown>
+              <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{streaming || " "}</ReactMarkdown>
             </div>
           )}
 
