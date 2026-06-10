@@ -354,7 +354,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
                 <span className="flex h-2 w-2 flex-shrink-0 rounded-full bg-[#30d158]" />
                 <span className="text-[12px] font-medium text-[#1c8a3c]">Google connected</span>
               </div>
-            ) : (
+            ) : googleAuthUrl ? (
               <div className="rounded-[18px] border border-[rgba(255,159,10,0.25)] bg-[rgba(255,159,10,0.08)] p-3.5">
                 <p className="text-[13px] font-semibold text-[#b8740a]">Connect Google</p>
                 <p className="mt-0.5 text-[12px] leading-snug text-[#c98a2e]">Unlock Calendar, Gmail &amp; Drive for Jarvis</p>
@@ -364,6 +364,13 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
                 >
                   Connect Google →
                 </a>
+              </div>
+            ) : (
+              <div className="rounded-[18px] border border-[var(--border)] bg-slate-50 p-3.5">
+                <p className="text-[13px] font-semibold text-slate-600">Google not configured</p>
+                <p className="mt-0.5 text-[12px] leading-snug text-slate-500">
+                  Calendar, Gmail &amp; Drive need GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET and OPS_GOOGLE_REDIRECT_URI set in Netlify.
+                </p>
               </div>
             )}
 

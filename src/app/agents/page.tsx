@@ -24,7 +24,13 @@ export default async function AgentsPage() {
   let googleAuthUrl = "";
   try {
     googleConnected = await isOpsGoogleConnected();
-    if (!googleConnected) googleAuthUrl = getOpsAuthUrl();
+    // Only offer the Connect button when the OAuth app is actually configured -
+    // otherwise Google rejects with "Missing required parameter: client_id".
+    const oauthConfigured =
+      !!process.env.GOOGLE_CLIENT_ID &&
+      !process.env.GOOGLE_CLIENT_ID.startsWith("your-") &&
+      !!process.env.GOOGLE_CLIENT_SECRET;
+    if (!googleConnected && oauthConfigured) googleAuthUrl = getOpsAuthUrl();
   } catch { /* Supabase / Google not configured in dev */ }
 
   return <OpsWorkspace googleConnected={googleConnected} googleAuthUrl={googleAuthUrl} userName={userName} />;
