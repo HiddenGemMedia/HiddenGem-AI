@@ -13,6 +13,7 @@ export type ScheduledTask = {
   schedule: Schedule;
   enabled: boolean;
   notify: boolean;
+  run_hour: number | null;
   last_run_at: string | null;
   last_status: "success" | "error" | null;
   last_result: string | null;
@@ -158,7 +159,11 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-semibold text-slate-800">{t.title}</p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-slate-400">
-                      <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-1.5 py-0.5 font-semibold text-[var(--brand)]">{SCHED_LABEL[t.schedule]}</span>
+                      <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-1.5 py-0.5 font-semibold text-[var(--brand)]">
+                        {SCHED_LABEL[t.schedule]}
+                        {t.run_hour != null && (t.schedule === "daily" || t.schedule === "weekdays") &&
+                          ` · ~${(() => { const d = new Date(); d.setUTCHours(t.run_hour, 0, 0, 0); return d.toLocaleTimeString([], { hour: "numeric" }); })()}`}
+                      </span>
                       <span>·</span>
                       <span>last run {relTime(t.last_run_at)}</span>
                       {t.last_status === "success" && <CheckCircle2 size={12} className="text-[#30d158]" />}

@@ -21,13 +21,13 @@ export async function POST(req: Request) {
   const db = getOpsDb();
   const { data: tasks } = await db
     .from("ops_scheduled_tasks")
-    .select("id, title, prompt, schedule, enabled, notify, notify_email, last_run_at")
+    .select("id, title, prompt, schedule, enabled, notify, notify_email, run_hour, last_run_at")
     .eq("enabled", true)
     .neq("schedule", "manual")
     .order("last_run_at", { ascending: true, nullsFirst: true });
 
   const now = new Date();
-  const due = (tasks ?? []).filter((t) => isDue(t.schedule as Schedule, t.last_run_at, now));
+  const due = (tasks ?? []).filter((t) => isDue(t.schedule as Schedule, t.last_run_at, now, t.run_hour ?? null));
 
   const results: { id: string; title: string; status: string; pending_approvals: number }[] = [];
   let deferred = 0;

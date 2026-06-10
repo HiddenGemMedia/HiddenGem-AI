@@ -13,7 +13,15 @@ export type ScheduledTaskInput = {
   schedule: Schedule;
   enabled: boolean;
   notify: boolean;
+  run_hour: number | null; // UTC hour (0-23) for daily/weekdays; null = rolling
 };
+
+// Local-time label for a UTC hour, e.g. 12 (UTC) -> "8 AM" in ET
+function localHourLabel(utcHour: number): string {
+  const d = new Date();
+  d.setUTCHours(utcHour, 0, 0, 0);
+  return d.toLocaleTimeString([], { hour: "numeric" });
+}
 
 export const SCHEDULE_OPTIONS: { value: Schedule; label: string; hint: string }[] = [
   { value: "hourly",   label: "Hourly",            hint: "Every hour" },
@@ -46,6 +54,7 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
   const [schedule, setSchedule] = useState<Schedule>(initial?.schedule ?? "daily");
   const [enabled, setEnabled]   = useState(initial?.enabled ?? true);
   const [notify, setNotify]     = useState(initial?.notify ?? false);
+  const [runHour, setRunHour]   = useState<number | null>(initial?.run_hour ?? null);
   const [saving, setSaving]     = useState(false);
 
   useEffect(() => {
@@ -59,7 +68,15 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
     if (!title.trim() || !prompt.trim() || saving) return;
     setSaving(true);
     try {
-      await onSave({ id: initial?.id, title: title.trim(), prompt: prompt.trim(), schedule, enabled, notify });
+      await onSave({
+        id: initial?.id,
+        title: title.trim(),
+        prompt: prompt.trim(),
+        schedule,
+        enabled,
+        notify,
+        run_hour: schedule === "daily" || schedule === "weekdays" ? runHour : null,
+      });
     } finally {
       setSaving(false);
     }
@@ -141,6 +158,25 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
               ))}
             </div>
           </div>
+
+          {(schedule === "daily" || schedule === "weekdays") && (
+            <div>
+              <label className={LABEL}>Run time</label>
+              <select
+                value={runHour ?? ""}
+                onChange={(e) => setRunHour(e.target.value === "" ? null : Number(e.target.value))}
+                className={FIELD}
+              >
+                <option value="">Any time (rolling)</option>
+                {Array.from({ length: 24 }, (_, utcHour) => (
+                  <option key={utcHour} value={utcHour}>
+                    ~{localHourLabel(utcHour)} (your time)
+                  </option>
+                ))}
+              </select>
+              <p className="mt-1.5 text-[12px] text-slate-500">Runs on the first hourly check at or after this time each day</p>
+            </div>
+          )}
 
           <label className="flex cursor-pointer items-center gap-2.5">
             <button

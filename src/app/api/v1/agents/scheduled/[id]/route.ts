@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 
-const ALLOWED = ["title", "prompt", "schedule", "enabled", "notify"];
+const ALLOWED = ["title", "prompt", "schedule", "enabled", "notify", "run_hour"];
 const SCHEDULES = ["hourly", "daily", "weekdays", "weekly", "manual"];
 
 function auth(req: NextRequest) {
@@ -15,6 +15,13 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const patch = Object.fromEntries(Object.entries(body).filter(([k]) => ALLOWED.includes(k)));
   if ("schedule" in patch && !SCHEDULES.includes(patch.schedule as string)) {
     return NextResponse.json({ error: "Invalid schedule" }, { status: 400 });
+  }
+
+  if ("run_hour" in patch) {
+    const rh = patch.run_hour;
+    if (rh !== null && !(Number.isInteger(rh) && (rh as number) >= 0 && (rh as number) <= 23)) {
+      return NextResponse.json({ error: "run_hour must be 0-23 or null" }, { status: 400 });
+    }
   }
 
   // Turning notify on routes delivery to the person doing it (verified email)

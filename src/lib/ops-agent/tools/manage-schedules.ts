@@ -17,10 +17,15 @@ export const manageSchedulesTool: Tool = {
       prompt:   { type: "string", description: "Full instruction to run on each execution - required for create" },
       schedule: { type: "string", enum: ["hourly", "daily", "weekdays", "weekly", "manual"], description: "Cadence (default daily)" },
       notify:   { type: "boolean", description: "Email the run result to the current user (default false)" },
+      run_hour: { type: "number", description: "UTC hour 0-23 to anchor daily/weekdays runs (e.g. 12 = 8am ET). Omit for rolling." },
     },
     required: ["action"],
   },
 };
+
+function validRunHour(v: unknown): number | null {
+  return Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 23 ? (v as number) : null;
+}
 
 export async function executeManageSchedules(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   const db = getOpsDb();
@@ -30,7 +35,7 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
   if (action === "list") {
     const { data, error } = await db
       .from("ops_scheduled_tasks")
-      .select("id, title, prompt, schedule, enabled, notify, notify_email, last_run_at, last_status")
+      .select("id, title, prompt, schedule, enabled, notify, notify_email, run_hour, last_run_at, last_status")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return { schedules: data ?? [], count: data?.length ?? 0 };
@@ -47,6 +52,7 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
         title, prompt, schedule,
         enabled: true,
         notify: input.notify === true,
+        run_hour: validRunHour(input.run_hour),
         // Results go to whoever asked for the automation (their verified login)
         notify_email: userEmail,
         created_by: userEmail ?? "Jarvis",
@@ -69,6 +75,7 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
       patch.notify = input.notify;
       if (input.notify && userEmail) patch.notify_email = userEmail;
     }
+    if (input.run_hour !== undefined) patch.run_hour = validRunHour(input.run_hour);
     if (!Object.keys(patch).length) throw new Error("nothing to update");
     const { data, error } = await db.from("ops_scheduled_tasks").update(patch).eq("id", id).select().single();
     if (error) throw new Error(error.message);

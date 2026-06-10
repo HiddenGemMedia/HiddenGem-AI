@@ -21,12 +21,31 @@ export type ScheduledTask = {
  * The cron fires hourly; thresholds are slightly under the nominal period so a
  * task that ran at 8:59 still qualifies the next morning.
  */
-export function isDue(schedule: Schedule, lastRunAt: string | null, now = new Date()): boolean {
+export function isDue(
+  schedule: Schedule,
+  lastRunAt: string | null,
+  now = new Date(),
+  runHour: number | null = null
+): boolean {
   if (schedule === "manual") return false;
+
+  const dow = now.getUTCDay(); // 0 Sun … 6 Sat
+
+  // runHour (UTC, 0-23) anchors daily/weekdays tasks to a stable hour: run on
+  // the first hourly tick at/after the anchor each day, instead of the 23h
+  // threshold that drifts ~1h earlier every day.
+  if (runHour != null && (schedule === "daily" || schedule === "weekdays")) {
+    if (schedule === "weekdays" && (dow === 0 || dow === 6)) return false;
+    const anchor = new Date(now);
+    anchor.setUTCHours(runHour, 0, 0, 0);
+    if (now < anchor) return false;          // today's window hasn't opened yet
+    if (!lastRunAt) return true;
+    return new Date(lastRunAt) < anchor;     // hasn't run since today's anchor
+  }
+
   if (!lastRunAt) return true; // never run → run on next opportunity
 
   const mins = (now.getTime() - new Date(lastRunAt).getTime()) / 60000;
-  const dow = now.getDay(); // 0 Sun … 6 Sat
 
   switch (schedule) {
     case "hourly":   return mins >= 55;

@@ -20,11 +20,12 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (!auth(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await req.json();
-  const { title, prompt, schedule, enabled, notify } = body;
+  const { title, prompt, schedule, enabled, notify, run_hour } = body;
   if (!title?.trim() || !prompt?.trim()) {
     return NextResponse.json({ error: "Title and prompt are required" }, { status: 400 });
   }
   const sched = SCHEDULES.includes(schedule) ? schedule : "daily";
+  const runHour = Number.isInteger(run_hour) && run_hour >= 0 && run_hour <= 23 ? run_hour : null;
 
   // Results are delivered to the creator's verified login email
   const userEmail = req.headers.get("X-User-Email");
@@ -38,6 +39,7 @@ export async function POST(req: Request) {
       enabled: enabled ?? true,
       notify: notify === true,
       notify_email: userEmail ?? null,
+      run_hour: runHour,
       created_by: userEmail ?? "User",
     })
     .select()
