@@ -49,7 +49,9 @@ export async function syncMetaAds(tenantId: string): Promise<{
     .eq("is_active", true)
     .maybeSingle();
 
-  if (!assignment) return { campaigns: 0, insights: 0, audiences: 0 };
+  // Pixel-only assignments (CAPI without a connected ad account) have nothing
+  // to sync here.
+  if (!assignment?.ad_account_id) return { campaigns: 0, insights: 0, audiences: 0 };
 
   const accessToken = await decryptToken(tokenRow.access_token);
   const adAccountId = assignment.ad_account_id;

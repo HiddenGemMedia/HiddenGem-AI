@@ -203,8 +203,9 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       .then((r) => r.json())
       .then((j) => {
         // The dashboard needs an active Meta Ads connection to render - gate on it
-        // so the tab never shows a "not connected" page.
-        const has = j.assignment != null;
+        // so the tab never shows a "not connected" page. Pixel-only assignments
+        // (CAPI without an ad account) don't count.
+        const has = j.assignment?.ad_account_id != null;
         setHasCampaigns(has);
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
       })

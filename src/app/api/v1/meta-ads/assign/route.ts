@@ -46,8 +46,11 @@ export async function POST(req: NextRequest) {
 
   // API key callers: ignore body.tenant_id - always use the key's scoped tenant
   const tenantId = apiKeyTenantId ?? body.tenant_id;
-  if (!tenantId || !body.ad_account_id) {
-    return error("BAD_REQUEST", "tenant_id and ad_account_id required");
+  if (!tenantId) return error("BAD_REQUEST", "tenant_id required");
+  // CAPI only needs a pixel; an ad account is only required for the
+  // ads-insights sync. Accept either (or both).
+  if (!body.ad_account_id && body.pixel_id === undefined) {
+    return error("BAD_REQUEST", "Provide an ad_account_id, a pixel_id, or both");
   }
 
   const db = getServiceClient();
@@ -57,9 +60,10 @@ export async function POST(req: NextRequest) {
     .upsert(
       {
         tenant_id: tenantId,
-        ad_account_id: body.ad_account_id,
-        account_name: body.account_name ?? null,
         is_active: true,
+        // Only touch what the caller sent - a pixel-only save must not null
+        // out an existing ad account (and vice versa).
+        ...(body.ad_account_id ? { ad_account_id: body.ad_account_id, account_name: body.account_name ?? null } : {}),
         ...(body.pixel_id !== undefined ? { pixel_id: body.pixel_id } : {}),
       },
       { onConflict: "tenant_id" }

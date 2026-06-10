@@ -53,6 +53,15 @@ function fmtDate(d: string | null) {
   return new Date(d).toLocaleDateString("en-US", { month: "short", day: "numeric", year: "numeric" });
 }
 function fmtNum(n: number) { return n >= 1000 ? (n / 1000).toFixed(1) + "K" : String(n); }
+// API errors come in two shapes: a plain string or { code, message } from the
+// error() helper - render the message either way (never "[object Object]").
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+function errMsg(j: any, fallback = "Failed"): string {
+  const e = j?.error;
+  if (typeof e === "string") return e;
+  if (e && typeof e === "object" && typeof e.message === "string") return e.message;
+  return fallback;
+}
 
 // ── Permissions (super admins only) ────────────────────────────────────────────
 const OWNER_EMAIL = "leshan@hiddengem.media";
@@ -218,7 +227,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
     });
     setSaving(null);
     const j = await r.json().catch(() => ({}));
-    setResults(prev => ({ ...prev, [tenantId]: r.ok ? "✓ Pixel saved" : `Error: ${j.error ?? "Failed"}` }));
+    setResults(prev => ({ ...prev, [tenantId]: r.ok ? "✓ Pixel saved" : `Error: ${errMsg(j)}` }));
     setTimeout(() => setResults(prev => { const n = { ...prev }; delete n[tenantId]; return n; }), 3000);
   }
 
@@ -232,7 +241,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
       setPreviewData(d => ({ ...d, [tenantId]: j }));
       setExpandedId(tenantId);
     } else {
-      setResults(prev => ({ ...prev, [tenantId]: `Preview error: ${j?.error ?? "Unknown"}` }));
+      setResults(prev => ({ ...prev, [tenantId]: `Preview error: ${errMsg(j, "Unknown")}` }));
     }
   }
 
@@ -241,7 +250,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
     const r = await fetch(`/api/v1/clients/${tenantId}/meta-capi/sync`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
     const j = await r.json().catch(() => ({}));
     setSending(null);
-    setResults(prev => ({ ...prev, [tenantId]: r.ok ? `✓ ${j.sent ?? 0} events sent to Meta` : `Error: ${j.error}` }));
+    setResults(prev => ({ ...prev, [tenantId]: r.ok ? `✓ ${j.sent ?? 0} events sent to Meta` : `Error: ${errMsg(j)}` }));
     if (r.ok) setLastSentMap(prev => ({ ...prev, [tenantId]: new Date().toISOString() }));
     setExpandedId(null);
     setPreviewData(d => { const n = { ...d }; delete n[tenantId]; return n; });
