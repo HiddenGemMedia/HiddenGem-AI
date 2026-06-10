@@ -54,7 +54,11 @@ export async function middleware(request: NextRequest) {
   // a valid Supabase session above.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete("X-Dashboard-Session");
-  if (user) requestHeaders.set("X-Dashboard-Session", "1");
+  requestHeaders.delete("X-User-Email");
+  if (user) {
+    requestHeaders.set("X-Dashboard-Session", "1");
+    if (user.email) requestHeaders.set("X-User-Email", user.email);
+  }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
 

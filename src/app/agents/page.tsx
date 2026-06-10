@@ -1,9 +1,23 @@
+import { redirect } from "next/navigation";
 import { isOpsGoogleConnected, getOpsAuthUrl } from "@/lib/google-ops/oauth";
+import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { canUseAgents } from "@/lib/agent-access";
 import OpsWorkspace from "@/components/agents/OpsWorkspace";
 
 export const dynamic = "force-dynamic";
 
 export default async function AgentsPage() {
+  // Access control — only users granted from the admin page may use agents.
+  let allowed = false;
+  try {
+    const supabase = await createSupabaseServerClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    allowed = await canUseAgents(user?.email);
+  } catch {
+    allowed = false;
+  }
+  if (!allowed) redirect("/");
+
   let googleConnected = false;
   let googleAuthUrl = "";
   try {

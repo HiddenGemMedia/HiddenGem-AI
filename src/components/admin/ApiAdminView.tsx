@@ -344,6 +344,100 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
   );
 }
 
+// ── Agent access ────────────────────────────────────────────────────────────────
+type AgentAccessRow = { email: string; allowed: boolean; updated_at: string };
+
+function AgentAccessSection({ secret }: { secret: string }) {
+  const [rows, setRows] = useState<AgentAccessRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+
+  const H = { "X-Admin-Secret": secret };
+
+  const load = useCallback(async () => {
+    try {
+      const j = await (await fetch("/api/v1/admin/agent-access", { headers: H })).json();
+      if (Array.isArray(j.access)) setRows(j.access);
+    } finally { setLoading(false); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [secret]);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function upsert(e: string, allowed: boolean) {
+    setBusy(true);
+    try {
+      const j = await (await fetch("/api/v1/admin/agent-access", {
+        method: "POST", headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: e, allowed }),
+      })).json();
+      if (Array.isArray(j.access)) setRows(j.access);
+    } finally { setBusy(false); }
+  }
+
+  async function remove(e: string) {
+    const j = await (await fetch(`/api/v1/admin/agent-access?email=${encodeURIComponent(e)}`, { method: "DELETE", headers: H })).json();
+    if (Array.isArray(j.access)) setRows(j.access);
+  }
+
+  async function add() {
+    const e = email.trim().toLowerCase();
+    if (!e.includes("@")) return;
+    await upsert(e, true);
+    setEmail("");
+  }
+
+  return (
+    <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+      <h2 className="text-[15px] font-bold tracking-[-0.01em] text-slate-900">Agent access</h2>
+      <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+        Choose who can use the Operations Agent (Jarvis) at <span className="font-mono text-[12px]">/agents</span>.
+        While this list is empty, any <span className="font-medium">@hiddengem.media</span> user has access; once you add anyone,
+        only people listed as <span className="font-medium">Allowed</span> can use it.
+      </p>
+
+      {/* Add */}
+      <div className="mt-4 flex gap-2">
+        <input
+          type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="name@hiddengem.media"
+          className="flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-900 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
+        />
+        <button onClick={add} disabled={busy || !email.includes("@")}
+          className="rounded-xl bg-[#2f66e5] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#1579d6] disabled:opacity-50">
+          Grant access
+        </button>
+      </div>
+
+      {/* List */}
+      <div className="mt-4 divide-y divide-[rgba(211,223,244,0.7)] rounded-xl border border-[rgba(211,223,244,0.92)]">
+        {loading ? (
+          <p className="px-4 py-6 text-center text-[13px] text-slate-400">Loading…</p>
+        ) : rows.length === 0 ? (
+          <p className="px-4 py-6 text-center text-[13px] text-slate-400">No one added yet — all @hiddengem.media users currently have access.</p>
+        ) : rows.map((r) => (
+          <div key={r.email} className="flex items-center gap-3 px-4 py-2.5">
+            <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
+            <button
+              role="switch" aria-checked={r.allowed} onClick={() => upsert(r.email, !r.allowed)} disabled={busy}
+              className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors", r.allowed ? "bg-[#2f66e5]" : "bg-slate-200")}
+              title={r.allowed ? "Allowed" : "Blocked"}
+            >
+              <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", r.allowed ? "translate-x-[18px]" : "translate-x-0.5")} />
+            </button>
+            <span className={cn("w-16 text-[12px] font-semibold", r.allowed ? "text-[#1c8a3c]" : "text-slate-400")}>{r.allowed ? "Allowed" : "Blocked"}</span>
+            <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Main admin view ────────────────────────────────────────────────────────────
 export default function ApiAdminView() {
   const [secret, setSecret] = useState<string | null>(null);
@@ -354,7 +448,7 @@ export default function ApiAdminView() {
   const [showCreate, setShowCreate] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<"keys" | "capi">("keys");
+  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "agents">("keys");
 
   const load = useCallback(async (s: string) => {
     setLoading(true);
@@ -415,6 +509,7 @@ export default function ApiAdminView() {
   const tabs = [
     { id: "keys" as const, label: "API Keys", icon: Key },
     { id: "capi" as const, label: "Meta CAPI", icon: Target },
+    { id: "agents" as const, label: "Agent Access", icon: Shield },
   ];
 
   return (
@@ -541,6 +636,8 @@ export default function ApiAdminView() {
         )}
 
         {activeTab === "capi" && <CapiSection tenants={capiTenants} />}
+
+        {activeTab === "agents" && <AgentAccessSection secret={secret!} />}
       </div>
 
       {/* Create key modal */}
