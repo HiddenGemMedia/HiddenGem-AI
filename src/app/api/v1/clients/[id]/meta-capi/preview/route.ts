@@ -2,25 +2,15 @@ import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+// Same extraction as the sync route - the preview must always match what
+// actually gets sent (a diverging local copy previously hid Hostfully data).
+import { extractGuestData } from "@/lib/meta/guest-data";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
-}
-
-function extractGuestData(raw: Record<string, unknown>) {
-  const guest = (raw.guest ?? {}) as Record<string, unknown>;
-  const email = String(raw.email ?? raw.guestEmail ?? guest.email ?? "").trim() || null;
-  const rawPhone = String(guest.phone ?? raw.phone ?? raw.guestPhone ?? "").trim();
-  const phone = rawPhone.replace(/\D/g, "") || null;
-  const name = String(
-    guest.fullName ?? [guest.firstName, guest.lastName].filter(Boolean).join(" ") ??
-    raw.guestName ?? raw._guestName ?? ""
-  ).trim() || null;
-  const reservationDateRaw = raw.reservationDate ?? raw.createdAt ?? raw.insertedOn ?? null;
-  const reservationTs = reservationDateRaw
-    ? Math.floor(new Date(String(reservationDateRaw)).getTime() / 1000)
-    : null;
-  return { email, phone, name, reservationTs };
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {

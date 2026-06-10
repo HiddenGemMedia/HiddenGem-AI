@@ -4,8 +4,14 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
 import { createHash } from "crypto";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { extractGuestData } from "@/lib/meta/guest-data";
 
 const GRAPH_VERSION = "v19.0";
+
+// First runs paginate a client's whole unsent backlog + chunked DB updates +
+// Meta batches - needs more than the 10s default function budget.
+export const runtime = "nodejs";
+export const maxDuration = 60;
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -13,38 +19,6 @@ function isDashboard(req: NextRequest) {
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
-}
-
-// Extract guest contact info from different PMS raw_data structures
-function extractGuestData(raw: Record<string, unknown>) {
-  const guest = (raw.guest ?? {}) as Record<string, unknown>;
-
-  // Email: try all known locations (often redacted by PMS APIs)
-  const email =
-    String(raw.email ?? raw.guestEmail ?? raw.guest_email ?? guest.email ?? "").trim() || null;
-
-  // Phone: Guesty stores it in raw.guest.phone, Hostaway in raw.phone
-  const rawPhone = String(
-    guest.phone ?? raw.phone ?? raw.guestPhone ?? raw.guest_phone ?? ""
-  ).trim();
-  // Normalize: strip non-digits for hashing
-  const phone = rawPhone.replace(/\D/g, "") || null;
-
-  // Guest name (for possible future matching)
-  const name = String(
-    guest.fullName ?? [guest.firstName, guest.lastName].filter(Boolean).join(" ") ??
-    raw.guestName ?? raw._guestName ?? ""
-  ).trim() || null;
-
-  // Booking creation time (when the guest booked, not when they check in)
-  // This is critical for correct attribution window matching in Meta
-  const reservationDateRaw =
-    raw.reservationDate ?? raw.createdAt ?? raw.insertedOn ?? raw.reservationDate ?? null;
-  const reservationTs = reservationDateRaw
-    ? Math.floor(new Date(String(reservationDateRaw)).getTime() / 1000)
-    : null;
-
-  return { email, phone, name, reservationTs };
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -184,9 +158,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (enrichedPhone) userData.ph = [sha256(enrichedPhone)];
       if (firstName)     userData.fn = [sha256(firstName)]; // first name as tiebreaker
 
-      // event_time: reservation creation > recent check-in > now (all capped at now)
+      // event_time: reservation creation > recent check-in > now. Meta rejects
+      // future timestamps, so always cap at now (covers PMS clock skew).
       const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
-      const eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
+      const eventTime = Math.min(reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now), now);
 
       return {
         event_name: "Purchase",

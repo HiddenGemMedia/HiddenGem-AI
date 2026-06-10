@@ -1,0 +1,60 @@
+// Shared guest-contact extraction for Meta CAPI (sync + preview use the SAME
+// logic so the preview always matches what actually gets sent).
+//
+// Supports every PMS raw_data shape we store:
+//   Guesty    - raw.guest.{ email, phone, fullName | firstName+lastName }
+//   Hostaway  - raw.{ phone, guestEmail, guestName }
+//   Hostfully - raw.guestInformation.{ email, phoneNumber|cellPhoneNumber,
+//               firstName+lastName } and raw.bookedUtcDateTime
+//   (plus generic top-level email/phone fallbacks)
+
+export type GuestData = {
+  email: string | null;
+  /** digits only - ready for SHA-256 hashing */
+  phone: string | null;
+  name: string | null;
+  /** unix seconds of when the guest BOOKED (not check-in) - drives the attribution window */
+  reservationTs: number | null;
+};
+
+/** Parse a PMS datetime; fields documented as UTC often lack a zone marker. */
+function toTs(v: unknown): number | null {
+  if (v == null) return null;
+  let s = String(v);
+  // "2026-01-15T02:45:44" (Hostfully *UtcDateTime) - anchor to UTC explicitly
+  if (/T\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(s)) s += "Z";
+  const t = new Date(s).getTime();
+  return isNaN(t) ? null : Math.floor(t / 1000);
+}
+
+function str(v: unknown): string {
+  return v == null ? "" : String(v).trim();
+}
+
+export function extractGuestData(raw: Record<string, unknown>): GuestData {
+  const guest = (raw.guest && typeof raw.guest === "object" ? raw.guest : {}) as Record<string, unknown>;
+  const gi = (raw.guestInformation && typeof raw.guestInformation === "object" ? raw.guestInformation : {}) as Record<string, unknown>;
+
+  const email =
+    str(raw.email) || str(raw.guestEmail) || str(raw.guest_email) ||
+    str(guest.email) || str(gi.email) || str(gi.secondaryEmail) || null;
+
+  const rawPhone =
+    str(guest.phone) || str(raw.phone) || str(raw.guestPhone) || str(raw.guest_phone) ||
+    str(gi.phoneNumber) || str(gi.cellPhoneNumber);
+  const phone = rawPhone.replace(/\D/g, "") || null;
+
+  const name =
+    str(guest.fullName) ||
+    [str(guest.firstName), str(guest.lastName)].filter(Boolean).join(" ") ||
+    [str(gi.firstName), str(gi.lastName)].filter(Boolean).join(" ") ||
+    str(raw.guestName) || str(raw._guestName) || null;
+
+  const reservationTs =
+    toTs(raw.reservationDate) ?? toTs(raw.createdAt) ?? toTs(raw.insertedOn) ??
+    toTs(raw.bookedUtcDateTime) ??
+    toTs((raw.metadata as Record<string, unknown> | undefined)?.createdUtcDateTime) ??
+    null;
+
+  return { email, phone, name, reservationTs };
+}
