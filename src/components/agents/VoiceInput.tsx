@@ -10,6 +10,8 @@ type Props = {
   onVoiceStart?: () => void;
   disabled?: boolean;
   compact?: boolean;
+  /** Compact mic icon on mobile + labeled "Speak" pill on desktop - one shared mic state. */
+  responsive?: boolean;
 };
 
 /** Imperative control so a parent can re-open the mic (conversation mode). */
@@ -49,7 +51,7 @@ declare global {
 }
 
 const VoiceInput = forwardRef<VoiceInputHandle, Props>(function VoiceInput(
-  { onTranscript, onInterim, onVoiceStart, disabled, compact },
+  { onTranscript, onInterim, onVoiceStart, disabled, compact, responsive },
   ref
 ) {
   const [state, setState] = useState<"idle" | "listening" | "processing">("idle");
@@ -119,32 +121,73 @@ const VoiceInput = forwardRef<VoiceInputHandle, Props>(function VoiceInput(
   const isListening   = state === "listening";
   const isProcessing  = state === "processing";
 
-  if (compact) {
-    // Compact: icon-only button that fits inside an input bar
+  // Compact: icon-only button that fits inside an input bar
+  const compactButton = (extraClass?: string) => (
+    <button
+      type="button"
+      onClick={isListening ? stopListening : startListening}
+      disabled={disabled || isProcessing}
+      aria-label={isListening ? "Stop recording" : "Start voice input"}
+      title={isListening ? "Stop recording" : "Speak to send"}
+      className={cn(
+        "mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
+        isListening
+          ? "animate-pulse bg-red-500 text-white shadow-[0_0_0_4px_rgba(239,68,68,0.2)]"
+          : "bg-slate-100 text-slate-500 hover:bg-[rgba(47,102,229,0.08)] hover:text-[var(--brand)]",
+        (disabled || isProcessing) && "cursor-not-allowed opacity-40",
+        extraClass
+      )}
+    >
+      {isProcessing ? (
+        <Loader2 size={14} className="animate-spin" />
+      ) : isListening ? (
+        <Square size={12} fill="currentColor" />
+      ) : (
+        <Mic size={14} />
+      )}
+    </button>
+  );
+
+  // Pill: labeled "Speak" button
+  const pillButton = (extraClass?: string) => (
+    <button
+      type="button"
+      onClick={isListening ? stopListening : startListening}
+      disabled={disabled || isProcessing}
+      aria-label={isListening ? "Stop recording" : "Start voice input"}
+      className={cn(
+        "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
+        isListening
+          ? "animate-pulse bg-red-500 text-white shadow-[0_0_0_6px_rgba(239,68,68,0.15)]"
+          : "border border-[var(--border)] bg-white text-slate-600 hover:border-[var(--brand)] hover:text-[var(--brand)]",
+        (disabled || isProcessing) && "cursor-not-allowed opacity-40",
+        extraClass
+      )}
+    >
+      {isProcessing ? (
+        <Loader2 size={13} className="animate-spin" />
+      ) : isListening ? (
+        <Square size={11} fill="currentColor" />
+      ) : (
+        <Mic size={13} />
+      )}
+      {isProcessing ? "Processing…" : isListening ? "Listening…" : "Speak"}
+    </button>
+  );
+
+  if (compact) return compactButton();
+
+  if (responsive) {
+    // One recognition instance behind two breakpoint-gated buttons, so
+    // conversation mode (micRef) works on both layouts. Interim text shows in
+    // the host input via onInterim - no extra span needed here.
     return (
-      <button
-        type="button"
-        onClick={isListening ? stopListening : startListening}
-        disabled={disabled || isProcessing}
-        aria-label={isListening ? "Stop recording" : "Start voice input"}
-        title={isListening ? "Stop recording" : "Speak to send"}
-        className={cn(
-          "mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
-          isListening
-            ? "animate-pulse bg-red-500 text-white shadow-[0_0_0_4px_rgba(239,68,68,0.2)]"
-            : "bg-slate-100 text-slate-500 hover:bg-[rgba(47,102,229,0.08)] hover:text-[var(--brand)]",
-          (disabled || isProcessing) && "cursor-not-allowed opacity-40"
-        )}
-      >
-        {isProcessing ? (
-          <Loader2 size={14} className="animate-spin" />
-        ) : isListening ? (
-          <Square size={12} fill="currentColor" />
-        ) : (
-          <Mic size={14} />
-        )}
-      </button>
+      <>
+        {compactButton("sm:hidden")}
+        {pillButton("mb-0.5 hidden flex-shrink-0 sm:flex")}
+      </>
     );
   }
 
@@ -154,29 +197,7 @@ const VoiceInput = forwardRef<VoiceInputHandle, Props>(function VoiceInput(
       {interimText && (
         <span className="max-w-48 truncate text-xs italic text-slate-400">{interimText}</span>
       )}
-      <button
-        type="button"
-        onClick={isListening ? stopListening : startListening}
-        disabled={disabled || isProcessing}
-        aria-label={isListening ? "Stop recording" : "Start voice input"}
-        className={cn(
-          "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150",
-          "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
-          isListening
-            ? "animate-pulse bg-red-500 text-white shadow-[0_0_0_6px_rgba(239,68,68,0.15)]"
-            : "border border-[var(--border)] bg-white text-slate-600 hover:border-[var(--brand)] hover:text-[var(--brand)]",
-          (disabled || isProcessing) && "cursor-not-allowed opacity-40"
-        )}
-      >
-        {isProcessing ? (
-          <Loader2 size={13} className="animate-spin" />
-        ) : isListening ? (
-          <Square size={11} fill="currentColor" />
-        ) : (
-          <Mic size={13} />
-        )}
-        {isProcessing ? "Processing…" : isListening ? "Listening…" : "Speak"}
-      </button>
+      {pillButton()}
     </div>
   );
 });

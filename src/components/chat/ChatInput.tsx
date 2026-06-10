@@ -172,7 +172,7 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
           onInterim={setValue}
           onVoiceStart={onVoiceStart}
           disabled={disabled}
-          compact
+          responsive
         />
 
         <button
