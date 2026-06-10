@@ -12,6 +12,7 @@ export type ScheduledTaskInput = {
   prompt: string;
   schedule: Schedule;
   enabled: boolean;
+  notify: boolean;
 };
 
 export const SCHEDULE_OPTIONS: { value: Schedule; label: string; hint: string }[] = [
@@ -44,6 +45,7 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
   const [prompt, setPrompt]     = useState(initial?.prompt ?? "");
   const [schedule, setSchedule] = useState<Schedule>(initial?.schedule ?? "daily");
   const [enabled, setEnabled]   = useState(initial?.enabled ?? true);
+  const [notify, setNotify]     = useState(initial?.notify ?? false);
   const [saving, setSaving]     = useState(false);
 
   useEffect(() => {
@@ -57,7 +59,7 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
     if (!title.trim() || !prompt.trim() || saving) return;
     setSaving(true);
     try {
-      await onSave({ id: initial?.id, title: title.trim(), prompt: prompt.trim(), schedule, enabled });
+      await onSave({ id: initial?.id, title: title.trim(), prompt: prompt.trim(), schedule, enabled, notify });
     } finally {
       setSaving(false);
     }
@@ -151,6 +153,22 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
               <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", enabled ? "translate-x-[18px]" : "translate-x-0.5")} />
             </button>
             <span className="text-[13px] font-medium text-slate-700">Enabled</span>
+          </label>
+
+          <label className="flex cursor-pointer items-center gap-2.5">
+            <button
+              type="button"
+              role="switch"
+              aria-checked={notify}
+              onClick={() => setNotify((v) => !v)}
+              className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors", notify ? "bg-[var(--brand)]" : "bg-slate-200")}
+            >
+              <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", notify ? "translate-x-[18px]" : "translate-x-0.5")} />
+            </button>
+            <span className="text-[13px] font-medium text-slate-700">
+              Email me each result
+              <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">(sent to the ops manager email)</span>
+            </span>
           </label>
         </div>
 

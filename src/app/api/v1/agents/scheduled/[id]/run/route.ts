@@ -16,12 +16,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   const { data: task } = await getOpsDb()
     .from("ops_scheduled_tasks")
-    .select("id, prompt")
+    .select("id, prompt, title")
     .eq("id", id)
     .maybeSingle();
 
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
-  const { status, result } = await runScheduledTask(task);
-  return NextResponse.json({ status, result });
+  // Manual runs show the result in the UI - no notify email needed.
+  const { status, result, pending_approvals } = await runScheduledTask(task, { notify: false });
+  return NextResponse.json({ status, result, pending_approvals });
 }

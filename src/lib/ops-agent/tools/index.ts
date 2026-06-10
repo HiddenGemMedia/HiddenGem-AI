@@ -10,9 +10,12 @@ import { checkWebsiteTool, executeCheckWebsite, checkDomainTool, executeCheckDom
 import { triageTicketTool, executeTriageTicket } from "./triage";
 import { checkEmailDeliveryTool, executeCheckEmailDelivery, asanaTaskTool, executeAsanaTask, meetingActionsTool, executeMeetingActions } from "./integrations";
 import { ghlConversationsTool, executeGhlConversations } from "./ghl";
+import { manageSchedulesTool, executeManageSchedules } from "./manage-schedules";
+import type { OpsRunContext } from "../agent";
 
 export const OPS_TOOLS = [
   manageTasksTool,
+  manageSchedulesTool,
   teamWorkloadTool,
   clientHealthTool,
   ghlConversationsTool,
@@ -32,9 +35,10 @@ export const OPS_TOOLS = [
   searchWebTool,
 ];
 
-export async function executeOpsTool(name: string, input: Record<string, unknown>): Promise<unknown> {
+export async function executeOpsTool(name: string, input: Record<string, unknown>, ctx: OpsRunContext = {}): Promise<unknown> {
   switch (name) {
     case "manage_tasks":           return executeManageTasks(input);
+    case "manage_schedules":       return executeManageSchedules(input);
     case "team_workload":          return executeTeamWorkload();
     case "client_health":          return executeClientHealth(input);
     case "ghl_conversations":      return executeGhlConversations(input);
@@ -47,7 +51,7 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "meeting_actions":        return executeMeetingActions(input);
     case "list_calendar_events":   return executeListCalendarEvents(input);
     case "create_calendar_event":  return executeCreateCalendarEvent(input);
-    case "send_email":             return executeSendEmail(input);
+    case "send_email":             return executeSendEmail(input, ctx);
     case "search_emails":          return executeSearchEmails(input);
     case "search_drive":           return executeSearchDrive(input);
     case "save_memory":            return executeSaveMemory(input);

@@ -73,6 +73,17 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
 
   const TOOL_LABELS: Record<string, string> = {
     manage_tasks:          "Managing tasks…",
+    manage_schedules:      "Managing automations…",
+    team_workload:         "Checking team workload…",
+    client_health:         "Scanning client health…",
+    ghl_conversations:     "Reading client messages…",
+    triage_ticket:         "Triaging ticket…",
+    check_website:         "Checking website…",
+    check_domain:          "Checking domain…",
+    check_vendor_status:   "Checking vendor status…",
+    check_email_delivery:  "Checking email delivery…",
+    asana_task:            "Working in Asana…",
+    meeting_actions:       "Pulling meeting notes…",
     list_calendar_events:  "Checking calendar…",
     create_calendar_event: "Creating event…",
     send_email:            "Drafting email…",

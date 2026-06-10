@@ -39,14 +39,23 @@ export function isDue(schedule: Schedule, lastRunAt: string | null, now = new Da
 
 const MAX_RESULT = 8000;
 
-/** Run a scheduled task's prompt through Jarvis and record the result. */
-export async function runScheduledTask(task: { id: string; prompt: string }): Promise<{ status: "success" | "error"; result: string }> {
+/**
+ * Run a scheduled task's prompt through Jarvis in AUTONOMOUS mode and record
+ * the result. When opts.notify is true, the result (plus any actions staged
+ * for approval during the run) is emailed to OPS_MANAGER_EMAIL.
+ */
+export async function runScheduledTask(
+  task: { id: string; prompt: string; title?: string },
+  opts: { notify?: boolean } = {}
+): Promise<{ status: "success" | "error"; result: string; pending_approvals: number }> {
   const db = getOpsDb();
+  const source = `scheduled:${task.title ?? task.id}`;
+  const startedAt = new Date().toISOString();
   let text = "";
   let status: "success" | "error" = "success";
 
   try {
-    for await (const ev of runOpsAgentStream(task.prompt, null)) {
+    for await (const ev of runOpsAgentStream(task.prompt, null, { autonomous: true, source })) {
       if (ev.type === "delta") text += ev.text;
     }
     if (!text.trim()) text = "(Completed with no text output.)";
@@ -62,5 +71,32 @@ export async function runScheduledTask(task: { id: string; prompt: string }): Pr
     .eq("id", task.id);
   await db.from("ops_scheduled_runs").insert({ task_id: task.id, status, result });
 
-  return { status, result };
+  // Approvals staged by this run (matched by source + start time)
+  const { count } = await db
+    .from("ops_approvals")
+    .select("id", { count: "exact", head: true })
+    .eq("source", source)
+    .eq("status", "pending")
+    .gte("created_at", startedAt);
+  const pendingApprovals = count ?? 0;
+
+  // Deliver the result so autonomous work is seen, not buried in a tab.
+  if (opts.notify && process.env.OPS_MANAGER_EMAIL) {
+    const title = task.title ?? "Scheduled task";
+    const approvalNote = pendingApprovals > 0
+      ? `\n\n>> ${pendingApprovals} action${pendingApprovals === 1 ? "" : "s"} awaiting your approval - open /agents to review.`
+      : "";
+    try {
+      const { sendOpsEmail } = await import("@/lib/google-ops/gmail");
+      await sendOpsEmail(
+        process.env.OPS_MANAGER_EMAIL,
+        `${status === "error" ? "[FAILED] " : ""}Jarvis: ${title}`,
+        `${result}${approvalNote}`
+      );
+    } catch (err) {
+      console.warn("[ops-scheduled] notify email failed:", err instanceof Error ? err.message : err);
+    }
+  }
+
+  return { status, result, pending_approvals: pendingApprovals };
 }

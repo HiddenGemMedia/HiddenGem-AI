@@ -18,9 +18,17 @@ export type OpsStreamEvent =
   | { type: "delta"; text: string }
   | { type: "done"; sessionId: string };
 
+export type OpsRunContext = {
+  /** True when no human is present (scheduled/cron runs). Outward actions stage approvals instead of executing. */
+  autonomous?: boolean;
+  /** Where the run came from, e.g. "scheduled:Daily Operations Brief" - recorded on staged approvals. */
+  source?: string;
+};
+
 export async function* runOpsAgentStream(
   userMessage: string,
-  sessionId: string | null
+  sessionId: string | null,
+  ctx: OpsRunContext = {}
 ): AsyncGenerator<OpsStreamEvent> {
   const db = getOpsDb();
   const today = new Date().toISOString().split("T")[0];
@@ -52,7 +60,17 @@ export async function* runOpsAgentStream(
   // Persist user message
   await db.from("ops_messages").insert({ session_id: sid, role: "user", content: userMessage });
 
-  const systemPrompt = await buildOpsSystemPrompt(today);
+  let systemPrompt = await buildOpsSystemPrompt(today);
+  if (ctx.autonomous) {
+    systemPrompt += `
+
+## AUTONOMOUS RUN - no human is present
+This execution was triggered automatically (scheduled task or system event). Behave like a trusted operator:
+- ACT on findings, don't just describe them. Anything urgent, overdue, or anomalous -> create a task with manage_tasks (priority + assignee when known).
+- send_email is automatically STAGED for human approval in this mode (it will not send). Stage outward emails freely when warranted and note in your summary that they await approval.
+- Never ask questions - there is nobody to answer. Make the reasonable call and state the assumption.
+- End with a concise structured summary: what you checked, what you found, what you did, what awaits approval.`;
+  }
   const system = [{ type: "text" as const, text: systemPrompt, cache_control: { type: "ephemeral" as const } }];
 
   let fullContent = "";
@@ -99,7 +117,7 @@ export async function* runOpsAgentStream(
         content: await Promise.all(
           toolBlocks.map(async (block) => {
             try {
-              const result = await executeOpsTool(block.name, block.input as Record<string, unknown>);
+              const result = await executeOpsTool(block.name, block.input as Record<string, unknown>, ctx);
               return { type: "tool_result" as const, tool_use_id: block.id, content: JSON.stringify(result) };
             } catch (err) {
               return {

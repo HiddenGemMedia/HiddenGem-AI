@@ -10,6 +10,7 @@ import OpsScheduledView from "./OpsScheduledView";
 import OpsTaskFeed from "./OpsTaskFeed";
 import OpsContextRail from "./OpsContextRail";
 import OpsComposer from "./OpsComposer";
+import OpsApprovals from "./OpsApprovals";
 import OpsNewTaskModal from "./OpsNewTaskModal";
 import OpsTaskDetail from "./OpsTaskDetail";
 import OpsAriaPanel from "./OpsAriaPanel";
@@ -378,6 +379,9 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
               <div className="mx-auto flex w-full max-w-[1200px] gap-7 px-5 py-6 lg:px-8 lg:py-8">
                 {/* Main feed column */}
                 <div className="min-w-0 flex-1">
+                  {/* Actions staged by autonomous runs - approve/reject */}
+                  <OpsApprovals />
+
                   {/* Hero composer */}
                   <OpsComposer onAsk={openAria} onNewTask={() => setNewTaskOpen(true)} />
 

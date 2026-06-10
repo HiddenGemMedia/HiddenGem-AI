@@ -1,0 +1,84 @@
+import type { Tool } from "@anthropic-ai/sdk/resources";
+import { getOpsDb } from "@/lib/supabase/ops-service";
+
+const SCHEDULES = ["hourly", "daily", "weekdays", "weekly", "manual"];
+
+export const manageSchedulesTool: Tool = {
+  name: "manage_schedules",
+  description:
+    "Create, list, update, enable/disable, or delete your own scheduled tasks (recurring automations you run on a cadence). Use this to set up ongoing monitoring or recurring work - e.g. 'check Client X's lead flow daily until it recovers'. The prompt is what you will be asked to do on each run; write it as a complete instruction to your future self. Set notify=true to email the manager each run's result.",
+  input_schema: {
+    type: "object" as const,
+    properties: {
+      action:   { type: "string", enum: ["create", "list", "update", "enable", "disable", "delete"] },
+      id:       { type: "string", description: "Scheduled task id - required for update/enable/disable/delete" },
+      title:    { type: "string", description: "Short name - required for create" },
+      prompt:   { type: "string", description: "Full instruction to run on each execution - required for create" },
+      schedule: { type: "string", enum: ["hourly", "daily", "weekdays", "weekly", "manual"], description: "Cadence (default daily)" },
+      notify:   { type: "boolean", description: "Email the run result to the manager (default false)" },
+    },
+    required: ["action"],
+  },
+};
+
+export async function executeManageSchedules(input: Record<string, unknown>) {
+  const db = getOpsDb();
+  const action = input.action as string;
+
+  if (action === "list") {
+    const { data, error } = await db
+      .from("ops_scheduled_tasks")
+      .select("id, title, prompt, schedule, enabled, notify, last_run_at, last_status")
+      .order("created_at", { ascending: false });
+    if (error) throw new Error(error.message);
+    return { schedules: data ?? [], count: data?.length ?? 0 };
+  }
+
+  if (action === "create") {
+    const title = String(input.title ?? "").trim();
+    const prompt = String(input.prompt ?? "").trim();
+    if (!title || !prompt) throw new Error("title and prompt are required to create a schedule");
+    const schedule = SCHEDULES.includes(input.schedule as string) ? (input.schedule as string) : "daily";
+    const { data, error } = await db
+      .from("ops_scheduled_tasks")
+      .insert({ title, prompt, schedule, enabled: true, notify: input.notify === true, created_by: "Jarvis" })
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return { success: true, schedule: data };
+  }
+
+  const id = String(input.id ?? "").trim();
+  if (!id) throw new Error(`id is required for ${action}`);
+
+  if (action === "update") {
+    const patch: Record<string, unknown> = {};
+    if (input.title) patch.title = String(input.title).trim();
+    if (input.prompt) patch.prompt = String(input.prompt).trim();
+    if (SCHEDULES.includes(input.schedule as string)) patch.schedule = input.schedule;
+    if (typeof input.notify === "boolean") patch.notify = input.notify;
+    if (!Object.keys(patch).length) throw new Error("nothing to update");
+    const { data, error } = await db.from("ops_scheduled_tasks").update(patch).eq("id", id).select().single();
+    if (error) throw new Error(error.message);
+    return { success: true, schedule: data };
+  }
+
+  if (action === "enable" || action === "disable") {
+    const { data, error } = await db
+      .from("ops_scheduled_tasks")
+      .update({ enabled: action === "enable" })
+      .eq("id", id)
+      .select()
+      .single();
+    if (error) throw new Error(error.message);
+    return { success: true, schedule: data };
+  }
+
+  if (action === "delete") {
+    const { error } = await db.from("ops_scheduled_tasks").delete().eq("id", id);
+    if (error) throw new Error(error.message);
+    return { success: true };
+  }
+
+  throw new Error(`Unknown action: ${action}`);
+}

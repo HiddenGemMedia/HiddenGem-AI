@@ -4,6 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import { Clock, Plus, Play, Pencil, Trash2, Loader2, CheckCircle2, AlertTriangle, ChevronDown } from "lucide-react";
 import { cn } from "@/lib/utils";
 import OpsScheduleModal, { type Schedule, type ScheduledTaskInput, SCHEDULE_OPTIONS } from "./OpsScheduleModal";
+import OpsApprovals from "./OpsApprovals";
 
 export type ScheduledTask = {
   id: string;
@@ -11,6 +12,7 @@ export type ScheduledTask = {
   prompt: string;
   schedule: Schedule;
   enabled: boolean;
+  notify: boolean;
   last_run_at: string | null;
   last_status: "success" | "error" | null;
   last_result: string | null;
@@ -95,12 +97,17 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
       const j = await (await fetch(`/api/v1/agents/scheduled/${t.id}/run`, { method: "POST", headers: H })).json();
       setTasks((p) => p.map((x) => (x.id === t.id ? { ...x, last_run_at: new Date().toISOString(), last_status: j.status, last_result: j.result } : x)));
       setExpanded(t.id);
+      // The run may have staged actions for approval - refresh the banner now
+      window.dispatchEvent(new Event("ops-approvals-refresh"));
     } finally { setRunning(null); }
   }
 
   return (
     <div className="flex-1 overflow-y-auto">
       <div className="mx-auto w-full max-w-[820px] px-5 py-6 lg:px-8 lg:py-8">
+        {/* Actions staged by runs - approve/reject */}
+        <OpsApprovals />
+
         {/* Header */}
         <div className="mb-5 flex items-start justify-between gap-3">
           <div>

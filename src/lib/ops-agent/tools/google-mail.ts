@@ -1,5 +1,7 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { sendOpsEmail, searchOpsEmails } from "@/lib/google-ops/gmail";
+import { getOpsDb } from "@/lib/supabase/ops-service";
+import type { OpsRunContext } from "../agent";
 
 export const sendEmailTool: Tool = {
   name: "send_email",
@@ -29,7 +31,28 @@ export const searchEmailsTool: Tool = {
   },
 };
 
-export async function executeSendEmail(input: Record<string, unknown>) {
+export async function executeSendEmail(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
+  // Autonomous runs never send directly - the email is staged for one-click
+  // human approval on the /agents page.
+  if (ctx.autonomous) {
+    const { data, error } = await getOpsDb()
+      .from("ops_approvals")
+      .insert({
+        action_type: "send_email",
+        payload: { to: input.to, subject: input.subject, body: input.body },
+        summary: `Email to ${input.to}: ${input.subject}`,
+        source: ctx.source ?? "autonomous",
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    return {
+      staged_for_approval: true,
+      approval_id: data.id,
+      note: "Email staged - it will send once a human approves it on the agents page.",
+    };
+  }
+
   if (!input.confirmed) {
     return {
       draft: true,

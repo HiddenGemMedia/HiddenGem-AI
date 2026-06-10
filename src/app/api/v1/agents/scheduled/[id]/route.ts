@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 
-const ALLOWED = ["title", "prompt", "schedule", "enabled"];
+const ALLOWED = ["title", "prompt", "schedule", "enabled", "notify"];
 const SCHEDULES = ["hourly", "daily", "weekdays", "weekly", "manual"];
 
 function auth(req: NextRequest) {

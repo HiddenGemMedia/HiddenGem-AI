@@ -20,7 +20,7 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   if (!auth(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const body = await req.json();
-  const { title, prompt, schedule, enabled } = body;
+  const { title, prompt, schedule, enabled, notify } = body;
   if (!title?.trim() || !prompt?.trim()) {
     return NextResponse.json({ error: "Title and prompt are required" }, { status: 400 });
   }
@@ -33,6 +33,7 @@ export async function POST(req: Request) {
       prompt: prompt.trim(),
       schedule: sched,
       enabled: enabled ?? true,
+      notify: notify === true,
       created_by: "User",
     })
     .select()
