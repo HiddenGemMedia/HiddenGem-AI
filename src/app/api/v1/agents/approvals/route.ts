@@ -54,7 +54,8 @@ export async function POST(req: Request) {
   try {
     if (approval.action_type === "send_email") {
       const p = approval.payload as { to: string; subject: string; body: string };
-      await sendOpsEmail(p.to, p.subject, p.body);
+      // Send from the approver's connected Google account - they own the action
+      await sendOpsEmail(p.to, p.subject, p.body, req.headers.get("X-User-Email"));
     } else {
       throw new Error(`Unknown action_type: ${approval.action_type}`);
     }

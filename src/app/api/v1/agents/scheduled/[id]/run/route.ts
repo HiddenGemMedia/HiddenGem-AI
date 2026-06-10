@@ -22,7 +22,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
 
-  // Manual runs show the result in the UI - no notify email needed.
-  const { status, result, pending_approvals } = await runScheduledTask(task, { notify: false });
+  // Manual runs show the result in the UI - no notify email needed. The
+  // requester's email still flows through so Google tools act as them.
+  const { status, result, pending_approvals } = await runScheduledTask(task, {
+    notify: false,
+    notifyEmail: req.headers.get("X-User-Email"),
+  });
   return NextResponse.json({ status, result, pending_approvals });
 }

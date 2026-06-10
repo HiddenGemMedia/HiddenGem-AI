@@ -363,8 +363,8 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
               </div>
             ) : googleAuthUrl ? (
               <div className="rounded-[18px] border border-[rgba(255,159,10,0.25)] bg-[rgba(255,159,10,0.08)] p-3.5">
-                <p className="text-[13px] font-semibold text-[#b8740a]">Connect Google</p>
-                <p className="mt-0.5 text-[12px] leading-snug text-[#c98a2e]">Unlock Calendar, Gmail &amp; Drive for Jarvis</p>
+                <p className="text-[13px] font-semibold text-[#b8740a]">Connect your Google</p>
+                <p className="mt-0.5 text-[12px] leading-snug text-[#c98a2e]">Jarvis uses your account for Calendar, Gmail &amp; Drive</p>
                 <a
                   href={googleAuthUrl}
                   className="mt-2.5 block rounded-xl bg-[#ff9f0a] px-3 py-2 text-center text-[12px] font-semibold text-white transition-all hover:bg-[#e8870a]"

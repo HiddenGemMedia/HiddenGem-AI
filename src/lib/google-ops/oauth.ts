@@ -22,12 +22,16 @@ export function createOAuthClient() {
   );
 }
 
-export function getOpsAuthUrl(): string {
+const norm = (email?: string | null) => email?.trim().toLowerCase() || null;
+
+export function getOpsAuthUrl(userEmail?: string | null): string {
   const oauth2 = createOAuthClient();
   return oauth2.generateAuthUrl({
     access_type: "offline",
     scope: OPS_SCOPES,
     prompt: "consent",
+    // Pre-select the right Google account for the logged-in user
+    ...(norm(userEmail) ? { login_hint: norm(userEmail)! } : {}),
   });
 }
 
@@ -37,26 +41,35 @@ export async function exchangeOpsCode(code: string) {
   return tokens;
 }
 
-export async function saveOpsTokens(tokens: {
-  access_token?: string | null;
-  refresh_token?: string | null;
-  expiry_date?: number | null;
-  scope?: string | null;
-}) {
+/** Store a user's Google connection (one row per login email). */
+export async function saveOpsTokens(
+  tokens: {
+    access_token?: string | null;
+    refresh_token?: string | null;
+    expiry_date?: number | null;
+    scope?: string | null;
+  },
+  userEmail: string
+) {
   const db = getOpsDb();
+  const email = norm(userEmail);
+  if (!email) throw new Error("saveOpsTokens requires the user's email");
   const expiry = new Date(tokens.expiry_date ?? Date.now() + 3600 * 1000).toISOString();
   const scopes = tokens.scope?.split(" ") ?? OPS_SCOPES;
 
-  const { data: existing } = await db.from("ops_google_tokens").select("id").limit(1).single();
+  const { data: existing } = await db
+    .from("ops_google_tokens").select("id, refresh_token").eq("user_email", email).maybeSingle();
   if (existing) {
     await db.from("ops_google_tokens").update({
       access_token: tokens.access_token!,
+      // Google only returns refresh_token on first consent - keep the old one otherwise
       ...(tokens.refresh_token ? { refresh_token: tokens.refresh_token } : {}),
       token_expiry: expiry,
       scopes,
     }).eq("id", existing.id);
   } else {
     await db.from("ops_google_tokens").insert({
+      user_email: email,
       access_token: tokens.access_token!,
       refresh_token: tokens.refresh_token!,
       token_expiry: expiry,
@@ -65,10 +78,36 @@ export async function saveOpsTokens(tokens: {
   }
 }
 
-export async function getValidOpsToken(): Promise<string> {
+// Resolve which connection to act with: the requester's own, falling back to
+// the owner's, then any connected account (keeps org-wide automations working
+// when a task owner hasn't connected Google).
+const FALLBACK_OWNER = "leshan@hiddengem.media";
+
+async function resolveTokenRow(userEmail?: string | null) {
   const db = getOpsDb();
-  const { data, error } = await db.from("ops_google_tokens").select("*").limit(1).single();
-  if (error || !data) throw new Error("Google account not connected. Please connect at /agents");
+  const email = norm(userEmail);
+  if (email) {
+    const { data } = await db.from("ops_google_tokens").select("*").eq("user_email", email).maybeSingle();
+    if (data) return data;
+  }
+  if (email !== FALLBACK_OWNER) {
+    const { data } = await db.from("ops_google_tokens").select("*").eq("user_email", FALLBACK_OWNER).maybeSingle();
+    if (data) return data;
+  }
+  const { data } = await db.from("ops_google_tokens").select("*").order("created_at").limit(1).maybeSingle();
+  return data ?? null;
+}
+
+export async function getValidOpsToken(userEmail?: string | null): Promise<string> {
+  const db = getOpsDb();
+  const data = await resolveTokenRow(userEmail);
+  if (!data) {
+    throw new Error(
+      userEmail
+        ? `Google isn't connected for ${userEmail} (and no fallback account is connected). Connect Google on the /agents page.`
+        : "No Google account connected. Connect Google on the /agents page."
+    );
+  }
 
   const expiresAt = new Date(data.token_expiry).getTime();
   const bufferMs = 5 * 60 * 1000;
@@ -85,8 +124,19 @@ export async function getValidOpsToken(): Promise<string> {
   return credentials.access_token!;
 }
 
-export async function isOpsGoogleConnected(): Promise<boolean> {
+/** With an email: is THAT user connected. Without: is anyone connected. */
+export async function isOpsGoogleConnected(userEmail?: string | null): Promise<boolean> {
   const db = getOpsDb();
-  const { data } = await db.from("ops_google_tokens").select("id").limit(1).single();
+  const email = norm(userEmail);
+  let q = db.from("ops_google_tokens").select("id").limit(1);
+  if (email) q = q.eq("user_email", email);
+  const { data } = await q.maybeSingle();
   return !!data;
+}
+
+/** Remove one user's Google connection. */
+export async function disconnectOpsGoogle(userEmail: string): Promise<void> {
+  const email = norm(userEmail);
+  if (!email) return;
+  await getOpsDb().from("ops_google_tokens").delete().eq("user_email", email);
 }

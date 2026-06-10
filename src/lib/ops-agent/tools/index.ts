@@ -49,11 +49,11 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "check_email_delivery":   return executeCheckEmailDelivery(input);
     case "asana_task":             return executeAsanaTask(input);
     case "meeting_actions":        return executeMeetingActions(input);
-    case "list_calendar_events":   return executeListCalendarEvents(input);
-    case "create_calendar_event":  return executeCreateCalendarEvent(input);
+    case "list_calendar_events":   return executeListCalendarEvents(input, ctx);
+    case "create_calendar_event":  return executeCreateCalendarEvent(input, ctx);
     case "send_email":             return executeSendEmail(input, ctx);
-    case "search_emails":          return executeSearchEmails(input);
-    case "search_drive":           return executeSearchDrive(input);
+    case "search_emails":          return executeSearchEmails(input, ctx);
+    case "search_drive":           return executeSearchDrive(input, ctx);
     case "save_memory":            return executeSaveMemory(input);
     case "search_web":             return executeSearchWeb(input);
     default:                       throw new Error(`Unknown ops tool: ${name}`);
