@@ -17,6 +17,9 @@ import CampaignsDashboardView from "@/components/campaigns/CampaignsDashboardVie
 import PMSDashboardView from "@/components/pms/PMSDashboardView";
 import LoginModal from "@/components/auth/LoginModal";
 import VoiceOutput from "@/components/agents/VoiceOutput";
+import VoicePicker from "@/components/agents/VoicePicker";
+import { type VoiceInputHandle } from "@/components/agents/VoiceInput";
+import { type VoicePersonaId, readSavedPersona, savePersona } from "@/lib/voice-personas";
 
 export type Client = {
   id: string;
@@ -59,6 +62,9 @@ type Props = {
   authError?: string | null;
   userId?: string | null;
   userName?: string | null;
+  /** Computed server-side from the same checks that gate the pages - links hidden otherwise. */
+  canAgents?: boolean;
+  canAdmin?: boolean;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -70,7 +76,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -102,6 +108,12 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
   const [lastAssistantMessage, setLastAssistantMessage] = useState<string | null>(null);
+  const [voicePersona, setVoicePersona] = useState<VoicePersonaId>("jarvis");
+  const micRef = useRef<VoiceInputHandle>(null);
+  // Conversation mode reads the live value inside the speech-end callback
+  const voiceEnabledRef = useRef(voiceOutputEnabled);
+  useEffect(() => { voiceEnabledRef.current = voiceOutputEnabled; }, [voiceOutputEnabled]);
+  useEffect(() => { setVoicePersona(readSavedPersona()); }, []);
 
   const refreshClients = useCallback(() => {
     fetch("/api/v1/clients", { headers: { "X-Dashboard-Session": "1" } })
@@ -524,6 +536,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           hasPms={hasPms}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
           userName={userName}
+          canAgents={canAgents}
+          canAdmin={canAdmin}
         />
       </div>
 
@@ -616,22 +630,30 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         {activeView === "chat" ? (
           <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pt-4" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             {voiceOutputEnabled && (
-              <div className="mb-2 flex items-center justify-between rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-2 w-2 rounded-full bg-[var(--brand)] animate-pulse" />
-                  <span className="text-[12px] font-medium text-[var(--brand)]">Voice mode - replies will be read aloud</span>
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="inline-flex h-2 w-2 flex-shrink-0 rounded-full bg-[var(--brand)] animate-pulse" />
+                  <span className="truncate text-[12px] font-medium text-[var(--brand)]">Conversation mode - replies are spoken, then the mic listens for yours</span>
                 </div>
-                <button
-                  onClick={() => setVoiceOutputEnabled(false)}
-                  className="text-[11px] font-medium text-[rgba(47,102,229,0.6)] hover:text-[var(--brand)] transition-colors"
-                >
-                  Turn off
-                </button>
+                <div className="flex flex-shrink-0 items-center gap-2">
+                  <VoicePicker
+                    value={voicePersona}
+                    onChange={(id) => { setVoicePersona(id); savePersona(id); }}
+                    direction="up"
+                  />
+                  <button
+                    onClick={() => setVoiceOutputEnabled(false)}
+                    className="whitespace-nowrap text-[11px] font-medium text-[rgba(47,102,229,0.6)] hover:text-[var(--brand)] transition-colors"
+                  >
+                    Turn off
+                  </button>
+                </div>
               </div>
             )}
             <ChatInput
               onSend={handleSend}
               onVoiceStart={() => setVoiceOutputEnabled(true)}
+              micRef={micRef}
               disabled={isLoading || !selectedClient}
               placeholder={
                 selectedClient
@@ -641,7 +663,12 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             />
           </div>
         ) : null}
-        <VoiceOutput text={lastAssistantMessage} enabled={voiceOutputEnabled} />
+        <VoiceOutput
+          text={lastAssistantMessage}
+          enabled={voiceOutputEnabled}
+          persona={voicePersona}
+          onSpeechEnd={() => { if (voiceEnabledRef.current) micRef.current?.start(); }}
+        />
       </div>
 
       {/* Mobile overlay backdrop - right */}

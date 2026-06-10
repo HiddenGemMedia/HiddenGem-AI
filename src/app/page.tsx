@@ -3,6 +3,8 @@ export const dynamic = "force-dynamic";
 import ChatInterface from "@/components/chat/ChatInterface";
 import { getServiceClient } from "@/lib/supabase/service";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getRole } from "@/lib/roles";
+import { canUseAgents } from "@/lib/agent-access";
 
 export default async function Home({ searchParams }: { searchParams?: Promise<{ auth_error?: string }> }) {
   // Verify auth before fetching tenant list - unauthenticated users must not
@@ -36,8 +38,20 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     ? ((user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "") as string).split(" ")[0] || null
     : null;
 
+  // Show Agents/Admin nav links only to users who can actually open them
+  let canAgents = false;
+  let canAdmin = false;
+  if (isAuthenticated) {
+    try {
+      [canAgents, canAdmin] = await Promise.all([
+        canUseAgents(user?.email),
+        getRole(user?.email).then((r) => r != null),
+      ]);
+    } catch { /* default to hidden */ }
+  }
+
   const params = await searchParams;
   const authError = params?.auth_error ?? null;
 
-  return <ChatInterface initialClients={clients} isAuthenticated={isAuthenticated} authError={authError} userId={userId} userName={userName} />;
+  return <ChatInterface initialClients={clients} isAuthenticated={isAuthenticated} authError={authError} userId={userId} userName={userName} canAgents={canAgents} canAdmin={canAdmin} />;
 }
