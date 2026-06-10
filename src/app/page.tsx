@@ -5,7 +5,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 
 export default async function Home({ searchParams }: { searchParams?: Promise<{ auth_error?: string }> }) {
-  // Verify auth before fetching tenant list — unauthenticated users must not
+  // Verify auth before fetching tenant list - unauthenticated users must not
   // see internal client names and UUIDs embedded in the page HTML.
   const supabase = await createSupabaseServerClient();
   const { data: { user } } = await supabase.auth.getUser();
@@ -28,7 +28,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
         slug: t.slug,
       }));
     } catch {
-      // Supabase not configured yet — render UI without clients
+      // Supabase not configured yet - render UI without clients
     }
   }
   const userId = isAuthenticated ? (user?.id ?? null) : null;

@@ -81,7 +81,7 @@ async function main() {
     if (firstName) userData.fn = [sha256(firstName)];
     if (!userData.em && !userData.ph && !userData.fn) { noSignal++; continue; }
 
-    // Test events must be within window/not future — clamp to now if stale
+    // Test events must be within window/not future - clamp to now if stale
     const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
     let eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
     if (eventTime < now - 7 * 24 * 3600 || eventTime > now) eventTime = now;

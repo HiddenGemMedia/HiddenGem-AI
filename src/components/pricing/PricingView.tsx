@@ -17,7 +17,7 @@ type Property = {
 type Props = { clientId: string; clientName: string };
 
 function formatPrice(price: number | null, currency: string | null) {
-  if (price == null) return "—";
+  if (price == null) return "-";
   const sym = currency?.toUpperCase() === "AUD" ? "A$" : currency?.toUpperCase() === "EUR" ? "€" : "$";
   return `${sym}${price.toLocaleString("en-AU", { minimumFractionDigits: 0, maximumFractionDigits: 0 })}`;
 }
@@ -78,14 +78,14 @@ export default function PricingView({ clientId, clientName }: Props) {
             <SummaryCard label="Properties" value={String(properties.length)} icon={Home} />
             <SummaryCard
               label="Avg nightly rate"
-              value={avgPrice != null ? formatPrice(Math.round(avgPrice), currency) : "—"}
+              value={avgPrice != null ? formatPrice(Math.round(avgPrice), currency) : "-"}
               icon={DollarSign}
             />
             <SummaryCard
               label="Price range"
               value={(() => {
                 const priced = properties.filter((p) => p.base_price != null);
-                if (!priced.length) return "—";
+                if (!priced.length) return "-";
                 const min = Math.min(...priced.map((p) => p.base_price!));
                 const max = Math.max(...priced.map((p) => p.base_price!));
                 return min === max ? formatPrice(min, currency) : `${formatPrice(min, currency)} – ${formatPrice(max, currency)}`;

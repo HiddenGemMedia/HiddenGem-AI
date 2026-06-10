@@ -59,7 +59,7 @@ export default function VoiceOutput({ text, enabled, persona }: Props) {
     if (text) speak(text);
   }, [text, speak]);
 
-  // Voices load asynchronously in some browsers — refresh when they arrive
+  // Voices load asynchronously in some browsers - refresh when they arrive
   useEffect(() => {
     if (typeof window === "undefined" || !window.speechSynthesis) return;
     refreshVoices();

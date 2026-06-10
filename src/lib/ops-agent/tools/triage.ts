@@ -4,7 +4,7 @@ import { getOpsDb } from "@/lib/supabase/ops-service";
 export const triageTicketTool: Tool = {
   name: "triage_ticket",
   description:
-    "Triage a support ticket or inbound client message. After you read the message and decide how to handle it, call this with your assessment to record the category and priority and (by default) create an internal follow-up task. Use for incoming issues like 'My Google Workspace emails stopped working' — categorize (e.g. DNS/Email), set priority, and create a task for technical review.",
+    "Triage a support ticket or inbound client message. After you read the message and decide how to handle it, call this with your assessment to record the category and priority and (by default) create an internal follow-up task. Use for incoming issues like 'My Google Workspace emails stopped working' - categorize (e.g. DNS/Email), set priority, and create a task for technical review.",
   input_schema: {
     type: "object" as const,
     properties: {

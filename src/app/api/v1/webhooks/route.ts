@@ -64,7 +64,7 @@ export async function POST(req: NextRequest) {
   }
 
   const urlErr = validateWebhookUrl(body.url);
-  if (urlErr) return error("BAD_REQUEST", `Invalid 'url' — ${urlErr}`);
+  if (urlErr) return error("BAD_REQUEST", `Invalid 'url' - ${urlErr}`);
 
   const secret = body.secret ?? `whsec_${nanoid(32)}`;
   const db = getServiceClient();

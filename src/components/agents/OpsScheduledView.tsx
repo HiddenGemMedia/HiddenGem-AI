@@ -108,7 +108,7 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
               <Clock size={18} className="text-[var(--brand)]" /> Scheduled Tasks
             </h2>
             <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
-              Saved prompts Jarvis runs automatically on a schedule — daily briefings, reports, monitoring, and recurring workflows.
+              Saved prompts Jarvis runs automatically on a schedule - daily briefings, reports, monitoring, and recurring workflows.
             </p>
           </div>
           <button
@@ -128,7 +128,7 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
             </div>
             <p className="mt-3.5 text-[14.5px] font-semibold text-slate-700">No scheduled tasks yet</p>
             <p className="mt-1 max-w-sm text-[13px] leading-relaxed text-slate-500">
-              Automate a recurring job — e.g. a daily operations brief, a weekly KPI report, or inbox monitoring. You can also type <code className="rounded bg-slate-100 px-1 text-[12px]">/schedule</code> in chat with Jarvis.
+              Automate a recurring job - e.g. a daily operations brief, a weekly KPI report, or inbox monitoring. You can also type <code className="rounded bg-slate-100 px-1 text-[12px]">/schedule</code> in chat with Jarvis.
             </p>
             <button onClick={() => setModal({ open: true })} className="mt-4 inline-flex items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6]">
               <Plus size={14} strokeWidth={2.5} /> Create your first task

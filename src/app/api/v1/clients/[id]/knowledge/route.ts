@@ -73,7 +73,7 @@ export async function POST(
 
     return NextResponse.json({ doc }, { status: 201 });
   } else {
-    // No file ID extracted — save the URL as-is
+    // No file ID extracted - save the URL as-is
     const { data: doc, error: dbErr } = await db
       .from("knowledge_documents")
       .insert({
@@ -96,7 +96,7 @@ export async function POST(
   }
 }
 
-// PATCH — re-trigger sync for all pending/error docs belonging to this tenant
+// PATCH - re-trigger sync for all pending/error docs belonging to this tenant
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

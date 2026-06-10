@@ -72,7 +72,7 @@ Write a brief, friendly morning briefing covering: overdue items needing attenti
 
   // Send email
   try {
-    await sendOpsEmail(opsEmail, `Morning Brief — ${today}`, brief);
+    await sendOpsEmail(opsEmail, `Morning Brief - ${today}`, brief);
     return NextResponse.json({ sent: true, tasks: todayTasks.length, overdue: overdue.length });
   } catch (err) {
     return NextResponse.json({ error: String(err) }, { status: 500 });

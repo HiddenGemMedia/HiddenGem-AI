@@ -21,9 +21,9 @@ export async function GET(
   const db = getServiceClient();
   const dataType = req.nextUrl.searchParams.get("data_type");
 
-  // analytics — revenue by month, length of stay, booking lead time, ADR
+  // analytics - revenue by month, length of stay, booking lead time, ADR
   if (dataType === "analytics") {
-    // Always return a valid shape — never 500. Errors are embedded in the response.
+    // Always return a valid shape - never 500. Errors are embedded in the response.
     const empty = {
       revenueByMonth: [] as Array<{ key: string; monthShort: string; revenue: number; nights: number; adr: number }>,
       stayDistribution: [
@@ -149,7 +149,7 @@ export async function GET(
         { label: "7+ nights",          pct: Math.round(stayBuckets[4] / totalStay * 100) },
       ];
 
-      // Lead time — extract creation date from raw_data in JS (PostgREST JSONB extraction
+      // Lead time - extract creation date from raw_data in JS (PostgREST JSONB extraction
       // in .select() is unreliable across versions; safer to load raw_data for a small sample)
       const leadBuckets = [0, 0, 0, 0, 0];
       let hasLeadData = false;
@@ -188,7 +188,7 @@ export async function GET(
       }
 
       // Fallback: if PMS doesn't store booking creation dates in raw_data,
-      // show arrival-window distribution — how far ahead upcoming bookings check in.
+      // show arrival-window distribution - how far ahead upcoming bookings check in.
       // Equally useful for campaign timing decisions.
       if (!hasLeadData) {
         const todayMs = Date.now();
@@ -237,7 +237,7 @@ export async function GET(
     }
   }
 
-  // bookings_range — returns bookings within a date range for the calendar
+  // bookings_range - returns bookings within a date range for the calendar
   if (dataType === "bookings_range") {
     const from       = req.nextUrl.searchParams.get("from");
     const to         = req.nextUrl.searchParams.get("to");
@@ -328,7 +328,7 @@ export async function POST(
   return NextResponse.json({ connection: data });
 }
 
-// PATCH — reset a stuck sync back to idle
+// PATCH - reset a stuck sync back to idle
 export async function PATCH(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }

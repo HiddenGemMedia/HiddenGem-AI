@@ -53,6 +53,6 @@ export async function GET(req: NextRequest) {
     total_tenants_with_data: counts.length,
     unmapped_tenants_with_data: unmapped.length,
     breakdown: counts,
-    warning: unmapped.length > 0 ? `${unmapped.length} tenant(s) have email data but no sheet_client mapping — possible data leak` : null,
+    warning: unmapped.length > 0 ? `${unmapped.length} tenant(s) have email data but no sheet_client mapping - possible data leak` : null,
   });
 }

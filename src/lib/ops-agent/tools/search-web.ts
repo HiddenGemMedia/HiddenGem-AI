@@ -28,6 +28,6 @@ export async function executeSearchWeb(input: Record<string, unknown>) {
     if (topic.Text) results.push({ type: "related", text: topic.Text, url: topic.FirstURL });
   }
 
-  if (!results.length) return { query: input.query, results: [], note: "No instant answer — try rephrasing." };
+  if (!results.length) return { query: input.query, results: [], note: "No instant answer - try rephrasing." };
   return { query: input.query, results };
 }

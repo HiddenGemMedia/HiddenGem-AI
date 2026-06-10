@@ -6,7 +6,7 @@ function isAdmin(req: NextRequest) {
   return secret && req.headers.get("X-Admin-Secret") === secret;
 }
 
-// GET — list pixel assignments and PMS-connected tenant IDs
+// GET - list pixel assignments and PMS-connected tenant IDs
 export async function GET(req: NextRequest) {
   if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const db = getServiceClient();

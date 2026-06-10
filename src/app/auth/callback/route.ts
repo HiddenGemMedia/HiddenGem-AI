@@ -45,11 +45,11 @@ export async function GET(req: NextRequest) {
     }
 
     if (error) {
-      // PKCE mismatch or expired code — tell user to try again
+      // PKCE mismatch or expired code - tell user to try again
       return NextResponse.redirect(`${origin}/?auth_error=retry`);
     }
 
-    // Wrong domain — sign out
+    // Wrong domain - sign out
     await supabase.auth.signOut();
   }
 

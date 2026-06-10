@@ -13,7 +13,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.redirect(`${siteUrl}/?meta_error=missing_code`);
   }
 
-  // Verify CSRF state nonce — prevents an attacker from replacing the agency token
+  // Verify CSRF state nonce - prevents an attacker from replacing the agency token
   // by crafting a callback URL with a code from their own Facebook account.
   try {
     const cookieStore = await cookies();

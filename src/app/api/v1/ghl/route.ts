@@ -9,7 +9,7 @@ function getTenantId(req: NextRequest): string | null {
   return req.nextUrl.searchParams.get("tenant_id");
 }
 
-// GET — return current GHL connection status
+// GET - return current GHL connection status
 export async function GET(req: NextRequest) {
   const tenantId = getTenantId(req);
   if (!tenantId) return NextResponse.json({ error: "tenant_id required" }, { status: 401 });
@@ -25,7 +25,7 @@ export async function GET(req: NextRequest) {
   return NextResponse.json({ connection: data ?? null });
 }
 
-// POST — save (or update) GHL connection after verifying the token
+// POST - save (or update) GHL connection after verifying the token
 export async function POST(req: NextRequest) {
   const tenantId = getTenantId(req);
   if (!tenantId) return NextResponse.json({ error: "tenant_id required" }, { status: 401 });
@@ -86,7 +86,7 @@ export async function POST(req: NextRequest) {
   return NextResponse.json({ connection: data });
 }
 
-// DELETE — disconnect GHL
+// DELETE - disconnect GHL
 export async function DELETE(req: NextRequest) {
   const tenantId = getTenantId(req);
   if (!tenantId) return NextResponse.json({ error: "tenant_id required" }, { status: 401 });

@@ -91,7 +91,7 @@ export class HostawayAdapter implements PMSAdapter {
 
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(`Hostaway API error ${res.status}: ${path} — ${text.slice(0, 200)}`);
+      throw new Error(`Hostaway API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
     }
 
     const json = await res.json();
@@ -196,7 +196,7 @@ export class HostawayAdapter implements PMSAdapter {
       // Delta sync: only reservations modified since last sync (Unix timestamp)
       query.modifiedFrom = String(Math.floor(new Date(params.since).getTime() / 1000));
     }
-    // Full sync: fetch ALL reservations — date filters proved unreliable on Hostaway.
+    // Full sync: fetch ALL reservations - date filters proved unreliable on Hostaway.
     // The pricing/occupancy route filters by date at query time.
 
     const results = await this.getAll<unknown>("/reservations", query);

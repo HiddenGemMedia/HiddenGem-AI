@@ -62,7 +62,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .maybeSingle();
 
     if (!assignment) return NextResponse.json({ error: "No active Meta Ads connection" }, { status: 404 });
-    if (!assignment.pixel_id) return NextResponse.json({ error: "No Pixel ID — add it in Settings → Meta Ads" }, { status: 400 });
+    if (!assignment.pixel_id) return NextResponse.json({ error: "No Pixel ID - add it in Settings → Meta Ads" }, { status: 400 });
 
     const { data: metaConn } = await db
       .from("meta_agency_tokens")
@@ -70,7 +70,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       .limit(1)
       .maybeSingle();
 
-    if (!metaConn) return NextResponse.json({ error: "No Meta agency token found — connect Meta Ads in Settings" }, { status: 404 });
+    if (!metaConn) return NextResponse.json({ error: "No Meta agency token found - connect Meta Ads in Settings" }, { status: 404 });
     const accessToken = await decryptToken(metaConn.access_token);
 
     const includedPropertyIds = await resolvePropertyIds(db, id);
@@ -130,7 +130,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Separate bookings into sendable (event within Meta's 7-day window) and stale.
     // Stale bookings (reservation made more than 7 days ago with no usable timestamp)
-    // cannot be attributed — sending them with a fake timestamp poisons Meta's data.
+    // cannot be attributed - sending them with a fake timestamp poisons Meta's data.
     const sendable: typeof bookings = [];
     const stale: typeof bookings = [];
 
@@ -140,11 +140,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
 
       if (reservationTs && reservationTs >= now - SEVEN_DAYS) {
-        sendable.push(b); // booking created within the last 7 days — attributable
+        sendable.push(b); // booking created within the last 7 days - attributable
       } else if (!reservationTs && checkInTs && checkInTs >= now - SEVEN_DAYS) {
-        sendable.push(b); // no creation date but check-in is recent — use check-in
+        sendable.push(b); // no creation date but check-in is recent - use check-in
       } else if (!reservationTs && (!checkInTs || checkInTs >= now)) {
-        sendable.push(b); // no dates at all or future check-in — use now, still valid
+        sendable.push(b); // no dates at all or future check-in - use now, still valid
       } else {
         stale.push(b);    // older than 7 days, no valid attribution window
       }
@@ -159,7 +159,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     }
 
     if (!sendable.length) {
-      return NextResponse.json({ sent: 0, skipped: stale.length, message: `No attributable bookings — ${stale.length} older than 7 days were cleared from the queue` });
+      return NextResponse.json({ sent: 0, skipped: stale.length, message: `No attributable bookings - ${stale.length} older than 7 days were cleared from the queue` });
     }
 
     const events = sendable.map((b) => {
@@ -178,7 +178,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       const enrichedPhone = phone || nameMatch?.phone || null;
       const firstName = name ? name.split(" ")[0] : null;
 
-      // Build user_data — send every signal we have; Meta tries each independently
+      // Build user_data - send every signal we have; Meta tries each independently
       const userData: Record<string, unknown> = {};
       if (enrichedEmail) userData.em = [sha256(enrichedEmail)];
       if (enrichedPhone) userData.ph = [sha256(enrichedPhone)];
@@ -204,7 +204,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           order_id: b.external_id, // links to any existing pixel purchase event
         },
         user_data: Object.keys(userData).length > 0 ? userData : undefined,
-        _booking_id: b.id, // internal — stripped before sending to Meta
+        _booking_id: b.id, // internal - stripped before sending to Meta
       };
     });
 
@@ -270,7 +270,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         no_contact: noSignalBookingIds.length,
         ghl_contacts_loaded: phoneMap.size,
       },
-      message: `${metaEvents.length} bookings sent to Meta Pixel ${assignment.pixel_id}${stale.length ? ` — ${stale.length} cleared (>7 days old)` : ""}${noSignalBookingIds.length ? ` — ${noSignalBookingIds.length} cleared (no contact info)` : ""} — ${withBoth} with email+phone (best match), ${withPhone - withBoth} phone only`,
+      message: `${metaEvents.length} bookings sent to Meta Pixel ${assignment.pixel_id}${stale.length ? ` - ${stale.length} cleared (>7 days old)` : ""}${noSignalBookingIds.length ? ` - ${noSignalBookingIds.length} cleared (no contact info)` : ""} - ${withBoth} with email+phone (best match), ${withPhone - withBoth} phone only`,
     });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);

@@ -61,7 +61,7 @@ if (!clientId || !clientSecret) {
   process.exit(1);
 }
 
-// ── Auth — honour GUESTY_TOKEN env var to skip re-auth when rate-limited ───
+// ── Auth - honour GUESTY_TOKEN env var to skip re-auth when rate-limited ───
 let token = process.env.GUESTY_TOKEN;
 if (token) {
   console.log("Using GUESTY_TOKEN from env (skipping auth).\n");

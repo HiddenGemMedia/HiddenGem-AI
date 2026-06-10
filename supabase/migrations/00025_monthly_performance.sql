@@ -11,7 +11,7 @@ CREATE TABLE IF NOT EXISTS monthly_performance (
   direct_booking_revenue      NUMERIC,
   direct_booking_split_pct    NUMERIC,
   website_traffic             INTEGER,
-  -- Ads (total only — no retargeting/discovery breakdown)
+  -- Ads (total only - no retargeting/discovery breakdown)
   ad_spend                    NUMERIC,
   cost_per_follower           NUMERIC,
   cost_per_lead               NUMERIC,

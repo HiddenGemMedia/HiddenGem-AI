@@ -89,7 +89,7 @@ export async function syncMetaAds(tenantId: string): Promise<{
     .split("T")[0];
   const insightEnd = new Date().toISOString().split("T")[0];
 
-  // Paginate through all results — 90 days × N campaigns can exceed 500 rows
+  // Paginate through all results - 90 days × N campaigns can exceed 500 rows
   const allInsightRows: unknown[] = [];
   let insightCursor: string | null = null;
   do {
@@ -169,7 +169,7 @@ export async function syncMetaAds(tenantId: string): Promise<{
   }
   const insights = insightBatch.length;
 
-  // Sync audiences — optional, system user tokens may not have permission
+  // Sync audiences - optional, system user tokens may not have permission
   let audiences = 0;
   try {
     const audienceData = await graphGet<{ data: unknown[] }>(

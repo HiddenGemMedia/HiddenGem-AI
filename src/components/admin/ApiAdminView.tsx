@@ -8,7 +8,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-// Robust clipboard — falls back to execCommand for non-HTTPS / unfocused windows
+// Robust clipboard - falls back to execCommand for non-HTTPS / unfocused windows
 function copyToClipboard(text: string, onDone?: () => void) {
   if (navigator.clipboard?.writeText) {
     navigator.clipboard.writeText(text).then(onDone).catch(() => {
@@ -416,7 +416,7 @@ function AgentAccessSection({ secret }: { secret: string }) {
         {loading ? (
           <p className="px-4 py-6 text-center text-[13px] text-slate-400">Loading…</p>
         ) : rows.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-slate-400">No one added yet — all @hiddengem.media users currently have access.</p>
+          <p className="px-4 py-6 text-center text-[13px] text-slate-400">No one added yet - all @hiddengem.media users currently have access.</p>
         ) : rows.map((r) => (
           <div key={r.email} className="flex items-center gap-3 px-4 py-2.5">
             <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
@@ -647,7 +647,7 @@ export default function ApiAdminView() {
           onClose={() => setShowCreate(false)} />
       )}
 
-      {/* Key reveal modal — blocking, must copy before dismissing */}
+      {/* Key reveal modal - blocking, must copy before dismissing */}
       {revealedKey && (
         <KeyRevealModal rawKey={revealedKey} onClose={() => setRevealedKey(null)} />
       )}
@@ -678,7 +678,7 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
             </div>
             <div>
               <p className="text-[16px] font-bold text-white">API Key Created</p>
-              <p className="text-[13px] text-white/80">Copy it now — this is the only time you'll see the full key</p>
+              <p className="text-[13px] text-white/80">Copy it now - this is the only time you'll see the full key</p>
             </div>
           </div>
         </div>
@@ -725,7 +725,7 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
             onClick={onClose}
             className="w-full py-2.5 rounded-xl border border-[rgba(211,223,244,0.92)] text-[13px] text-slate-500 hover:text-slate-800 hover:bg-slate-50 transition-colors"
           >
-            {copied ? "Done" : "I've copied it — close"}
+            {copied ? "Done" : "I've copied it - close"}
           </button>
         </div>
       </div>

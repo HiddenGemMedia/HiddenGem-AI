@@ -40,7 +40,7 @@ export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
     setActiveTemplate(t.label);
     setPriority(t.priority);
     setTags(t.tags.join(", "));
-    if (!title) setTitle(t.label + " — ");
+    if (!title) setTitle(t.label + " - ");
   }
 
   async function handleCreate() {

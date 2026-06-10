@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 
 const SHEET_ID = "1VnojM0GKQV7RpAvqmrU3WsEFCkA9bMqU5uOtNu4NZaY";
-// Overview tab lists all clients by name — we use these as sheet tab names
+// Overview tab lists all clients by name - we use these as sheet tab names
 const OVERVIEW_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=Overview`;
 
 function isDashboard(req: NextRequest) {

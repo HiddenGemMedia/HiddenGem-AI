@@ -78,7 +78,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
     const text = msg.trim();
     if (!text || isLoading) return;
 
-    // /schedule [prompt] — hand off to the Scheduled Tasks creator
+    // /schedule [prompt] - hand off to the Scheduled Tasks creator
     if (text.toLowerCase().startsWith("/schedule")) {
       const rest = text.slice("/schedule".length).trim();
       setInput("");

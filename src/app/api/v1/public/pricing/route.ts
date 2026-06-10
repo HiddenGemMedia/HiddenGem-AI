@@ -32,8 +32,8 @@ function parseDate(s: string): Date {
 
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey(req);
-  if (!auth) return NextResponse.json({ error: "Unauthorized — provide a valid Bearer token" }, { status: 401, headers: CORS });
-  if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden — key requires 'read' scope" }, { status: 403, headers: CORS });
+  if (!auth) return NextResponse.json({ error: "Unauthorized - provide a valid Bearer token" }, { status: 401, headers: CORS });
+  if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden - key requires 'read' scope" }, { status: 403, headers: CORS });
 
   const db = getServiceClient();
   const tenantId = auth.tenantId;

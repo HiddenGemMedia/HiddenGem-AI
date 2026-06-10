@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 
-// Loops over many clients/sheet tabs — extend past the 10s default so the sync
+// Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -72,7 +72,7 @@ export async function POST(req: NextRequest) {
     return error("INTERNAL_ERROR", "No tenants have an email_sheet_client mapping. Set it in Settings → Email tab first.");
   }
 
-  // Parse rows — row 0 = header, data starts at row 1
+  // Parse rows - row 0 = header, data starts at row 1
   // col[0]=empty, col[1]=Client, col[2]=Created By, col[3]=Date Sent,
   // col[4]=Week Day, col[5]=Time Deployed, col[6]=Subject, col[7]=Segment,
   // col[8]=Size, col[9]=Open Rate, col[10]=CTR, col[11]=CTOR, col[12]=Link, col[13]=Notes
@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
     if (!rawDate) continue;
     const dateObj = new Date(rawDate);
     if (isNaN(dateObj.getTime())) continue;
-    // Reject clearly wrong dates — emails are past sends, not 1000 years in the future
+    // Reject clearly wrong dates - emails are past sends, not 1000 years in the future
     const year = dateObj.getFullYear();
     if (year < 2020 || year > new Date().getFullYear() + 1) continue;
     const dateSent = dateObj.toISOString().split("T")[0];
@@ -126,7 +126,7 @@ export async function POST(req: NextRequest) {
     return error("INTERNAL_ERROR", "No rows matched any mapped client. Check that email_sheet_client names match the sheet exactly.");
   }
 
-  // Deduplicate by (tenant_id, date_sent, subject_line) — sheet may have duplicate rows
+  // Deduplicate by (tenant_id, date_sent, subject_line) - sheet may have duplicate rows
   const seen = new Set<string>();
   const deduped = rows.filter((r) => {
     const k = `${r.tenant_id}|${r.date_sent}|${r.subject_line ?? ""}`;

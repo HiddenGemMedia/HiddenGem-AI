@@ -37,7 +37,7 @@ export class GenericRestAdapter implements PMSAdapter {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(`${this.provider} API error ${res.status}: ${path} — ${text.slice(0, 200)}`);
+      throw new Error(`${this.provider} API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
     }
     return res.json();
   }
@@ -80,7 +80,7 @@ export class GenericRestAdapter implements PMSAdapter {
         });
       } catch { continue; }
     }
-    console.warn(`[pms/${this.provider}] No recognised properties endpoint — returning empty`);
+    console.warn(`[pms/${this.provider}] No recognised properties endpoint - returning empty`);
     return [];
   }
 
@@ -108,7 +108,7 @@ export class GenericRestAdapter implements PMSAdapter {
         });
       } catch { continue; }
     }
-    console.warn(`[pms/${this.provider}] No recognised bookings endpoint — returning empty`);
+    console.warn(`[pms/${this.provider}] No recognised bookings endpoint - returning empty`);
     return [];
   }
 

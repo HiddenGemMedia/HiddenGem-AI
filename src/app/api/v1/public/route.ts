@@ -1,7 +1,7 @@
 /**
  * GET /api/v1/public
  * Returns the list of available public API endpoints.
- * No auth required — just discovery.
+ * No auth required - just discovery.
  */
 import { NextResponse } from "next/server";
 

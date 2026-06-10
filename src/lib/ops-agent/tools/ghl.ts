@@ -12,7 +12,7 @@ export const ghlConversationsTool: Tool = {
   input_schema: {
     type: "object" as const,
     properties: {
-      client: { type: "string", description: "Client name (partial match) — required" },
+      client: { type: "string", description: "Client name (partial match) - required" },
       status: { type: "string", enum: ["unread", "all"], description: "Which conversations to fetch (default unread)" },
       limit:  { type: "number", description: "Max conversations to return (default 15, max 50)" },
     },

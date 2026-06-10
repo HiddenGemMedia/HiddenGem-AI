@@ -10,7 +10,7 @@ async function getKey(): Promise<CryptoKey | null> {
   const hex = process.env.PMS_ENCRYPTION_KEY;
   if (!hex || hex.length !== 64) {
     if (process.env.NODE_ENV === "production") {
-      console.error("[SECURITY] PMS_ENCRYPTION_KEY is not set — credentials are stored unencrypted. Generate a 64-char hex key and add it to your environment variables immediately.");
+      console.error("[SECURITY] PMS_ENCRYPTION_KEY is not set - credentials are stored unencrypted. Generate a 64-char hex key and add it to your environment variables immediately.");
     }
     return null;
   }
@@ -34,7 +34,7 @@ export async function encryptCredentials(
   plain: Record<string, string>
 ): Promise<Record<string, string> | Encrypted> {
   const key = await getKey();
-  if (!key) return plain; // no key configured — store plaintext
+  if (!key) return plain; // no key configured - store plaintext
 
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const encoded = new TextEncoder().encode(JSON.stringify(plain));
@@ -56,7 +56,7 @@ export async function decryptCredentials(stored: unknown): Promise<Record<string
     return JSON.parse(new TextDecoder().decode(plain));
   }
 
-  // Legacy plaintext — return as-is (will be re-encrypted on next save)
+  // Legacy plaintext - return as-is (will be re-encrypted on next save)
   return stored as Record<string, string>;
 }
 
@@ -64,7 +64,7 @@ export async function decryptCredentials(stored: unknown): Promise<Record<string
 export async function encryptToken(token: string): Promise<string> {
   const result = await encryptCredentials({ t: token });
   if ("v" in result) return JSON.stringify(result);
-  return token; // no key — store plaintext
+  return token; // no key - store plaintext
 }
 
 export async function decryptToken(stored: string): Promise<string> {
@@ -76,7 +76,7 @@ export async function decryptToken(stored: string): Promise<string> {
       return creds.t ?? stored;
     }
   } catch {
-    // not a JSON envelope — plaintext token
+    // not a JSON envelope - plaintext token
   }
   return stored;
 }

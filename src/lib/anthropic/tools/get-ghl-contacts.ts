@@ -3,7 +3,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 export const getGhlContactsTool = {
   name: "query_ghl_contacts",
   description:
-    "Query GoHighLevel contacts synced to the local database. Use this for questions about CRM contacts, leads, tags, sources, and counts. Always use this when asked about GHL contacts or leads. When asked for 'all' contacts, return the count and a sample — never dump more than 50 at once.",
+    "Query GoHighLevel contacts synced to the local database. Use this for questions about CRM contacts, leads, tags, sources, and counts. Always use this when asked about GHL contacts or leads. When asked for 'all' contacts, return the count and a sample - never dump more than 50 at once.",
   input_schema: {
     type: "object" as const,
     properties: {

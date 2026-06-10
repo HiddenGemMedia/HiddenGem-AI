@@ -4,7 +4,7 @@
 -- Why: Supabase flagged rls_disabled_in_public and sensitive_columns_exposed for
 -- every table created after migration 00010.  All application API routes use the
 -- service-role key which bypasses RLS, so enabling RLS here only blocks direct
--- anon/authenticated PostgREST access — exactly what we want.
+-- anon/authenticated PostgREST access - exactly what we want.
 -- ─────────────────────────────────────────────────────────────────────────────
 
 -- ── Tables added in migrations 00014–00030 ────────────────────────────────────
@@ -24,7 +24,7 @@ ALTER TABLE IF EXISTS client_users              ENABLE ROW LEVEL SECURITY;
 ALTER TABLE IF EXISTS client_notes              ENABLE ROW LEVEL SECURITY;
 
 -- ── Deny all direct PostgREST access via anon / authenticated role ────────────
--- Service-role key bypasses RLS entirely — no policies needed for app routes.
+-- Service-role key bypasses RLS entirely - no policies needed for app routes.
 -- These policies prevent direct API access using the publishable anon key.
 
 CREATE POLICY "no_anon_access" ON client_memories         FOR ALL TO anon USING (false);
@@ -38,7 +38,7 @@ CREATE POLICY "no_anon_access" ON agency_users            FOR ALL TO anon USING 
 CREATE POLICY "no_anon_access" ON client_users            FOR ALL TO anon USING (false);
 CREATE POLICY "no_anon_access" ON client_notes            FOR ALL TO anon USING (false);
 
--- Deny authenticated (JWT) access too — all real access goes through service role
+-- Deny authenticated (JWT) access too - all real access goes through service role
 CREATE POLICY "no_auth_direct_access" ON client_memories         FOR ALL TO authenticated USING (false);
 CREATE POLICY "no_auth_direct_access" ON meta_agency_tokens      FOR ALL TO authenticated USING (false);
 CREATE POLICY "no_auth_direct_access" ON ghl_connections         FOR ALL TO authenticated USING (false);

@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/types/database";
 
-// Service role client — bypasses RLS. Only use server-side.
+// Service role client - bypasses RLS. Only use server-side.
 // After resolving an API key, always manually enforce tenant_id.
 let _serviceClient: ReturnType<typeof createClient<Database>> | null = null;
 

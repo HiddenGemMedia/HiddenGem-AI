@@ -28,7 +28,7 @@ export const OTA_PLATFORMS = [
 
 /**
  * Supabase .not("platform", "in", ...) filter string for all known OTAs.
- * @deprecated Use DIRECT_BOOKING_OR_FILTER with .or() instead — .not("in") drops NULL rows.
+ * @deprecated Use DIRECT_BOOKING_OR_FILTER with .or() instead - .not("in") drops NULL rows.
  */
 export const OTA_PLATFORM_FILTER = `(${OTA_PLATFORMS.join(",")})`;
 

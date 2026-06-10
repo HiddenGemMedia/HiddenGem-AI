@@ -9,7 +9,7 @@ export type AuthContext = {
   keyId: string;
 };
 
-// Web Crypto API — works in both Edge and Node.js 18+
+// Web Crypto API - works in both Edge and Node.js 18+
 async function sha256hex(text: string): Promise<string> {
   const buffer = await crypto.subtle.digest(
     "SHA-256",
@@ -76,7 +76,7 @@ export async function validateApiKey(
     if (!success) return null;
   }
 
-  // Increment usage counter (fire-and-forget — don't block the response)
+  // Increment usage counter (fire-and-forget - don't block the response)
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const currentCount = (data[0] as any).requests_count ?? 0;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any

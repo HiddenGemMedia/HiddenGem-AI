@@ -4,7 +4,7 @@ import { decryptToken } from "@/lib/crypto/credentials";
 
 const GHL_BASE = "https://services.leadconnectorhq.com";
 const GHL_VERSION = "2021-07-28";
-// Netlify regular functions time out at 10s — leave 3s buffer for DB writes
+// Netlify regular functions time out at 10s - leave 3s buffer for DB writes
 const PAGE_TIMEOUT_MS = 5000;
 const DEADLINE_MS = 7000;
 

@@ -50,7 +50,7 @@ export async function POST(req: NextRequest) {
     .update({ sync_status: "running" })
     .in("id", connections.map((c) => c.id));
 
-  // Fire the Netlify background function — runs up to 15 min, not subject to serverless timeout.
+  // Fire the Netlify background function - runs up to 15 min, not subject to serverless timeout.
   // Only attempt this in a real Netlify environment; localhost would 404 and mark all connections as error.
   const siteUrl = process.env.URL ?? process.env.NEXT_PUBLIC_SITE_URL;
   const cronSecret = process.env.CRON_SECRET;
@@ -76,7 +76,7 @@ export async function POST(req: NextRequest) {
       await db.from("pms_connections").update({ sync_status: "error" }).in("id", connIds);
     });
   } else {
-    // Local dev fallback — runs inline (no 15-min limit needed locally)
+    // Local dev fallback - runs inline (no 15-min limit needed locally)
     const { after } = await import("next/server");
     const { createPMSAdapter } = await import("@/lib/pms/factory");
     const { dispatchWebhook } = await import("@/lib/webhooks/dispatcher");

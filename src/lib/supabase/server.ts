@@ -18,7 +18,7 @@ export async function createSupabaseServerClient() {
               cookieStore.set(name, value, options)
             );
           } catch {
-            // Server component — cookie mutations are ignored
+            // Server component - cookie mutations are ignored
           }
         },
       },

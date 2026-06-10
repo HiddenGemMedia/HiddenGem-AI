@@ -38,7 +38,7 @@ export type Conversation = {
 export type MessageAttachment = {
   name: string;
   mediaType: string;
-  preview?: string; // object URL — display only, not persisted
+  preview?: string; // object URL - display only, not persisted
 };
 
 export type Message = {
@@ -190,7 +190,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     })
       .then((r) => r.json())
       .then((j) => {
-        // The dashboard needs an active Meta Ads connection to render — gate on it
+        // The dashboard needs an active Meta Ads connection to render - gate on it
         // so the tab never shows a "not connected" page.
         const has = j.assignment != null;
         setHasCampaigns(has);
@@ -287,7 +287,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           }))
         );
       } catch {
-        // silently ignore — user can still type
+        // silently ignore - user can still type
       } finally {
         setIsLoading(false);
       }
@@ -490,7 +490,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         <div className="absolute left-1/2 top-1/3 h-[22rem] w-[22rem] -translate-x-1/2 rounded-full bg-[rgba(255,159,10,0.08)] blur-3xl" />
       </div>
 
-      {/* Mobile overlay backdrop — left */}
+      {/* Mobile overlay backdrop - left */}
       {leftNavOpen && (
         <button
           type="button"
@@ -619,7 +619,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
               <div className="mb-2 flex items-center justify-between rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
                 <div className="flex items-center gap-2">
                   <span className="inline-flex h-2 w-2 rounded-full bg-[var(--brand)] animate-pulse" />
-                  <span className="text-[12px] font-medium text-[var(--brand)]">Voice mode — replies will be read aloud</span>
+                  <span className="text-[12px] font-medium text-[var(--brand)]">Voice mode - replies will be read aloud</span>
                 </div>
                 <button
                   onClick={() => setVoiceOutputEnabled(false)}
@@ -644,7 +644,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         <VoiceOutput text={lastAssistantMessage} enabled={voiceOutputEnabled} />
       </div>
 
-      {/* Mobile overlay backdrop — right */}
+      {/* Mobile overlay backdrop - right */}
       {showHistory && historyOpen && (
         <button
           type="button"

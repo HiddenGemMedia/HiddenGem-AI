@@ -53,7 +53,7 @@ export async function POST(
       scopes: existing.scopes,
       rate_limit: existing.rate_limit,
       is_active: true,
-      expires_at: null, // keys never expire — only invalidated by rotation or deletion
+      expires_at: null, // keys never expire - only invalidated by rotation or deletion
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } as any)
     .select("id, name, key_prefix, tenant_id, scopes, rate_limit, is_active, created_at")

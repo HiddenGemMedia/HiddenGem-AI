@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 
-// Loops over many clients/sheet tabs — extend past the 10s default so the sync
+// Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -38,7 +38,7 @@ function parseMonthKey(rawTitle: string): string | null {
     .replace(/\s*-\s*Data Sheet\s*$/i, "")   // "Nov - Data Sheet" → "Nov"
     .trim();
 
-  // "MonthName Year" — full or abbreviated
+  // "MonthName Year" - full or abbreviated
   const nameYear = t.match(/^([A-Za-z]+)[.\s-]+(\d{4})$/);
   if (nameYear) {
     const num = MONTH_NAMES[nameYear[1].toLowerCase()];
@@ -85,7 +85,7 @@ async function discoverTabs(sheetId: string): Promise<TabInfo[]> {
   const html = await res.text();
 
   // Step 1: extract ordered GIDs from embedded JSON
-  // Pattern: [index,0,\"GID\"  — the \" is a literal backslash+quote in the HTML
+  // Pattern: [index,0,\"GID\"  - the \" is a literal backslash+quote in the HTML
   const gidByIndex = new Map<number, string>();
   const gidRe = /\[(\d+),0,\\"(\d+)\\"/g;
   for (const m of html.matchAll(gidRe)) {
@@ -100,7 +100,7 @@ async function discoverTabs(sheetId: string): Promise<TabInfo[]> {
     captions.push(decodeHTMLEntities(m[1].trim()));
   }
 
-  // Step 3: zip by position — first tab per (gid, monthKey) wins
+  // Step 3: zip by position - first tab per (gid, monthKey) wins
   const tabs: TabInfo[] = [];
   const seenGid = new Set<string>();
   const seenMonth = new Set<string>();

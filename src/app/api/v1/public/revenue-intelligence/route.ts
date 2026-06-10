@@ -1,7 +1,7 @@
 /**
  * GET /api/v1/public/revenue-intelligence
  *
- * Public endpoint — authenticates via API key (Bearer token).
+ * Public endpoint - authenticates via API key (Bearer token).
  * Tenant is derived from the key; no client UUID needed in the URL.
  *
  * Headers required:
@@ -29,8 +29,8 @@ export async function OPTIONS() {
 
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey(req);
-  if (!auth) return NextResponse.json({ error: "Unauthorized — provide a valid Bearer token" }, { status: 401, headers: CORS });
-  if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden — key requires 'read' scope" }, { status: 403, headers: CORS });
+  if (!auth) return NextResponse.json({ error: "Unauthorized - provide a valid Bearer token" }, { status: 401, headers: CORS });
+  if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden - key requires 'read' scope" }, { status: 403, headers: CORS });
 
   const data = await getRevenueIntelligence(auth.tenantId);
 

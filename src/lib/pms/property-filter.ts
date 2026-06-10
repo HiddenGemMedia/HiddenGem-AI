@@ -4,19 +4,19 @@ import { SupabaseClient } from "@supabase/supabase-js";
  * Resolve which pms_property IDs to include for a tenant.
  *
  * Priority:
- *  1. pms_included_property_ids (explicit selection) — most precise
+ *  1. pms_included_property_ids (explicit selection) - most precise
  *  2. pms_property_filter text keyword (legacy fuzzy match)
  *  3. null → no filter, show all properties
  *
  * Module-level cache keyed by tenantId with a 5-minute TTL so that
  * the same Netlify function instance doesn't repeat this lookup on
- * every request — eliminating the extra round-trip that was slowing
+ * every request - eliminating the extra round-trip that was slowing
  * down every dashboard API call.
  */
 
 type CacheEntry = { ids: string[] | null; expires: number };
 const _cache = new Map<string, CacheEntry>();
-const TTL_MS = 60 * 1000; // 60 seconds — short enough to stay accurate, long enough to cover a page-load burst
+const TTL_MS = 60 * 1000; // 60 seconds - short enough to stay accurate, long enough to cover a page-load burst
 
 export function invalidatePropertyCache(tenantId: string) {
   _cache.delete(tenantId);

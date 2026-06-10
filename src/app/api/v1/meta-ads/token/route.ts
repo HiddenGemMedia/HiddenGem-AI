@@ -4,7 +4,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { getAdAccounts } from "@/lib/meta/oauth";
 import { encryptToken } from "@/lib/crypto/credentials";
 
-// Accepts a permanent system user token — no OAuth flow needed.
+// Accepts a permanent system user token - no OAuth flow needed.
 // Validates the token by calling the Graph API before storing.
 export async function POST(req: NextRequest) {
   if (req.headers.get("X-Dashboard-Session") !== "1") {

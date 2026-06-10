@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 
-// Loops over many clients/sheet tabs — extend past the 10s default so the sync
+// Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -31,7 +31,7 @@ function getNum(v: unknown): number | null {
   return isNaN(n) ? null : n;
 }
 
-// For INTEGER DB columns — round decimals; reject values that look like ratios (0 < v < 2)
+// For INTEGER DB columns - round decimals; reject values that look like ratios (0 < v < 2)
 // but aren't whole numbers, since those are almost certainly percentages or formula errors.
 function getInt(v: unknown): number | null {
   const n = getNum(v);
@@ -142,7 +142,7 @@ export async function POST(req: NextRequest) {
       const json = JSON.parse(text.replace(/^[^(]+\(/, "").replace(/\);\s*$/, ""));
       const rows: { c: ({ v: unknown } | null)[] }[] = json?.table?.rows ?? [];
 
-      if (!rows.length) throw new Error(`Sheet returned 0 data rows for "${tenant.performance_sheet_gid}" — verify the tab name matches exactly in the Google Sheet.`);
+      if (!rows.length) throw new Error(`Sheet returned 0 data rows for "${tenant.performance_sheet_gid}" - verify the tab name matches exactly in the Google Sheet.`);
 
       // Detect column layout dynamically from the header row (first row with non-date labels)
       // gviz returns column headers in json.table.cols, use that if available
@@ -239,7 +239,7 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      // Deduplicate by month_date — the Cohost Company sheet has July 2025 twice
+      // Deduplicate by month_date - the Cohost Company sheet has July 2025 twice
       const finalRows = Object.values(
         upsertRows.reduce((acc: Record<string, typeof upsertRows[0]>, r) => {
           acc[r.month_date] = r; // last row for each date wins

@@ -43,7 +43,7 @@ export class Beds24Adapter implements PMSAdapter {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(`Beds24 API error ${res.status}: ${path} — ${text.slice(0, 200)}`);
+      throw new Error(`Beds24 API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
     }
     return res.json();
   }

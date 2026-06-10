@@ -31,7 +31,7 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  // getUser() contacts the Supabase Auth server — safe for auth decisions.
+  // getUser() contacts the Supabase Auth server - safe for auth decisions.
   const { data: { user } } = await supabase.auth.getUser();
 
   const { pathname } = request.nextUrl;
@@ -43,14 +43,14 @@ export async function middleware(request: NextRequest) {
   ) {
     if (!user) {
       return NextResponse.json(
-        { error: "Unauthorized — valid session required" },
+        { error: "Unauthorized - valid session required" },
         { status: 401 }
       );
     }
   }
 
   // Strip the client-supplied X-Dashboard-Session header so routes cannot be
-  // fooled by a forged header — only this middleware sets it, after verifying
+  // fooled by a forged header - only this middleware sets it, after verifying
   // a valid Supabase session above.
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete("X-Dashboard-Session");

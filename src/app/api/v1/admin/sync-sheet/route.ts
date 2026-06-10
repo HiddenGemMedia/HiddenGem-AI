@@ -2,7 +2,7 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 
-// Loops over many clients/sheet tabs — extend past the 10s default so the sync
+// Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
 export const runtime = "nodejs";
 export const maxDuration = 60;
@@ -14,7 +14,7 @@ function normalize(s: string) {
   return s.toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
-// Minimal CSV row parser — handles quoted fields with commas inside
+// Minimal CSV row parser - handles quoted fields with commas inside
 function parseCSVRow(line: string): string[] {
   const fields: string[] = [];
   let cur = "";
@@ -48,7 +48,7 @@ export async function POST(req: NextRequest) {
 
   const lines = csv.split("\n").map((l) => l.replace(/\r$/, ""));
 
-  // Row 0 = header, Row 1 = alignment/sub-header — skip both.
+  // Row 0 = header, Row 1 = alignment/sub-header - skip both.
   // Columns (0-indexed): 0=row#, 1=Client Business, 2=Account Manager, 3=Marketing Assistant
   // Stop when we hit obvious non-client rows (blank client names, section markers, staff tables).
   const STOP_MARKERS = ["copy & paste", "person", "report", "lily phanthavong", "vicky si", "kristal puguan"];

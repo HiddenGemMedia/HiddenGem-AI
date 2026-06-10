@@ -91,7 +91,7 @@ export default function ClientSwitcher({ clients, selected, onSelect }: Props) {
         ) : (
           <>
             <div className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-md border border-[var(--border)] bg-white/70">
-              <span className="text-[12px] text-slate-500">—</span>
+              <span className="text-[12px] text-slate-500">-</span>
             </div>
             <span className="flex-1 text-[13px] text-slate-500">
               Select client

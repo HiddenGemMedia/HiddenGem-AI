@@ -79,7 +79,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ rows, source: "supabase", lastSyncedAt });
   }
 
-  // No tenant_id — fall back to full sheet fetch (used by the dropdown to list all clients)
+  // No tenant_id - fall back to full sheet fetch (used by the dropdown to list all clients)
   const res = await fetch(CSV_URL, { cache: "no-store" });
   if (!res.ok) {
     return NextResponse.json({ error: `Sheet fetch failed: HTTP ${res.status}` }, { status: 502 });

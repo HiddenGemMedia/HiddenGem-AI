@@ -34,7 +34,7 @@ export async function POST(req: NextRequest) {
   let auth = apiKeyAuth;
 
   if (!auth && req.headers.get("X-Dashboard-Session") === "1") {
-    // Trust the dashboard session header — auth will be added in a later phase.
+    // Trust the dashboard session header - auth will be added in a later phase.
     // tenant_id must be present in the body to scope the request.
     if (body.tenant_id) {
       auth = { tenantId: body.tenant_id, scopes: ["chat", "read"], keyId: "" };

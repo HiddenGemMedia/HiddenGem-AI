@@ -14,7 +14,7 @@ export class SmoobuAdapter implements PMSAdapter {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(`Smoobu API error ${res.status}: ${path} — ${text.slice(0, 200)}`);
+      throw new Error(`Smoobu API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
     }
     return res.json();
   }

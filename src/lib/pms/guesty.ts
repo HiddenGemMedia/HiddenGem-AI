@@ -34,7 +34,7 @@ const STATUS_MAP: Record<string, string> = {
   blocked:     "blocked",
 };
 
-// Fields we request from /listings — Guesty omits most without explicit fields param
+// Fields we request from /listings - Guesty omits most without explicit fields param
 const LISTING_FIELDS = [
   "_id title nickname accommodates bedrooms bathrooms",
   "address prices amenities pictures",
@@ -42,7 +42,7 @@ const LISTING_FIELDS = [
   "type cleaningFee defaultCheckInTime defaultCheckOutTime",
 ].join(" ");
 
-// Fields we request from /reservations — without this Guesty returns only minimal data
+// Fields we request from /reservations - without this Guesty returns only minimal data
 const RESERVATION_FIELDS = [
   "_id status checkInDateLocalized checkOutDateLocalized checkIn checkOut",
   "guestsCount numberOfGuests nightsCount confirmationCode",
@@ -93,9 +93,9 @@ export class GuestyAdapter implements PMSAdapter {
         } catch (err) {
           clearTimeout(reqTimer);
           if (reqAbort.signal.aborted && !(signal?.aborted)) {
-            // Per-request timeout — try next host rather than giving up entirely
+            // Per-request timeout - try next host rather than giving up entirely
             if (h < HOSTS.length - 1) break;
-            throw new Error(`Guesty auth timed out on all endpoints — Guesty may be unreachable`);
+            throw new Error(`Guesty auth timed out on all endpoints - Guesty may be unreachable`);
           }
           const cause = err instanceof Error && err.cause instanceof Error ? `: ${err.cause.message}` : "";
           throw new Error(`Guesty auth network error${cause}`);
@@ -103,7 +103,7 @@ export class GuestyAdapter implements PMSAdapter {
           clearTimeout(reqTimer);
         }
         if (res.status === 429) {
-          // Guesty auth is rate-limited to 5 requests/day per client — fail immediately,
+          // Guesty auth is rate-limited to 5 requests/day per client - fail immediately,
           // never retry, to avoid burning the remaining daily quota on doomed attempts.
           const retryAfter = res.headers.get("Retry-After");
           const waitHours = retryAfter ? Math.ceil(Number(retryAfter) / 3600) : "unknown";
@@ -127,10 +127,10 @@ export class GuestyAdapter implements PMSAdapter {
 
   private get baseUrl() { return HOSTS[this.hostIdx].base; }
 
-  // Single-shot auth + fetch used only for testConnection — no retries, respects AbortSignal
+  // Single-shot auth + fetch used only for testConnection - no retries, respects AbortSignal
   private async getWithSignal<T>(path: string, params: Record<string, string>, signal: AbortSignal): Promise<T> {
     // Try each host with a single auth attempt (no retry loops)
-    // Track the open-api error separately — it's the most actionable one to show the user
+    // Track the open-api error separately - it's the most actionable one to show the user
     let openApiErr = "";
     let lastErr = "Unknown";
     for (let h = 0; h < HOSTS.length; h++) {
@@ -151,15 +151,15 @@ export class GuestyAdapter implements PMSAdapter {
           signal,
         });
       } catch (err) {
-        throw err; // network error or abort — stop immediately
+        throw err; // network error or abort - stop immediately
       }
 
       if (!authRes.ok) {
         const text = await authRes.text().catch(() => "");
         lastErr = `Guesty auth failed (${authRes.status}): ${text.slice(0, 200)}`;
-        // 429 means credentials are recognised but rate-limited — stop trying other hosts
+        // 429 means credentials are recognised but rate-limited - stop trying other hosts
         if (authRes.status === 429) {
-          throw new Error("Guesty rate limit hit — please wait a minute and try again.");
+          throw new Error("Guesty rate limit hit - please wait a minute and try again.");
         }
         // If booking.guesty.com says "use open-api instead", surface the open-api error
         if (text.includes("open-api.guesty.com") && openApiErr) {
@@ -181,7 +181,7 @@ export class GuestyAdapter implements PMSAdapter {
 
       if (!apiRes.ok) {
         const text = await apiRes.text().catch(() => "");
-        throw new Error(`Guesty API error ${apiRes.status}: ${path} — ${text.slice(0, 200)}`);
+        throw new Error(`Guesty API error ${apiRes.status}: ${path} - ${text.slice(0, 200)}`);
       }
 
       // Cache the resolved token and host for subsequent calls
@@ -225,7 +225,7 @@ export class GuestyAdapter implements PMSAdapter {
       }
       if (!res.ok) {
         const text = await res.text().catch(() => "");
-        throw new Error(`Guesty API error ${res.status}: ${path} — ${text.slice(0, 200)}`);
+        throw new Error(`Guesty API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
       }
       return res.json();
     }
@@ -234,7 +234,7 @@ export class GuestyAdapter implements PMSAdapter {
 
   private async getAll<T>(path: string, params: Record<string, string> = {}): Promise<T[]> {
     const PAGE = 100;
-    // First page — also tells us the total count
+    // First page - also tells us the total count
     const first = await this.get<{ results: T[]; count: number }>(path, {
       ...params, limit: String(PAGE), skip: "0",
     });
@@ -264,10 +264,10 @@ export class GuestyAdapter implements PMSAdapter {
     } catch (err) {
       const msg = err instanceof Error ? err.message : "Unknown";
       if (abort.signal.aborted) {
-        return { ok: false, error: "Connection timed out — Guesty did not respond within 8 seconds. Check your credentials and try again." };
+        return { ok: false, error: "Connection timed out - Guesty did not respond within 8 seconds. Check your credentials and try again." };
       }
       const hint = msg.includes("404")
-        ? `${msg} — Make sure you're using Open API credentials (Settings → Integrations → API in Guesty), not Booking Engine credentials.`
+        ? `${msg} - Make sure you're using Open API credentials (Settings → Integrations → API in Guesty), not Booking Engine credentials.`
         : msg;
       return { ok: false, error: hint };
     } finally {
@@ -305,12 +305,12 @@ export class GuestyAdapter implements PMSAdapter {
     const query: Record<string, string> = { fields: RESERVATION_FIELDS };
 
     if (params?.since) {
-      // Delta sync — only reservations updated since last sync
+      // Delta sync - only reservations updated since last sync
       query["filters[0][field]"] = "lastUpdatedAt";
       query["filters[0][operator]"] = "$gte";
       query["filters[0][value]"] = params.since;
     } else {
-      // Full sync — 3 months back to 3 months forward
+      // Full sync - 3 months back to 3 months forward
       const from = params?.from ?? new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
       const to   = params?.to   ?? new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
       query["filters[0][field]"]    = "checkIn";

@@ -1,6 +1,6 @@
 // Voice personas for browser TTS (Web Speech API).
 // We can't ship the literal J.A.R.V.I.S. voice (copyrighted performance), but we
-// CAN steer the free, on-device neural voices toward a given character —
+// CAN steer the free, on-device neural voices toward a given character -
 // e.g. a calm, refined British male for a "Jarvis" feel.
 
 export type VoicePersonaId = "auto" | "jarvis" | "british_female" | "american_female";
@@ -23,7 +23,7 @@ const FEMALE_NAMES = ["samantha", "victoria", "karen", "moira", "tessa", "fiona"
 export const VOICE_PERSONAS: VoicePersona[] = [
   {
     id: "jarvis",
-    label: "Jarvis — British male",
+    label: "Jarvis - British male",
     description: "Calm, refined British male (the default)",
     rate: 0.96, pitch: 0.9,
     langs: ["en-gb", "en"],
@@ -63,7 +63,7 @@ export function getPersona(id: VoicePersonaId): VoicePersona {
   return VOICE_PERSONAS.find((p) => p.id === id) ?? VOICE_PERSONAS[0];
 }
 
-// Quality keywords — free neural voices browsers/OSes ship
+// Quality keywords - free neural voices browsers/OSes ship
 const QUALITY: { kw: string; score: number }[] = [
   { kw: "natural",  score: 100 }, // Edge "… Online (Natural)"
   { kw: "neural",   score: 90 },

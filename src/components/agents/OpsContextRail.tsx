@@ -107,7 +107,7 @@ export default function OpsContextRail({ tasks, onSelect, onAsk }: Props) {
           Let Jarvis scan your tasks, calendar, and inbox and tell you what matters most today.
         </p>
         <button
-          onClick={() => onAsk("Give me a daily briefing — what's overdue, what's due today, and what's most urgent?")}
+          onClick={() => onAsk("Give me a daily briefing - what's overdue, what's due today, and what's most urgent?")}
           className="mt-3 w-full rounded-xl bg-[var(--brand)] py-2 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_rgba(47,102,229,0.25)] transition-all hover:bg-[#1579d6] active:scale-[0.98]"
         >
           Get my daily brief

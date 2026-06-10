@@ -11,7 +11,7 @@ export const getPricingTool = {
       window: {
         type: "string",
         enum: ["30", "60", "90", "all"],
-        description: "Which time window to focus on — 30, 60, or 90 days ahead. Use 'all' to return all three windows (default: all)",
+        description: "Which time window to focus on - 30, 60, or 90 days ahead. Use 'all' to return all three windows (default: all)",
       },
       property_name: {
         type: "string",

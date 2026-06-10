@@ -3,7 +3,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 export const saveMemoryTool = {
   name: "save_memory",
   description:
-    "Save a fact, preference, insight, goal, or issue about this client to long-term memory. Use this when you learn something important that should persist across future conversations — e.g. a client preference, a business goal, a recurring issue, or a key insight about their portfolio.",
+    "Save a fact, preference, insight, goal, or issue about this client to long-term memory. Use this when you learn something important that should persist across future conversations - e.g. a client preference, a business goal, a recurring issue, or a key insight about their portfolio.",
   input_schema: {
     type: "object" as const,
     properties: {

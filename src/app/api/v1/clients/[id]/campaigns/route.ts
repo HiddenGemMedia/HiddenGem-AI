@@ -39,7 +39,7 @@ export async function GET(
         cutoff.setMonth(cutoff.getMonth() - 18);
         cutoff.setDate(1); // Start from beginning of that month
         const since = cutoff.toISOString().split("T")[0];
-        // Exclude current month — data is partial and shouldn't appear in charts
+        // Exclude current month - data is partial and shouldn't appear in charts
         const now = new Date();
         const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
         return db

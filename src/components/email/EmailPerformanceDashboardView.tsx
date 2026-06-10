@@ -539,7 +539,7 @@ function EmailDashboardClientView({
                           </div>
                         </div>
                         <div className="pt-0.5 text-[13px] font-semibold" style={{ color }}>{row.ctr.toFixed(2)}%</div>
-                        <div className="pt-0.5 text-[13px] font-semibold" style={{ color: row.ctor > 0 ? EMAIL_VIOLET : "#cbd5e1" }}>{row.ctor > 0 ? `${row.ctor.toFixed(2)}%` : "—"}</div>
+                        <div className="pt-0.5 text-[13px] font-semibold" style={{ color: row.ctor > 0 ? EMAIL_VIOLET : "#cbd5e1" }}>{row.ctor > 0 ? `${row.ctor.toFixed(2)}%` : "-"}</div>
                       </div>
                     </div>
                   );

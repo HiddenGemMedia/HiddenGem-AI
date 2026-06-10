@@ -15,7 +15,7 @@ function getAnthropic() {
   return _anthropic;
 }
 
-// True when Supabase is not configured — agent runs without DB persistence
+// True when Supabase is not configured - agent runs without DB persistence
 function isSupabaseConfigured() {
   return !!(process.env.NEXT_PUBLIC_SUPABASE_URL && process.env.SUPABASE_SERVICE_ROLE_KEY);
 }
@@ -51,7 +51,7 @@ function isMcpConnectionError(err: unknown): boolean {
 }
 
 // GHL data is served from the local database via the query_ghl_contacts tool.
-// MCP disabled — caused 504 timeouts. DB tool is fast and always available.
+// MCP disabled - caused 504 timeouts. DB tool is fast and always available.
 async function getGhlMcpServer(_tenantId: string): Promise<BetaRequestMCPServerURLDefinition | null> {
   return null;
 }
@@ -111,7 +111,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   // Append the new user message (with any attachments as content blocks)
   messages.push({ role: "user", content: buildUserContent(userMessage, attachments) });
 
-  // Persist user message (text only — no base64 in DB)
+  // Persist user message (text only - no base64 in DB)
   await db.from("messages").insert({
     tenant_id: tenantId,
     conversation_id: conversationId,
@@ -185,7 +185,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
       const localToolBlocks = (response.content as Array<{ type: string }>).filter(
         (b): b is ToolUseBlock => b.type === "tool_use"
       );
-      if (!localToolBlocks.length) break; // only MCP tools — Anthropic handles them
+      if (!localToolBlocks.length) break; // only MCP tools - Anthropic handles them
 
       const toolResults: MessageParam = {
         role: "user",
@@ -252,7 +252,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
   };
 }
 
-// Streaming variant — returns an AsyncIterable of text deltas
+// Streaming variant - returns an AsyncIterable of text deltas
 export async function* runAgentStream(
   opts: AgentRunOptions
 ): AsyncGenerator<
@@ -296,7 +296,7 @@ export async function* runAgentStream(
   }
   messages.push({ role: "user", content: buildUserContent(userMessage, attachments) });
 
-  // Persist user message (text only — no base64 in DB) after history is loaded
+  // Persist user message (text only - no base64 in DB) after history is loaded
   if (dbEnabled && db) {
     await db.from("messages").insert({
       tenant_id: tenantId,
@@ -376,7 +376,7 @@ export async function* runAgentStream(
         const localToolBlocks = (finalMessage.content as Array<{ type: string }>).filter(
           (b): b is ToolUseBlock => b.type === "tool_use"
         );
-        if (!localToolBlocks.length) break; // only MCP tools — handled by Anthropic
+        if (!localToolBlocks.length) break; // only MCP tools - handled by Anthropic
 
         const toolResults: MessageParam = {
           role: "user",
@@ -395,7 +395,7 @@ export async function* runAgentStream(
         continue;
       }
     } catch (err) {
-      // GHL MCP server unreachable — retry this iteration without it
+      // GHL MCP server unreachable - retry this iteration without it
       if (ghlMcpServer && isMcpConnectionError(err)) {
         console.warn("[agent/stream] GHL MCP unreachable, falling back to direct API");
         ghlMcpServer = null;

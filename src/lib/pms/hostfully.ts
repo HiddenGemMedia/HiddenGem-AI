@@ -146,7 +146,7 @@ export class HostfullyAdapter implements PMSAdapter {
       : new Date(Date.now() - 2 * 365 * 86400000).toISOString().split("T")[0];
     const toDate = new Date(Date.now() + 3 * 365 * 86400000).toISOString().split("T")[0];
 
-    // Step 1: Fetch all leads — no pricing fields in list response
+    // Step 1: Fetch all leads - no pricing fields in list response
     const results = await this.getAll<unknown>("/leads", "leads", { fromDate, toDate });
 
     // Step 2: Try bulk quote/order list endpoints (fast, O(1) requests)
@@ -177,7 +177,7 @@ export class HostfullyAdapter implements PMSAdapter {
     }
 
     // Step 3: Use POST /quotes for any revenue-eligible booking not covered by bulk pricing.
-    // Runs even when some bulk data exists — bulk may not cover all statuses (e.g. CLOSED).
+    // Runs even when some bulk data exists - bulk may not cover all statuses (e.g. CLOSED).
     // Batch at 5 concurrent to respect Hostfully rate limits.
     const needsQuote = results
       .map((r) => r as Record<string, unknown>)

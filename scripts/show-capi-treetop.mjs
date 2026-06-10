@@ -1,6 +1,6 @@
 // Read-only: reconstruct & print the exact Purchase events that were sent live.
 // Same selection logic as live-capi-treetop.mjs but ignores capi_sent_at and
-// does NOT send or write anything — just prints the 9 sendable-with-signal events.
+// does NOT send or write anything - just prints the 9 sendable-with-signal events.
 import { readFileSync } from "fs";
 import { createHash } from "crypto";
 
@@ -66,7 +66,7 @@ async function main() {
     if (enrichedEmail) ud.em = [sha256(enrichedEmail)];
     if (enrichedPhone) ud.ph = [sha256(enrichedPhone)];
     if (firstName) ud.fn = [sha256(firstName)];
-    if (!Object.keys(ud).length) continue; // no-signal — wasn't sent
+    if (!Object.keys(ud).length) continue; // no-signal - wasn't sent
     const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime()/1000) : null;
     const eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
     printed.push({

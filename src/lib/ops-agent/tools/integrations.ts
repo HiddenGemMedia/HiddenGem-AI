@@ -47,7 +47,7 @@ export const asanaTaskTool: Tool = {
     type: "object" as const,
     properties: {
       action:     { type: "string", enum: ["create", "list"] },
-      name:       { type: "string", description: "Task name — required for create" },
+      name:       { type: "string", description: "Task name - required for create" },
       notes:      { type: "string", description: "Task description/notes" },
       due_on:     { type: "string", description: "YYYY-MM-DD" },
       assignee:   { type: "string", description: "Asana user email or gid, if known" },
@@ -100,7 +100,7 @@ export async function executeAsanaTask(input: Record<string, unknown>) {
 export const meetingActionsTool: Tool = {
   name: "meeting_actions",
   description:
-    "Fetch recent meeting transcripts, summaries, and action items from Fireflies. Use to follow up on meetings — then create the action items as tasks (manage_tasks, or asana_task if Asana is connected). Requires FIREFLIES_API_KEY.",
+    "Fetch recent meeting transcripts, summaries, and action items from Fireflies. Use to follow up on meetings - then create the action items as tasks (manage_tasks, or asana_task if Asana is connected). Requires FIREFLIES_API_KEY.",
   input_schema: {
     type: "object" as const,
     properties: { limit: { type: "number", description: "How many recent meetings to fetch (default 5, max 20)" } },

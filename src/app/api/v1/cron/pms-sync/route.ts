@@ -34,7 +34,7 @@ export async function GET(req: NextRequest) {
     .in("id", connections.map((c) => c.id));
 
   if (siteUrl && secret) {
-    // Fire one background function per tenant — each runs up to 15 min independently
+    // Fire one background function per tenant - each runs up to 15 min independently
     await Promise.all(
       Object.entries(byTenant).map(([tenantId, connectionIds]) =>
         fetch(`${siteUrl}/.netlify/functions/pms-sync-bg-background`, {

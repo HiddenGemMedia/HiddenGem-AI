@@ -1,4 +1,4 @@
--- Ops Agent tables — internal Operations Manager AI assistant
+-- Ops Agent tables - internal Operations Manager AI assistant
 
 -- Task tracking
 create table if not exists ops_tasks (

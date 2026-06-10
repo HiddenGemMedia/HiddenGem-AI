@@ -7,8 +7,8 @@
  *   Authorization: Bearer hgm_<your_key>
  *
  * Query params:
- *   ?type=analytics   — revenue by month, stay distribution, ADR (default)
- *   ?type=connection  — PMS connection status and last sync time
+ *   ?type=analytics   - revenue by month, stay distribution, ADR (default)
+ *   ?type=connection  - PMS connection status and last sync time
  */
 
 import { NextRequest, NextResponse } from "next/server";
@@ -30,8 +30,8 @@ export async function OPTIONS() {
 
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey(req);
-  if (!auth) return NextResponse.json({ error: "Unauthorized — provide a valid Bearer token" }, { status: 401, headers: CORS });
-  if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden — key requires 'read' scope" }, { status: 403, headers: CORS });
+  if (!auth) return NextResponse.json({ error: "Unauthorized - provide a valid Bearer token" }, { status: 401, headers: CORS });
+  if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden - key requires 'read' scope" }, { status: 403, headers: CORS });
 
   const db = getServiceClient();
   const type = req.nextUrl.searchParams.get("type") ?? "analytics";

@@ -147,7 +147,7 @@ const ENDPOINTS: EndpointProps[] = [
       { name: "conversation_id", type: "string", description: "Resume an existing conversation. Omit to start a new one." },
       { name: "stream", type: "boolean", description: "Stream the response as server-sent events (default: false)." },
     ],
-    returns: "When stream: false — { message, conversation_id, input_tokens, output_tokens }. When stream: true — text/event-stream with delta events.",
+    returns: "When stream: false - { message, conversation_id, input_tokens, output_tokens }. When stream: true - text/event-stream with delta events.",
     example: {
       request: `curl -X POST ${BASE_URL}/api/v1/chat \\
   -H "Authorization: Bearer hgm_your_api_key" \\
@@ -173,7 +173,7 @@ const ENDPOINTS: EndpointProps[] = [
       { name: "q", type: "string", required: true, description: "The search query." },
       { name: "limit", type: "number", description: "Max results to return (default: 5, max: 20)." },
     ],
-    returns: "{ results: Array<{ content, source, score }> } — ranked by semantic similarity.",
+    returns: "{ results: Array<{ content, source, score }> } - ranked by semantic similarity.",
     example: {
       request: `curl "${BASE_URL}/api/v1/knowledge?q=cancellation+policy&limit=3" \\
   -H "Authorization: Bearer hgm_your_api_key"`,
@@ -196,9 +196,9 @@ const ENDPOINTS: EndpointProps[] = [
   {
     method: "POST",
     path: "/api/v1/pms/sync",
-    description: "Trigger a full PMS data sync for the client. Pulls properties, bookings (last 6 months), and derives daily occupancy, ADR, and RevPAR metrics. Runs in the background — returns immediately.",
+    description: "Trigger a full PMS data sync for the client. Pulls properties, bookings (last 6 months), and derives daily occupancy, ADR, and RevPAR metrics. Runs in the background - returns immediately.",
     scopes: ["*"],
-    returns: "{ started: boolean, message?: string } — started: true if the sync was queued. Returns started: false if a sync is already in progress.",
+    returns: "{ started: boolean, message?: string } - started: true if the sync was queued. Returns started: false if a sync is already in progress.",
     example: {
       request: `curl -X POST ${BASE_URL}/api/v1/pms/sync \\
   -H "Authorization: Bearer hgm_your_api_key"`,
@@ -258,7 +258,7 @@ const ENDPOINTS: EndpointProps[] = [
       { name: "url", type: "string", required: true, description: "The HTTPS endpoint that will receive POST requests." },
       { name: "events", type: "string[]", required: true, description: "Array of event types to subscribe to." },
       { name: "name", type: "string", description: "A label for this endpoint." },
-      { name: "secret", type: "string", description: "Optional signing secret — included as X-Webhook-Secret header on deliveries." },
+      { name: "secret", type: "string", description: "Optional signing secret - included as X-Webhook-Secret header on deliveries." },
     ],
     returns: "The created webhook endpoint object.",
     example: {
@@ -334,7 +334,7 @@ export default function ApiReferencePage() {
         <section className="space-y-3">
           <h3 className="text-[14px] font-semibold text-slate-900">Rate limits</h3>
           <p className="text-[13px] text-slate-600 leading-relaxed">
-            Requests are rate-limited per API key using a sliding window. The default limit is <strong>60 requests per minute</strong>. Exceeding the limit returns HTTP <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">429</code>. Custom limits are configurable — contact Leshan to adjust.
+            Requests are rate-limited per API key using a sliding window. The default limit is <strong>60 requests per minute</strong>. Exceeding the limit returns HTTP <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">429</code>. Custom limits are configurable - contact Leshan to adjust.
           </p>
         </section>
 
@@ -398,7 +398,7 @@ export default function ApiReferencePage() {
               </div>
             ))}
           </div>
-          <CodeBlock lang="json" code={`// Example webhook payload — chat.completed
+          <CodeBlock lang="json" code={`// Example webhook payload - chat.completed
 {
   "event": "chat.completed",
   "tenant_id": "uuid-of-your-client",
@@ -418,7 +418,7 @@ export default function ApiReferencePage() {
             <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[rgba(47,102,229,0.1)]">
               <RefreshCw size={14} className="text-[var(--brand)]" strokeWidth={2} />
             </div>
-            <h3 className="text-[16px] font-semibold text-slate-900">Quick start — JavaScript</h3>
+            <h3 className="text-[16px] font-semibold text-slate-900">Quick start - JavaScript</h3>
           </div>
           <CodeBlock lang="javascript" code={`const API_KEY = "hgm_your_api_key";
 const BASE = "${BASE_URL}/api/v1";

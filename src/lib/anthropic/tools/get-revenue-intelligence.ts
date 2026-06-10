@@ -33,7 +33,7 @@ export async function executeGetRevenueIntelligence(
     projectedMonths: data.monthlyTrend.filter(m => m.isProjected),
   };
 
-  // "all" — return everything but trim monthly trend to avoid huge payloads
+  // "all" - return everything but trim monthly trend to avoid huge payloads
   return {
     summary: data.summary,
     monthlyTrend: data.monthlyTrend,

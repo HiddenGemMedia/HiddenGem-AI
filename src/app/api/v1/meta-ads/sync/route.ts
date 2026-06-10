@@ -4,7 +4,7 @@ import { error, ok } from "@/lib/api/response";
 import { syncMetaAds } from "@/lib/meta/sync";
 import { dispatchWebhook } from "@/lib/webhooks/dispatcher";
 
-// Meta sync paginates 90 days of insights + upserts — it needs more than the
+// Meta sync paginates 90 days of insights + upserts - it needs more than the
 // default 10s Netlify function budget or it gets killed mid-run, which the UI
 // surfaces as a bare "sync error".
 export const runtime = "nodejs";

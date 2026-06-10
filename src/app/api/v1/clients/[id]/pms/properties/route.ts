@@ -5,7 +5,7 @@ function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }
 
-// GET /api/v1/clients/[id]/pms/properties — list all synced properties for the client
+// GET /api/v1/clients/[id]/pms/properties - list all synced properties for the client
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;

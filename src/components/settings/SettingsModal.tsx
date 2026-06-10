@@ -317,7 +317,7 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
             <div>
               <label className={labelClass}>Performance sheet tab <span className="text-slate-400 font-normal normal-case tracking-normal">(optional)</span></label>
               <select value={perfSheetName} onChange={(e) => setPerfSheetName(e.target.value)} className={cn(fieldClass, "appearance-none cursor-pointer")}>
-                <option value="">— select if available —</option>
+                <option value="">- select if available -</option>
                 {perfSheetOptions.map((o) => (
                   <option key={o.name} value={o.name}>{o.name}{o.am ? ` (AM: ${o.am})` : ""}</option>
                 ))}
@@ -420,7 +420,7 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
                 onChange={(e) => setEmailSheetClient(e.target.value)}
                 className={fieldClass}
               >
-                <option value="">— skip for now —</option>
+                <option value="">- skip for now -</option>
                 {emailSheetClients.map((c) => <option key={c} value={c}>{c}</option>)}
               </select>
             )}
@@ -451,7 +451,7 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
                     {done ? <Check size={9} className="text-[#30d158]" strokeWidth={3} /> : <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />}
                   </div>
                   <span className="text-[12px] text-slate-700 font-medium">{label}</span>
-                  {detail && <span className="text-[12px] text-slate-500">— {detail}</span>}
+                  {detail && <span className="text-[12px] text-slate-500">- {detail}</span>}
                 </div>
               ))}
             </div>
@@ -617,7 +617,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 md:p-8" role="dialog" aria-modal="true" aria-label="Settings">
-      {/* Backdrop — not in tab order; focus trap keeps focus inside panel */}
+      {/* Backdrop - not in tab order; focus trap keeps focus inside panel */}
       <button type="button" aria-label="Close settings" tabIndex={-1} className="absolute inset-0 w-full h-full bg-slate-900/40 backdrop-blur-sm border-0 cursor-pointer" onClick={onClose} />
 
       {/* Panel */}
@@ -625,7 +625,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
         ref={panelRef}
         className="relative z-10 w-full max-w-[95vw] sm:max-w-4xl h-full max-h-[92vh] sm:max-h-[700px] flex rounded-2xl overflow-hidden bg-white border border-[var(--border)] shadow-[0_32px_80px_rgba(15,23,42,0.18)] animate-fade-in"
       >
-        {/* Left sidebar — hidden on mobile during wizard */}
+        {/* Left sidebar - hidden on mobile during wizard */}
         <div className={cn(
           "flex-shrink-0 bg-[rgba(248,250,253,0.98)] border-r border-[var(--border)] flex-col w-full sm:w-[220px]",
           showAddForm ? "hidden sm:flex" : mobileShowDetail ? "hidden sm:flex" : "flex"

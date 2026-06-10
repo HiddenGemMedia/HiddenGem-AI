@@ -19,7 +19,7 @@ export class LodgifyAdapter implements PMSAdapter {
     });
     if (!res.ok) {
       const text = await res.text().catch(() => "");
-      throw new Error(`Lodgify API error ${res.status}: ${path} — ${text.slice(0, 200)}`);
+      throw new Error(`Lodgify API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
     }
     return res.json();
   }

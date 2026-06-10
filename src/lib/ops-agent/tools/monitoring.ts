@@ -32,7 +32,7 @@ export async function executeCheckWebsite(input: Record<string, unknown>) {
   }
 }
 
-// ── Domain registration / expiry (RDAP — free, no key) ────────────────────────
+// ── Domain registration / expiry (RDAP - free, no key) ────────────────────────
 
 export const checkDomainTool: Tool = {
   name: "check_domain",
@@ -82,7 +82,7 @@ export async function executeCheckDomain(input: Record<string, unknown>) {
   }
 }
 
-// ── Vendor status (public Statuspage / Instatus JSON — free, no key) ──────────
+// ── Vendor status (public Statuspage / Instatus JSON - free, no key) ──────────
 
 export const checkVendorStatusTool: Tool = {
   name: "check_vendor_status",

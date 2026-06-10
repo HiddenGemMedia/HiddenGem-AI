@@ -42,12 +42,12 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .limit(1)
       .maybeSingle();
 
-    if (!metaConn) return NextResponse.json({ error: "No Meta agency token — connect Meta Ads in Settings" }, { status: 404 });
+    if (!metaConn) return NextResponse.json({ error: "No Meta agency token - connect Meta Ads in Settings" }, { status: 404 });
     const token = await decryptToken(metaConn.access_token);
 
     const since30d = Math.floor(Date.now() / 1000) - 30 * 86400;
 
-    // 1. Pixel event stats — how many Purchase events Meta received
+    // 1. Pixel event stats - how many Purchase events Meta received
     const pixelStats = await graphGet(`/${assignment.pixel_id}/stats`, token, {
       start_time: String(since30d),
       aggregation: "event_name",
@@ -62,7 +62,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       fields: "name,event_match_quality_score",
     }).catch(() => null);
 
-    // 3. Ads Insights — attributed purchases and ROAS by campaign (last 30 days)
+    // 3. Ads Insights - attributed purchases and ROAS by campaign (last 30 days)
     let campaigns: unknown[] = [];
     if (assignment.ad_account_id) {
       const insights = await graphGet(`/act_${assignment.ad_account_id}/insights`, token, {

@@ -1,4 +1,4 @@
--- Scheduled Tasks for the Ops Agent (Jarvis) — Claude Cowork-style automations.
+-- Scheduled Tasks for the Ops Agent (Jarvis) - Claude Cowork-style automations.
 -- A scheduled task is a saved prompt that Jarvis runs automatically on a cadence.
 
 create table if not exists ops_scheduled_tasks (

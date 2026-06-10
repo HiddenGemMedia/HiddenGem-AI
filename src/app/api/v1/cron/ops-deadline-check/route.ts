@@ -38,7 +38,7 @@ export async function POST(req: Request) {
 
   await sendOpsEmail(
     opsEmail,
-    `Deadline Reminder — ${upcoming.length} task${upcoming.length > 1 ? "s" : ""} due within 24h`,
+    `Deadline Reminder - ${upcoming.length} task${upcoming.length > 1 ? "s" : ""} due within 24h`,
     `The following tasks are due within the next 24 hours:\n\n${taskList}\n\nLog in to HiddenGem AI to take action.`
   );
 

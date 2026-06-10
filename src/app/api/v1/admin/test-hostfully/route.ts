@@ -8,7 +8,7 @@ function isAdmin(req: NextRequest) {
 
 // GET /api/v1/admin/test-hostfully
 // Fetches Hostfully credentials, grabs one confirmed lead, calls POST /quotes on it
-// and returns the raw API response — to verify pricing works before a full sync
+// and returns the raw API response - to verify pricing works before a full sync
 export async function GET(req: NextRequest) {
   if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 

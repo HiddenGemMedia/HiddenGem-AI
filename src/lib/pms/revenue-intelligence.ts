@@ -79,7 +79,7 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   // Supabase PostgREST caps responses at 1000 rows regardless of .limit().
   // Fetch three pages in parallel (covers up to 3000 upcoming bookings) to
   // handle large portfolios without sequential round-trips.
-  // Filter by includedIds when set — critical for portfolios like Paradise Pointe
+  // Filter by includedIds when set - critical for portfolios like Paradise Pointe
   // (253 total properties, 46 included) so pages aren't wasted on excluded properties.
   const bookingSelect = "property_id, check_in, check_out, total_revenue, status, guests, platform";
   const bookingFilter = (start: number, end: number) => {
@@ -140,7 +140,7 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     return !OTA_PATTERNS.some(ota => p.includes(ota));
   }
 
-  // All status-valid bookings — used for occupancy/nights
+  // All status-valid bookings - used for occupancy/nights
   const validBookings = allBookings.filter((b: { property_id: string; status: string | null; platform?: string | null }) => {
     if (!propIds.has(b.property_id)) return false;
     if (!REVENUE_STATUSES.has((b.status ?? "").toLowerCase())) return false;
@@ -168,7 +168,7 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     if (totalNights <= 0) continue;
     const revenue = isDirectBooking(b.platform) ? (Number(b.total_revenue) || 0) : 0;
     const guests = Number(b.guests) || 1;
-    // Pro-rate revenue across nights — only count nights inside the 12-month window
+    // Pro-rate revenue across nights - only count nights inside the 12-month window
     for (let d = new Date(bStart); d < bEnd; d.setUTCDate(d.getUTCDate() + 1)) {
       const key = monthKey(d);
       if (!monthBuckets[key]) continue;
@@ -214,7 +214,7 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     propData[b.property_id].nights += totalNights;
     propData[b.property_id].bookings += 1;
 
-    // 30/60/90-day windows — pro-rate by overlap
+    // 30/60/90-day windows - pro-rate by overlap
     for (const days of [30, 60, 90]) {
       const windowEnd = windowEnds[days];
       const overlapMs = Math.min(windowEnd.getTime(), bEnd.getTime()) - Math.max(today.getTime(), bStart.getTime());

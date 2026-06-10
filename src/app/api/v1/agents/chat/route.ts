@@ -10,7 +10,7 @@ export async function POST(req: Request) {
   const dashSession = req.headers.get("X-Dashboard-Session");
   if (!dashSession) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
-  // Access control — must be granted agent access from the admin page
+  // Access control - must be granted agent access from the admin page
   if (!(await canUseAgents(req.headers.get("X-User-Email")))) {
     return NextResponse.json({ error: "You don't have access to the agent. Ask an admin to grant it." }, { status: 403 });
   }

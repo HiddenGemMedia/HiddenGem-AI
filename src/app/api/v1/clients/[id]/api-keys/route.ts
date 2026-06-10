@@ -61,6 +61,6 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
   if (dbErr) return error("INTERNAL_ERROR", dbErr.message);
 
-  // Return the raw key ONCE — it is never stored and cannot be retrieved again
+  // Return the raw key ONCE - it is never stored and cannot be retrieved again
   return new Response(JSON.stringify({ key: { ...data, raw_key: rawKey } }), { status: 201, headers: { "Content-Type": "application/json" } });
 }

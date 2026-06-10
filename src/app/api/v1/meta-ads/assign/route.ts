@@ -44,7 +44,7 @@ export async function POST(req: NextRequest) {
     return error("BAD_REQUEST", "Invalid JSON");
   }
 
-  // API key callers: ignore body.tenant_id — always use the key's scoped tenant
+  // API key callers: ignore body.tenant_id - always use the key's scoped tenant
   const tenantId = apiKeyTenantId ?? body.tenant_id;
   if (!tenantId || !body.ad_account_id) {
     return error("BAD_REQUEST", "tenant_id and ad_account_id required");

@@ -116,7 +116,7 @@ export async function GET(
         : r),
     // Forward-looking: bookings with check_in ≤ today+90 and check_out ≥ today.
     // Filter to included property IDs first (critical for large portfolios like Paradise Pointe
-    // which has 253 total properties but only 46 included — without this filter the 1000-row
+    // which has 253 total properties but only 46 included - without this filter the 1000-row
     // PostgREST cap is hit before returning bookings for the displayed properties).
     // Two parallel range pages cover up to 2000 bookings, enough for any 90-day window.
     (() => {

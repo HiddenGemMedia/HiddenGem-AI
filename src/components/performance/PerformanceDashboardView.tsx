@@ -40,15 +40,15 @@ function kFmt(v: number): string {
   return Math.round(v).toLocaleString();
 }
 function $fmt(v: number | null): string {
-  if (v === null || v === undefined) return "—";
+  if (v === null || v === undefined) return "-";
   return exactCurrencyFmt(n(v));
 }
 function pctFmt(v: number | null): string {
-  if (v === null || v === undefined) return "—";
+  if (v === null || v === undefined) return "-";
   return Math.round(n(v) * 100) + "%";
 }
 function numFmt(v: number | null): string {
-  if (v === null || v === undefined) return "—";
+  if (v === null || v === undefined) return "-";
   return exactNumFmt(n(v));
 }
 function exactNumFmt(v: number): string {
@@ -411,7 +411,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   // ── helpers for audience card growth ───────────────────────────────────────
   function growthBadge(pct: number | null): string {
-    if (pct === null) return "—";
+    if (pct === null) return "-";
     const arrow = pct >= 0 ? "▲" : "▼";
     return `${arrow} ${Math.abs(pct)}%`;
   }
@@ -440,28 +440,28 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const audienceCards = [
     {
       label: "Total Followers", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_followers : latest?.ttl_followers) ?? null),
-      netNew: netNewFollowers !== null ? netNewLabel(netNewFollowers) : "—",
+      netNew: netNewFollowers !== null ? netNewLabel(netNewFollowers) : "-",
       started: numFmt((isAllSelection ? fullPeriodStart?.ttl_followers : oldest?.ttl_followers) ?? null),
       growth: growthBadge(followerGrowthPct),
       badgeColor: badgeColor(followerGrowthPct, "text-[#2563eb] bg-[rgba(37,99,235,0.12)]"),
     },
     {
       label: "Instagram", value: numFmt((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) ?? null),
-      netNew: ((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) !== null && (isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) - n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) : "—",
+      netNew: ((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) !== null && (isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) - n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) : "-",
       started: numFmt((isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers) ?? null),
       growth: growthBadge(igGrowthPct),
       badgeColor: badgeColor(igGrowthPct, "text-[#7c3aed] bg-[rgba(124,58,237,0.12)]"),
     },
     {
       label: "Facebook", value: numFmt((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) ?? null),
-      netNew: ((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) !== null && (isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) - n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) : "—",
+      netNew: ((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) !== null && (isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) - n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) : "-",
       started: numFmt((isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers) ?? null),
       growth: growthBadge(fbGrowthPct),
       badgeColor: badgeColor(fbGrowthPct, "text-[#2563eb] bg-[rgba(37,99,235,0.12)]"),
     },
     {
       label: "TikTok", value: numFmt((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) ?? null),
-      netNew: ((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) !== null && (isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) - n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) : "—",
+      netNew: ((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) !== null && (isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers) !== null) ? netNewLabel(n(isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) - n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) : "-",
       started: numFmt((isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers) ?? null),
       growth: growthBadge(tiktokGrowthPct),
       badgeColor: badgeColor(tiktokGrowthPct, "text-[#14b8a6] bg-[rgba(20,184,166,0.12)]"),
@@ -485,19 +485,19 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   // Summary stats
   const summaryStats = [
-    { label: "Total Revenue", value: isAllSelection ? $fmt(allTotalRevenue) : $fmt(displayMonth?.total_booking_revenue ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
-    { label: "Direct Revenue", value: isAllSelection ? $fmt(allDirectRevenue) : $fmt(displayMonth?.direct_booking_revenue ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
-    { label: "Direct Split", value: isAllSelection ? pctFmt(allDirectSplitAvg) : pctFmt(displayMonth?.direct_booking_split ?? null), note: isAllSelection ? "Period avg split" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
-    { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), note: isAllSelection ? "Period total" : displayMonth ? `As of ${monthLong(displayMonth.month_year)}` : "—" },
-    { label: "New Followers", value: netNewFollowers !== null ? kFmt(netNewFollowers) : "—", note: isAllSelection ? "Period total" : latest ? monthLong(latest.month_year) : "—" },
-    { label: "Views", value: isAllSelection ? numFmt(allTotalViews) : numFmt(displayMonth?.total_views ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "—" },
+    { label: "Total Revenue", value: isAllSelection ? $fmt(allTotalRevenue) : $fmt(displayMonth?.total_booking_revenue ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "-" },
+    { label: "Direct Revenue", value: isAllSelection ? $fmt(allDirectRevenue) : $fmt(displayMonth?.direct_booking_revenue ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "-" },
+    { label: "Direct Split", value: isAllSelection ? pctFmt(allDirectSplitAvg) : pctFmt(displayMonth?.direct_booking_split ?? null), note: isAllSelection ? "Period avg split" : displayMonth ? monthLong(displayMonth.month_year) : "-" },
+    { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), note: isAllSelection ? "Period total" : displayMonth ? `As of ${monthLong(displayMonth.month_year)}` : "-" },
+    { label: "New Followers", value: netNewFollowers !== null ? kFmt(netNewFollowers) : "-", note: isAllSelection ? "Period total" : latest ? monthLong(latest.month_year) : "-" },
+    { label: "Views", value: isAllSelection ? numFmt(allTotalViews) : numFmt(displayMonth?.total_views ?? null), note: isAllSelection ? "Period total" : displayMonth ? monthLong(displayMonth.month_year) : "-" },
   ];
 
   // Lead cards
   const totalNewLeads = monthlyLeadSeries.reduce((sum, value) => sum + value, 0);
   const leadCards = [
     { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), note: isAllSelection ? "Period total" : displayMonth?.lead_growth !== null && displayMonth?.lead_growth !== undefined ? `↑ ${Math.round(n(displayMonth?.lead_growth) * 100)}% growth` : "Latest month" },
-    { label: "Total Pipeline", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_leads : latest?.ttl_leads) ?? null), note: isAllSelection ? "Period-end pipeline total" : latest ? `${monthLong(latest.month_year)} pipeline total` : "—" },
+    { label: "Total Pipeline", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_leads : latest?.ttl_leads) ?? null), note: isAllSelection ? "Period-end pipeline total" : latest ? `${monthLong(latest.month_year)} pipeline total` : "-" },
     { label: "Period New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : kFmt(totalNewLeads), note: isAllSelection ? `Across ${allMetrics.length} months` : `Across ${metrics.length} months` },
   ];
 
@@ -732,7 +732,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                     ? allTotalNewLeads ? `${numFmt(allTotalNewLeads)} new leads were generated across the full period.` : null
                     : displayNewLeads ? `${numFmt(displayNewLeads)} new leads generated in ${monthLong(latest.month_year)}.` : null,
                   (isAllSelection ? allAdSpend : totalAdSpend) > 0 ? `Total ad spend for the period was ${$fmt(isAllSelection ? allAdSpend : totalAdSpend)}.` : null,
-                  (isAllSelection ? allDirectRevenue : periodTotalDirect) > 0 ? `Direct booking revenue totalled ${$fmt(isAllSelection ? allDirectRevenue : periodTotalDirect)} — ${Math.round((isAllSelection ? allDirectSplitAvg : avgDirectPct) * 100)}% average direct split.` : null,
+                  (isAllSelection ? allDirectRevenue : periodTotalDirect) > 0 ? `Direct booking revenue totalled ${$fmt(isAllSelection ? allDirectRevenue : periodTotalDirect)} - ${Math.round((isAllSelection ? allDirectSplitAvg : avgDirectPct) * 100)}% average direct split.` : null,
                   peakMonth?.month_year ? `${monthLong(peakMonth.month_year)} was the top revenue month at ${$fmt(peakMonth.total_booking_revenue)}.` : null,
                 ].filter(Boolean).map((item, i) => (
                   <div key={i} className="border-b border-[rgba(211,223,244,0.92)] py-4 text-[14px] font-medium leading-[1.5] text-slate-500 last:border-b-0">
@@ -753,7 +753,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                 <div className="text-[13px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Content Views</div>
                 <div className="mt-2 text-[clamp(42px,6vw,72px)] font-medium leading-none tracking-[-0.05em] text-slate-900">{numFmt(totalViewsDisplay)}</div>
                 <div className="mt-3 text-[15px] font-medium tracking-[-0.01em] text-slate-500">
-                  {isAllSelection ? "Across all platforms, period total" : `Across all platforms, ${latest ? monthLong(latest.month_year) : "—"}`}
+                  {isAllSelection ? "Across all platforms, period total" : `Across all platforms, ${latest ? monthLong(latest.month_year) : "-"}`}
                 </div>
 
                 <div className="mt-6 space-y-4">
@@ -800,7 +800,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                 <Surface className="rounded-[28px] px-6 py-5">
                   <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">TikTok Views</div>
                   <div className="mt-2.5 text-[22px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(tiktokViewsDisplay)}</div>
-                  <div className="mt-3 text-[13px] font-semibold text-slate-500">{isAllSelection ? "Period total" : latest ? `${monthLong(latest.month_year)} current` : "—"}</div>
+                  <div className="mt-3 text-[13px] font-semibold text-slate-500">{isAllSelection ? "Period total" : latest ? `${monthLong(latest.month_year)} current` : "-"}</div>
                 </Surface>
               </div>
             </div>
@@ -939,7 +939,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
               </Surface>
               <Surface className="rounded-[28px] px-6 pb-5 pt-5">
                 <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Ad Spend</div>
-                <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{totalAdSpend > 0 ? $fmt(totalAdSpend) : "—"}</div>
+                <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{totalAdSpend > 0 ? $fmt(totalAdSpend) : "-"}</div>
                 <div className="mt-2.5 text-[13px] font-semibold text-slate-400">Full selected period</div>
               </Surface>
             </div>

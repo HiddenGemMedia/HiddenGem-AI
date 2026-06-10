@@ -45,7 +45,7 @@ export default function VoicePicker({ value, onChange }: Props) {
     const def = getPersona(id);
     const v = pickVoiceForPersona(voices, id);
     const u = new SpeechSynthesisUtterance(
-      id === "jarvis" ? "Good evening. All systems are online and at your service." : "Hello — this is how I'll sound."
+      id === "jarvis" ? "Good evening. All systems are online and at your service." : "Hello - this is how I'll sound."
     );
     if (v) u.voice = v;
     u.rate = def.rate;

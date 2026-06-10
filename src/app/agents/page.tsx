@@ -7,7 +7,7 @@ import OpsWorkspace from "@/components/agents/OpsWorkspace";
 export const dynamic = "force-dynamic";
 
 export default async function AgentsPage() {
-  // Access control — only users granted from the admin page may use agents.
+  // Access control - only users granted from the admin page may use agents.
   let allowed = false;
   try {
     const supabase = await createSupabaseServerClient();

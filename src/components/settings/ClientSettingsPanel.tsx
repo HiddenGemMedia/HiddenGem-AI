@@ -342,7 +342,7 @@ function PropertyFilterField({ clientId, savedPropertyIds }: { clientId: string;
     if (!clientId) return;
     const headers = { "X-Dashboard-Session": "1" };
 
-    // Fetch properties only — savedPropertyIds come from the parent client object
+    // Fetch properties only - savedPropertyIds come from the parent client object
     const fetchProps = fetch(`/api/v1/clients/${clientId}/pms/properties`, { headers })
       .then(r => r.ok ? r.json() : null)
       .catch(() => null)
@@ -571,7 +571,7 @@ function PmsTab({ clientId, savedPropertyIds }: { clientId: string; savedPropert
           )}
           {syncStalled && (
             <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 space-y-1.5">
-              <p className="text-[12px] text-amber-700 font-medium">Sync is running in the background — this can take several minutes for large accounts.</p>
+              <p className="text-[12px] text-amber-700 font-medium">Sync is running in the background - this can take several minutes for large accounts.</p>
               <button onClick={resetSync} className="text-[12px] text-amber-700 underline underline-offset-2 hover:text-amber-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 rounded">Reset sync status</button>
             </div>
           )}
@@ -920,12 +920,12 @@ function MetaTab({ clientId }: { clientId: string }) {
                             { label: "Meta received (30d)", value: String(capiResults.meta_received_30d.purchase_count), sub: `$${Math.round(capiResults.meta_received_30d.total_value).toLocaleString()} value` },
                             {
                               label: "Match quality",
-                              value: capiResults.match_quality_score != null ? `${capiResults.match_quality_score}/10` : "—",
+                              value: capiResults.match_quality_score != null ? `${capiResults.match_quality_score}/10` : "-",
                               sub: capiResults.match_quality_score != null
                                 ? capiResults.match_quality_score >= 7 ? "Strong" : capiResults.match_quality_score >= 4 ? "Fair" : "Weak"
                                 : "Not available",
                             },
-                            { label: "Pixel", value: capiResults.pixel_name ?? "—", sub: "connected" },
+                            { label: "Pixel", value: capiResults.pixel_name ?? "-", sub: "connected" },
                           ].map((s) => (
                             <div key={s.label} className="px-4 py-3 border-r border-[var(--border)] last:border-r-0">
                               <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{s.label}</p>
@@ -969,7 +969,7 @@ function MetaTab({ clientId }: { clientId: string }) {
                         onChange={(e) => setSelectedId(e.target.value)}
                         className={cn(field, "appearance-none cursor-pointer")}
                       >
-                        <option value="">— select an ad account —</option>
+                        <option value="">- select an ad account -</option>
                         {status.accounts.map((a) => (
                           <option key={a.id} value={a.id}>{a.name} (act_{a.id})</option>
                         ))}
@@ -1123,11 +1123,11 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
           <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-2 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
             <p className="text-[12px] font-semibold text-slate-600 mb-1">Available via AI</p>
             {[
-              "Contacts — create, search, update, tag",
-              "Conversations — search and send messages",
-              "Opportunities — pipeline and stage management",
-              "Appointments — calendar events and notes",
-              "Payments — orders and transactions",
+              "Contacts - create, search, update, tag",
+              "Conversations - search and send messages",
+              "Opportunities - pipeline and stage management",
+              "Appointments - calendar events and notes",
+              "Payments - orders and transactions",
             ].map((cap) => (
               <div key={cap} className="flex items-start gap-2">
                 <Check size={13} className="text-[#30d158] flex-shrink-0 mt-0.5" strokeWidth={2.5} />
@@ -1274,7 +1274,7 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
           <div className="flex items-center gap-2 text-[12px] text-slate-400"><Loader2 size={12} className="animate-spin" />Loading sheet clients…</div>
         ) : (
           <select value={sheetName} onChange={(e) => setSheetName(e.target.value)} className={cn(field, "appearance-none cursor-pointer")}>
-            <option value="">— select a sheet tab —</option>
+            <option value="">- select a sheet tab -</option>
             {options.map((o) => (
               <option key={o.name} value={o.name}>{o.name} {o.am ? `(AM: ${o.am})` : ""}</option>
             ))}
@@ -1339,7 +1339,7 @@ function _PerformanceTabLegacy({ clientId }: { clientId: string }) {
               )}
               <div>
                 <span className={cn("text-[12px] font-medium", available ? "text-slate-800" : "text-slate-400")}>{label}</span>
-                <span className={cn("text-[12px]", available ? "text-slate-500" : "text-slate-400")}> — {desc}</span>
+                <span className={cn("text-[12px]", available ? "text-slate-500" : "text-slate-400")}> - {desc}</span>
                 {!available && !pending && (
                   <span className="ml-2 text-[11px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-400 border border-slate-200">{hint}</span>
                 )}
@@ -1656,7 +1656,7 @@ function EmailTab({ clientId, currentSheetClient, onSave }: { clientId: string; 
             onChange={(e) => setSelected(e.target.value)}
             className={cn(field, "appearance-none cursor-pointer")}
           >
-            <option value="">— not mapped —</option>
+            <option value="">- not mapped -</option>
             {sheetClients.map((c) => (
               <option key={c} value={c}>{c}</option>
             ))}
@@ -1771,7 +1771,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
       </div>
 
       <div className="flex flex-col sm:flex-row flex-1 gap-0 overflow-hidden">
-        {/* Tab nav — horizontal scroll on mobile, vertical sidebar on sm+ */}
+        {/* Tab nav - horizontal scroll on mobile, vertical sidebar on sm+ */}
         <nav className="flex sm:flex-col w-full sm:w-[152px] flex-shrink-0 gap-0.5 border-b sm:border-b-0 sm:border-r border-[var(--border)] overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto pb-1 sm:pb-0 sm:pr-2 sm:pt-1">
           {TABS.map((tab) => {
             const Icon = tab.icon;

@@ -44,26 +44,26 @@ function occupancyColor(v: number) {
   const c = occupancyClass(v);
 
   if (c === "full") {
-    // 90–100 %: green — deeper as it approaches 100
+    // 90–100 %: green - deeper as it approaches 100
     const t = (v - 90) / 10;
     const l = Math.round(52 - t * 10); // 52 → 42 %
     return `hsl(134, 50%, ${l}%)`;
   }
   if (c === "high") {
-    // 60–89 %: cornflower blue — lighter at 60, richer at 89
+    // 60–89 %: cornflower blue - lighter at 60, richer at 89
     const t = (v - 60) / 29;
     const s = Math.round(55 + t * 18); // 55 → 73 %
     const l = Math.round(68 - t * 16); // 68 → 52 %
     return `hsl(220, ${s}%, ${l}%)`;
   }
   if (c === "mid") {
-    // 40–59 %: golden amber — lighter at 40, deeper at 59
+    // 40–59 %: golden amber - lighter at 40, deeper at 59
     const t = (v - 40) / 19;
     const s = Math.round(62 + t * 18); // 62 → 80 %
     const l = Math.round(63 - t * 14); // 63 → 49 %
     return `hsl(38, ${s}%, ${l}%)`;
   }
-  // Under 40 %: salmon/pink — very light at near-0, deeper pink at 39
+  // Under 40 %: salmon/pink - very light at near-0, deeper pink at 39
   const t = Math.min(v / 39, 1);
   const s = Math.round(58 + t * 22); // 58 → 80 %
   const l = Math.round(82 - t * 22); // 82 → 60 %
@@ -446,7 +446,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                       <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">Nights Open</div>
                                     </div>
                                   </div>
-                                  {/* Night fill grid — shaded squares represent booked nights (sequential approximation) */}
+                                  {/* Night fill grid - shaded squares represent booked nights (sequential approximation) */}
                                   <div className="mt-4 mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">{detailData.bookedNights} of {detailData.totalDays} nights booked · {detailWindow}-day window</div>
                                   <div className="mt-1 flex flex-wrap gap-[3px]">
                                     {Array.from({ length: detailData.totalDays }).map((_, i) => (

@@ -36,7 +36,7 @@ export async function executeSendEmail(input: Record<string, unknown>) {
       to: input.to,
       subject: input.subject,
       body: input.body,
-      note: "Draft ready — confirm by saying 'yes, send it'",
+      note: "Draft ready - confirm by saying 'yes, send it'",
     };
   }
   await sendOpsEmail(input.to as string, input.subject as string, input.body as string);

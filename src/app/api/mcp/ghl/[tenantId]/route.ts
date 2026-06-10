@@ -72,7 +72,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
 
   // If GHL rejects the token, mark the connection so future requests skip it immediately
   if (ghlRes.status === 401 || ghlRes.status === 403) {
-    const errMsg = `Token rejected by GHL (${ghlRes.status}) — please reconnect in Settings`;
+    const errMsg = `Token rejected by GHL (${ghlRes.status}) - please reconnect in Settings`;
     await db.from("ghl_connections")
       .update({ last_error: errMsg, last_checked_at: new Date().toISOString() })
       .eq("tenant_id", tenantId);
@@ -90,7 +90,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   });
 }
 
-// MCP also uses GET for SSE-based transports — forward as-is
+// MCP also uses GET for SSE-based transports - forward as-is
 export async function GET(req: NextRequest, { params }: { params: Promise<{ tenantId: string }> }) {
   const { tenantId } = await params;
 

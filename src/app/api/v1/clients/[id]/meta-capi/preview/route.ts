@@ -76,7 +76,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       })(),
     ]);
 
-    // Fetch remaining pages (if total > 1000) — now with GHL contacts already loaded
+    // Fetch remaining pages (if total > 1000) - now with GHL contacts already loaded
     const totalPending = totalCountResult.count ?? 0;
     const allBookings: BookingPreviewRow[] = [...(firstPageResult.data ?? []) as unknown as BookingPreviewRow[]];
     if (totalPending > 1000) {
