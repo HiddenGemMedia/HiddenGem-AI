@@ -19,5 +19,5 @@ export default async function handler() {
 }
 
 export const config: Config = {
-  schedule: "0 */4 * * *", // every 4 hours
+  schedule: "0 */4 * * *", // every 4 hours/ Pending
 };
