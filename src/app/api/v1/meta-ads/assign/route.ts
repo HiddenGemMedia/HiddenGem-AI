@@ -55,19 +55,20 @@ export async function POST(req: NextRequest) {
 
   const db = getServiceClient();
 
+  // Only touch what the caller sent - a pixel-only save must not null out an
+  // existing ad account (and vice versa).
+  const payload = {
+    tenant_id: tenantId,
+    is_active: true,
+    ...(body.ad_account_id ? { ad_account_id: body.ad_account_id, account_name: body.account_name ?? null } : {}),
+    ...(body.pixel_id !== undefined ? { pixel_id: body.pixel_id } : {}),
+  };
+
   const { data, error: dbErr } = await db
     .from("meta_client_assignments")
-    .upsert(
-      {
-        tenant_id: tenantId,
-        is_active: true,
-        // Only touch what the caller sent - a pixel-only save must not null
-        // out an existing ad account (and vice versa).
-        ...(body.ad_account_id ? { ad_account_id: body.ad_account_id, account_name: body.account_name ?? null } : {}),
-        ...(body.pixel_id !== undefined ? { pixel_id: body.pixel_id } : {}),
-      },
-      { onConflict: "tenant_id" }
-    )
+    // generated types predate migration 00046 (ad_account_id now nullable)
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    .upsert(payload as any, { onConflict: "tenant_id" })
     .select()
     .single();
 
