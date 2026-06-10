@@ -162,8 +162,13 @@ export default function ConversationSidebar({
         </p>
         <div className="space-y-1">
           {NAV_ITEMS.filter((item) => {
+            // Only show a module when the selected client actually has it connected.
             if (item.view === "knowledge" && !hasKnowledgeBase) return false;
             if (item.view === "campaigns" && !hasCampaigns) return false;
+            if (item.view === "email" && !hasEmailData) return false;
+            if (item.view === "performance" && !hasPerformanceData) return false;
+            if (item.view === "pricing" && !hasPricingData) return false;
+            if (item.view === "pms" && !hasPms) return false;
             return true;
           }).map((item) => {
             const isInteractive = "view" in item;
