@@ -5,6 +5,12 @@ function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }
 
+function getAction(actions: Array<{ action_type: string; value: string }> | null | undefined, type: string): number {
+  if (!actions) return 0;
+  const found = actions.find((a) => a.action_type === type);
+  return found ? parseInt(found.value, 10) || 0 : 0;
+}
+
 export async function GET(
   req: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -13,7 +19,7 @@ export async function GET(
   const { id } = await params;
   const db = getServiceClient();
 
-  const [{ data: assignment }, { data: campaigns, error: campaignsErr }, { data: insights }] =
+  const [{ data: assignment }, { data: campaigns, error: campaignsErr }, { data: insights }, { data: adsRoi }] =
     await Promise.all([
       db
         .from("meta_client_assignments")
@@ -25,20 +31,31 @@ export async function GET(
         .from("meta_campaigns")
         .select("id, external_id, name, status, objective, budget_type, daily_budget, lifetime_budget, start_time, stop_time")
         .eq("tenant_id", id)
-        .not("status", "eq", "PAUSED")
+        // Include all campaigns (PAUSED included) so historical insights are captured
         .order("name", { ascending: true }),
       (() => {
+        // Look back 18 months to cover all historical data
         const cutoff = new Date();
-        cutoff.setDate(cutoff.getDate() - 90);
+        cutoff.setMonth(cutoff.getMonth() - 18);
+        cutoff.setDate(1); // Start from beginning of that month
         const since = cutoff.toISOString().split("T")[0];
+        // Exclude current month — data is partial and shouldn't appear in charts
+        const now = new Date();
+        const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
         return db
           .from("meta_ad_insights")
-          .select("campaign_id, date_start, impressions, reach, clicks, spend, conversions, revenue, cpm, cpc, ctr, roas")
+          .select("campaign_id, date_start, impressions, reach, clicks, spend, conversions, revenue, cpm, cpc, ctr, roas, raw_data")
           .eq("tenant_id", id)
           .gte("date_start", since)
+          .lt("date_start", currentMonthStart)
           .order("date_start", { ascending: true })
           .limit(10000);
       })(),
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      (db as any)
+        .from("ads_roi")
+        .select("campaign_type, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, ad_revenue, email_bookings, ig_bio_leads, recommended_action")
+        .eq("tenant_id", id),
     ]);
 
   if (campaignsErr) return NextResponse.json({ error: campaignsErr.message }, { status: 500 });
@@ -72,19 +89,25 @@ export async function GET(
         avg_ctr: totals.impressions > 0 ? (totals.clicks / totals.impressions) * 100 : 0,
         avg_cpm: totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : 0,
         avg_cpc: totals.clicks > 0 ? totals.spend / totals.clicks : 0,
-        daily: rows.map((r) => ({
-          date: r.date_start,
-          spend: r.spend ?? 0,
-          impressions: r.impressions ?? 0,
-          reach: r.reach ?? 0,
-          clicks: r.clicks ?? 0,
-          conversions: r.conversions ?? 0,
-          revenue: r.revenue ?? 0,
-          cpm: r.cpm ?? 0,
-          cpc: r.cpc ?? 0,
-          ctr: r.ctr ?? 0,
-          roas: r.roas ?? 0,
-        })),
+        daily: rows.map((r) => {
+          const actions = (r.raw_data as { actions?: Array<{ action_type: string; value: string }> } | null)?.actions;
+          return {
+            date: r.date_start,
+            spend: r.spend ?? 0,
+            impressions: r.impressions ?? 0,
+            reach: r.reach ?? 0,
+            clicks: r.clicks ?? 0,
+            conversions: r.conversions ?? 0,
+            revenue: r.revenue ?? 0,
+            cpm: r.cpm ?? 0,
+            cpc: r.cpc ?? 0,
+            ctr: r.ctr ?? 0,
+            roas: r.roas ?? 0,
+            checkout: getAction(actions, "initiate_checkout"),
+            purchases: getAction(actions, "purchase"),
+            likes: getAction(actions, "like"),
+          };
+        }),
       },
     };
   });
@@ -101,9 +124,18 @@ export async function GET(
     { total_spend: 0, total_impressions: 0, total_clicks: 0, total_conversions: 0, total_revenue: 0 }
   );
 
+  // Index ads_roi by campaign_type
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const adsRoiByType: Record<string, any> = {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const row of (adsRoi as any[]) ?? []) {
+    if (row.campaign_type) adsRoiByType[row.campaign_type] = row;
+  }
+
   return NextResponse.json({
     assignment: assignment ?? null,
     campaigns: campaignsWithInsights,
+    adsRoi: adsRoiByType,
     summary: {
       ...totals,
       avg_roas: totals.total_spend > 0 ? totals.total_revenue / totals.total_spend : 0,
