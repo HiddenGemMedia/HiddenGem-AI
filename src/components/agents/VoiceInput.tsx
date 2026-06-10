@@ -1,14 +1,19 @@
 "use client";
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, forwardRef, useImperativeHandle } from "react";
 import { Mic, Square, Loader2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 type Props = {
   onTranscript: (text: string) => void;
+  /** Live partial transcript while the user is speaking - show it in the input so dictation is visible. */
+  onInterim?: (text: string) => void;
   onVoiceStart?: () => void;
   disabled?: boolean;
   compact?: boolean;
 };
+
+/** Imperative control so a parent can re-open the mic (conversation mode). */
+export type VoiceInputHandle = { start: () => void };
 
 type SpeechRecognitionInstance = {
   continuous: boolean;
@@ -43,7 +48,10 @@ declare global {
   }
 }
 
-export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compact }: Props) {
+const VoiceInput = forwardRef<VoiceInputHandle, Props>(function VoiceInput(
+  { onTranscript, onInterim, onVoiceStart, disabled, compact },
+  ref
+) {
   const [state, setState] = useState<"idle" | "listening" | "processing">("idle");
   const [interimText, setInterimText] = useState("");
   const recogRef = useRef<SpeechRecognitionInstance | null>(null);
@@ -76,7 +84,9 @@ export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compa
         else interim += t;
       }
       setInterimText(interim);
+      if (interim) onInterim?.(interim); // live dictation into the input box
       if (final.trim()) {
+        onInterim?.("");
         onTranscript(final.trim());
         setInterimText("");
       }
@@ -92,13 +102,17 @@ export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compa
     recog.start();
     setState("listening");
     onVoiceStart?.();
-  }, [isSupported, state, onTranscript, onVoiceStart]);
+  }, [isSupported, state, onTranscript, onInterim, onVoiceStart]);
 
   const stopListening = useCallback(() => {
     recogRef.current?.stop();
     setState("idle");
     setInterimText("");
-  }, []);
+    onInterim?.("");
+  }, [onInterim]);
+
+  // Conversation mode: parent re-opens the mic after Jarvis finishes speaking
+  useImperativeHandle(ref, () => ({ start: startListening }), [startListening]);
 
   if (!isSupported) return null;
 
@@ -165,4 +179,6 @@ export default function VoiceInput({ onTranscript, onVoiceStart, disabled, compa
       </button>
     </div>
   );
-}
+});
+
+export default VoiceInput;

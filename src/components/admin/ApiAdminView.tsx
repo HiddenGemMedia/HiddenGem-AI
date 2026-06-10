@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Key, Plus, Trash2, Eye, EyeOff, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
-  Target, RefreshCw, ChevronRight, RotateCcw, LogOut, Users,
+  Target, RefreshCw, ChevronRight, RotateCcw, LogOut, Users, Home,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -176,9 +176,6 @@ function PermissionsSection() {
         })}
       </div>
 
-      <p className="mt-3 text-[12px] leading-snug text-slate-500">
-        The owner ({OWNER_EMAIL}) always has full access and cannot be removed or demoted.
-      </p>
     </div>
   );
 }
@@ -592,7 +589,11 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
       {/* Header */}
       <header className="sticky top-0 z-10 border-b border-[rgba(211,223,244,0.6)] bg-white/80 backdrop-blur-xl">
         <div className="mx-auto max-w-[1200px] px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
+          <a
+            href="/"
+            title="Back to dashboard"
+            className="flex items-center gap-3 rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+          >
             <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[rgba(193,209,236,0.8)] bg-white shadow-[0_2px_8px_rgba(47,102,229,0.12)]">
               <Gem size={16} className="text-[#2f66e5]" strokeWidth={1.75} />
             </div>
@@ -600,8 +601,15 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
               <span className="text-[15px] font-bold tracking-[-0.02em] text-slate-900">HiddenGem AI</span>
               <span className="ml-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Admin</span>
             </div>
-          </div>
+          </a>
           <div className="flex items-center gap-3">
+            <a
+              href="/"
+              className="flex items-center gap-1.5 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            >
+              <Home size={13} strokeWidth={2} />
+              Dashboard
+            </a>
             <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
               <span className="h-2 w-2 rounded-full bg-[#30d158]" />
               Authenticated

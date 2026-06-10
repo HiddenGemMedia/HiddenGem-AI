@@ -5,7 +5,7 @@ import { X, ArrowUp, Volume2, VolumeX, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
-import VoiceInput from "./VoiceInput";
+import VoiceInput, { type VoiceInputHandle } from "./VoiceInput";
 import VoiceOutput from "./VoiceOutput";
 import VoicePicker from "./VoicePicker";
 import { type VoicePersonaId, readSavedPersona, savePersona } from "@/lib/voice-personas";
@@ -15,6 +15,8 @@ type Message = { id: string; role: "user" | "assistant"; content: string };
 type Props = {
   onClose: () => void;
   initialPrompt?: string;
+  /** True when the panel was opened by speaking - voice replies turn on automatically. */
+  initialVoice?: boolean;
   onTasksChanged?: () => void;
   onSchedule?: (prompt: string) => void;
   userName?: string | null;
@@ -37,7 +39,7 @@ const MD_COMPONENTS = {
   ),
 };
 
-export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, onSchedule, userName }: Props) {
+export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onTasksChanged, onSchedule, userName }: Props) {
   const [messages,      setMessages]      = useState<Message[]>([]);
   const [input,         setInput]         = useState("");
   const [streaming,     setStreaming]      = useState<string | null>(null);
@@ -49,9 +51,15 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
 
   // Load saved voice preference on mount (client-only)
   useEffect(() => { setVoicePersona(readSavedPersona()); }, []);
+  // Spoke to open the panel -> Jarvis speaks back
+  useEffect(() => { if (initialVoice) setVoiceEnabled(true); }, [initialVoice]);
   const [activeTool,    setActiveTool]    = useState<string | null>(null);
   const bottomRef   = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const micRef      = useRef<VoiceInputHandle>(null);
+  // Conversation mode reads the latest value inside the speech-end callback
+  const voiceEnabledRef = useRef(voiceEnabled);
+  useEffect(() => { voiceEnabledRef.current = voiceEnabled; }, [voiceEnabled]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -298,7 +306,13 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
           <div ref={bottomRef} />
         </div>
 
-        <VoiceOutput text={lastResponse} enabled={voiceEnabled} persona={voicePersona} />
+        <VoiceOutput
+          text={lastResponse}
+          enabled={voiceEnabled}
+          persona={voicePersona}
+          // Conversation mode: when Jarvis finishes speaking, listen for the reply
+          onSpeechEnd={() => { if (voiceEnabledRef.current) micRef.current?.start(); }}
+        />
 
         {/* Input */}
         <div className="border-t border-[var(--border)] p-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
@@ -317,7 +331,9 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
               className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-500 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"
             />
             <VoiceInput
+              ref={micRef}
               onTranscript={handleSend}
+              onInterim={setInput}
               onVoiceStart={() => setVoiceEnabled(true)}
               disabled={isLoading}
               compact
@@ -331,6 +347,12 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
               <ArrowUp size={13} strokeWidth={2.5} />
             </button>
           </div>
+          {voiceEnabled && (
+            <p className="mt-1.5 flex items-center gap-1.5 px-1 text-[11px] text-slate-500">
+              <span className="inline-flex h-1.5 w-1.5 rounded-full bg-[var(--brand)] animate-pulse" />
+              Conversation mode - Jarvis speaks replies, then listens for yours. Toggle Voice off to stop.
+            </p>
+          )}
         </div>
       </aside>
     </>

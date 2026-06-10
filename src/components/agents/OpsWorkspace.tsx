@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Plus, Clock, Rows3, Sparkles, Search, X, Gem,
-  Menu, AlertTriangle, CheckCircle2, Activity, Flame, LogOut,
+  Menu, AlertTriangle, CheckCircle2, Activity, Flame, LogOut, Home,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import OpsScheduledView from "./OpsScheduledView";
@@ -32,7 +32,7 @@ export type OpsTask = {
 };
 
 type View   = "feed" | "scheduled";
-type Filter = "all" | "today" | "overdue" | "priority";
+type Filter = "all" | "today" | "overdue" | "priority" | "completed";
 
 type Props = {
   googleConnected: boolean;
@@ -73,6 +73,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
   const [selectedTask, setSelectedTask] = useState<OpsTask | null>(null);
   const [ariaOpen,     setAriaOpen]     = useState(false);
   const [ariaPrompt,   setAriaPrompt]   = useState<string | undefined>(undefined);
+  const [ariaVoice,    setAriaVoice]    = useState(false);
   const [newTaskOpen,  setNewTaskOpen]  = useState(false);
   const [sidebarOpen,  setSidebarOpen]  = useState(false); // mobile
 
@@ -106,6 +107,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
     if (filter === "today")    ts = ts.filter(isDueToday);
     if (filter === "overdue")  ts = ts.filter(isOverdue);
     if (filter === "priority") ts = ts.filter((t) => t.priority === "urgent" || t.priority === "high");
+    if (filter === "completed") ts = ts.filter((t) => t.status === "done");
     if (search) {
       const q = search.toLowerCase();
       ts = ts.filter((t) =>
@@ -151,14 +153,15 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
     if (selectedTask?.id === id) setSelectedTask(null);
   }
 
-  function openAria(prompt?: string) {
+  function openAria(prompt?: string, voice = false) {
     setAriaPrompt(prompt);
+    setAriaVoice(voice);
     setAriaOpen(true);
     setSidebarOpen(false);
   }
 
   const openCount = filteredTasks.filter((t) => t.status !== "done").length;
-  const filterLabel = FILTERS.find((f) => f.key === filter)?.label ?? "All Tasks";
+  const filterLabel = filter === "completed" ? "Completed" : (FILTERS.find((f) => f.key === filter)?.label ?? "All Tasks");
 
   // ── Render ─────────────────────────────────────────────────────────────────
 
@@ -178,8 +181,12 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
           <Menu size={16} />
         </button>
 
-        {/* Logo / breadcrumb */}
-        <div className="flex min-w-0 items-center gap-2.5">
+        {/* Logo / breadcrumb - links back to the main dashboard */}
+        <a
+          href="/"
+          title="Back to dashboard"
+          className="flex min-w-0 items-center gap-2.5 rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+        >
           <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl border border-[rgba(193,209,236,1)] bg-[rgba(41,151,255,0.1)]">
             <Gem size={17} className="text-[var(--brand)]" strokeWidth={1.5} />
           </div>
@@ -191,7 +198,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
               {userName ? `Welcome, ${userName}` : "Your AI ops manager"}
             </span>
           </div>
-        </div>
+        </a>
 
         <div className="ml-1 hidden h-5 w-px bg-[var(--border)] lg:block" />
 
@@ -295,10 +302,10 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
           <div className="px-3 pt-4">
             <p className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">Overview</p>
             <div className="grid grid-cols-2 gap-2">
-              <StatTile label="Active"    value={stats.active}  icon={Activity}      tone="brand" />
-              <StatTile label="Due Today" value={stats.today}   icon={Clock}         tone="orange" />
-              <StatTile label="Overdue"   value={stats.overdue} icon={AlertTriangle} tone="red" />
-              <StatTile label="Completed" value={stats.done}    icon={CheckCircle2}  tone="green" />
+              <StatTile label="Active"    value={stats.active}  icon={Activity}      tone="brand"  onClick={() => { setFilter("all"); setView("feed"); setSidebarOpen(false); }} />
+              <StatTile label="Due Today" value={stats.today}   icon={Clock}         tone="orange" onClick={() => { setFilter("today"); setView("feed"); setSidebarOpen(false); }} />
+              <StatTile label="Overdue"   value={stats.overdue} icon={AlertTriangle} tone="red"    onClick={() => { setFilter("overdue"); setView("feed"); setSidebarOpen(false); }} />
+              <StatTile label="Completed" value={stats.done}    icon={CheckCircle2}  tone="green"  onClick={() => { setFilter("completed"); setView("feed"); setSidebarOpen(false); }} />
             </div>
           </div>
 
@@ -374,6 +381,17 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
               </div>
             )}
 
+            {/* Back to dashboard */}
+            <a
+              href="/"
+              className="mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
+                <Home size={15} strokeWidth={1.75} className="text-current" />
+              </div>
+              <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Dashboard</span>
+            </a>
+
             {/* Log out */}
             <button
               onClick={async () => {
@@ -412,7 +430,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
                   <div className="mb-3 mt-7 flex items-center gap-2 px-1">
                     <h2 className="text-[13px] font-bold uppercase tracking-[0.1em] text-slate-700">{filterLabel}</h2>
                     <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[var(--brand)]">
-                      {search ? `${filteredTasks.length} found` : `${openCount} open`}
+                      {search ? `${filteredTasks.length} found` : filter === "completed" ? `${filteredTasks.length} done` : `${openCount} open`}
                     </span>
                   </div>
 
@@ -457,10 +475,11 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
       {ariaOpen && (
         <OpsAriaPanel
           key={ariaPrompt ?? "aria"}
-          onClose={() => { setAriaOpen(false); setAriaPrompt(undefined); }}
+          onClose={() => { setAriaOpen(false); setAriaPrompt(undefined); setAriaVoice(false); }}
           onTasksChanged={fetchTasks}
-          onSchedule={(prompt) => { setAriaOpen(false); setAriaPrompt(undefined); setView("scheduled"); setSchedulePrompt(prompt); }}
+          onSchedule={(prompt) => { setAriaOpen(false); setAriaPrompt(undefined); setAriaVoice(false); setView("scheduled"); setSchedulePrompt(prompt); }}
           initialPrompt={ariaPrompt}
+          initialVoice={ariaVoice}
           userName={userName}
         />
       )}
@@ -505,12 +524,13 @@ function EmptyFeed({ onNewTask, filtered }: { onNewTask: () => void; filtered: b
 // ─── Stat Tile ────────────────────────────────────────────────────────────────
 
 function StatTile({
-  label, value, icon: Icon, tone,
+  label, value, icon: Icon, tone, onClick,
 }: {
   label: string;
   value: number;
   icon: React.ElementType;
   tone: "brand" | "green" | "red" | "orange";
+  onClick?: () => void;
 }) {
   const TONES = {
     brand:  { num: "text-[#2f66e5]", chip: "bg-[rgba(47,102,229,0.1)] text-[var(--brand)]" },
@@ -520,7 +540,16 @@ function StatTile({
   }[tone];
 
   return (
-    <div className="rounded-2xl border border-[var(--border)] bg-white p-3 shadow-[0_2px_8px_rgba(15,23,42,0.03)]">
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={`Show ${label.toLowerCase()} tasks`}
+      className={cn(
+        "rounded-2xl border border-[var(--border)] bg-white p-3 text-left shadow-[0_2px_8px_rgba(15,23,42,0.03)]",
+        "transition-all hover:-translate-y-0.5 hover:border-[rgba(47,102,229,0.3)] hover:shadow-[0_6px_16px_rgba(15,23,42,0.07)]",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+      )}
+    >
       <div className="flex items-center justify-between">
         <span className={cn("text-[24px] font-bold leading-none tabular-nums tracking-[-0.03em]", value === 0 ? "text-slate-300" : TONES.num)}>
           {value}
@@ -530,6 +559,6 @@ function StatTile({
         </span>
       </div>
       <p className="mt-1.5 text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">{label}</p>
-    </div>
+    </button>
   );
 }

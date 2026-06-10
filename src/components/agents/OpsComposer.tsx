@@ -5,7 +5,8 @@ import { Sparkles, ArrowUp, Plus } from "lucide-react";
 import VoiceInput from "./VoiceInput";
 
 type Props = {
-  onAsk: (prompt: string) => void;
+  /** voice=true when the ask was spoken - the panel opens with voice replies on. */
+  onAsk: (prompt: string, voice?: boolean) => void;
   onNewTask: () => void;
 };
 
@@ -70,7 +71,11 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
           </button>
 
           <div className="flex items-center gap-2">
-            <VoiceInput onTranscript={(t) => onAsk(t)} compact />
+            <VoiceInput
+              onTranscript={(t) => { setValue(""); onAsk(t, true); }}
+              onInterim={setValue}
+              compact
+            />
             <button
               onClick={submit}
               disabled={!value.trim()}
