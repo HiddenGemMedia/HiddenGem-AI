@@ -116,7 +116,7 @@ type MonthlyBucket = {
 
 // ── formatters ─────────────────────────────────────────────────────────────
 
-const moneyFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 0 });
+const moneyFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const numFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
 
 function $n(v: number) { return moneyFmt.format(v); }
@@ -489,7 +489,7 @@ function MonthPickerDropdown({
       {/* Dropdown panel */}
       {open && (
         <div
-          className="absolute right-0 top-full z-50 mt-2 w-[300px] rounded-[20px] border border-[#dbe6f3] bg-white p-5 shadow-[0_16px_48px_rgba(15,23,42,0.14)]"
+          className="absolute right-0 top-full z-50 mt-2 w-[300px] max-w-[calc(100vw-2rem)] rounded-[20px] border border-[#dbe6f3] bg-white p-5 shadow-[0_16px_48px_rgba(15,23,42,0.14)]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Year tabs */}
@@ -892,6 +892,15 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     [viewMonths]
   );
 
+  // Recommended actions / promo notes — pulled live from the ROI sheet (ads_roi.recommended_action)
+  const promoActions = useMemo(() => {
+    const roi = data?.adsRoi ?? {};
+    const labels: Record<string, string> = { new_leads: "New Leads", retargeting: "Retargeting", followers: "Followers" };
+    return Object.entries(roi)
+      .map(([key, row]) => ({ type: labels[key] ?? key, text: (row?.recommended_action ?? "").trim() }))
+      .filter((x) => x.text);
+  }, [data]);
+
   // ── loading ──────────────────────────────────────────────────────────────
   if (loading) return <PageLoader label="Loading campaigns data…" />;
 
@@ -1165,11 +1174,24 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
-                <div className="text-[28px]">🏷️</div>
-                <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
-                <div className="text-[12px] text-slate-400 max-w-xs">Promo code tracking is not yet connected. Usage and revenue by code will appear here once integrated.</div>
-              </div>
+              {promoActions.length === 0 ? (
+                <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
+                  <div className="text-[28px]">🏷️</div>
+                  <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
+                  <div className="text-[12px] text-slate-400 max-w-xs">Promo code and recommended-action notes will appear here once added to the ROI sheet.</div>
+                </div>
+              ) : (
+                <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {promoActions.map((item, i) => (
+                    <div key={i} className="rounded-[20px] border border-[#dbe6f3] bg-white px-6 py-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                      <div className="mb-3 flex items-center gap-2">
+                        <span className="inline-flex rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[11px] font-bold text-[#2f66e5]">{item.type}</span>
+                      </div>
+                      <p className="text-[13px] leading-relaxed text-slate-700">{item.text}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
 
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">03</span>
