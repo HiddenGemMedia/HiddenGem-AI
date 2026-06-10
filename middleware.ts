@@ -36,12 +36,22 @@ export async function middleware(request: NextRequest) {
 
   const { pathname } = request.nextUrl;
 
+  // Trusted internal scheduler: Netlify scheduled functions authenticate with
+  // CRON_SECRET and call dashboard sync routes (admin/sync-*, meta-ads/sync,
+  // clients/*/sync) server-to-server, where no browser session exists. They
+  // get the same X-Dashboard-Session grant a verified user would.
+  // (The 2026-06-09 security hardening unintentionally cut these off - every
+  // auto-sync except /cron/pms-sync 401'd from then on.)
+  const cronSecret = process.env.CRON_SECRET;
+  const isCronCaller =
+    !!cronSecret && request.headers.get("authorization") === `Bearer ${cronSecret}`;
+
   // Enforce session auth on all dashboard API routes
   if (
     pathname.startsWith("/api/v1/") &&
     !SELF_AUTHED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   ) {
-    if (!user) {
+    if (!user && !isCronCaller) {
       return NextResponse.json(
         { error: "Unauthorized - valid session required" },
         { status: 401 }
@@ -62,6 +72,9 @@ export async function middleware(request: NextRequest) {
     const fullName = (user.user_metadata?.full_name ?? user.user_metadata?.name ?? "") as string;
     // URI-encode: header values must be ASCII-safe and names may not be
     if (fullName) requestHeaders.set("X-User-Name", encodeURIComponent(fullName));
+  } else if (isCronCaller) {
+    // Internal scheduler - dashboard grant, but no user identity
+    requestHeaders.set("X-Dashboard-Session", "1");
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });
