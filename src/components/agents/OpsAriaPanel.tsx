@@ -98,6 +98,9 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
     send_email:            "Drafting email…",
     search_emails:         "Searching inbox…",
     search_drive:          "Searching Drive…",
+    list_chat_spaces:      "Listing Chat spaces…",
+    read_chat_messages:    "Reading Chat messages…",
+    send_chat_message:     "Drafting Chat message…",
     save_memory:           "Saving to memory…",
     search_web:            "Searching the web…",
   };
@@ -242,7 +245,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
             <div className="space-y-4">
               <div className="rounded-[18px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.06)_0%,rgba(191,90,242,0.05)_100%)] p-4">
                 <p className="text-[13px] leading-relaxed text-slate-600">
-                  Good day{userName ? `, ${userName}` : ""}. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail &amp; Drive, draft emails, and more.
+                  Good day{userName ? `, ${userName}` : ""}. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail, Drive &amp; Chat, draft emails, and more.
                 </p>
               </div>
               <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Try asking</p>

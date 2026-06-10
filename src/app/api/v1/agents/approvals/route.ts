@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import { canUseAgents } from "@/lib/agent-access";
 import { sendOpsEmail } from "@/lib/google-ops/gmail";
+import { sendChatMessage } from "@/lib/google-ops/chat";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -56,6 +57,9 @@ export async function POST(req: Request) {
       const p = approval.payload as { to: string; subject: string; body: string };
       // Send from the approver's connected Google account - they own the action
       await sendOpsEmail(p.to, p.subject, p.body, req.headers.get("X-User-Email"));
+    } else if (approval.action_type === "send_chat_message") {
+      const p = approval.payload as { space: string; text: string };
+      await sendChatMessage(p.space, p.text, req.headers.get("X-User-Email"));
     } else {
       throw new Error(`Unknown action_type: ${approval.action_type}`);
     }
