@@ -9,10 +9,12 @@ export const dynamic = "force-dynamic";
 export default async function AgentsPage() {
   // Access control - only users granted from the admin page may use agents.
   let allowed = false;
+  let userName: string | null = null;
   try {
     const supabase = await createSupabaseServerClient();
     const { data: { user } } = await supabase.auth.getUser();
     allowed = await canUseAgents(user?.email);
+    userName = ((user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "") as string).split(" ")[0] || null;
   } catch {
     allowed = false;
   }
@@ -25,5 +27,5 @@ export default async function AgentsPage() {
     if (!googleConnected) googleAuthUrl = getOpsAuthUrl();
   } catch { /* Supabase / Google not configured in dev */ }
 
-  return <OpsWorkspace googleConnected={googleConnected} googleAuthUrl={googleAuthUrl} />;
+  return <OpsWorkspace googleConnected={googleConnected} googleAuthUrl={googleAuthUrl} userName={userName} />;
 }

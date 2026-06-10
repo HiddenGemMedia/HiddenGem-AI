@@ -55,9 +55,13 @@ export async function middleware(request: NextRequest) {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.delete("X-Dashboard-Session");
   requestHeaders.delete("X-User-Email");
+  requestHeaders.delete("X-User-Name");
   if (user) {
     requestHeaders.set("X-Dashboard-Session", "1");
     if (user.email) requestHeaders.set("X-User-Email", user.email);
+    const fullName = (user.user_metadata?.full_name ?? user.user_metadata?.name ?? "") as string;
+    // URI-encode: header values must be ASCII-safe and names may not be
+    if (fullName) requestHeaders.set("X-User-Name", encodeURIComponent(fullName));
   }
 
   const response = NextResponse.next({ request: { headers: requestHeaders } });

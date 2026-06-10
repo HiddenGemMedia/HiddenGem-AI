@@ -23,6 +23,8 @@ export type OpsRunContext = {
   autonomous?: boolean;
   /** Where the run came from, e.g. "scheduled:Daily Operations Brief" - recorded on staged approvals. */
   source?: string;
+  /** The authenticated person talking to Jarvis (from the verified session, not user input). */
+  user?: { name?: string; email?: string };
 };
 
 export async function* runOpsAgentStream(
@@ -61,6 +63,13 @@ export async function* runOpsAgentStream(
   await db.from("ops_messages").insert({ session_id: sid, role: "user", content: userMessage });
 
   let systemPrompt = await buildOpsSystemPrompt(today);
+  if (ctx.user?.name || ctx.user?.email) {
+    const who = [ctx.user.name, ctx.user.email ? `(${ctx.user.email})` : null].filter(Boolean).join(" ");
+    systemPrompt += `
+
+## Current user
+You are speaking with ${who} - this comes from their verified login, so you can trust it. Address them by first name when natural. When they say "me"/"my" (my tasks, email me), it refers to this person. Attribute anything worth remembering about them (preferences, working style) to them by name when using save_memory.`;
+  }
   if (ctx.autonomous) {
     systemPrompt += `
 

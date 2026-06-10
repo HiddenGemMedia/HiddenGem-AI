@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Key, Plus, Trash2, Eye, EyeOff, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
-  Target, RefreshCw, ChevronRight, RotateCcw,
+  Target, RefreshCw, ChevronRight, RotateCcw, LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -532,9 +532,22 @@ export default function ApiAdminView() {
               <span className="ml-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Admin</span>
             </div>
           </div>
-          <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
-            <span className="h-2 w-2 rounded-full bg-[#30d158]" />
-            Authenticated
+          <div className="flex items-center gap-3">
+            <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
+              <span className="h-2 w-2 rounded-full bg-[#30d158]" />
+              Authenticated
+            </div>
+            <button
+              onClick={async () => {
+                const { getSupabaseBrowserClient } = await import("@/lib/supabase/browser");
+                await getSupabaseBrowserClient().auth.signOut();
+                window.location.href = "/";
+              }}
+              className="flex items-center gap-1.5 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-red-200 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            >
+              <LogOut size={13} strokeWidth={2} />
+              Log Out
+            </button>
           </div>
         </div>
       </header>

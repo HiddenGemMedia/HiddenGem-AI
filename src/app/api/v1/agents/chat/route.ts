@@ -26,11 +26,17 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "message is required" }, { status: 400 });
   }
 
+  // Verified identity from middleware - lets Jarvis know who it's talking to
+  const userEmail = req.headers.get("X-User-Email") ?? undefined;
+  const rawName = req.headers.get("X-User-Name");
+  let userName: string | undefined;
+  try { userName = rawName ? decodeURIComponent(rawName) : undefined; } catch { userName = rawName ?? undefined; }
+
   const encoder = new TextEncoder();
   const stream = new ReadableStream({
     async start(controller) {
       try {
-        for await (const event of runOpsAgentStream(body.message, body.sessionId ?? null)) {
+        for await (const event of runOpsAgentStream(body.message, body.sessionId ?? null, { user: { name: userName, email: userEmail } })) {
           controller.enqueue(encoder.encode(`data: ${JSON.stringify(event)}\n\n`));
         }
       } catch (err) {

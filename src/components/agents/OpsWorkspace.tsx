@@ -3,7 +3,7 @@
 import { useState, useEffect, useCallback, useMemo } from "react";
 import {
   Plus, Clock, Rows3, Sparkles, Search, X, Gem,
-  Menu, AlertTriangle, CheckCircle2, Activity, Flame,
+  Menu, AlertTriangle, CheckCircle2, Activity, Flame, LogOut,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import OpsScheduledView from "./OpsScheduledView";
@@ -37,6 +37,7 @@ type Filter = "all" | "today" | "overdue" | "priority";
 type Props = {
   googleConnected: boolean;
   googleAuthUrl: string;
+  userName?: string | null;
 };
 
 // ─── Helpers ─────────────────────────────────────────────────────────────────
@@ -62,7 +63,7 @@ const FILTERS: { key: Filter; label: string; icon: React.ElementType }[] = [
 
 // ─── Component ───────────────────────────────────────────────────────────────
 
-export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) {
+export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName }: Props) {
   const [tasks,        setTasks]        = useState<OpsTask[]>([]);
   const [loading,      setLoading]      = useState(true);
   const [view,         setView]         = useState<View>("feed");
@@ -187,7 +188,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
               Operations Hub
             </span>
             <span className="mt-1 truncate text-[12px] font-medium text-slate-500">
-              Your AI ops manager
+              {userName ? `Welcome, ${userName}` : "Your AI ops manager"}
             </span>
           </div>
         </div>
@@ -365,6 +366,21 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
                 </a>
               </div>
             )}
+
+            {/* Log out */}
+            <button
+              onClick={async () => {
+                const { getSupabaseBrowserClient } = await import("@/lib/supabase/browser");
+                await getSupabaseBrowserClient().auth.signOut();
+                window.location.href = "/";
+              }}
+              className="mt-2 flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            >
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
+                <LogOut size={15} strokeWidth={1.75} className="text-current" />
+              </div>
+              <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Log Out</span>
+            </button>
           </div>
         </aside>
 
@@ -438,6 +454,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
           onTasksChanged={fetchTasks}
           onSchedule={(prompt) => { setAriaOpen(false); setAriaPrompt(undefined); setView("scheduled"); setSchedulePrompt(prompt); }}
           initialPrompt={ariaPrompt}
+          userName={userName}
         />
       )}
 

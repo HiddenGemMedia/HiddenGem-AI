@@ -17,6 +17,7 @@ type Props = {
   initialPrompt?: string;
   onTasksChanged?: () => void;
   onSchedule?: (prompt: string) => void;
+  userName?: string | null;
 };
 
 const SUGGESTED = [
@@ -36,7 +37,7 @@ const MD_COMPONENTS = {
   ),
 };
 
-export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, onSchedule }: Props) {
+export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, onSchedule, userName }: Props) {
   const [messages,      setMessages]      = useState<Message[]>([]);
   const [input,         setInput]         = useState("");
   const [streaming,     setStreaming]      = useState<string | null>(null);
@@ -239,7 +240,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
             <div className="space-y-4">
               <div className="rounded-[18px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.06)_0%,rgba(191,90,242,0.05)_100%)] p-4">
                 <p className="text-[13px] leading-relaxed text-slate-600">
-                  Good day. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail &amp; Drive, draft emails, and more.
+                  Good day{userName ? `, ${userName}` : ""}. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail &amp; Drive, draft emails, and more.
                 </p>
               </div>
               <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Try asking</p>
