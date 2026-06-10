@@ -35,7 +35,7 @@ type ApiKey = {
   scopes: string[]; rate_limit: number; is_active: boolean;
   last_used_at: string | null; created_at: string; requests_count: number;
 };
-type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null; capi_last_sent_at?: string | null };
+type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null; capi_last_sent_at?: string | null; capi_last_sent_count?: number | null };
 
 type CapiPreview = {
   pending_count: number;
@@ -201,16 +201,20 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
   const [confirmText, setConfirmText] = useState("");
   const [sending, setSending] = useState<string | null>(null);
   const [lastSentMap, setLastSentMap] = useState<Record<string, string>>({});
+  const [sentCountMap, setSentCountMap] = useState<Record<string, number>>({});
 
   useEffect(() => {
     const pMap: Record<string, string> = {};
     const lMap: Record<string, string> = {};
+    const cMap: Record<string, number> = {};
     tenants.forEach(t => {
       if (t.pixel_id) pMap[t.id] = t.pixel_id;
       if (t.capi_last_sent_at) lMap[t.id] = t.capi_last_sent_at;
+      if (t.capi_last_sent_count != null) cMap[t.id] = t.capi_last_sent_count;
     });
     setPixelMap(pMap);
     setLastSentMap(lMap);
+    setSentCountMap(cMap);
   }, [tenants]);
 
   async function savePixel(tenantId: string) {
@@ -251,7 +255,10 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
     const j = await r.json().catch(() => ({}));
     setSending(null);
     setResults(prev => ({ ...prev, [tenantId]: r.ok ? `✓ ${j.sent ?? 0} events sent to Meta` : `Error: ${errMsg(j)}` }));
-    if (r.ok) setLastSentMap(prev => ({ ...prev, [tenantId]: new Date().toISOString() }));
+    if (r.ok) {
+      setLastSentMap(prev => ({ ...prev, [tenantId]: new Date().toISOString() }));
+      setSentCountMap(prev => ({ ...prev, [tenantId]: j.sent ?? 0 }));
+    }
     setExpandedId(null);
     setPreviewData(d => { const n = { ...d }; delete n[tenantId]; return n; });
   }
@@ -302,6 +309,9 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                       <span className="text-[13px] font-semibold text-slate-800">{t.name}</span>
                       <p className="text-[11px] text-slate-500 mt-0.5">
                         Last sent: {lastSentMap[t.id] ? new Date(lastSentMap[t.id]).toLocaleString("en-US", { month: "short", day: "numeric", year: "numeric", hour: "numeric", minute: "2-digit" }) : "Never"}
+                        {lastSentMap[t.id] && sentCountMap[t.id] != null && (
+                          <span className="font-semibold text-[#1c8a3c]"> · {sentCountMap[t.id]} purchase event{sentCountMap[t.id] === 1 ? "" : "s"}</span>
+                        )}
                       </p>
                     </div>
                   </div>
@@ -540,7 +550,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
     const capiJson = capiTenantsRes.ok ? await capiTenantsRes.json() : { clients: [], pms_tenant_ids: [] };
     setKeys(keysJson.keys ?? []);
     // Build map keyed by tenant_id (the field the capi-pixels endpoint returns)
-    type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null; capi_last_sent_at: string | null };
+    type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null; capi_last_sent_at: string | null; capi_last_sent_count: number | null };
     const capiMap = Object.fromEntries((capiJson.clients ?? []).map((c: CapiClient) => [c.tenant_id, c]));
     const pmsIds = new Set<string>(capiJson.pms_tenant_ids ?? []);
     const allTenants: Tenant[] = (tenantsJson.clients ?? []).map((c: Tenant) => ({
@@ -548,6 +558,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
       pixel_id: capiMap[c.id]?.pixel_id ?? null,
       ad_account_id: capiMap[c.id]?.ad_account_id ?? null,
       capi_last_sent_at: capiMap[c.id]?.capi_last_sent_at ?? null,
+      capi_last_sent_count: capiMap[c.id]?.capi_last_sent_count ?? null,
     }));
     setTenants(allTenants);
     setCapiTenants(allTenants.filter(t => pmsIds.has(t.id)));

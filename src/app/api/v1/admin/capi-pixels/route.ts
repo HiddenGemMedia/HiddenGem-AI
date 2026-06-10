@@ -12,5 +12,24 @@ export async function GET(req: NextRequest) {
     db.from("pms_connections").select("tenant_id").eq("is_active", true),
   ]);
   const pms_tenant_ids = (pmsResult.data ?? []).map(p => p.tenant_id);
-  return NextResponse.json({ clients: assignmentsResult.data ?? [], pms_tenant_ids });
+
+  // How many Purchase events the last send transmitted: sent bookings are
+  // stamped with the SAME timestamp the assignment's capi_last_sent_at gets
+  // (stale/no-signal clears use a different one), so an exact-match count
+  // recovers the per-run figure - including for past runs.
+  const assignments = assignmentsResult.data ?? [];
+  const counts = await Promise.all(
+    assignments.map(async (a) => {
+      if (!a.capi_last_sent_at) return null;
+      const { count } = await db
+        .from("pms_bookings")
+        .select("id", { count: "exact", head: true })
+        .eq("tenant_id", a.tenant_id)
+        .eq("capi_sent_at", a.capi_last_sent_at);
+      return count ?? 0;
+    })
+  );
+  const clients = assignments.map((a, i) => ({ ...a, capi_last_sent_count: counts[i] }));
+
+  return NextResponse.json({ clients, pms_tenant_ids });
 }
