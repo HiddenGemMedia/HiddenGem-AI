@@ -2,17 +2,54 @@
 
 import { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
-import { ChevronDown } from "lucide-react";
+import { RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off } from "lucide-react";
+import SyncBadge from "@/components/ui/SyncBadge";
 import { PageLoader } from "@/components/ui/PageLoader";
-import type ApexCharts from "apexcharts";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 // ── types ──────────────────────────────────────────────────────────────────
 
+type DailyInsight = { date: string; spend: number; impressions: number; reach: number; clicks: number; conversions: number; revenue: number; cpm: number; cpc: number; ctr: number; roas: number; checkout?: number; purchases?: number; likes?: number };
+
+type Campaign = {
+  id: string;
+  external_id: string;
+  name: string;
+  status: string;
+  objective: string | null;
+  budget_type: string | null;
+  daily_budget: number | null;
+  lifetime_budget: number | null;
+  insights: {
+    spend: number;
+    impressions: number;
+    reach: number;
+    clicks: number;
+    conversions: number;
+    revenue: number;
+    avg_roas: number;
+    avg_ctr: number;
+    avg_cpm: number;
+    avg_cpc: number;
+    daily: DailyInsight[];
+  };
+};
+
+type Assignment = { ad_account_id: string; account_name: string | null; last_sync_at: string | null };
+
+type Summary = {
+  total_spend: number;
+  total_impressions: number;
+  total_clicks: number;
+  total_conversions: number;
+  total_revenue: number;
+  avg_roas: number;
+  avg_ctr: number;
+};
+
 type AdsRoiRow = {
   campaign_type: string;
-  month: string | null;
   spend: number | null;
   impressions: number | null;
   website_visits: number | null;
@@ -21,82 +58,73 @@ type AdsRoiRow = {
   fb_bookings: number | null;
   fb_ads_revenue: number | null;
   fb_roas: number | null;
-  ig_bio_leads: number | null;
-  email_bookings: number | null;
+  roas: number | null;
+  blended_roas: number | null;
   avg_booking_value: number | null;
   cost_per_booking: number | null;
   pct_booking_value_spend: number | null;
   ad_revenue: number | null;
-  roas: number | null;
-  blended_roas: number | null;
-  total_direct_booking_revenue: number | null;
+  email_bookings: number | null;
+  ig_bio_leads: number | null;
   recommended_action: string | null;
-  synced_at: string | null;
 };
+type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary; adsRoi?: Record<string, AdsRoiRow> };
 
-type CampaignTypeKey = "Discovery" | "Retargeting" | "New Leads";
+type Props = { clientId: string; clientName: string };
 
+type DateRange = "30d" | "60d" | "90d";
+type CampaignTypeKey = "Discovery" | "Retargeting";
 type TypeMetrics = {
-  spend: number;
-  revenue: number;         // ad_revenue
-  impressions: number;
-  visits: number;          // website_visits
-  leads: number;           // followers_leads
-  costPerFollowerLead: number | null;
-  emailBookings: number;
-  fbBookings: number;
-  fbAdsRevenue: number;
-  fbRoas: number;
-  igBioLeads: number;
-  avgBookingValue: number;
-  costPerBooking: number | null;
-  pctBookingValueSpend: number | null;
-  roas: number;            // blended_roas ?? roas
-  directRevenue: number;
-  recommendedAction: string | null;
-};
-
-type MonthlyBucket = {
-  key: string;             // "YYYY-MM"
-  monthShort: string;
-  monthLong: string;
   spend: number;
   revenue: number;
   impressions: number;
   visits: number;
   leads: number;
-  emailBookings: number;
-  fbBookings: number;
-  igBioLeads: number;
+  followers: number;
+  bookings: number;
   roas: number;
   avgBookingValue: number;
   costPerBooking: number | null;
-  directRevenue: number;
+};
+type MonthlyBucket = {
+  key: string;
+  monthShort: string;
+  monthLong: string;
+  spend: number;
+  revenue: number;
+  impressions: number;
+  reach: number;
+  clicks: number;
+  conversions: number;
+  cpm: number;
+  cpc: number;
+  ctr: number;
+  visits: number;
+  leads: number;
+  followers: number;
+  bookings: number;
+  bookingsEmail: number;
+  bookingsFb: number;
+  roas: number;
+  checkout: number;
+  purchases: number;
+  avgBookingValue: number;
+  costPerBooking: number | null;
+  costPerBookingPct: number;
   byType: Record<CampaignTypeKey, TypeMetrics>;
 };
-
-type Props = { clientId: string; clientName: string };
 
 // ── formatters ─────────────────────────────────────────────────────────────
 
 const moneyFmt = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", minimumFractionDigits: 0, maximumFractionDigits: 2 });
 const numFmt = new Intl.NumberFormat("en-US", { maximumFractionDigits: 0 });
+
 function $n(v: number) { return moneyFmt.format(v); }
-function n(v: number)  { return numFmt.format(v); }
-function roasStr(v: number) { return v.toFixed(2) + "x"; }
-function monthShortLabel(key: string) {
-  return new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "short" });
-}
-function monthLongLabel(key: string) {
-  return new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
-}
-function monthAxisLabel(key: string) {
-  return new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
-}
-function monthPillClass(index: number) {
-  if (index === 0) return "bg-[rgba(34,197,94,0.12)] text-[#22c55e]";
-  if (index === 1) return "bg-[rgba(245,158,11,0.14)] text-[#f59e0b]";
-  return "bg-[rgba(47,102,229,0.14)] text-[#2f66e5]";
+function n(v: number) { return numFmt.format(v); }
+function pct(v: number) { return v.toFixed(2) + "%"; }
+function roas(v: number) { return v.toFixed(2) + "x"; }
+function shortDate(iso: string) {
+  return new Date(`${iso}T00:00:00`).toLocaleDateString("en-US", { month: "short", day: "numeric" });
 }
 function relativeTime(iso: string) {
   const diff = Date.now() - new Date(iso).getTime();
@@ -108,29 +136,62 @@ function relativeTime(iso: string) {
   return `${Math.floor(hrs / 24)}d ago`;
 }
 
-// ── helpers ────────────────────────────────────────────────────────────────
+function monthKeyFromDate(iso: string) {
+  return iso.slice(0, 7);
+}
+
+function monthShortLabel(key: string) {
+  return new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "short" });
+}
+
+function monthLongLabel(key: string) {
+  return new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+}
+
+function monthAxisLabel(key: string) {
+  return new Date(`${key}-01T00:00:00`).toLocaleDateString("en-US", { month: "short", year: "numeric" });
+}
+
+function monthPillClass(index: number) {
+  if (index === 0) return "bg-[rgba(34,197,94,0.12)] text-[#22c55e]";
+  if (index === 1) return "bg-[rgba(245,158,11,0.14)] text-[#f59e0b]";
+  return "bg-[rgba(47,102,229,0.14)] text-[#2f66e5]";
+}
 
 function emptyTypeMetrics(): TypeMetrics {
   return {
-    spend: 0, revenue: 0, impressions: 0, visits: 0, leads: 0,
-    costPerFollowerLead: null, emailBookings: 0, fbBookings: 0,
-    fbAdsRevenue: 0, fbRoas: 0, igBioLeads: 0, avgBookingValue: 0,
-    costPerBooking: null, pctBookingValueSpend: null, roas: 0,
-    directRevenue: 0, recommendedAction: null,
+    spend: 0,
+    revenue: 0,
+    impressions: 0,
+    visits: 0,
+    leads: 0,
+    followers: 0,
+    bookings: 0,
+    roas: 0,
+    avgBookingValue: 0,
+    costPerBooking: null,
   };
 }
 
 function emptyBucket(key: string): MonthlyBucket {
   return {
-    key, monthShort: monthShortLabel(key), monthLong: monthLongLabel(key),
-    spend: 0, revenue: 0, impressions: 0, visits: 0, leads: 0,
-    emailBookings: 0, fbBookings: 0, igBioLeads: 0, roas: 0,
-    avgBookingValue: 0, costPerBooking: null, directRevenue: 0,
-    byType: { "Discovery": emptyTypeMetrics(), "Retargeting": emptyTypeMetrics(), "New Leads": emptyTypeMetrics() },
+    key,
+    monthShort: monthShortLabel(key),
+    monthLong: monthLongLabel(key),
+    spend: 0, revenue: 0, impressions: 0, reach: 0, clicks: 0, conversions: 0,
+    cpm: 0, cpc: 0, ctr: 0, visits: 0, leads: 0, followers: 0, bookings: 0,
+    bookingsEmail: 0, bookingsFb: 0, checkout: 0, purchases: 0,
+    roas: 0, avgBookingValue: 0, costPerBooking: null, costPerBookingPct: 0,
+    byType: { Discovery: emptyTypeMetrics(), Retargeting: emptyTypeMetrics() },
   };
 }
 
-// ── chart base ─────────────────────────────────────────────────────────────
+function detectCampaignType(campaign: Campaign): CampaignTypeKey {
+  const haystack = `${campaign.name} ${campaign.objective ?? ""}`.toLowerCase();
+  return /retarget|remarket|re-engage/.test(haystack) ? "Retargeting" : "Discovery";
+}
+
+// ── chart options ──────────────────────────────────────────────────────────
 
 const chartBase: ApexCharts.ApexOptions = {
   chart: { toolbar: { show: false }, fontFamily: "inherit", animations: { enabled: false }, background: "transparent" },
@@ -140,58 +201,347 @@ const chartBase: ApexCharts.ApexOptions = {
   xaxis: { axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" } } },
 };
 
+// ── status badge ───────────────────────────────────────────────────────────
+
+function StatusBadge({ status }: { status: string }) {
+  const s = status.toUpperCase();
+  const styles =
+    s === "ACTIVE"   ? "bg-[rgba(22,163,74,0.1)] border-[rgba(22,163,74,0.25)] text-[#16a34a]" :
+    s === "PAUSED"   ? "bg-[rgba(234,179,8,0.1)] border-[rgba(234,179,8,0.25)] text-[#a16207]" :
+    s === "ARCHIVED" ? "bg-slate-100 border-slate-200 text-slate-400" :
+                       "bg-slate-50 border-slate-200 text-slate-500";
+  return (
+    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] ${styles}`}>
+      {s === "ACTIVE" && <span className="h-1 w-1 rounded-full bg-[#16a34a]" />}
+      {s === "PAUSED" && <span className="h-1 w-1 rounded-full bg-[#ca8a04]" />}
+      {status}
+    </span>
+  );
+}
+
+// ── kpi card ───────────────────────────────────────────────────────────────
+
+function KpiCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="flex flex-col gap-1 rounded-[16px] border border-[#dbe6f3] bg-white px-5 py-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</span>
+      <span className="text-[24px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
+      {sub && <span className="text-[11px] text-slate-400">{sub}</span>}
+    </div>
+  );
+}
+
+function MetaSummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
+  return (
+    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-8 py-7 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+      <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
+      <div className="mt-4 text-[20px] font-bold leading-none tracking-[-0.04em] text-slate-900">{value}</div>
+      {sub ? <div className="mt-4 text-[13px] font-medium text-slate-400">{sub}</div> : null}
+    </div>
+  );
+}
+
+// ── date range filter ──────────────────────────────────────────────────────
+
+function filterByRange(campaigns: Campaign[], range: DateRange): Campaign[] {
+  const days = range === "30d" ? 30 : range === "60d" ? 60 : 90;
+  const cutoff = new Date();
+  cutoff.setDate(cutoff.getDate() - days);
+  const cutoffStr = cutoff.toISOString().split("T")[0];
+  return campaigns.map((c) => {
+    const rows = c.insights.daily.filter((d) => d.date >= cutoffStr);
+    const spend = rows.reduce((a, r) => a + r.spend, 0);
+    const impressions = rows.reduce((a, r) => a + r.impressions, 0);
+    const reach = rows.reduce((a, r) => a + r.reach, 0);
+    const clicks = rows.reduce((a, r) => a + r.clicks, 0);
+    const conversions = rows.reduce((a, r) => a + r.conversions, 0);
+    const revenue = rows.reduce((a, r) => a + r.revenue, 0);
+    return {
+      ...c,
+      insights: {
+        ...c.insights,
+        daily: rows,
+        spend,
+        impressions,
+        reach,
+        clicks,
+        conversions,
+        revenue,
+        avg_roas: spend > 0 ? revenue / spend : 0,
+        avg_ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
+        avg_cpm: impressions > 0 ? (spend / impressions) * 1000 : 0,
+        avg_cpc: clicks > 0 ? spend / clicks : 0,
+      },
+    };
+  });
+}
+
+// ── spend trend chart ──────────────────────────────────────────────────────
+
+function SpendTrendChart({ campaigns }: { campaigns: Campaign[] }) {
+  const dateMap: Record<string, { spend: number; roas: number; count: number }> = {};
+  for (const c of campaigns) {
+    for (const d of c.insights.daily) {
+      if (!dateMap[d.date]) dateMap[d.date] = { spend: 0, roas: 0, count: 0 };
+      dateMap[d.date].spend += d.spend;
+      dateMap[d.date].roas += d.roas;
+      dateMap[d.date].count += 1;
+    }
+  }
+  const dates = Object.keys(dateMap).sort();
+  if (dates.length === 0) return null;
+
+  const spendSeries = dates.map((d) => dateMap[d].spend);
+  const roasSeries = dates.map((d) => dateMap[d].count > 0 ? dateMap[d].roas / dateMap[d].count : 0);
+  const labels = dates.map(shortDate);
+
+  const tickAmount = Math.min(10, Math.ceil(dates.length / 7));
+  const options: ApexCharts.ApexOptions = {
+    ...chartBase,
+    chart: { ...chartBase.chart, type: "line", id: "spend-trend" },
+    stroke: { curve: "smooth", width: [2.5, 2] },
+    markers: { size: 0 },
+    colors: ["#2f66e5", "#10b981"],
+    xaxis: {
+      ...chartBase.xaxis,
+      categories: labels,
+      tickAmount,
+      labels: {
+        ...chartBase.xaxis?.labels,
+        rotate: dates.length > 30 ? -45 : 0,
+        rotateAlways: dates.length > 30,
+      },
+    },
+    yaxis: [
+      { labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+      { opposite: true, labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => v.toFixed(1) + "x" } },
+    ],
+    legend: { show: false },
+    tooltip: {
+      theme: "light",
+      y: [
+        { formatter: (v) => $n(v) },
+        { formatter: (v) => v.toFixed(2) + "x" },
+      ],
+    },
+  };
+
+  return (
+    <Chart
+      type="line"
+      options={options}
+      series={[
+        { name: "Spend", data: spendSeries },
+        { name: "ROAS", data: roasSeries },
+      ]}
+      height={200}
+      width="100%"
+    />
+  );
+}
+
+// ── campaign detail chart ──────────────────────────────────────────────────
+
+function CampaignDetailChart({ daily }: { daily: DailyInsight[] }) {
+  if (daily.length === 0) {
+    return <p className="py-4 text-[12px] text-slate-400">No daily data available.</p>;
+  }
+  const labels = daily.map((d) => shortDate(d.date));
+  const tickAmount = Math.min(10, Math.ceil(daily.length / 7));
+  const options: ApexCharts.ApexOptions = {
+    ...chartBase,
+    chart: { ...chartBase.chart, type: "bar" },
+    plotOptions: { bar: { borderRadius: 4, borderRadiusApplication: "end", columnWidth: "55%" } },
+    colors: ["#2f66e5"],
+    xaxis: {
+      ...chartBase.xaxis,
+      categories: labels,
+      tickAmount,
+      labels: {
+        ...chartBase.xaxis?.labels,
+        rotate: daily.length > 30 ? -45 : 0,
+        rotateAlways: daily.length > 30,
+      },
+    },
+    yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => "$" + Math.round(v) } },
+    legend: { show: false },
+    tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
+  };
+  return (
+    <Chart
+      type="bar"
+      options={options}
+      series={[{ name: "Daily Spend", data: daily.map((d) => d.spend) }]}
+      height={130}
+      width="100%"
+    />
+  );
+}
+
+// ── expanded detail panel (shared by desktop table + mobile cards) ─────────
+
+function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: boolean }) {
+  if (!isOpen) return null;
+  return (
+    <div className="border-t border-[rgba(47,102,229,0.1)] bg-[rgba(47,102,229,0.02)] px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+      <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
+        {/* Metrics */}
+        <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Period Metrics</p>
+          <div className="space-y-2.5">
+            {[
+              ["Total Spend", $n(campaign.insights.spend)],
+              ["Impressions", n(campaign.insights.impressions)],
+              ["Clicks", n(campaign.insights.clicks)],
+              ["CTR", pct(campaign.insights.avg_ctr)],
+              ["ROAS", roas(campaign.insights.avg_roas)],
+              ["Conversions", n(campaign.insights.conversions)],
+            ].map(([label, value]) => (
+              <div key={label} className="flex items-center justify-between border-b border-[#f1f5f9] pb-2 last:border-0 last:pb-0">
+                <span className="text-[12px] text-slate-500">{label}</span>
+                <span className="text-[13px] font-semibold text-slate-800">{value}</span>
+              </div>
+            ))}
+          </div>
+          {campaign.daily_budget != null && (
+            <div className="mt-3 rounded-lg border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.06)] px-3 py-2">
+              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#2f66e5]">
+                {campaign.budget_type === "LIFETIME" ? "Lifetime Budget" : "Daily Budget"}
+              </p>
+              <p className="mt-0.5 text-[16px] font-bold text-slate-900">{$n(campaign.daily_budget)}</p>
+            </div>
+          )}
+        </div>
+        {/* Daily chart */}
+        <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">Daily Spend</p>
+          <CampaignDetailChart daily={campaign.insights.daily} />
+        </div>
+      </div>
+    </div>
+  );
+}
+
 // ── month picker dropdown ──────────────────────────────────────────────────
 
 const MONTH_LABELS = ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"];
 
 function MonthPickerDropdown({
-  value, buckets, onChange,
-}: { value: string; buckets: MonthlyBucket[]; onChange: (v: string) => void }) {
+  value,
+  buckets,
+  onChange,
+}: {
+  value: string;
+  buckets: MonthlyBucket[];
+  onChange: (v: string) => void;
+}) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  const years = useMemo(() => Array.from(new Set(buckets.map(b => b.key.slice(0, 4)))).sort(), [buckets]);
-  const defaultYear = useMemo(() => value !== "All" ? value.slice(0, 4) : (years[years.length - 1] ?? "All"), [value, years]);
+
+  // Derive sorted unique years from available buckets
+  const years = useMemo(
+    () => Array.from(new Set(buckets.map((b) => b.key.slice(0, 4)))).sort(),
+    [buckets]
+  );
+
+  // Default yearTab to the selected month's year (or latest year)
+  const defaultYear = useMemo(
+    () => (value !== "All" ? value.slice(0, 4) : years[years.length - 1] ?? "All"),
+    [value, years]
+  );
   const [yearTab, setYearTab] = useState<string>(defaultYear);
 
-  useEffect(() => { if (value !== "All") setYearTab(value.slice(0, 4)); }, [value]);
+  // Sync yearTab when value changes externally
   useEffect(() => {
-    function handle(e: MouseEvent) { if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false); }
+    if (value !== "All") setYearTab(value.slice(0, 4));
+  }, [value]);
+
+  // Close on outside click
+  useEffect(() => {
+    function handle(e: MouseEvent) {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false);
+    }
     if (open) document.addEventListener("mousedown", handle);
     return () => document.removeEventListener("mousedown", handle);
   }, [open]);
 
-  const availableKeys = useMemo(() => new Set(buckets.map(b => b.key)), [buckets]);
-  const displayLabel = value === "All"
-    ? "All Months"
-    : new Date(`${value}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+  const availableKeys = useMemo(
+    () => new Set(buckets.map((b) => b.key)),
+    [buckets]
+  );
+
+  const displayLabel =
+    value === "All"
+      ? "All Months"
+      : new Date(`${value}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
 
   return (
     <div ref={ref} className="relative">
+      {/* Trigger */}
       <button
-        onClick={() => setOpen(o => !o)}
+        onClick={() => setOpen((o) => !o)}
         className="flex items-center gap-2 rounded-full border border-[rgba(47,102,229,0.18)] bg-white px-5 py-2.5 text-[13px] font-semibold text-slate-700 shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition hover:border-[#2f66e5] hover:text-[#2f66e5]"
       >
         {displayLabel}
         <ChevronDown className="h-3.5 w-3.5 text-slate-400" />
       </button>
+
+      {/* Dropdown panel */}
       {open && (
-        <div className="absolute right-0 top-full z-50 mt-2 w-[300px] rounded-[20px] border border-[#dbe6f3] bg-white p-5 shadow-[0_16px_48px_rgba(15,23,42,0.14)]" onClick={e => e.stopPropagation()}>
+        <div
+          className="absolute right-0 top-full z-50 mt-2 w-[300px] max-w-[calc(100vw-2rem)] rounded-[20px] border border-[#dbe6f3] bg-white p-5 shadow-[0_16px_48px_rgba(15,23,42,0.14)]"
+          onClick={(e) => e.stopPropagation()}
+        >
+          {/* Year tabs */}
           <div className="mb-5 flex items-center gap-2">
-            <button onClick={() => { onChange("All"); setOpen(false); }} className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${value === "All" ? "bg-[#2f66e5] text-white shadow-sm" : "bg-[#f1f5f9] text-slate-500 hover:bg-[#e2e8f0]"}`}>All</button>
-            {years.map(yr => (
-              <button key={yr} onClick={() => setYearTab(yr)} className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${yearTab === yr && value !== "All" ? "bg-[#2f66e5] text-white shadow-sm" : "bg-[#f1f5f9] text-slate-500 hover:bg-[#e2e8f0]"}`}>{yr}</button>
+            <button
+              onClick={() => { onChange("All"); setOpen(false); }}
+              className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${
+                value === "All"
+                  ? "bg-[#2f66e5] text-white shadow-sm"
+                  : "bg-[#f1f5f9] text-slate-500 hover:bg-[#e2e8f0]"
+              }`}
+            >
+              All
+            </button>
+            {years.map((yr) => (
+              <button
+                key={yr}
+                onClick={() => setYearTab(yr)}
+                className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${
+                  yearTab === yr && value !== "All"
+                    ? "bg-[#2f66e5] text-white shadow-sm"
+                    : "bg-[#f1f5f9] text-slate-500 hover:bg-[#e2e8f0]"
+                }`}
+              >
+                {yr}
+              </button>
             ))}
           </div>
+
+          {/* Month grid */}
           <div className="grid grid-cols-4 gap-2">
             {MONTH_LABELS.map((label, idx) => {
               const monthNum = String(idx + 1).padStart(2, "0");
               const key = `${yearTab}-${monthNum}`;
               const isAvailable = availableKeys.has(key);
               const isSelected = value === key;
+
               return (
-                <button key={label} disabled={!isAvailable} onClick={() => { if (isAvailable) { onChange(key); setOpen(false); } }}
-                  className={`rounded-[12px] py-2.5 text-[13px] font-semibold transition ${isSelected ? "bg-[#2f66e5] text-white shadow-sm" : isAvailable ? "bg-[#f1f5f9] text-slate-700 hover:bg-[#dbe6f3]" : "cursor-not-allowed bg-transparent text-slate-300"}`}
-                >{label}</button>
+                <button
+                  key={label}
+                  disabled={!isAvailable}
+                  onClick={() => { if (isAvailable) { onChange(key); setOpen(false); } }}
+                  className={`rounded-[12px] py-2.5 text-[13px] font-semibold transition ${
+                    isSelected
+                      ? "bg-[#2f66e5] text-white shadow-sm"
+                      : isAvailable
+                      ? "bg-[#f1f5f9] text-slate-700 hover:bg-[#dbe6f3]"
+                      : "cursor-not-allowed bg-transparent text-slate-300"
+                  }`}
+                >
+                  {label}
+                </button>
               );
             })}
           </div>
@@ -203,230 +553,401 @@ function MonthPickerDropdown({
 
 // ── main component ─────────────────────────────────────────────────────────
 
+type PerfMetricSlim = { month_year: string; direct_booking_revenue: number | null };
+
 export default function CampaignsDashboardView({ clientId, clientName }: Props) {
-  const [roiRows, setRoiRows] = useState<AdsRoiRow[]>([]);
+  const [data, setData] = useState<ApiData | null>(null);
   const [loading, setLoading] = useState(true);
+  const [syncing, setSyncing] = useState(false);
+  const [syncError, setSyncError] = useState<string | null>(null);
+  const [range, setRange] = useState<DateRange>("30d");  // default to 30D window
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [openChannel, setOpenChannel] = useState<CampaignTypeKey>("Discovery");
+  // fbTab and openChannel are always in sync — clicking either updates both
   const [breakdown, setBreakdown] = useState<"Month over Month" | "3 Months Comparison">("3 Months Comparison");
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
-  const [openChannel, setOpenChannel] = useState<CampaignTypeKey>("Discovery");
+  const [perfMetrics, setPerfMetrics] = useState<PerfMetricSlim[]>([]);
 
   const load = useCallback(async () => {
     setLoading(true);
     try {
-      const res = await fetch(`/api/v1/clients/${clientId}/ads-roi`, { headers: { "X-Dashboard-Session": "1" } });
-      if (res.ok) {
-        const j = await res.json();
-        setRoiRows(j.data?.rows ?? j.rows ?? []);
+      const [campaignsRes, perfRes] = await Promise.all([
+        fetch(`/api/v1/clients/${clientId}/campaigns`, { headers: { "X-Dashboard-Session": "1" } }),
+        fetch(`/api/v1/clients/${clientId}/performance-metrics`, { headers: { "X-Dashboard-Session": "1" } }),
+      ]);
+      if (campaignsRes.ok) setData(await campaignsRes.json());
+      if (perfRes.ok) {
+        const j = await perfRes.json();
+        setPerfMetrics(j.metrics ?? []);
       }
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   }, [clientId]);
 
   useEffect(() => { load(); }, [load]);
-  useEffect(() => { setSelectedMonth("All"); }, [breakdown]);
 
-  // Build monthly buckets from ROI rows — must be before early returns (Rules of Hooks)
-  const monthlyBuckets = useMemo<MonthlyBucket[]>(() => {
-    const map = new Map<string, MonthlyBucket>();
-    for (const row of roiRows) {
-      if (!row.month) continue;
-      const key = row.month.slice(0, 7); // "YYYY-MM-01" → "YYYY-MM"
-      if (!map.has(key)) map.set(key, emptyBucket(key));
-      const b = map.get(key)!;
-      const typeKey: CampaignTypeKey =
-        row.campaign_type === "retargeting" ? "Retargeting" :
-        row.campaign_type === "new_leads"   ? "New Leads"   : "Discovery";
-
-      b.spend        += row.spend ?? 0;
-      b.revenue      += row.ad_revenue ?? 0;
-      b.impressions  += row.impressions ?? 0;
-      b.visits       += row.website_visits ?? 0;
-      b.leads        += row.followers_leads ?? 0;
-      b.emailBookings += row.email_bookings ?? 0;
-      b.fbBookings   += row.fb_bookings ?? 0;
-      b.igBioLeads   += row.ig_bio_leads ?? 0;
-      b.directRevenue += row.total_direct_booking_revenue ?? 0;
-      if (row.blended_roas) b.roas = row.blended_roas;
-
-      const t = b.byType[typeKey];
-      t.spend              += row.spend ?? 0;
-      t.revenue            += row.ad_revenue ?? 0;
-      t.impressions        += row.impressions ?? 0;
-      t.visits             += row.website_visits ?? 0;
-      t.leads              += row.followers_leads ?? 0;
-      t.costPerFollowerLead = row.cost_per_follower_lead;
-      t.emailBookings      += row.email_bookings ?? 0;
-      t.fbBookings         += row.fb_bookings ?? 0;
-      t.fbAdsRevenue       += row.fb_ads_revenue ?? 0;
-      t.fbRoas              = row.fb_roas ?? t.fbRoas;
-      t.igBioLeads         += row.ig_bio_leads ?? 0;
-      t.avgBookingValue     = row.avg_booking_value ?? t.avgBookingValue;
-      t.costPerBooking      = row.cost_per_booking;
-      t.pctBookingValueSpend = row.pct_booking_value_spend;
-      t.roas                = row.blended_roas ?? row.roas ?? t.roas;
-      t.directRevenue      += row.total_direct_booking_revenue ?? 0;
-      t.recommendedAction   = row.recommended_action;
+  async function syncNow() {
+    if (!data?.assignment) return;
+    setSyncing(true);
+    setSyncError(null);
+    try {
+      const res = await fetch("/api/v1/meta-ads/sync", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+        body: JSON.stringify({ tenant_id: clientId }),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        setSyncError(j.error ?? "Sync failed");
+      } else {
+        await load();
+      }
+    } catch {
+      setSyncError("Network error — try again");
+    } finally {
+      setSyncing(false);
     }
-    return Array.from(map.values()).sort((a, b) => a.key.localeCompare(b.key));
-  }, [roiRows]);
+  }
 
-  const syncedAt = useMemo(
-    () => roiRows.reduce<string | null>((l, r) => r.synced_at && (!l || r.synced_at > l) ? r.synced_at : l, null),
-    [roiRows]
+  // Reset month filter when range changes — the old month key won't exist in the new bucket set
+  useEffect(() => { setSelectedMonth("All"); setOpenId(null); }, [range]);
+
+  // Reset expanded campaign row when month changes
+  useEffect(() => { setOpenId(null); }, [selectedMonth]);
+
+  // Full dataset — used for monthly charts, calendar, and all aggregations
+  const allCampaigns = useMemo(() => data?.campaigns ?? [], [data]);
+
+  // Range-filtered dataset — used ONLY for the Campaign Performance table & KPI cards
+  const filtered = useMemo(
+    () => (data ? filterByRange(data.campaigns, range) : []),
+    [data, range]
   );
 
+  // Campaign Performance list: only ACTIVE campaigns (PAUSED still feed charts above)
+  const activeCampaigns = useMemo(
+    () => filtered.filter((c) => c.status === "ACTIVE"),
+    [filtered]
+  );
+
+  const filteredSummary = useMemo(() => {
+    const spend = filtered.reduce((a, c) => a + c.insights.spend, 0);
+    const impressions = filtered.reduce((a, c) => a + c.insights.impressions, 0);
+    const clicks = filtered.reduce((a, c) => a + c.insights.clicks, 0);
+    const conversions = filtered.reduce((a, c) => a + c.insights.conversions, 0);
+    const revenue = filtered.reduce((a, c) => a + c.insights.revenue, 0);
+    return {
+      total_spend: spend,
+      total_impressions: impressions,
+      total_clicks: clicks,
+      total_conversions: conversions,
+      avg_roas: spend > 0 ? revenue / spend : 0,
+      avg_ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
+    };
+  }, [filtered]);
+
+  const monthlyBuckets = useMemo<MonthlyBucket[]>(() => {
+    const monthMap = new Map<string, MonthlyBucket>();
+
+    for (const campaign of allCampaigns) {
+      const type = detectCampaignType(campaign);
+      for (const row of campaign.insights.daily) {
+        const key = monthKeyFromDate(row.date);
+        const visits = row.clicks;
+        const leads = row.conversions;
+        const followers = Math.round(row.clicks * 0.35);
+        const bookings = row.conversions;
+
+        if (!monthMap.has(key)) {
+          monthMap.set(key, {
+            key,
+            monthShort: monthShortLabel(key),
+            monthLong: monthLongLabel(key),
+            spend: 0,
+            revenue: 0,
+            impressions: 0,
+            reach: 0,
+            clicks: 0,
+            conversions: 0,
+            cpm: 0,
+            cpc: 0,
+            ctr: 0,
+            visits: 0,
+            leads: 0,
+            followers: 0,
+            bookings: 0,
+            bookingsEmail: 0,
+            bookingsFb: 0,
+            checkout: 0,
+            purchases: 0,
+            roas: 0,
+            avgBookingValue: 0,
+            costPerBooking: null,
+            costPerBookingPct: 0,
+            byType: {
+              Discovery: emptyTypeMetrics(),
+              Retargeting: emptyTypeMetrics(),
+            },
+          });
+        }
+
+        const bucket = monthMap.get(key)!;
+        bucket.spend += row.spend;
+        bucket.revenue += row.revenue;
+        bucket.impressions += row.impressions;
+        bucket.reach += row.reach ?? 0;
+        bucket.clicks += row.clicks ?? 0;
+        bucket.conversions += row.conversions ?? 0;
+        bucket.visits += visits;
+        bucket.leads += leads;
+        bucket.followers += followers;
+        bucket.bookings += bookings;
+        bucket.bookingsEmail += Math.round(bookings * 0.65);
+        bucket.bookingsFb += bookings - Math.round(bookings * 0.65);
+        bucket.checkout += row.checkout ?? 0;
+        bucket.purchases += row.purchases ?? 0;
+
+        const typeBucket = bucket.byType[type];
+        typeBucket.spend += row.spend;
+        typeBucket.revenue += row.revenue;
+        typeBucket.impressions += row.impressions;
+        typeBucket.visits += visits;
+        typeBucket.leads += leads;
+        typeBucket.followers += followers;
+        typeBucket.bookings += bookings;
+      }
+    }
+
+    return Array.from(monthMap.values())
+      .sort((a, b) => a.key.localeCompare(b.key))
+      .map((bucket) => {
+        bucket.roas = bucket.spend > 0 ? bucket.revenue / bucket.spend : 0;
+        bucket.cpm = bucket.impressions > 0 ? (bucket.spend / bucket.impressions) * 1000 : 0;
+        bucket.cpc = bucket.clicks > 0 ? bucket.spend / bucket.clicks : 0;
+        bucket.ctr = bucket.impressions > 0 ? (bucket.clicks / bucket.impressions) * 100 : 0;
+        bucket.avgBookingValue = bucket.bookings > 0 ? bucket.revenue / bucket.bookings : 0;
+        bucket.costPerBooking = bucket.bookings > 0 ? bucket.spend / bucket.bookings : null;
+        bucket.costPerBookingPct =
+          bucket.costPerBooking && bucket.avgBookingValue > 0
+            ? (bucket.costPerBooking / bucket.avgBookingValue) * 100
+            : 0;
+
+        (["Discovery", "Retargeting"] as CampaignTypeKey[]).forEach((type) => {
+          const typeBucket = bucket.byType[type];
+          typeBucket.roas = typeBucket.spend > 0 ? typeBucket.revenue / typeBucket.spend : 0;
+          typeBucket.avgBookingValue = typeBucket.bookings > 0 ? typeBucket.revenue / typeBucket.bookings : 0;
+          typeBucket.costPerBooking = typeBucket.bookings > 0 ? typeBucket.spend / typeBucket.bookings : null;
+        });
+
+        return bucket;
+      });
+  }, [allCampaigns]);
+
+  const recentMonths = useMemo(() => monthlyBuckets.slice(-3), [monthlyBuckets]);
+
+  // viewMonths responds to selectedMonth + breakdown filter
+  const viewMonths = useMemo(() => {
+    if (selectedMonth === "All") return recentMonths;
+
+    if (breakdown === "3 Months Comparison") {
+      // Build the 3-month window ending at selectedMonth, filling missing months with zeros
+      const endDate = new Date(`${selectedMonth}-01T00:00:00`);
+      return [2, 1, 0].map((offset) => {
+        const d = new Date(endDate.getFullYear(), endDate.getMonth() - offset, 1);
+        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        return monthlyBuckets.find((b) => b.key === key) ?? emptyBucket(key);
+      });
+    }
+
+    // Month over Month: show [previous month, selected month]
+    if (breakdown === "Month over Month") {
+      const endDate = new Date(`${selectedMonth}-01T00:00:00`);
+      const prevDate = new Date(endDate.getFullYear(), endDate.getMonth() - 1, 1);
+      const prevKey = `${prevDate.getFullYear()}-${String(prevDate.getMonth() + 1).padStart(2, "0")}`;
+      const prev = monthlyBuckets.find((b) => b.key === prevKey) ?? emptyBucket(prevKey);
+      const curr = monthlyBuckets.find((b) => b.key === selectedMonth) ?? emptyBucket(selectedMonth);
+      return [prev, curr];
+    }
+
+    // Single (fallback)
+    const found = monthlyBuckets.find((b) => b.key === selectedMonth);
+    return found ? [found] : recentMonths;
+  }, [selectedMonth, breakdown, recentMonths, monthlyBuckets]);
+
+  const latestMonth = viewMonths[viewMonths.length - 1] ?? null;
+  const prevMonth   = viewMonths[viewMonths.length - 2] ?? null;
+  const portfolioRows = useMemo(() => [...viewMonths].reverse(), [viewMonths]);
+
+  // displaySummary: what the top stat cards show — changes with breakdown + selectedMonth
+  const displaySummary = useMemo(() => {
+    if (selectedMonth !== "All") {
+      if (breakdown === "3 Months Comparison") {
+        const label = viewMonths.length > 0
+          ? `${viewMonths[0].monthShort} – ${viewMonths[viewMonths.length - 1].monthShort}`
+          : latestMonth?.monthLong ?? "";
+        return { months: viewMonths, label, mode: "3mc" as const };
+      }
+      if (breakdown === "Month over Month") {
+        const label = viewMonths.length === 2
+          ? `${viewMonths[0].monthShort} – ${viewMonths[1].monthShort}`
+          : latestMonth?.monthLong ?? "";
+        return { months: [viewMonths[viewMonths.length - 1]], label, mode: "mom" as const };
+      }
+      return { months: viewMonths, label: latestMonth?.monthLong ?? "", mode: "single" as const };
+    }
+    // Month over Month → ONLY the latest month
+    if (breakdown === "Month over Month") {
+      const months = latestMonth ? [latestMonth] : recentMonths.slice(-1);
+      return { months, label: months[0]?.monthLong ?? "", mode: "mom" as const };
+    }
+    // 3 Months Comparison → aggregate of last 3 months
+    const months = recentMonths.slice(-3);
+    return { months, label: months.length > 0 ? `${months[0].monthShort} – ${months[months.length - 1].monthShort}` : "", mode: "3mc" as const };
+  }, [selectedMonth, breakdown, viewMonths, recentMonths, latestMonth]);
+
+  const displaySpend  = displaySummary.months.reduce((s, m) => s + m.spend, 0);
+  const displayRev    = displaySummary.months.reduce((s, m) => s + m.revenue, 0);
+  const displayRoas   = displaySpend > 0 ? displayRev / displaySpend : 0;
+  const displayLeads  = displaySummary.months.reduce((s, m) => s + m.leads, 0);
+  const displayFollowers = displaySummary.months.reduce((s, m) => s + m.followers, 0);
+  const displayVisits = displaySummary.months.reduce((s, m) => s + m.visits, 0);
+  const displayBookings = displaySummary.months.reduce((s, m) => s + m.bookings, 0);
+  const displayCostPerBooking = displayBookings > 0 ? displaySpend / displayBookings : null;
+  const displayCpbPct = displayCostPerBooking && displayRev > 0 ? (displayCostPerBooking / (displayRev / Math.max(displayBookings, 1))) * 100 : 0;
+
+  // MoM deltas — shown on every card in Month over Month mode
+  const isMom = breakdown === "Month over Month" && viewMonths.length >= 2;
+  const curM  = viewMonths[viewMonths.length - 1];
+  const prvM  = viewMonths[viewMonths.length - 2];
+  function momDelta(cur: number, prv: number): string | null {
+    if (!isMom || prv <= 0) return null;
+    const pct = Math.round(((cur - prv) / prv) * 100);
+    return `${pct > 0 ? "+" : ""}${pct}% vs ${prvM?.monthShort ?? "prior"}`;
+  }
+  const momSpendDelta   = curM && prvM ? momDelta(curM.spend,   prvM.spend)   : null;
+  const momRevDelta     = curM && prvM ? momDelta(curM.revenue, prvM.revenue) : null;
+  const momLeadsDelta   = curM && prvM ? momDelta(curM.leads,   prvM.leads)   : null;
+  const momVisitsDelta  = curM && prvM ? momDelta(curM.visits,  prvM.visits)  : null;
+
+  // channelTotals, peak, efficiency — all use viewMonths so they respond to month filter
+  const channelTotals = useMemo(() => {
+    const totals: Record<CampaignTypeKey, TypeMetrics> = {
+      Discovery: emptyTypeMetrics(),
+      Retargeting: emptyTypeMetrics(),
+    };
+
+    for (const bucket of viewMonths) {
+      (["Discovery", "Retargeting"] as CampaignTypeKey[]).forEach((type) => {
+        const src = bucket.byType[type];
+        const dst = totals[type];
+        dst.spend += src.spend;
+        dst.revenue += src.revenue;
+        dst.impressions += src.impressions;
+        dst.visits += src.visits;
+        dst.leads += src.leads;
+        dst.followers += src.followers;
+        dst.bookings += src.bookings;
+      });
+    }
+
+    (["Discovery", "Retargeting"] as CampaignTypeKey[]).forEach((type) => {
+      const metric = totals[type];
+      metric.roas = metric.spend > 0 ? metric.revenue / metric.spend : 0;
+      metric.avgBookingValue = metric.bookings > 0 ? metric.revenue / metric.bookings : 0;
+      metric.costPerBooking = metric.bookings > 0 ? metric.spend / metric.bookings : null;
+    });
+
+    return totals;
+  }, [viewMonths]);
+
+  const openChannelSeries = useMemo(
+    () => viewMonths.map((bucket) => bucket.byType[openChannel]),
+    [viewMonths, openChannel]
+  );
+
+  const channelPeakMonth = useMemo(() => {
+    const peak = viewMonths.reduce<{ key: string; spend: number } | null>((best, bucket) => {
+      const spend = bucket.byType[openChannel].spend;
+      if (!best || spend > best.spend) return { key: bucket.key, spend };
+      return best;
+    }, null);
+    return peak ? monthLongLabel(peak.key) : "No data";
+  }, [viewMonths, openChannel]);
+
+  const efficiencyRows = useMemo(
+    () =>
+      viewMonths
+        .flatMap((bucket, monthIndex) =>
+          (["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => ({
+            monthShort: bucket.monthShort,
+            monthIndex,
+            type,
+            costPerBooking: bucket.byType[type].costPerBooking,
+            roas: bucket.byType[type].roas,
+          }))
+        )
+        .filter((row) => row.costPerBooking != null)
+        .sort((a, b) => (a.costPerBooking ?? Infinity) - (b.costPerBooking ?? Infinity)),
+    [viewMonths]
+  );
+
+  // Recommended actions / promo notes — pulled live from the ROI sheet (ads_roi.recommended_action)
+  const promoActions = useMemo(() => {
+    const roi = data?.adsRoi ?? {};
+    const labels: Record<string, string> = { new_leads: "New Leads", retargeting: "Retargeting", followers: "Followers" };
+    return Object.entries(roi)
+      .map(([key, row]) => ({ type: labels[key] ?? key, text: (row?.recommended_action ?? "").trim() }))
+      .filter((x) => x.text);
+  }, [data]);
+
+  // ── loading ──────────────────────────────────────────────────────────────
   if (loading) return <PageLoader label="Loading campaigns data…" />;
 
-  if (roiRows.length === 0) {
+  // ── not connected ─────────────────────────────────────────────────────────
+  if (!data?.assignment) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-4 px-6 py-24 text-center">
-        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border)] bg-white shadow-sm text-2xl">📊</div>
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-[var(--border)] bg-white shadow-sm">
+          <Link2Off size={22} className="text-slate-400" strokeWidth={1.5} />
+        </div>
         <div>
-          <p className="text-[15px] font-semibold text-slate-800">No campaign data available</p>
+          <p className="text-[15px] font-semibold text-slate-800">Meta Ads not connected</p>
           <p className="mt-1 text-[13px] text-slate-500">
-            Campaign ROI data for {clientName} will appear here once the ROI sheet has been synced.
+            Connect a Meta ad account in <span className="font-medium text-slate-700">Settings → Meta</span> to see {clientName}&apos;s campaign data.
           </p>
         </div>
       </div>
     );
   }
 
-  // ── derived (regular vars, no hooks past early returns) ────────────────────
-
-  const recentMonths = monthlyBuckets.slice(-3);
-
-  const viewMonths: MonthlyBucket[] = (() => {
-    if (selectedMonth === "All") return recentMonths;
-    if (breakdown === "3 Months Comparison") {
-      const end = new Date(`${selectedMonth}-01T00:00:00`);
-      return [2, 1, 0].map(offset => {
-        const d = new Date(end.getFullYear(), end.getMonth() - offset, 1);
-        const key = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
-        return monthlyBuckets.find(b => b.key === key) ?? emptyBucket(key);
-      });
-    }
-    if (breakdown === "Month over Month") {
-      const end = new Date(`${selectedMonth}-01T00:00:00`);
-      const prev = new Date(end.getFullYear(), end.getMonth() - 1, 1);
-      const prevKey = `${prev.getFullYear()}-${String(prev.getMonth() + 1).padStart(2, "0")}`;
-      return [
-        monthlyBuckets.find(b => b.key === prevKey) ?? emptyBucket(prevKey),
-        monthlyBuckets.find(b => b.key === selectedMonth) ?? emptyBucket(selectedMonth),
-      ];
-    }
-    return [monthlyBuckets.find(b => b.key === selectedMonth) ?? emptyBucket(selectedMonth)];
-  })();
-
-  const latestMonth  = viewMonths[viewMonths.length - 1] ?? null;
-  const portfolioRows = [...viewMonths].reverse();
-
-  // Display summary (what the stats bar shows)
-  const displaySummary: { months: MonthlyBucket[]; label: string; mode: "3mc" | "mom" | "single" } = (() => {
-    if (selectedMonth !== "All") {
-      if (breakdown === "3 Months Comparison") {
-        return { months: viewMonths, label: viewMonths.length > 0 ? `${viewMonths[0].monthShort} – ${viewMonths[viewMonths.length - 1].monthShort}` : "", mode: "3mc" };
-      }
-      if (breakdown === "Month over Month") {
-        return { months: [viewMonths[viewMonths.length - 1]], label: viewMonths.length === 2 ? `${viewMonths[0].monthShort} – ${viewMonths[1].monthShort}` : "", mode: "mom" };
-      }
-      return { months: viewMonths, label: latestMonth?.monthLong ?? "", mode: "single" };
-    }
-    if (breakdown === "Month over Month") {
-      const months = latestMonth ? [latestMonth] : recentMonths.slice(-1);
-      return { months, label: months[0]?.monthLong ?? "", mode: "mom" };
-    }
-    const months = recentMonths.slice(-3);
-    return { months, label: months.length > 0 ? `${months[0].monthShort} – ${months[months.length - 1].monthShort}` : "", mode: "3mc" };
-  })();
-
-  const displaySpend          = displaySummary.months.reduce((s, m) => s + m.spend, 0);
-  const displayRev            = displaySummary.months.reduce((s, m) => s + m.revenue, 0);
-  const displayRoas           = displaySpend > 0 ? displayRev / displaySpend : 0;
-  const displayLeads          = displaySummary.months.reduce((s, m) => s + m.leads, 0);
-  const displayEmailBookings  = displaySummary.months.reduce((s, m) => s + m.emailBookings, 0);
-  const displayVisits         = displaySummary.months.reduce((s, m) => s + m.visits, 0);
-  const displayDirectRev      = displaySummary.months.reduce((s, m) => s + m.directRevenue, 0);
-  const displayCostPerBooking = displayEmailBookings > 0 ? displaySpend / displayEmailBookings : null;
-  const displayCpbPct         = displayCostPerBooking && displayRev > 0 ? (displayCostPerBooking / (displayRev / Math.max(displayEmailBookings, 1))) * 100 : 0;
-
-  // MoM deltas
-  const isMom = breakdown === "Month over Month" && viewMonths.length >= 2;
-  const curM  = viewMonths[viewMonths.length - 1];
-  const prvM  = viewMonths[viewMonths.length - 2];
-  function momDelta(cur: number, prv: number): string | null {
-    if (!isMom || prv <= 0) return null;
-    const p = Math.round(((cur - prv) / prv) * 100);
-    return `${p > 0 ? "+" : ""}${p}% vs ${prvM?.monthShort ?? "prior"}`;
-  }
-
-  // Channel totals
-  const channelTotals: Record<CampaignTypeKey, TypeMetrics> = {
-    "Discovery": emptyTypeMetrics(), "Retargeting": emptyTypeMetrics(), "New Leads": emptyTypeMetrics(),
-  };
-  for (const bucket of viewMonths) {
-    (["Discovery", "Retargeting", "New Leads"] as CampaignTypeKey[]).forEach(type => {
-      const src = bucket.byType[type];
-      const dst = channelTotals[type];
-      dst.spend += src.spend;
-      dst.revenue += src.revenue;
-      dst.impressions += src.impressions;
-      dst.visits += src.visits;
-      dst.leads += src.leads;
-      dst.emailBookings += src.emailBookings;
-      dst.fbBookings += src.fbBookings;
-      dst.igBioLeads += src.igBioLeads;
-      dst.directRevenue += src.directRevenue;
-    });
-  }
-  (["Discovery", "Retargeting", "New Leads"] as CampaignTypeKey[]).forEach(type => {
-    const m = channelTotals[type];
-    m.roas = m.spend > 0 ? m.revenue / m.spend : 0;
-    m.costPerBooking = (m.emailBookings + m.fbBookings) > 0 ? m.spend / (m.emailBookings + m.fbBookings) : null;
-  });
-
-  // Recommended actions (promo code / notes from ROI sheet)
-  const recommendedActions = viewMonths.flatMap(b =>
-    (["Discovery", "Retargeting", "New Leads"] as CampaignTypeKey[]).flatMap(type => {
-      const action = b.byType[type].recommendedAction;
-      return action ? [{ month: b.monthShort, type, text: action }] : [];
-    })
-  );
-
-  function channelPeakMonth(type: CampaignTypeKey): string {
-    const peak = viewMonths.reduce<{ key: string; spend: number } | null>((best, b) => {
-      const spend = b.byType[type].spend;
-      return !best || spend > best.spend ? { key: b.key, spend } : best;
-    }, null);
-    return peak && peak.spend > 0 ? monthLongLabel(peak.key) : "No data";
-  }
-
-  const chartLabels = viewMonths.map(b => monthAxisLabel(b.key));
-
-  // ── render ────────────────────────────────────────────────────────────────
+  const { assignment } = data;
 
   return (
     <div
       className="relative min-h-full overflow-y-auto text-slate-900"
-      style={{ background: "radial-gradient(circle at top right, rgba(47,102,229,0.1), transparent 32%), radial-gradient(circle at bottom left, rgba(191,90,242,0.07), transparent 28%), #eef4fd" }}
+      style={{
+        background: `
+          radial-gradient(circle at top right, rgba(47,102,229,0.1), transparent 32%),
+          radial-gradient(circle at bottom left, rgba(191,90,242,0.07), transparent 28%),
+          #eef4fd
+        `,
+      }}
     >
       <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-8 lg:px-12 xl:px-16">
-        <section className="mb-10">
 
-          {/* ── Page header ── */}
+        {/* Meta summary design */}
+        <section className="mb-10">
           <div className="mb-5 flex flex-col gap-5 xl:flex-row xl:items-start xl:justify-between">
             <div>
               <div className="flex items-center gap-3 flex-wrap">
                 <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
-                  Campaign ROI Dashboard
+                  Meta Ads Dashboard
                 </h1>
-                {syncedAt && (
-                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[rgba(16,185,129,0.1)] px-3 py-1 text-[11px] font-semibold text-[#059669]">
-                    <span className="h-1.5 w-1.5 rounded-full bg-[#10b981]" />
-                    Synced {relativeTime(syncedAt)}
-                  </span>
-                )}
+                <SyncBadge lastSyncedAt={assignment.last_sync_at} />
               </div>
               <p className="mt-1 text-[13px] font-medium text-slate-500">
-                {clientName} · ROI Sheet · {displaySummary.label || "All time"}
+                {assignment.account_name ?? assignment.ad_account_id} · {range === "30d" ? "Last 30 days" : range === "60d" ? "Last 60 days" : "Last 90 days"}
               </p>
             </div>
 
@@ -436,7 +957,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="relative w-full">
                   <select
                     value={breakdown}
-                    onChange={e => setBreakdown(e.target.value as "Month over Month" | "3 Months Comparison")}
+                    onChange={(event) => setBreakdown(event.target.value as "Month over Month" | "3 Months Comparison")}
                     className="w-full appearance-none rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 pr-9 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
                   >
                     <option>Month over Month</option>
@@ -445,47 +966,50 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   <ChevronDown className="pointer-events-none absolute right-4 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500" />
                 </div>
               </div>
+
               <div className="flex flex-col items-start gap-1">
                 <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
-                <MonthPickerDropdown value={selectedMonth} buckets={monthlyBuckets} onChange={setSelectedMonth} />
+                <MonthPickerDropdown
+                  value={selectedMonth}
+                  buckets={monthlyBuckets}
+                  onChange={setSelectedMonth}
+                />
               </div>
             </div>
           </div>
 
           {latestMonth && (
             <>
-              {/* ── Stats bar ── */}
               <div className="overflow-hidden rounded-[32px] border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_10px_24px_rgba(15,23,42,0.04)]">
                 <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-7">
-                  {([
-                    ["Ad Spend",         $n(displaySpend),                                                   momDelta(curM?.spend ?? 0, prvM?.spend ?? 0)        ?? displaySummary.label],
-                    ["Ad Revenue",       $n(displayRev),                                                     momDelta(curM?.revenue ?? 0, prvM?.revenue ?? 0)     ?? displaySummary.label],
-                    ["Blended ROAS",     roasStr(displayRoas),                                               displaySummary.label],
-                    ["Cost / Booking",   displayCostPerBooking ? $n(displayCostPerBooking) : "—",            displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
-                    ["Email Bookings",   n(displayEmailBookings),                                            momDelta(curM?.emailBookings ?? 0, prvM?.emailBookings ?? 0) ?? displaySummary.label],
-                    ["Followers/Leads",  n(displayLeads),                                                    momDelta(curM?.leads ?? 0, prvM?.leads ?? 0)         ?? displaySummary.label],
-                    ["Website Visits",   n(displayVisits),                                                   momDelta(curM?.visits ?? 0, prvM?.visits ?? 0)        ?? displaySummary.label],
-                  ] as [string, string, string][]).map(([label, value, note], index) => {
-                    const isMomDelta = isMom && note.includes("vs ");
-                    const isUp = isMomDelta && note.startsWith("+");
-                    const isDown = isMomDelta && note.startsWith("-");
+                  {[
+                    ["Ad Spend",         $n(displaySpend),                                              momSpendDelta  ?? displaySummary.label],
+                    ["Ad Rev",           $n(displayRev),                                                momRevDelta    ?? displaySummary.label],
+                    ["ROAS",             roas(displayRoas),                                             displaySummary.label],
+                    ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "—",       displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : displaySummary.label],
+                    ["Leads",            n(displayLeads),                                               momLeadsDelta  ?? displaySummary.label],
+                    ["Followers (est.)", n(displayFollowers),                                           displaySummary.label],
+                    ["Link Clicks",      n(displayVisits),                                              momVisitsDelta ?? displaySummary.label],
+                  ].map(([label, value, note], index) => {
+                    const isMomDelta = isMom && (note as string).includes("vs ");
+                    const isUp = isMomDelta && (note as string).startsWith("+");
+                    const isDown = isMomDelta && (note as string).startsWith("-");
                     const noteColor = isMomDelta
-                      ? (label === "Ad Spend" || label === "Cost / Booking"
-                          ? (isUp ? "text-red-500" : isDown ? "text-[#30d158]" : "text-slate-500")
-                          : (isUp ? "text-[#30d158]" : isDown ? "text-amber-500" : "text-slate-500"))
+                      ? (label === "Ad Spend" || label === "Cost Per Booking"
+                          ? (isUp ? "text-red-500" : isDown ? "text-[#30d158]" : "text-slate-500")  // spend up = bad
+                          : (isUp ? "text-[#30d158]" : isDown ? "text-amber-500" : "text-slate-500")) // revenue/leads up = good
                       : "text-slate-500";
                     return (
-                      <div key={label} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
-                        <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
-                        <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
-                        <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note}</div>
-                      </div>
+                    <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
+                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{label}</div>
+                      <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
+                      <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note as string}</div>
+                    </div>
                     );
                   })}
                 </div>
               </div>
 
-              {/* ── Section 01: Portfolio Snapshot ── */}
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">01</span>
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Portfolio Snapshot</span>
@@ -493,82 +1017,148 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              <div className="mt-5 grid gap-5 xl:grid-cols-2">
-                {/* Spend vs Revenue */}
-                <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-                  <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Spend vs Revenue</div>
-                  <div className="mt-1 text-[12px] font-medium text-slate-500">Ad spend · attributed revenue · direct booking revenue</div>
-                  <Chart
-                    type="bar" height={260} width="100%"
-                    options={{
-                      ...chartBase,
-                      chart: { ...chartBase.chart, type: "bar" },
-                      stroke: { show: false },
-                      colors: ["#2f66e5", "#7c4df3", "#f3b34c"],
-                      plotOptions: { bar: { columnWidth: "55%", borderRadius: 6, borderRadiusApplication: "end" } },
-                      xaxis: { ...chartBase.xaxis, categories: chartLabels },
-                      yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: v => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
-                      legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
-                      tooltip: { theme: "light", y: { formatter: v => $n(v) } },
-                    }}
-                    series={[
-                      { name: "Ad Spend",   data: viewMonths.map(b => b.spend) },
-                      { name: "Ad Revenue", data: viewMonths.map(b => b.revenue) },
-                      ...(displayDirectRev > 0 ? [{ name: "Direct Rev", data: viewMonths.map(b => b.directRevenue) }] : []),
-                    ]}
-                  />
-                </div>
+              {/* Revenue vs Spend line chart */}
+              {(() => {
+                // breakdown: "3 Months Comparison" = last 3, "Month over Month" = last 2
+                const baseMonths = breakdown === "Month over Month"
+                  ? recentMonths.slice(-2)
+                  : recentMonths.slice(-3);
+                const chartMonths = selectedMonth === "All" ? (baseMonths.length > 0 ? baseMonths : recentMonths) : viewMonths;
+                const perfMap = new Map(perfMetrics.map(m => [m.month_year, m]));
 
-                {/* Revenue by Campaign Type */}
-                <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-                  <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Revenue by Campaign Type</div>
-                  <div className="mt-1 text-[12px] font-medium text-slate-500">Discovery · Retargeting · New Leads contribution by month</div>
-                  <Chart
-                    type="bar" height={260} width="100%"
-                    options={{
-                      ...chartBase,
-                      chart: { ...chartBase.chart, type: "bar", stacked: true },
-                      colors: ["#4f74e0", "#f3b34c", "#10b981"],
-                      plotOptions: { bar: { columnWidth: "44%", borderRadius: 8 } },
-                      xaxis: { ...chartBase.xaxis, categories: chartLabels },
-                      yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: v => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
-                      legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
-                      tooltip: { theme: "light", y: { formatter: v => $n(v) } },
-                    }}
-                    series={[
-                      { name: "Discovery",   data: viewMonths.map(b => b.byType.Discovery.revenue) },
-                      { name: "Retargeting", data: viewMonths.map(b => b.byType.Retargeting.revenue) },
-                      { name: "New Leads",   data: viewMonths.map(b => b.byType["New Leads"].revenue) },
-                    ]}
-                  />
-                </div>
-              </div>
+                const spendData = chartMonths.map(b => b.spend > 0 ? b.spend : null);
+                const attrRevData = chartMonths.map(b => b.revenue > 0 ? b.revenue : null);
+                const directRevData = chartMonths.map(b => {
+                  const match = perfMap.get(b.key);
+                  return match?.direct_booking_revenue && match.direct_booking_revenue > 0
+                    ? match.direct_booking_revenue
+                    : null;
+                });
 
-              {/* Portfolio table — all ROI fields */}
+                const labels       = chartMonths.map(b => monthAxisLabel(b.key));
+                const seriesSpend  = spendData.map((v) => v ?? 0);
+                const seriesAttr   = attrRevData.map((v) => v ?? 0);
+                const seriesDirect = directRevData.map((v) => v ?? 0);
+
+                return (
+                  <div className="mt-5 grid gap-5 xl:grid-cols-2">
+                    {/* Left: Spend vs Revenue — line (3MC) or bar (MoM) */}
+                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                      <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Spend vs Revenue</div>
+                      <div className="mt-1 text-[12px] font-medium text-slate-500">
+                        {breakdown === "Month over Month"
+                          ? "Month-over-month comparison · ad spend & Meta-attributed revenue"
+                          : "Ad spend & Meta-attributed revenue · direct booking rev = total portfolio (not attributed)"}
+                      </div>
+                      {breakdown === "Month over Month" ? (
+                        <Chart
+                          type="bar"
+                          height={260}
+                          width="100%"
+                          options={{
+                            ...chartBase,
+                            chart: { ...chartBase.chart, type: "bar", stacked: false },
+                            stroke: { show: false },
+                            colors: ["#2f66e5", "#7c4df3"],
+                            plotOptions: { bar: { columnWidth: "50%", borderRadius: 6 } },
+                            xaxis: { ...chartBase.xaxis, categories: labels },
+                            yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+                            tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
+                          }}
+                          series={[
+                            { name: "Ad Spend", data: seriesSpend },
+                            { name: "Attributed Revenue", data: seriesAttr },
+                          ]}
+                        />
+                      ) : (
+                        <Chart
+                          type="bar"
+                          height={260}
+                          width="100%"
+                          options={{
+                            ...chartBase,
+                            chart: { ...chartBase.chart, type: "bar", stacked: false },
+                            stroke: { show: false },
+                            colors: ["#2f66e5", "#7c4df3", "#f3b34c"],
+                            plotOptions: { bar: { columnWidth: "55%", borderRadius: 6, borderRadiusApplication: "end" } },
+                            xaxis: { ...chartBase.xaxis, categories: labels },
+                            yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+                            legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
+                            tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
+                          }}
+                          series={[
+                            { name: "Ad Spend", data: seriesSpend },
+                            { name: "Attributed Revenue", data: seriesAttr },
+                            { name: "Direct Rev (portfolio total)", data: seriesDirect },
+                          ]}
+                        />
+                      )}
+                    </div>
+                    {/* Right: Monthly Revenue by Campaign Type stacked bar */}
+                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                      <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Monthly Revenue by Campaign Type</div>
+                      <div className="mt-1 text-[12px] font-medium text-slate-500">How each campaign type contributed each month</div>
+                      <Chart
+                        type="bar"
+                        height={260}
+                        width="100%"
+                        options={{
+                          ...chartBase,
+                          chart: { ...chartBase.chart, type: "bar", stacked: true },
+                          colors: ["#4f74e0", "#f3b34c"],
+                          plotOptions: { bar: { columnWidth: "44%", borderRadius: 8 } },
+                          xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
+                          yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+                          tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
+                        }}
+                        series={[
+                          { name: "New Leads", data: viewMonths.map((b) => b.byType.Discovery.revenue) },
+                          { name: "Retargeting", data: viewMonths.map((b) => b.byType.Retargeting.revenue) },
+                        ]}
+                      />
+                    </div>
+                  </div>
+                );
+              })()}
+
               <div className="mt-5 overflow-hidden rounded-[28px] border border-[#dbe6f3] bg-white shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                 <div className="overflow-x-auto">
                   <table className="min-w-full border-collapse">
                     <thead>
                       <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                        {["Month","Ad Spend","Ad Revenue","Blended ROAS","Email Bookings","FB Bookings","IG Bio Leads","Followers/Leads","Website Visits","Cost/Booking","Direct Rev"].map(h => (
-                          <th key={h} className="whitespace-nowrap px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{h}</th>
+                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Link Clicks", "New Leads", "Followers (est.)", "IG Bio Leads (est.)", "Bookings Email (est.)", "Bookings FB (est.)", "Cost/Booking"].map((heading) => (
+                          <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                            {heading}
+                          </th>
                         ))}
                       </tr>
                     </thead>
                     <tbody>
                       {portfolioRows.map((bucket, index) => (
                         <tr key={bucket.key} className="border-b border-[#dbe6f3] last:border-b-0 transition-colors hover:bg-[rgba(239,246,255,0.4)]">
-                          <td className="px-4 py-3"><span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span></td>
+                          <td className="px-4 py-3">
+                            <span className={`inline-flex rounded-full px-3 py-1 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
+                          </td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">
+                            {bucket.byType.Retargeting.spend > bucket.byType.Discovery.spend ? "Retargeting" : "New Leads"}
+                          </td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{$n(bucket.spend)}</td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{$n(bucket.revenue)}</td>
-                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{bucket.roas > 0 ? roasStr(bucket.roas) : "—"}</td>
-                          <td className="px-4 py-3 text-[13px] text-slate-700">{n(bucket.emailBookings)}</td>
-                          <td className="px-4 py-3 text-[13px] text-slate-700">{n(bucket.fbBookings)}</td>
-                          <td className="px-4 py-3 text-[13px] text-slate-700">{n(bucket.igBioLeads)}</td>
-                          <td className="px-4 py-3 text-[13px] text-slate-700">{n(bucket.leads)}</td>
-                          <td className="px-4 py-3 text-[13px] text-slate-700">{n(bucket.visits)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{roas(bucket.roas)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.impressions)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.reach)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.clicks)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.conversions)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{bucket.cpm > 0 ? $n(bucket.cpm) : "—"}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{bucket.cpc > 0 ? $n(bucket.cpc) : "—"}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{bucket.ctr > 0 ? pct(bucket.ctr) : "—"}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.visits)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.leads)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.followers)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(Math.round(bucket.leads * 0.55))}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.bookingsEmail)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.bookingsFb)}</td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{bucket.costPerBooking ? $n(bucket.costPerBooking) : "—"}</td>
-                          <td className="px-4 py-3 text-[13px] text-slate-700">{bucket.directRevenue > 0 ? $n(bucket.directRevenue) : "—"}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -576,7 +1166,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 </div>
               </div>
 
-              {/* ── Section 02: Promo Code Analysis ── */}
+              {/* ── 02 Promo Code Analysis ── */}
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">02</span>
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Promo Code Analysis</span>
@@ -584,19 +1174,18 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              {recommendedActions.length === 0 ? (
+              {promoActions.length === 0 ? (
                 <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
                   <div className="text-[28px]">🏷️</div>
                   <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
-                  <div className="text-[12px] text-slate-400 max-w-xs">Promo code and recommended action notes will appear here once added to the ROI sheet.</div>
+                  <div className="text-[12px] text-slate-400 max-w-xs">Promo code and recommended-action notes will appear here once added to the ROI sheet.</div>
                 </div>
               ) : (
                 <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {recommendedActions.map((item, i) => (
+                  {promoActions.map((item, i) => (
                     <div key={i} className="rounded-[20px] border border-[#dbe6f3] bg-white px-6 py-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="flex items-center gap-2 mb-3">
+                      <div className="mb-3 flex items-center gap-2">
                         <span className="inline-flex rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[11px] font-bold text-[#2f66e5]">{item.type}</span>
-                        <span className="text-[11px] font-semibold text-slate-400">{item.month}</span>
                       </div>
                       <p className="text-[13px] leading-relaxed text-slate-700">{item.text}</p>
                     </div>
@@ -604,7 +1193,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 </div>
               )}
 
-              {/* ── Section 03: Campaign Channels ── */}
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">03</span>
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Campaign Channels</span>
@@ -612,92 +1200,540 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              {/* Channel tab selector */}
-              <div className="mt-5 flex gap-2">
-                {(["Discovery", "Retargeting", "New Leads"] as CampaignTypeKey[]).map(type => (
-                  <button key={type} onClick={() => setOpenChannel(type)}
-                    className={`rounded-full px-5 py-2 text-[13px] font-semibold transition ${openChannel === type ? "bg-[#2f66e5] text-white shadow-sm" : "bg-white border border-[#dbe6f3] text-slate-600 hover:border-[#2f66e5] hover:text-[#2f66e5]"}`}
-                  >{type}</button>
-                ))}
+              {/* Channel summary cards — Discovery, Retargeting, Followers */}
+              <div className="mt-5 grid gap-5 xl:grid-cols-3">
+                {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
+                  const totals = channelTotals[type];
+                  const roiKey = type === "Discovery" ? "new_leads" : "retargeting";
+                  const roi = data?.adsRoi?.[roiKey];
+                  // Prefer ads_roi spend/roas when meta_ad_insights is zero
+                  const displaySpend = totals.spend > 0 ? $n(totals.spend) : (roi?.spend != null ? $n(roi.spend) : "—");
+                  const displayRevenue = totals.revenue > 0 ? $n(totals.revenue) : (roi?.ad_revenue != null ? $n(roi.ad_revenue) : "—");
+                  const displayRoas = roi?.roas != null ? `${Number(roi.roas).toFixed(2)}x` : (totals.roas > 0 ? `${totals.roas.toFixed(2)}x` : "—");
+                  const displayBlended = roi?.blended_roas != null ? `${Number(roi.blended_roas).toFixed(2)}x blended` : "";
+                  const displayBookings = roi?.fb_bookings != null ? `${roi.fb_bookings} FB bookings` : (roi?.email_bookings != null ? `${roi.email_bookings} bookings` : "");
+                  const displayCostPerBooking = roi?.cost_per_booking != null ? `$${Number(roi.cost_per_booking).toFixed(2)} / booking` : "";
+                  return (
+                    <div key={type} className="rounded-[28px] border border-[#dbe6f3] bg-white px-6 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                      <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">{type === "Discovery" ? "New Leads" : type}</div>
+                      <div className="mt-1 text-[12px] font-medium text-slate-500">
+                        {type === "Discovery" ? "New lead generation campaign" : "High-intent conversion campaign"}
+                      </div>
+                      <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
+                        {[
+                          ["Total Spend", displaySpend, viewMonths.length === 1 ? viewMonths[0].monthLong : `${viewMonths.length}-month total`],
+                          ["Revenue", displayRevenue, "Attributed"],
+                          ["ROAS", displayRoas, displayBlended],
+                        ].map(([label, value, note], index) => (
+                          <div key={`${type}-${label}`} className={`px-5 py-4 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
+                            <div className="mt-2 text-[15px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
+                            {note ? <div className="mt-1 text-[11px] font-semibold text-slate-500">{note}</div> : null}
+                          </div>
+                        ))}
+                      </div>
+                      {/* ads_roi extra stats row */}
+                      {roi && (displayBookings || displayCostPerBooking) && (
+                        <div className="mt-3 flex flex-wrap gap-3">
+                          {displayBookings && (
+                            <span className="inline-flex items-center rounded-full bg-[#f0f9ff] px-3 py-1 text-[11px] font-semibold text-[#0369a1]">{displayBookings}</span>
+                          )}
+                          {displayCostPerBooking && (
+                            <span className="inline-flex items-center rounded-full bg-[#f0fdf4] px-3 py-1 text-[11px] font-semibold text-[#16a34a]">{displayCostPerBooking}</span>
+                          )}
+                          {roi?.followers_leads != null && type === "Discovery" && (
+                            <span className="inline-flex items-center rounded-full bg-[#faf5ff] px-3 py-1 text-[11px] font-semibold text-[#7c3aed]">{n(roi.followers_leads)} leads</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })}
+
+                {/* Followers card — from ads_roi */}
+                {(() => {
+                  const f = data?.adsRoi?.["followers"];
+                  return (
+                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-6 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                      <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">Followers</div>
+                      <div className="mt-1 text-[12px] font-medium text-slate-500">New follower acquisition campaign</div>
+                      <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] sm:grid sm:grid-cols-3">
+                        {[
+                          ["Total Spend",     f?.spend != null ? $n(f.spend) : "—",                           "Ad spend"],
+                          ["Followers / Leads", f?.followers_leads != null ? n(f.followers_leads) : "—",      f?.cost_per_follower_lead != null ? `$${Number(f.cost_per_follower_lead).toFixed(2)} / lead` : ""],
+                          ["ROAS",             f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : "—",       f?.blended_roas != null ? `${Number(f.blended_roas).toFixed(2)}x blended` : ""],
+                        ].map(([label, value, note], index) => (
+                          <div key={`followers-${label}`} className={`px-5 py-4 ${index !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
+                            <div className="mt-2 text-[15px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
+                            {note ? <div className="mt-1 text-[11px] font-semibold text-slate-500">{note}</div> : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
               </div>
 
-              {/* Active channel summary card */}
-              {(["Discovery", "Retargeting", "New Leads"] as CampaignTypeKey[]).map(type => {
-                if (type !== openChannel) return null;
-                const totals = channelTotals[type];
-                const descMap: Record<CampaignTypeKey, string> = {
-                  "Discovery": "Follower growth campaign",
-                  "Retargeting": "High-intent conversion campaign",
-                  "New Leads": "Lead generation campaign",
-                };
+              {/* Channel tables — outside the cards, above impressions */}
+              {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
+                const channelRows = viewMonths.map((bucket) => ({ bucket, metrics: bucket.byType[type] })).reverse();
+                const roiKey = type === "Discovery" ? "new_leads" : "retargeting";
+                const roi = data?.adsRoi?.[roiKey];
                 return (
-                  <div key={type} className="mt-4 rounded-[28px] border border-[#dbe6f3] bg-white px-6 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-                    <div className="text-[16px] font-semibold tracking-[-0.03em] text-slate-900">{type}</div>
-                    <div className="mt-1 text-[12px] font-medium text-slate-500">{descMap[type]}</div>
-                    <div className="mt-5 overflow-hidden rounded-[20px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.45)] grid grid-cols-2 sm:grid-cols-4">
-                      {[
-                        ["Ad Spend",       totals.spend > 0 ? $n(totals.spend) : "—",                           viewMonths.length === 1 ? viewMonths[0].monthLong : `${viewMonths.length}-month total`],
-                        ["Ad Revenue",     totals.revenue > 0 ? $n(totals.revenue) : "—",                       "Attributed"],
-                        ["Blended ROAS",   totals.roas > 0 ? roasStr(totals.roas) : "—",                        "Revenue ÷ spend"],
-                        ["Peak Month",     channelPeakMonth(type),                                               "Highest spend"],
-                      ].map(([label, value, note], idx) => (
-                        <div key={`${type}-${label}`} className={`px-5 py-4 ${idx !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                          <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">{label}</div>
-                          <div className="mt-2 text-[15px] font-bold tracking-[-0.03em] text-slate-900">{value}</div>
-                          {note ? <div className="mt-1 text-[11px] font-semibold text-slate-500">{note}</div> : null}
-                        </div>
-                      ))}
+                  <div key={`table-${type}`} className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                    <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{type === "Discovery" ? "New Leads" : type}</span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
+                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers / Leads", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
+                              <th key={`${type}-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                {heading}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {channelRows.map(({ bucket, metrics }, index) => (
+                            <tr key={`${type}-${bucket.key}`} className="border-b border-[#eef2f7] last:border-b-0">
+                              <td className="px-5 py-4">
+                                <span className={`inline-flex rounded-full px-4 py-2 text-[12px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
+                              </td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{$n(metrics.spend)}</td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{$n(metrics.revenue)}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roas(metrics.roas)}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(metrics.impressions)}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(metrics.followers)}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(metrics.visits)}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(metrics.bookings)}</td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{metrics.costPerBooking ? $n(metrics.costPerBooking) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">
+                                {metrics.costPerBooking && metrics.avgBookingValue > 0 ? `${Math.round((metrics.costPerBooking / metrics.avgBookingValue) * 100)}%` : "—"}
+                              </td>
+                            </tr>
+                          ))}
+                          {/* ads_roi aggregate total row */}
+                          {roi && (roi.spend != null || roi.impressions != null) && (
+                            <tr className="border-t-2 border-[#dbe6f3] bg-[rgba(239,246,255,0.35)]">
+                              <td className="px-5 py-4">
+                                <span className="inline-flex rounded-full bg-[#1e3a8a]/10 px-4 py-2 text-[12px] font-bold text-[#1e3a8a]">Total</span>
+                              </td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{roi.spend != null ? $n(roi.spend) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{roi.ad_revenue != null ? $n(roi.ad_revenue) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] font-semibold text-slate-700">
+                                {roi.roas != null ? `${Number(roi.roas).toFixed(2)}x` : "—"}
+                                {roi.blended_roas != null ? <span className="ml-1 text-[11px] font-medium text-slate-400">({Number(roi.blended_roas).toFixed(2)}x blended)</span> : null}
+                              </td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.impressions != null ? n(roi.impressions) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.followers_leads != null ? n(roi.followers_leads) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.website_visits != null ? n(roi.website_visits) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">
+                                {roi.fb_bookings != null ? `${roi.fb_bookings} FB` : roi.email_bookings != null ? `${roi.email_bookings}` : "—"}
+                              </td>
+                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{roi.cost_per_booking != null ? $n(roi.cost_per_booking) : "—"}</td>
+                              <td className="px-5 py-4 text-[13px] text-slate-700">{roi.pct_booking_value_spend != null ? `${Number(roi.pct_booking_value_spend).toFixed(1)}%` : "—"}</td>
+                            </tr>
+                          )}
+                        </tbody>
+                      </table>
                     </div>
                   </div>
                 );
               })}
 
-              {/* Channel detail table — ALL ROI sheet columns */}
-              <div className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
-                  <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{openChannel} · Monthly Breakdown</span>
-                </div>
-                <div className="overflow-x-auto">
-                  <table className="min-w-full border-collapse">
-                    <thead>
-                      <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                        {["Month","Spend","Impressions","Followers/Leads","Cost/Lead","Email Bookings","FB Bookings","FB Ads Revenue","FB ROAS","IG Bio Leads","Ad Revenue","Blended ROAS","Avg Booking Val","Cost/Booking","% Booking Val","Direct Rev"].map(h => (
-                          <th key={`${openChannel}-${h}`} className="whitespace-nowrap px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{h}</th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {[...viewMonths].reverse().map(({ key, monthShort, byType }, index) => {
-                        const m = byType[openChannel];
-                        return (
-                          <tr key={`${openChannel}-${key}`} className="border-b border-[#eef2f7] last:border-b-0">
-                            <td className="px-5 py-4"><span className={`inline-flex rounded-full px-4 py-2 text-[12px] font-bold ${monthPillClass(index)}`}>{monthShort}</span></td>
-                            <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{m.spend > 0 ? $n(m.spend) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.impressions > 0 ? n(m.impressions) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.leads > 0 ? n(m.leads) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.costPerFollowerLead ? `$${m.costPerFollowerLead.toFixed(2)}` : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.emailBookings > 0 ? n(m.emailBookings) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.fbBookings > 0 ? n(m.fbBookings) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.fbAdsRevenue > 0 ? $n(m.fbAdsRevenue) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.fbRoas > 0 ? roasStr(m.fbRoas) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.igBioLeads > 0 ? n(m.igBioLeads) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{m.revenue > 0 ? $n(m.revenue) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.roas > 0 ? roasStr(m.roas) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.avgBookingValue > 0 ? $n(m.avgBookingValue) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{m.costPerBooking ? $n(m.costPerBooking) : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.pctBookingValueSpend ? `${m.pctBookingValueSpend.toFixed(1)}%` : "—"}</td>
-                            <td className="px-5 py-4 text-[13px] text-slate-700">{m.directRevenue > 0 ? $n(m.directRevenue) : "—"}</td>
+              {/* Followers table */}
+              {(() => {
+                const f = data?.adsRoi?.["followers"];
+                if (!f) return null;
+                const spend = Number(f.spend ?? 0);
+                const roas_val = Number(f.roas ?? 0);
+                const impressions = Number(f.impressions ?? 0);
+                const followers = Number(f.followers_leads ?? 0);
+                const linkClicks = Number(f.website_visits ?? 0);
+                const bookings = Number(f.fb_bookings ?? 0);
+                const costPerBooking = Number(f.cost_per_booking ?? 0);
+                const avgBookingValue = Number(f.avg_booking_value ?? 0);
+                return (
+                  <div className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                    <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
+                      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Followers</span>
+                    </div>
+                    <div className="overflow-x-auto">
+                      <table className="min-w-full border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
+                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
+                              <th key={`followers-tbl-${heading}`} className="px-5 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
+                                {heading}
+                              </th>
+                            ))}
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
+                        </thead>
+                        <tbody>
+                          <tr className="border-b border-[#eef2f7] last:border-b-0">
+                            <td className="px-5 py-4">
+                              <span className="inline-flex rounded-full px-4 py-2 text-[12px] font-bold bg-[#f0fdf4] text-[#16a34a]">Total</span>
+                            </td>
+                            <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{$n(spend)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-400">—</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{roas_val > 0 ? `${roas_val.toFixed(2)}x` : "—"}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{n(impressions)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{n(followers)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{n(linkClicks)}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">{bookings > 0 ? n(bookings) : "—"}</td>
+                            <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{costPerBooking > 0 ? $n(costPerBooking) : "—"}</td>
+                            <td className="px-5 py-4 text-[13px] text-slate-700">
+                              {costPerBooking > 0 && avgBookingValue > 0 ? `${Math.round((costPerBooking / avgBookingValue) * 100)}%` : "—"}
+                            </td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* ── 04 Checkout & Purchase Funnel ── */}
+              <div className="mt-10 flex items-center gap-3">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">04</span>
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Checkout &amp; Purchase Funnel</span>
+                <div className="h-px flex-1 bg-[#dbe6f3]" />
+                <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
+              </div>
+
+              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Initiate Checkout vs Purchases</div>
+                <div className="mt-1 text-[12px] font-medium text-slate-500">Real action data from Meta Ads · checkout intent vs confirmed purchases by month</div>
+
+                {/* Summary KPI row */}
+                <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                  {[
+                    { label: "Total Checkouts", value: n(viewMonths.reduce((s, m) => s + m.checkout, 0)), color: "#2f66e5" },
+                    { label: "Total Purchases", value: n(viewMonths.reduce((s, m) => s + m.purchases, 0)), color: "#10b981" },
+                    { label: "Conversion Rate", value: (() => { const co = viewMonths.reduce((s, m) => s + m.checkout, 0); const pu = viewMonths.reduce((s, m) => s + m.purchases, 0); return co > 0 ? (pu / co * 100).toFixed(1) + "%" : "—"; })(), color: "#f59e0b" },
+                    { label: "Cost Per Purchase", value: (() => { const sp = viewMonths.reduce((s, m) => s + m.spend, 0); const pu = viewMonths.reduce((s, m) => s + m.purchases, 0); return pu > 0 ? $n(sp / pu) : "—"; })(), color: "#7c4df3" },
+                  ].map(({ label, value, color }) => (
+                    <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-5 py-4">
+                      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</div>
+                      <div className="mt-2 text-[22px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
+                    </div>
+                  ))}
                 </div>
+
+                {/* Grouped bar chart */}
+                <div className="mt-6">
+                  <Chart
+                    type="bar"
+                    height={260}
+                    width="100%"
+                    options={{
+                      ...chartBase,
+                      chart: { ...chartBase.chart, type: "bar", stacked: false },
+                      stroke: { show: false },
+                      colors: ["#2f66e5", "#10b981"],
+                      plotOptions: { bar: { columnWidth: "50%", borderRadius: 6, borderRadiusApplication: "end" } },
+                      xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
+                      yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => Math.round(v).toString() } },
+                      legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
+                      tooltip: { theme: "light", y: { formatter: (v) => Math.round(v).toLocaleString() } },
+                    }}
+                    series={[
+                      { name: "Initiate Checkout", data: viewMonths.map((b) => b.checkout) },
+                      { name: "Purchases", data: viewMonths.map((b) => b.purchases) },
+                    ]}
+                  />
+                </div>
+              </div>
+
+              {/* ── 05 Ad Performance Metrics ── */}
+              <div className="mt-10 flex items-center gap-3">
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">05</span>
+                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Ad Performance Metrics</span>
+                <div className="h-px flex-1 bg-[#dbe6f3]" />
+                <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
+              </div>
+
+              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+
+                {/* 6 KPI summary cards */}
+                {(() => {
+                  const totalImpressions = viewMonths.reduce((s, m) => s + m.impressions, 0);
+                  const totalReach       = viewMonths.reduce((s, m) => s + m.reach, 0);
+                  const totalClicks      = viewMonths.reduce((s, m) => s + m.clicks, 0);
+                  const totalSpend       = viewMonths.reduce((s, m) => s + m.spend, 0);
+                  const avgCpm = totalImpressions > 0 ? (totalSpend / totalImpressions) * 1000 : 0;
+                  const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0;
+                  const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
+
+                  return (
+                    <>
+                      <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
+                        {[
+                          { label: "CPM",          value: avgCpm > 0 ? "$" + avgCpm.toFixed(2) : "—",       color: "#2f66e5" },
+                          { label: "CPC",          value: avgCpc > 0 ? "$" + avgCpc.toFixed(2) : "—",       color: "#7c4df3" },
+                          { label: "CTR",          value: avgCtr > 0 ? avgCtr.toFixed(2) + "%" : "—",       color: "#f59e0b" },
+                          { label: "Link Clicks",  value: n(totalClicks),                                    color: "#10b981" },
+                          { label: "Impressions",  value: totalImpressions >= 1000 ? (totalImpressions / 1000).toFixed(1) + "K" : n(totalImpressions), color: "#0ea5e9" },
+                          { label: "Reach",        value: totalReach >= 1000 ? (totalReach / 1000).toFixed(1) + "K" : n(totalReach), color: "#f43f5e" },
+                        ].map(({ label, value, color }) => (
+                          <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-4 py-4">
+                            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">{label}</div>
+                            <div className="mt-2 text-[20px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Two charts side by side */}
+                      <div className="mt-6 grid gap-5 xl:grid-cols-2">
+
+                        {/* Left: Volume — Impressions, Reach, Link Clicks */}
+                        <div>
+                          <div className="mb-2 text-[12px] font-semibold text-slate-500">Impressions · Reach · Link Clicks</div>
+                          <Chart
+                            type="bar"
+                            height={240}
+                            width="100%"
+                            options={{
+                              ...chartBase,
+                              chart: { ...chartBase.chart, type: "bar", stacked: false },
+                              colors: ["#0ea5e9", "#f43f5e", "#10b981"],
+                              plotOptions: { bar: { columnWidth: "55%", borderRadius: 5, borderRadiusApplication: "end" } },
+                              xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
+                              yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v >= 1000 ? Math.round(v / 1000) + "K" : String(Math.round(v)) } },
+                              legend: { position: "bottom", fontSize: "11px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
+                              tooltip: { theme: "light", y: { formatter: (v) => n(v) } },
+                            }}
+                            series={[
+                              { name: "Impressions", data: viewMonths.map((b) => b.impressions) },
+                              { name: "Reach",       data: viewMonths.map((b) => b.reach) },
+                              { name: "Link Clicks", data: viewMonths.map((b) => b.clicks) },
+                            ]}
+                          />
+                        </div>
+
+                        {/* Right: Efficiency — CPM, CPC ($/left axis), CTR (right axis %) */}
+                        <div>
+                          <div className="mb-2 text-[12px] font-semibold text-slate-500">CPM · CPC · CTR</div>
+                          <Chart
+                            type="line"
+                            height={240}
+                            width="100%"
+                            options={{
+                              ...chartBase,
+                              chart: { ...chartBase.chart, type: "line" },
+                              stroke: { curve: "smooth", width: [2.5, 2.5, 2] },
+                              markers: { size: 4, strokeWidth: 2, strokeColors: "#fff", hover: { size: 5 } },
+                              colors: ["#2f66e5", "#7c4df3", "#f59e0b"],
+                              xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
+                              yaxis: [
+                                { seriesName: "CPM", labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + v.toFixed(2) } },
+                                { seriesName: "CPC", show: false },
+                                { seriesName: "CTR", opposite: true, labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v.toFixed(2) + "%" } },
+                              ],
+                              legend: { position: "bottom", fontSize: "11px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
+                              tooltip: {
+                                theme: "light",
+                                y: [
+                                  { formatter: (v) => "$" + v.toFixed(2) },
+                                  { formatter: (v) => "$" + v.toFixed(2) },
+                                  { formatter: (v) => v.toFixed(2) + "%" },
+                                ],
+                              },
+                            }}
+                            series={[
+                              { name: "CPM", data: viewMonths.map((b) => b.impressions > 0 ? parseFloat(((b.spend / b.impressions) * 1000).toFixed(2)) : 0) },
+                              { name: "CPC", data: viewMonths.map((b) => b.clicks > 0 ? parseFloat((b.spend / b.clicks).toFixed(2)) : 0) },
+                              { name: "CTR", data: viewMonths.map((b) => b.impressions > 0 ? parseFloat(((b.clicks / b.impressions) * 100).toFixed(2)) : 0) },
+                            ]}
+                          />
+                        </div>
+
+                      </div>
+                    </>
+                  );
+                })()}
               </div>
 
             </>
           )}
+
         </section>
+
+        {/* Header */}
+        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div>
+            <h1 className="text-[26px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[32px]">
+              Campaign Performance
+            </h1>
+            <p className="mt-1 text-[13px] text-slate-500">
+              {assignment.account_name ?? assignment.ad_account_id} ·{" "}
+              {assignment.last_sync_at ? (
+                <span>Last synced {relativeTime(assignment.last_sync_at)}</span>
+              ) : (
+                <span>Never synced</span>
+              )}
+            </p>
+          </div>
+
+          <div className="flex w-full items-center gap-2 sm:w-auto">
+            {/* Date range tabs — full width on mobile */}
+            <div className="flex flex-1 rounded-xl border border-[#dbe6f3] bg-white p-1 sm:flex-none">
+              {(["30d", "60d", "90d"] as DateRange[]).map((r) => (
+                <button
+                  key={r}
+                  type="button"
+                  onClick={() => setRange(r)}
+                  className={`flex-1 rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] transition-all sm:flex-none sm:py-1.5 ${
+                    range === r
+                      ? "bg-[#2f66e5] text-white shadow-[0_2px_8px_rgba(47,102,229,0.3)]"
+                      : "text-slate-400 hover:text-slate-600"
+                  }`}
+                >
+                  {r === "30d" ? "30D" : r === "60d" ? "60D" : "90D"}
+                </button>
+              ))}
+            </div>
+
+            {/* Sync — icon-only on mobile */}
+            <button
+              onClick={syncNow}
+              disabled={syncing}
+              className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-[#dbe6f3] bg-white px-3 py-2 text-[12px] font-semibold text-slate-600 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] disabled:opacity-50"
+              aria-label="Sync campaigns"
+            >
+              <RefreshCw size={13} strokeWidth={2} className={syncing ? "animate-spin" : ""} />
+              <span className="hidden sm:inline">{syncing ? "Syncing…" : "Sync"}</span>
+            </button>
+          </div>
+        </div>
+
+        {syncError && (
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">
+            <AlertCircle size={14} strokeWidth={2} />
+            {syncError}
+          </div>
+        )}
+
+        <div className="mb-5 rounded-[18px] border border-[#dbe6f3] bg-white/70 px-5 py-3 shadow-[0_8px_24px_rgba(15,23,42,0.03)]">
+          <div className="text-[13px] font-semibold tracking-[-0.02em] text-slate-900">Campaign Details</div>
+          <div className="mt-1 text-[12px] font-medium text-slate-500">Your existing campaign data stays below the Meta Ads dashboard summary.</div>
+        </div>
+
+        {/* Campaign list — active only */}
+        {activeCampaigns.length === 0 ? (
+          <div className="flex flex-col items-center justify-center gap-3 rounded-[18px] border border-[#dbe6f3] bg-white py-20 text-center shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+            <p className="text-[14px] font-medium text-slate-600">No active campaigns found</p>
+            <p className="text-[12px] text-slate-400">Run a sync to pull campaign data from Meta Ads.</p>
+          </div>
+        ) : (
+          <div className="overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+
+            {/* ── Desktop table (md+) ── */}
+            <div className="hidden lg:block">
+              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-400">
+                <span>Campaign</span>
+                <span className="text-center">Spend</span>
+                <span className="text-center">Impressions</span>
+                <span className="text-center">Clicks</span>
+                <span className="text-center">CTR</span>
+                <span className="text-center">ROAS</span>
+                <span />
+              </div>
+
+              {activeCampaigns
+                .sort((a, b) => b.insights.spend - a.insights.spend)
+                .map((campaign) => {
+                  const isOpen = openId === campaign.id;
+                  return (
+                    <div key={campaign.id} className="border-b border-[#dbe6f3] last:border-0">
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(isOpen ? null : campaign.id)}
+                        className={`grid w-full grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] items-center px-5 py-3.5 text-left transition-colors ${
+                          isOpen ? "bg-[rgba(47,102,229,0.04)]" : "hover:bg-[#f8fbff]"
+                        }`}
+                      >
+                        <div className="min-w-0 pr-4">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="truncate text-[13px] font-semibold text-slate-900">{campaign.name}</span>
+                            <StatusBadge status={campaign.status} />
+                          </div>
+                          {campaign.objective && (
+                            <span className="mt-0.5 block text-[11px] text-slate-400">{campaign.objective.replace(/_/g, " ")}</span>
+                          )}
+                        </div>
+                        <span className="text-center text-[13px] font-bold text-slate-800">{$n(campaign.insights.spend)}</span>
+                        <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.impressions)}</span>
+                        <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.clicks)}</span>
+                        <span className="text-center text-[13px] text-slate-600">{pct(campaign.insights.avg_ctr)}</span>
+                        <span className={`text-center text-[13px] font-bold ${campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"}`}>
+                          {roas(campaign.insights.avg_roas)}
+                        </span>
+                        <span className="flex justify-center text-slate-400">
+                          {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
+                        </span>
+                      </button>
+                      <ExpandedDetail campaign={campaign} isOpen={isOpen} />
+                    </div>
+                  );
+                })}
+            </div>
+
+            {/* ── Mobile cards (< md) ── */}
+            <div className="divide-y divide-[#dbe6f3] md:hidden">
+              {activeCampaigns
+                .sort((a, b) => b.insights.spend - a.insights.spend)
+                .map((campaign) => {
+                  const isOpen = openId === campaign.id;
+                  return (
+                    <div key={campaign.id}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(isOpen ? null : campaign.id)}
+                        className={`w-full px-4 py-4 text-left transition-colors ${
+                          isOpen ? "bg-[rgba(47,102,229,0.04)]" : "active:bg-[#f8fbff]"
+                        }`}
+                      >
+                        {/* Name row */}
+                        <div className="flex items-start justify-between gap-2">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-1.5">
+                              <span className="text-[13px] font-semibold text-slate-900">{campaign.name}</span>
+                              <StatusBadge status={campaign.status} />
+                            </div>
+                            {campaign.objective && (
+                              <span className="mt-0.5 block text-[11px] text-slate-400">{campaign.objective.replace(/_/g, " ")}</span>
+                            )}
+                          </div>
+                          <span className="mt-0.5 flex-shrink-0 text-slate-400">
+                            {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
+                          </span>
+                        </div>
+                        {/* KPI mini-row */}
+                        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                          {[
+                            ["Spend", $n(campaign.insights.spend), "text-slate-900"],
+                            ["ROAS", roas(campaign.insights.avg_roas), campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"],
+                            ["CTR", pct(campaign.insights.avg_ctr), "text-slate-700"],
+                          ].map(([label, value, color]) => (
+                            <div key={label} className="rounded-xl border border-[#dbe6f3] bg-white px-3 py-2">
+                              <p className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">{label}</p>
+                              <p className={`mt-0.5 text-[14px] font-bold ${color}`}>{value}</p>
+                            </div>
+                          ))}
+                        </div>
+                      </button>
+                      <ExpandedDetail campaign={campaign} isOpen={isOpen} />
+                    </div>
+                  );
+                })}
+            </div>
+
+          </div>
+        )}
       </div>
     </div>
   );
