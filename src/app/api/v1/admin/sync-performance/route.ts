@@ -2,6 +2,11 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 
+// Loops over many clients/sheet tabs — extend past the 10s default so the sync
+// isn't killed mid-run (surfaces as a bare "sync error").
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
 const SHEET_ID = "1VnojM0GKQV7RpAvqmrU3WsEFCkA9bMqU5uOtNu4NZaY";
 
 function gvizUrl(sheetName: string) {

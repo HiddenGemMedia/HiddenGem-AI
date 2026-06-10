@@ -14,7 +14,9 @@ async function graphGet<T>(
   url.searchParams.set("access_token", accessToken);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
-  const res = await fetch(url.toString());
+  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(20000) }).catch((e) => {
+    throw new Error(`Meta API request failed ${path}: ${e instanceof Error ? e.message : "timeout"}`);
+  });
   if (!res.ok) {
     const body = await res.text().catch(() => "");
     throw new Error(`Meta API error ${res.status} ${path}: ${body.slice(0, 300)}`);
