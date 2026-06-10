@@ -165,8 +165,8 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
                       {running === t.id ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} fill="currentColor" />}
                       {running === t.id ? "Running" : "Run"}
                     </button>
-                    <button onClick={() => setModal({ open: true, initial: t })} title="Edit" className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"><Pencil size={13} /></button>
-                    <button onClick={() => remove(t)} title="Delete" className="rounded-lg p-2 text-slate-400 transition hover:bg-[rgba(220,38,38,0.08)] hover:text-[#dc2626]"><Trash2 size={13} /></button>
+                    <button onClick={() => setModal({ open: true, initial: t })} aria-label={`Edit ${t.title}`} title="Edit" className="rounded-lg p-2.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"><Pencil size={14} /></button>
+                    <button onClick={() => remove(t)} aria-label={`Delete ${t.title}`} title="Delete" className="rounded-lg p-2.5 text-slate-400 transition hover:bg-[rgba(220,38,38,0.08)] hover:text-[#dc2626]"><Trash2 size={14} /></button>
                   </div>
                 </div>
 

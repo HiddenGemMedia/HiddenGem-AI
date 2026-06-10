@@ -213,7 +213,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
         </div>
 
         {/* Search */}
-        <div className="relative ml-auto w-40 sm:w-56">
+        <div className="relative ml-auto w-32 sm:w-56">
           <Search size={13} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
           {search && (
             <button onClick={() => setSearch("")} className="absolute right-2.5 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600">
@@ -265,6 +265,30 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           )}
         >
+          {/* Mobile-only: view switch + Ask Jarvis (header controls are hidden < sm) */}
+          <div className="px-3 pt-4 sm:hidden">
+            <div className="flex gap-1 rounded-xl border border-[var(--border)] bg-slate-50 p-1">
+              {([["feed", Rows3, "Tasks"], ["scheduled", Clock, "Scheduled"]] as const).map(([v, Icon, label]) => (
+                <button
+                  key={v}
+                  onClick={() => { setView(v); setSidebarOpen(false); }}
+                  className={cn(
+                    "flex flex-1 items-center justify-center gap-1.5 rounded-lg py-1.5 text-[12px] font-semibold transition-all",
+                    view === v ? "bg-[#2f66e5] text-white shadow-[0_4px_12px_rgba(47,102,229,0.3)]" : "text-slate-500"
+                  )}
+                >
+                  <Icon size={12} /> {label}
+                </button>
+              ))}
+            </div>
+            <button
+              onClick={() => openAria()}
+              className="mt-2 flex w-full items-center justify-center gap-1.5 rounded-xl border border-[rgba(47,102,229,0.16)] bg-white py-2 text-[12.5px] font-semibold text-slate-600 transition-all hover:border-[rgba(47,102,229,0.4)] hover:text-[var(--brand)]"
+            >
+              <Sparkles size={13} className="text-[var(--brand)]" /> Ask Jarvis
+            </button>
+          </div>
+
           {/* Stats */}
           <div className="px-3 pt-4">
             <p className="mb-2 px-1 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">Overview</p>
@@ -290,7 +314,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl }: Props) 
                 return (
                   <button
                     key={key}
-                    onClick={() => { setFilter(key); setSidebarOpen(false); }}
+                    onClick={() => { setFilter(key); setView("feed"); setSidebarOpen(false); }}
                     className={cn(
                       "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
                       isActive

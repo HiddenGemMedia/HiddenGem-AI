@@ -58,11 +58,16 @@ function Row({ task, onSelect, onStatusChange }: { task: OpsTask; onSelect: () =
 
   return (
     <div
+      role="button"
+      tabIndex={0}
       onClick={onSelect}
+      onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onSelect(); } }}
+      aria-label={`Open task: ${task.title}`}
       className={cn(
         "group flex cursor-pointer items-center gap-3.5 rounded-2xl border border-[var(--border)] bg-white px-4 py-3",
         "shadow-[0_1px_3px_rgba(15,23,42,0.03)] transition-all duration-150",
         "hover:border-[rgba(47,102,229,0.3)] hover:shadow-[0_6px_18px_rgba(15,23,42,0.07)]",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
         isDone && "opacity-60"
       )}
     >

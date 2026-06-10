@@ -58,6 +58,12 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
     setDirty(false);
   }, [task.id]);
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   function mark<T>(setter: (v: T) => void) {
     return (v: T) => { setter(v); setDirty(true); };
   }

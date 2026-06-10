@@ -48,6 +48,13 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streaming]);
 
+  // Close on Escape
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") onClose(); };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
   // Auto-resize textarea
   useEffect(() => {
     const ta = textareaRef.current;
@@ -109,14 +116,25 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
           if (!line.startsWith("data: ")) continue;
           try {
             const evt = JSON.parse(line.slice(6));
-            if (evt.type === "delta")      { full += evt.content; setStreaming(full); }
-            if (evt.type === "tool_start") {
-              setActiveTool(evt.tool ?? null);
-              if (evt.tool === "manage_tasks") tasksTouched = true;
+            // Event shape comes straight from runOpsAgentStream:
+            // { type:"delta", text }, { type:"tool_start", name }, { type:"done", sessionId }
+            if (evt.type === "delta") {
+              full += evt.text ?? "";
+              setStreaming(full);
+              setActiveTool(null); // model is responding again
+            } else if (evt.type === "tool_start") {
+              setActiveTool(evt.name ?? null);
+              if (evt.name === "manage_tasks" || evt.name === "triage_ticket") tasksTouched = true;
+            } else if (evt.type === "done") {
+              if (evt.sessionId) setSessionId(evt.sessionId);
+            } else if (evt.type === "error") {
+              throw new Error(evt.message ?? "Jarvis hit an error");
             }
-            if (evt.type === "tool_end")   setActiveTool(null);
-            if (evt.type === "done" && evt.session_id) setSessionId(evt.session_id);
-          } catch { continue; }
+          } catch (parseErr) {
+            // Re-throw real errors; ignore partial-line JSON parse failures
+            if (parseErr instanceof Error && parseErr.message && !(parseErr instanceof SyntaxError)) throw parseErr;
+            continue;
+          }
         }
       }
 
@@ -144,7 +162,12 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
   return (
     <>
       {/* Backdrop */}
-      <div className="fixed inset-0 z-40" onClick={onClose} />
+      <button
+        type="button"
+        aria-label="Close Jarvis"
+        className="fixed inset-0 z-40 cursor-default border-0 bg-slate-900/24 backdrop-blur-[2px] animate-fade-in"
+        onClick={onClose}
+      />
 
       {/* Panel */}
       <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up sm:max-w-[420px]">
@@ -268,9 +291,10 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
                 if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); handleSend(input); }
               }}
               placeholder="Ask Jarvis anything…"
+              aria-label="Message Jarvis"
               rows={1}
               disabled={isLoading}
-              className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-400 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"
+              className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-500 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"
             />
             <VoiceInput
               onTranscript={handleSend}
@@ -281,6 +305,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
             <button
               onClick={() => handleSend(input)}
               disabled={!input.trim() || isLoading}
+              aria-label="Send message"
               className="mb-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-white transition hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ArrowUp size={13} strokeWidth={2.5} />

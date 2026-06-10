@@ -56,7 +56,8 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
           onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } }}
           rows={1}
           placeholder="Ask Jarvis to plan a campaign, draft an email, organize your week…"
-          className="w-full resize-none bg-transparent text-[14.5px] leading-[1.6] text-slate-900 placeholder:text-slate-400 outline-none min-h-[28px] max-h-[160px]"
+          aria-label="Ask Jarvis"
+          className="w-full resize-none bg-transparent text-[14.5px] leading-[1.6] text-slate-900 placeholder:text-slate-500 outline-none min-h-[28px] max-h-[160px]"
         />
 
         <div className="mt-2.5 flex items-center justify-between gap-2">
