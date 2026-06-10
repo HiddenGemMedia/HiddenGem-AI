@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Key, Plus, Trash2, Eye, EyeOff, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
-  Target, RefreshCw, ChevronRight, RotateCcw, LogOut,
+  Target, RefreshCw, ChevronRight, RotateCcw, LogOut, Users,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -54,67 +54,131 @@ function fmtDate(d: string | null) {
 }
 function fmtNum(n: number) { return n >= 1000 ? (n / 1000).toFixed(1) + "K" : String(n); }
 
-// ── Lock screen ────────────────────────────────────────────────────────────────
-function LockScreen({ onUnlock }: { onUnlock: (s: string) => void }) {
-  const [value, setValue] = useState("");
-  const [show, setShow] = useState(false);
-  const [error, setError] = useState(false);
-  const [checking, setChecking] = useState(false);
+// ── Permissions (super admins only) ────────────────────────────────────────────
+const OWNER_EMAIL = "leshan@hiddengem.media";
+type RoleRow = { email: string; role: "super_admin" | "admin"; updated_at: string };
 
-  async function attempt() {
-    if (!value.trim()) return;
-    setChecking(true); setError(false);
+function PermissionsSection() {
+  const [rows, setRows] = useState<RoleRow[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [newRole, setNewRole] = useState<"admin" | "super_admin">("admin");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const H = { "X-Dashboard-Session": "1" };
+
+  const load = useCallback(async () => {
     try {
-      const res = await fetch("/api/v1/admin/keys", { headers: { "X-Admin-Secret": value } });
-      if (res.ok) onUnlock(value);
-      else { setError(true); setValue(""); }
-    } catch {
-      setError(true);
-    } finally {
-      setChecking(false);
-    }
+      const j = await (await fetch("/api/v1/admin/roles", { headers: H })).json();
+      if (Array.isArray(j.roles)) setRows(j.roles);
+    } finally { setLoading(false); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  async function upsert(e: string, role: "admin" | "super_admin") {
+    setBusy(true); setErr(null);
+    try {
+      const res = await fetch("/api/v1/admin/roles", {
+        method: "POST", headers: { ...H, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: e, role }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { setErr(j.error ?? "Failed"); return; }
+      if (Array.isArray(j.roles)) setRows(j.roles);
+    } finally { setBusy(false); }
   }
 
+  async function remove(e: string) {
+    if (!confirm(`Remove admin access for ${e}? They will no longer be able to open /admin.`)) return;
+    setErr(null);
+    const res = await fetch(`/api/v1/admin/roles?email=${encodeURIComponent(e)}`, { method: "DELETE", headers: H });
+    const j = await res.json().catch(() => ({}));
+    if (!res.ok) { setErr(j.error ?? "Failed"); return; }
+    if (Array.isArray(j.roles)) setRows(j.roles);
+  }
+
+  async function add() {
+    const e = email.trim().toLowerCase();
+    if (!e.includes("@")) return;
+    await upsert(e, newRole);
+    setEmail("");
+  }
+
+  const sorted = [...rows].sort((a, b) =>
+    (a.email === OWNER_EMAIL ? -1 : b.email === OWNER_EMAIL ? 1 : a.email.localeCompare(b.email)));
+
   return (
-    <div className="min-h-screen flex items-center justify-center p-4" style={{ background: "radial-gradient(ellipse at 60% 0%, rgba(47,102,229,0.08) 0%, transparent 60%), radial-gradient(ellipse at 40% 100%, rgba(124,77,243,0.06) 0%, transparent 60%), #f0f4fb" }}>
-      <div className="w-full max-w-sm">
-        <div className="text-center mb-8">
-          <div className="inline-flex h-16 w-16 items-center justify-center rounded-[22px] bg-white shadow-[0_8px_32px_rgba(47,102,229,0.18)] border border-[rgba(211,223,244,0.6)] mb-4">
-            <Gem size={28} className="text-[#2f66e5]" strokeWidth={1.5} />
-          </div>
-          <h1 className="text-[28px] font-bold tracking-[-0.04em] text-slate-900">HiddenGem AI Admin</h1>
-          <p className="text-[14px] text-slate-500 mt-1.5">Restricted access · Team only</p>
-        </div>
-        <div className="bg-white/90 backdrop-blur-xl rounded-3xl shadow-[0_32px_80px_rgba(15,23,42,0.12)] border border-white/60 px-8 py-8 space-y-5">
-          <div className="space-y-1.5">
-            <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Admin secret</label>
-            <div className="relative">
-              <input
-                type={show ? "text" : "password"}
-                value={value}
-                onChange={e => { setValue(e.target.value); setError(false); }}
-                onKeyDown={e => e.key === "Enter" && attempt()}
-                placeholder="Enter secret"
-                autoFocus
-                className={cn(
-                  "w-full rounded-xl border px-4 py-3.5 pr-10 text-[14px] text-slate-900 outline-none transition-all",
-                  error ? "border-red-300 bg-red-50 focus:ring-2 focus:ring-red-100" : "border-[rgba(211,223,244,0.92)] bg-white focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)]"
-                )}
-              />
-              <button type="button" onClick={() => setShow(v => !v)} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-slate-600">
-                {show ? <EyeOff size={15} /> : <Eye size={15} />}
-              </button>
-            </div>
-            {error && <p className="text-[12px] text-red-500">Incorrect secret</p>}
-          </div>
-          <button onClick={attempt} disabled={checking || !value.trim()}
-            className="w-full flex items-center justify-center gap-2 rounded-xl bg-[#2f66e5] py-3.5 text-[14px] font-semibold text-white transition-all hover:bg-[#1f54cf] disabled:opacity-40">
-            {checking ? <Loader2 size={14} className="animate-spin" /> : <ChevronRight size={14} />}
-            {checking ? "Verifying…" : "Access dashboard"}
-          </button>
-        </div>
-        <p className="text-center text-[12px] text-slate-500 mt-5">HiddenGem Media · Internal tools</p>
+    <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+      <h2 className="text-[15px] font-bold tracking-[-0.01em] text-slate-900">Permissions</h2>
+      <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+        Who can open <span className="font-mono text-[12px]">/admin</span> and what they can do.{" "}
+        <span className="font-medium">Super admins</span> have full access (including Agent Access and this tab);{" "}
+        <span className="font-medium">Admins</span> can manage API Keys and Meta CAPI.
+      </p>
+
+      {/* Add */}
+      <div className="mt-4 flex flex-wrap gap-2">
+        <input
+          type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="name@hiddengem.media"
+          className="min-w-[220px] flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-900 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
+        />
+        <select
+          value={newRole} onChange={(e) => setNewRole(e.target.value as "admin" | "super_admin")}
+          className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-700 outline-none focus:border-[rgba(41,151,255,0.4)]"
+        >
+          <option value="admin">Admin</option>
+          <option value="super_admin">Super Admin</option>
+        </select>
+        <button onClick={add} disabled={busy || !email.includes("@")}
+          className="rounded-xl bg-[#2f66e5] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#1f54cf] disabled:opacity-50">
+          Grant
+        </button>
       </div>
+
+      {err && <p className="mt-3 text-[12.5px] font-medium text-red-500">{err}</p>}
+
+      {/* List */}
+      <div className="mt-4 divide-y divide-[rgba(211,223,244,0.7)] rounded-xl border border-[rgba(211,223,244,0.92)]">
+        {loading ? (
+          <p className="px-4 py-6 text-center text-[13px] text-slate-500">Loading…</p>
+        ) : sorted.map((r) => {
+          const isOwner = r.email === OWNER_EMAIL;
+          return (
+            <div key={r.email} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
+              {isOwner ? (
+                <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#2f66e5]">
+                  Owner
+                </span>
+              ) : (
+                <>
+                  <select
+                    value={r.role}
+                    onChange={(e) => upsert(r.email, e.target.value as "admin" | "super_admin")}
+                    disabled={busy}
+                    className="rounded-lg border border-[rgba(211,223,244,0.92)] bg-white px-2 py-1 text-[12px] font-medium text-slate-700 outline-none"
+                  >
+                    <option value="admin">Admin</option>
+                    <option value="super_admin">Super Admin</option>
+                  </select>
+                  <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
+                    <Trash2 size={14} />
+                  </button>
+                </>
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <p className="mt-3 text-[12px] leading-snug text-slate-500">
+        The owner ({OWNER_EMAIL}) always has full access and cannot be removed or demoted.
+      </p>
     </div>
   );
 }
@@ -352,13 +416,13 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
 // ── Agent access ────────────────────────────────────────────────────────────────
 type AgentAccessRow = { email: string; allowed: boolean; updated_at: string };
 
-function AgentAccessSection({ secret }: { secret: string }) {
+function AgentAccessSection() {
   const [rows, setRows] = useState<AgentAccessRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
 
-  const H = { "X-Admin-Secret": secret };
+  const H = { "X-Dashboard-Session": "1" };
 
   const load = useCallback(async () => {
     try {
@@ -366,7 +430,7 @@ function AgentAccessSection({ secret }: { secret: string }) {
       if (Array.isArray(j.access)) setRows(j.access);
     } finally { setLoading(false); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [secret]);
+  }, []);
 
   useEffect(() => { load(); }, [load]);
 
@@ -444,23 +508,26 @@ function AgentAccessSection({ secret }: { secret: string }) {
 }
 
 // ── Main admin view ────────────────────────────────────────────────────────────
-export default function ApiAdminView() {
-  const [secret, setSecret] = useState<string | null>(null);
+// Access is role-based (verified Google session): the page only renders for
+// admin-and-up; super admins additionally see Agent Access + Permissions.
+export default function ApiAdminView({ role }: { role: "owner" | "super_admin" | "admin" }) {
+  const isSuper = role === "owner" || role === "super_admin";
   const [keys, setKeys] = useState<ApiKey[]>([]);
   const [tenants, setTenants] = useState<Tenant[]>([]);
   const [capiTenants, setCapiTenants] = useState<Tenant[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [showCreate, setShowCreate] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "agents">("keys");
+  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "agents" | "perms">("keys");
 
-  const load = useCallback(async (s: string) => {
+  const load = useCallback(async () => {
     setLoading(true);
+    const H = { "X-Dashboard-Session": "1" };
     const [keysRes, tenantsRes, capiTenantsRes] = await Promise.all([
-      fetch("/api/v1/admin/keys", { headers: { "X-Admin-Secret": s } }),
-      fetch("/api/v1/clients", { headers: { "X-Dashboard-Session": "1" } }),
-      fetch("/api/v1/admin/capi-pixels", { headers: { "X-Admin-Secret": s } }),
+      fetch("/api/v1/admin/keys", { headers: H }),
+      fetch("/api/v1/clients", { headers: H }),
+      fetch("/api/v1/admin/capi-pixels", { headers: H }),
     ]);
     const keysJson = await keysRes.json();
     const tenantsJson = await tenantsRes.json();
@@ -481,11 +548,11 @@ export default function ApiAdminView() {
     setLoading(false);
   }, []);
 
-  function handleUnlock(s: string) { setSecret(s); load(s); }
+  useEffect(() => { load(); }, [load]);
 
   async function toggleActive(keyId: string, current: boolean) {
     await fetch(`/api/v1/admin/keys/${keyId}`, {
-      method: "PATCH", headers: { "Content-Type": "application/json", "X-Admin-Secret": secret! },
+      method: "PATCH", headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
       body: JSON.stringify({ is_active: !current }),
     });
     setKeys(prev => prev.map(k => k.id === keyId ? { ...k, is_active: !current } : k));
@@ -493,28 +560,30 @@ export default function ApiAdminView() {
 
   async function revokeKey(keyId: string, name: string) {
     if (!confirm(`Delete "${name}"? This immediately invalidates all requests using it.`)) return;
-    await fetch(`/api/v1/admin/keys/${keyId}`, { method: "DELETE", headers: { "X-Admin-Secret": secret! } });
+    await fetch(`/api/v1/admin/keys/${keyId}`, { method: "DELETE", headers: { "X-Dashboard-Session": "1" } });
     setKeys(prev => prev.filter(k => k.id !== keyId));
   }
 
   async function rotateKey(keyId: string, name: string) {
     if (!confirm(`Rotate "${name}"? The current key stops working immediately and a new one is generated.`)) return;
-    const res = await fetch(`/api/v1/admin/keys/${keyId}/rotate`, { method: "POST", headers: { "X-Admin-Secret": secret! } });
+    const res = await fetch(`/api/v1/admin/keys/${keyId}/rotate`, { method: "POST", headers: { "X-Dashboard-Session": "1" } });
     const j = await res.json();
     if (!res.ok) { alert(j.error); return; }
     setKeys(prev => prev.filter(k => k.id !== keyId));
-    await load(secret!);
+    await load();
     setRevealedKey(j.key.raw_key);
   }
 
-  if (!secret) return <LockScreen onUnlock={handleUnlock} />;
-
   const filtered = keys.filter(k => !filter || k.name.toLowerCase().includes(filter.toLowerCase()) || k.tenant_name.toLowerCase().includes(filter.toLowerCase()));
 
+  // Admins see API Keys + Meta CAPI; super admins also manage agents + roles
   const tabs = [
     { id: "keys" as const, label: "API Keys", icon: Key },
     { id: "capi" as const, label: "Meta CAPI", icon: Target },
-    { id: "agents" as const, label: "Agent Access", icon: Shield },
+    ...(isSuper ? [
+      { id: "agents" as const, label: "Agent Access", icon: Shield },
+      { id: "perms" as const, label: "Permissions", icon: Users },
+    ] : []),
   ];
 
   return (
@@ -656,13 +725,15 @@ export default function ApiAdminView() {
 
         {activeTab === "capi" && <CapiSection tenants={capiTenants} />}
 
-        {activeTab === "agents" && <AgentAccessSection secret={secret!} />}
+        {isSuper && activeTab === "agents" && <AgentAccessSection />}
+
+        {isSuper && activeTab === "perms" && <PermissionsSection />}
       </div>
 
       {/* Create key modal */}
       {showCreate && (
-        <CreateKeyModal tenants={tenants} secret={secret!}
-          onCreated={(rawKey) => { setRevealedKey(rawKey); setShowCreate(false); load(secret!); }}
+        <CreateKeyModal tenants={tenants}
+          onCreated={(rawKey) => { setRevealedKey(rawKey); setShowCreate(false); load(); }}
           onClose={() => setShowCreate(false)} />
       )}
 
@@ -753,8 +824,8 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
 }
 
 // ── Create key modal ───────────────────────────────────────────────────────────
-function CreateKeyModal({ tenants, secret, onCreated, onClose }: {
-  tenants: Tenant[]; secret: string;
+function CreateKeyModal({ tenants, onCreated, onClose }: {
+  tenants: Tenant[];
   onCreated: (rawKey: string) => void;
   onClose: () => void;
 }) {
@@ -771,7 +842,7 @@ function CreateKeyModal({ tenants, secret, onCreated, onClose }: {
     if (!name.trim() || !tenantId) return;
     setCreating(true); setErr(null);
     const res = await fetch("/api/v1/admin/keys", {
-      method: "POST", headers: { "Content-Type": "application/json", "X-Admin-Secret": secret },
+      method: "POST", headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
       body: JSON.stringify({ name: name.trim(), tenant_id: tenantId, scopes, rate_limit: rateLimit }),
     });
     const j = await res.json();

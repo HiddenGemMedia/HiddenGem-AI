@@ -1,11 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAdminPlus } from "@/lib/roles";
 import { getServiceClient } from "@/lib/supabase/service";
 
-function isAdmin(req: NextRequest) {
-  const secret = process.env.ADMIN_SECRET;
-  return secret && req.headers.get("X-Admin-Secret") === secret;
-}
-
+// admin, super_admin, or owner (or the ADMIN_SECRET script bypass)
 async function sha256hex(text: string): Promise<string> {
   const buffer = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
   return Array.from(new Uint8Array(buffer)).map((b) => b.toString(16).padStart(2, "0")).join("");
@@ -19,7 +16,7 @@ function generateRawKey(): string {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const db = getServiceClient();
   const since30d = new Date(Date.now() - 30 * 86400000).toISOString();
@@ -41,7 +38,7 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const { name, tenant_id, scopes, rate_limit } = await req.json();
   if (!name?.trim() || !tenant_id) return NextResponse.json({ error: "name and tenant_id required" }, { status: 400 });

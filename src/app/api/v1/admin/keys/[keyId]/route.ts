@@ -1,13 +1,10 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isAdminPlus } from "@/lib/roles";
 import { getServiceClient } from "@/lib/supabase/service";
 
-function isAdmin(req: NextRequest) {
-  const secret = process.env.ADMIN_SECRET;
-  return secret && req.headers.get("X-Admin-Secret") === secret;
-}
-
+// admin, super_admin, or owner (or the ADMIN_SECRET script bypass)
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ keyId: string }> }) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { keyId } = await params;
   const db = getServiceClient();
   const { error } = await db.from("api_keys").delete().eq("id", keyId);
@@ -16,7 +13,7 @@ export async function DELETE(req: NextRequest, { params }: { params: Promise<{ k
 }
 
 export async function PATCH(req: NextRequest, { params }: { params: Promise<{ keyId: string }> }) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { keyId } = await params;
   const { is_active } = await req.json();
   const db = getServiceClient();

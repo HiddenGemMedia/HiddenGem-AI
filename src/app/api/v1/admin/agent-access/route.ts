@@ -1,18 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
+import { isSuperPlus } from "@/lib/roles";
 import { listAgentAccess, setAgentAccess, removeAgentAccess } from "@/lib/agent-access";
 
-function isAdmin(req: NextRequest) {
-  const secret = process.env.ADMIN_SECRET;
-  return !!secret && req.headers.get("X-Admin-Secret") === secret;
-}
-
+// Agent access management is super-admin-and-up only
 export async function GET(req: NextRequest) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return NextResponse.json({ access: await listAgentAccess() });
 }
 
 export async function POST(req: NextRequest) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { email, allowed } = await req.json();
   if (!email?.trim() || !email.includes("@")) {
     return NextResponse.json({ error: "A valid email is required" }, { status: 400 });
@@ -22,7 +19,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const email = req.nextUrl.searchParams.get("email");
   if (!email) return NextResponse.json({ error: "email required" }, { status: 400 });
   await removeAgentAccess(email);

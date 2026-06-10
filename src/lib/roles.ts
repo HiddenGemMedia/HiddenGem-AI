@@ -1,0 +1,50 @@
+// Role-based admin permissions.
+//
+//   owner       - OWNER_EMAIL, hardcoded; cannot be deleted or demoted
+//   super_admin - full access: every admin tab, agent access, role management
+//   admin       - API Keys and Meta CAPI tabs only
+//
+// Identity always comes from the verified X-User-Email header set by the
+// middleware from the Google/Supabase session - never from user input.
+// X-Admin-Secret (when the env var is set) remains a script/back-compat
+// bypass with super-level power.
+import { getOpsDb } from "@/lib/supabase/ops-service";
+
+export const OWNER_EMAIL = "leshan@hiddengem.media";
+
+export type AdminRole = "owner" | "super_admin" | "admin";
+
+export async function getRole(email: string | null | undefined): Promise<AdminRole | null> {
+  if (!email) return null;
+  const e = email.trim().toLowerCase();
+  if (e === OWNER_EMAIL) return "owner";
+  const { data } = await getOpsDb()
+    .from("user_roles")
+    .select("role")
+    .eq("email", e)
+    .maybeSingle();
+  return (data?.role as AdminRole | undefined) ?? null;
+}
+
+export function hasAdminSecret(req: Request): boolean {
+  const secret = process.env.ADMIN_SECRET;
+  return !!secret && req.headers.get("X-Admin-Secret") === secret;
+}
+
+export async function roleFromRequest(req: Request): Promise<AdminRole | null> {
+  if (req.headers.get("X-Dashboard-Session") !== "1") return null;
+  return getRole(req.headers.get("X-User-Email"));
+}
+
+/** admin, super_admin, or owner (or the secret bypass). */
+export async function isAdminPlus(req: Request): Promise<boolean> {
+  if (hasAdminSecret(req)) return true;
+  return (await roleFromRequest(req)) != null;
+}
+
+/** super_admin or owner (or the secret bypass). */
+export async function isSuperPlus(req: Request): Promise<boolean> {
+  if (hasAdminSecret(req)) return true;
+  const role = await roleFromRequest(req);
+  return role === "owner" || role === "super_admin";
+}
