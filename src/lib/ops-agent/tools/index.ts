@@ -9,11 +9,13 @@ import { clientHealthTool, executeClientHealth } from "./client-health";
 import { checkWebsiteTool, executeCheckWebsite, checkDomainTool, executeCheckDomain, checkVendorStatusTool, executeCheckVendorStatus } from "./monitoring";
 import { triageTicketTool, executeTriageTicket } from "./triage";
 import { checkEmailDeliveryTool, executeCheckEmailDelivery, asanaTaskTool, executeAsanaTask, meetingActionsTool, executeMeetingActions } from "./integrations";
+import { ghlConversationsTool, executeGhlConversations } from "./ghl";
 
 export const OPS_TOOLS = [
   manageTasksTool,
   teamWorkloadTool,
   clientHealthTool,
+  ghlConversationsTool,
   triageTicketTool,
   checkWebsiteTool,
   checkDomainTool,
@@ -35,6 +37,7 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "manage_tasks":           return executeManageTasks(input);
     case "team_workload":          return executeTeamWorkload();
     case "client_health":          return executeClientHealth(input);
+    case "ghl_conversations":      return executeGhlConversations(input);
     case "triage_ticket":          return executeTriageTicket(input);
     case "check_website":          return executeCheckWebsite(input);
     case "check_domain":           return executeCheckDomain(input);
