@@ -360,6 +360,17 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
               <div className="flex items-center gap-2 rounded-xl border border-[rgba(48,209,88,0.2)] bg-[rgba(48,209,88,0.08)] px-3 py-2.5">
                 <span className="flex h-2 w-2 flex-shrink-0 rounded-full bg-[#30d158]" />
                 <span className="text-[12px] font-medium text-[#1c8a3c]">Google connected</span>
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!confirm("Disconnect your Google account from Jarvis? You can reconnect anytime.")) return;
+                    await fetch("/api/v1/agents/google", { method: "DELETE", headers: { "X-Dashboard-Session": "1" } });
+                    window.location.reload();
+                  }}
+                  className="ml-auto text-[11px] font-medium text-slate-400 underline-offset-2 transition-colors hover:text-red-500 hover:underline"
+                >
+                  Disconnect
+                </button>
               </div>
             ) : googleAuthUrl ? (
               <div className="rounded-[18px] border border-[rgba(255,159,10,0.25)] bg-[rgba(255,159,10,0.08)] p-3.5">
