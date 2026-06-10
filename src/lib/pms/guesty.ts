@@ -5,6 +5,7 @@ import type {
   PMSReview,
   BookingQueryParams,
 } from "./adapter";
+import { tokenCacheKey, getCachedToken, setCachedToken, clearCachedToken } from "./token-cache";
 
 type GuestyCredentials = {
   clientId?: string;
@@ -55,11 +56,36 @@ export class GuestyAdapter implements PMSAdapter {
   private accessToken: string | null = null;
   private tokenExpiry = 0;
   private hostIdx = 0; // resolved during first successful auth
+  private cacheKey: string;
 
-  constructor(private credentials: GuestyCredentials) {}
+  constructor(private credentials: GuestyCredentials) {
+    // All tenants sharing these credentials share one cached token (Guesty
+    // allows only 5 token requests per DAY; tokens are valid 24h).
+    this.cacheKey = tokenCacheKey(
+      "guesty",
+      credentials.clientId ?? credentials.client_id,
+      credentials.clientSecret ?? credentials.client_secret
+    );
+  }
+
+  /** Forget the current token everywhere (memory + shared DB cache). */
+  private async invalidateToken(): Promise<void> {
+    this.accessToken = null;
+    this.tokenExpiry = 0;
+    await clearCachedToken(this.cacheKey);
+  }
 
   private async getToken(signal?: AbortSignal): Promise<string> {
     if (this.accessToken && Date.now() < this.tokenExpiry) return this.accessToken;
+
+    // Shared cross-process cache - serves every tenant/run on one daily auth
+    const cached = await getCachedToken(this.cacheKey);
+    if (cached) {
+      this.accessToken = cached.accessToken;
+      this.tokenExpiry = cached.expiresAt;
+      this.hostIdx = cached.hostIdx;
+      return this.accessToken;
+    }
 
     // Try each host in order; on a 4xx auth failure, move on to the next
     for (let h = 0; h < HOSTS.length; h++) {
@@ -119,6 +145,9 @@ export class GuestyAdapter implements PMSAdapter {
         this.hostIdx = h;
         this.accessToken = data.access_token;
         this.tokenExpiry = Date.now() + (data.expires_in - 60) * 1000;
+        // Persist for other tenants/runs sharing these credentials (expire 5
+        // minutes early so nobody uses a token at the edge of its life)
+        await setCachedToken(this.cacheKey, "guesty", this.accessToken!, h, Date.now() + (data.expires_in - 300) * 1000);
         return this.accessToken!;
       }
     }
@@ -129,6 +158,30 @@ export class GuestyAdapter implements PMSAdapter {
 
   // Single-shot auth + fetch used only for testConnection - no retries, respects AbortSignal
   private async getWithSignal<T>(path: string, params: Record<string, string>, signal: AbortSignal): Promise<T> {
+    // A connection test must not burn the 5/day auth quota when a valid shared
+    // token already exists for these credentials.
+    const cached = await getCachedToken(this.cacheKey);
+    if (cached) {
+      const url = new URL(`${HOSTS[cached.hostIdx]?.base ?? HOSTS[0].base}${path}`);
+      Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
+      const res = await fetch(url.toString(), {
+        headers: { Authorization: `Bearer ${cached.accessToken}` },
+        signal,
+      });
+      if (res.ok) {
+        this.hostIdx = cached.hostIdx;
+        this.accessToken = cached.accessToken;
+        this.tokenExpiry = cached.expiresAt;
+        return res.json();
+      }
+      if (res.status === 401 || res.status === 403) {
+        await this.invalidateToken(); // stale/revoked - fall through to fresh auth
+      } else {
+        const text = await res.text().catch(() => "");
+        throw new Error(`Guesty API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
+      }
+    }
+
     // Try each host with a single auth attempt (no retry loops)
     // Track the open-api error separately - it's the most actionable one to show the user
     let openApiErr = "";
@@ -170,7 +223,7 @@ export class GuestyAdapter implements PMSAdapter {
         throw new Error(lastErr);
       }
 
-      const { access_token } = await authRes.json();
+      const { access_token, expires_in } = await authRes.json();
       const url = new URL(`${host.base}${path}`);
       Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
@@ -184,10 +237,13 @@ export class GuestyAdapter implements PMSAdapter {
         throw new Error(`Guesty API error ${apiRes.status}: ${path} - ${text.slice(0, 200)}`);
       }
 
-      // Cache the resolved token and host for subsequent calls
+      // Cache the resolved token and host for subsequent calls - in memory
+      // and in the shared DB cache so sync runs don't have to re-auth.
+      const lifeSec = Number(expires_in) > 0 ? Number(expires_in) : 3600;
       this.hostIdx = h;
       this.accessToken = access_token;
-      this.tokenExpiry = Date.now() + 3500 * 1000;
+      this.tokenExpiry = Date.now() + (lifeSec - 60) * 1000;
+      await setCachedToken(this.cacheKey, "guesty", access_token, h, Date.now() + (lifeSec - 300) * 1000);
 
       return apiRes.json();
     }
@@ -195,11 +251,12 @@ export class GuestyAdapter implements PMSAdapter {
   }
 
   private async get<T>(path: string, params?: Record<string, string>): Promise<T> {
-    const token = await this.getToken();
+    let token = await this.getToken();
     const url = new URL(`${this.baseUrl}${path}`);
     if (params) Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
     let delay = 2000;
+    let reauthed = false;
     for (let attempt = 0; attempt <= 5; attempt++) {
       const reqAbort = new AbortController();
       const reqTimer = setTimeout(() => reqAbort.abort(), 30_000);
@@ -221,6 +278,14 @@ export class GuestyAdapter implements PMSAdapter {
         const retryAfter = Number(res.headers.get("Retry-After") ?? 0) * 1000;
         await new Promise((r) => setTimeout(r, retryAfter || delay));
         delay *= 2;
+        continue;
+      }
+      // A cached token can have been revoked (e.g. credentials regenerated in
+      // Guesty) - drop it everywhere and re-auth once instead of failing.
+      if (res.status === 401 && !reauthed) {
+        reauthed = true;
+        await this.invalidateToken();
+        token = await this.getToken();
         continue;
       }
       if (!res.ok) {
