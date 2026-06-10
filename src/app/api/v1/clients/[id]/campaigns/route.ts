@@ -54,7 +54,7 @@ export async function GET(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (db as any)
         .from("ads_roi")
-        .select("campaign_type, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, ad_revenue, email_bookings, ig_bio_leads, recommended_action")
+        .select("campaign_type, month, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, ad_revenue, email_bookings, ig_bio_leads, recommended_action")
         .eq("tenant_id", id),
     ]);
 
@@ -132,10 +132,26 @@ export async function GET(
     if (row.campaign_type) adsRoiByType[row.campaign_type] = row;
   }
 
+  // Aggregate ROI-sheet metrics by month ("YYYY-MM") across campaign types, so the
+  // per-month portfolio table can show real ig_bio_leads / email_bookings / fb_bookings
+  // / followers_leads instead of estimates.
+  const adsRoiByMonth: Record<string, { ig_bio_leads: number; email_bookings: number; fb_bookings: number; followers_leads: number }> = {};
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  for (const row of (adsRoi as any[]) ?? []) {
+    if (!row.month) continue;
+    const key = String(row.month).slice(0, 7); // YYYY-MM
+    const m = (adsRoiByMonth[key] ??= { ig_bio_leads: 0, email_bookings: 0, fb_bookings: 0, followers_leads: 0 });
+    m.ig_bio_leads   += Number(row.ig_bio_leads) || 0;
+    m.email_bookings += Number(row.email_bookings) || 0;
+    m.fb_bookings    += Number(row.fb_bookings) || 0;
+    m.followers_leads += Number(row.followers_leads) || 0;
+  }
+
   return NextResponse.json({
     assignment: assignment ?? null,
     campaigns: campaignsWithInsights,
     adsRoi: adsRoiByType,
+    adsRoiByMonth,
     summary: {
       ...totals,
       avg_roas: totals.total_spend > 0 ? totals.total_revenue / totals.total_spend : 0,

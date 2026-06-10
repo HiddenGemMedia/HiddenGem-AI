@@ -68,7 +68,8 @@ type AdsRoiRow = {
   ig_bio_leads: number | null;
   recommended_action: string | null;
 };
-type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary; adsRoi?: Record<string, AdsRoiRow> };
+type AdsRoiMonth = { ig_bio_leads: number; email_bookings: number; fb_bookings: number; followers_leads: number };
+type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary; adsRoi?: Record<string, AdsRoiRow>; adsRoiByMonth?: Record<string, AdsRoiMonth> };
 
 type Props = { clientId: string; clientName: string };
 
@@ -656,7 +657,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         const key = monthKeyFromDate(row.date);
         const visits = row.clicks;
         const leads = row.conversions;
-        const followers = Math.round(row.clicks * 0.35);
+        const followers = row.likes ?? 0; // real Meta page-like / follow actions
         const bookings = row.conversions;
 
         if (!monthMap.has(key)) {
@@ -703,8 +704,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         bucket.leads += leads;
         bucket.followers += followers;
         bucket.bookings += bookings;
-        bucket.bookingsEmail += Math.round(bookings * 0.65);
-        bucket.bookingsFb += bookings - Math.round(bookings * 0.65);
         bucket.checkout += row.checkout ?? 0;
         bucket.purchases += row.purchases ?? 0;
 
@@ -1126,7 +1125,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   <table className="min-w-full border-collapse">
                     <thead>
                       <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Link Clicks", "New Leads", "Followers (est.)", "IG Bio Leads (est.)", "Bookings Email (est.)", "Bookings FB (est.)", "Cost/Booking"].map((heading) => (
+                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Link Clicks", "New Leads", "Followers", "IG Bio Leads", "Bookings Email", "Bookings FB", "Cost/Booking"].map((heading) => (
                           <th key={heading} className="whitespace-nowrap px-4 py-3 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-400">
                             {heading}
                           </th>
@@ -1155,9 +1154,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.visits)}</td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.leads)}</td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.followers)}</td>
-                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(Math.round(bucket.leads * 0.55))}</td>
-                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.bookingsEmail)}</td>
-                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(bucket.bookingsFb)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(data.adsRoiByMonth?.[bucket.key]?.ig_bio_leads ?? 0)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(data.adsRoiByMonth?.[bucket.key]?.email_bookings ?? 0)}</td>
+                          <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{n(data.adsRoiByMonth?.[bucket.key]?.fb_bookings ?? 0)}</td>
                           <td className="px-4 py-3 text-[13px] font-semibold text-slate-900">{bucket.costPerBooking ? $n(bucket.costPerBooking) : "—"}</td>
                         </tr>
                       ))}
