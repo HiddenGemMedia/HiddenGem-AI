@@ -159,7 +159,7 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
                   <div className="min-w-0 flex-1">
                     <p className="truncate text-[13.5px] font-semibold text-slate-800">{t.title}</p>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-[11.5px] text-slate-400">
-                      <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-1.5 py-0.5 font-semibold text-[var(--brand)]">
+                      <span className="max-w-full truncate rounded-full bg-[rgba(47,102,229,0.1)] px-1.5 py-0.5 font-semibold text-[var(--brand)]">
                         {SCHED_LABEL[t.schedule]}
                         {t.run_hour != null && (t.schedule === "daily" || t.schedule === "weekdays") &&
                           ` · ~${(() => { const d = new Date(); d.setUTCHours(t.run_hour, 0, 0, 0); return d.toLocaleTimeString([], { hour: "numeric" }); })()}`}
@@ -172,13 +172,13 @@ export default function OpsScheduledView({ createPrompt, onConsumeCreatePrompt }
                   </div>
 
                   <div className="flex flex-shrink-0 items-center gap-1">
-                    <button onClick={() => runNow(t)} disabled={running === t.id} title="Run now"
-                      className="flex h-8 items-center gap-1 rounded-lg border border-[var(--border)] px-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-[rgba(47,102,229,0.4)] hover:text-[var(--brand)] disabled:opacity-50">
+                    <button onClick={() => runNow(t)} disabled={running === t.id} title="Run now" aria-label={`Run ${t.title} now`}
+                      className="flex h-8 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border border-[var(--border)] px-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-[rgba(47,102,229,0.4)] hover:text-[var(--brand)] disabled:opacity-50">
                       {running === t.id ? <Loader2 size={12} className="animate-spin" /> : <Play size={11} fill="currentColor" />}
-                      {running === t.id ? "Running" : "Run"}
+                      <span className="hidden min-[400px]:inline">{running === t.id ? "Running" : "Run"}</span>
                     </button>
-                    <button onClick={() => setModal({ open: true, initial: t })} aria-label={`Edit ${t.title}`} title="Edit" className="rounded-lg p-2.5 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600"><Pencil size={14} /></button>
-                    <button onClick={() => remove(t)} aria-label={`Delete ${t.title}`} title="Delete" className="rounded-lg p-2.5 text-slate-400 transition hover:bg-[rgba(220,38,38,0.08)] hover:text-[#dc2626]"><Trash2 size={14} /></button>
+                    <button onClick={() => setModal({ open: true, initial: t })} aria-label={`Edit ${t.title}`} title="Edit" className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100 hover:text-slate-600 sm:p-2.5"><Pencil size={14} /></button>
+                    <button onClick={() => remove(t)} aria-label={`Delete ${t.title}`} title="Delete" className="rounded-lg p-2 text-slate-400 transition hover:bg-[rgba(220,38,38,0.08)] hover:text-[#dc2626] sm:p-2.5"><Trash2 size={14} /></button>
                   </div>
                 </div>
 

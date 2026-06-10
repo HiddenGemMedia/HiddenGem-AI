@@ -633,7 +633,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
               <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="inline-flex h-2 w-2 flex-shrink-0 rounded-full bg-[var(--brand)] animate-pulse" />
-                  <span className="truncate text-[12px] font-medium text-[var(--brand)]">Conversation mode - replies are spoken, then the mic listens for yours</span>
+                  <span className="hidden truncate text-[12px] font-medium text-[var(--brand)] min-[480px]:inline">Conversation mode - replies are spoken, then the mic listens for yours</span>
+                  <span className="truncate text-[12px] font-medium text-[var(--brand)] min-[480px]:hidden">Conversation mode</span>
                 </div>
                 <div className="flex flex-shrink-0 items-center gap-2">
                   <VoicePicker

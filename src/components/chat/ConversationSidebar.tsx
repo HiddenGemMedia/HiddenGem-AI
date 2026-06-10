@@ -107,7 +107,7 @@ export default function ConversationSidebar({
 
   return (
     <aside
-      className="flex h-full w-[220px] flex-shrink-0 flex-col border-r border-[var(--border)] bg-white"
+      className="flex h-full w-[220px] flex-shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-white"
       aria-label="Application navigation"
     >
       {/* Logo section */}

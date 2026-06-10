@@ -270,7 +270,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
 
         <aside
           className={cn(
-            "fixed bottom-0 top-[3.5rem] z-40 flex w-[248px] flex-col overflow-y-auto border-r border-[var(--border)] bg-white pb-4 transition-transform duration-200 lg:relative lg:bottom-auto lg:top-auto lg:z-0 lg:translate-x-0",
+            "fixed bottom-0 top-[calc(3.5rem+env(safe-area-inset-top))] z-40 flex w-[248px] flex-col overflow-y-auto border-r border-[var(--border)] bg-white pb-4 transition-transform duration-200 lg:relative lg:bottom-auto lg:top-auto lg:z-0 lg:translate-x-0",
             sidebarOpen ? "translate-x-0" : "-translate-x-full"
           )}
         >

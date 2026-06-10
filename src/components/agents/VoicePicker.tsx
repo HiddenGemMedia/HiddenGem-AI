@@ -73,7 +73,7 @@ export default function VoicePicker({ value, onChange, direction = "down" }: Pro
 
       {open && (
         <div className={cn(
-          "absolute right-0 z-50 w-[268px] overflow-hidden rounded-[16px] border border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)]",
+          "absolute right-0 z-50 w-[min(268px,calc(100vw-24px))] overflow-hidden rounded-[16px] border border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)]",
           direction === "up" ? "bottom-full mb-1.5" : "top-full mt-1.5"
         )}>
           <p className="px-3 pb-1.5 pt-2.5 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Voice</p>

@@ -81,9 +81,9 @@ export default function OpsApprovals() {
       <div className="divide-y divide-[rgba(255,159,10,0.15)]">
         {pending.map((a) => (
           <div key={a.id} className="px-4 py-3">
-            <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
               <Mail size={14} className="flex-shrink-0 text-[#c98a2e]" />
-              <div className="min-w-0 flex-1">
+              <div className="min-w-0 flex-1 basis-[180px]">
                 <p className="truncate text-[13px] font-semibold text-slate-800">{a.summary}</p>
                 <p className="mt-0.5 text-[11.5px] text-slate-500">
                   {a.source?.replace("scheduled:", "from ") ?? "Jarvis"} · {new Date(a.created_at).toLocaleString()}
@@ -100,14 +100,14 @@ export default function OpsApprovals() {
               <button
                 onClick={() => decide(a.id, "reject")}
                 disabled={busy === a.id}
-                className="flex h-8 items-center gap-1 rounded-xl border border-[var(--border)] bg-white px-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-[rgba(220,38,38,0.4)] hover:text-[#dc2626] disabled:opacity-50"
+                className="flex h-8 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border)] bg-white px-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-[rgba(220,38,38,0.4)] hover:text-[#dc2626] disabled:opacity-50"
               >
                 <X size={12} strokeWidth={2.5} /> Reject
               </button>
               <button
                 onClick={() => decide(a.id, "approve")}
                 disabled={busy === a.id}
-                className="flex h-8 items-center gap-1 rounded-xl bg-[#1c8a3c] px-2.5 text-[12px] font-semibold text-white transition hover:bg-[#157031] disabled:opacity-50"
+                className="flex h-8 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#1c8a3c] px-2.5 text-[12px] font-semibold text-white transition hover:bg-[#157031] disabled:opacity-50"
               >
                 {busy === a.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
                 Approve & send

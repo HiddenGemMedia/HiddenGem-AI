@@ -191,7 +191,7 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
             <span className="text-[13px] font-medium text-slate-700">Enabled</span>
           </label>
 
-          <label className="flex cursor-pointer items-center gap-2.5">
+          <label className="flex cursor-pointer items-start gap-2.5">
             <button
               type="button"
               role="switch"

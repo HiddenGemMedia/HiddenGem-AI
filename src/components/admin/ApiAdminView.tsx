@@ -150,7 +150,7 @@ function PermissionsSection() {
           const isOwner = r.email === OWNER_EMAIL;
           return (
             <div key={r.email} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
-              <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
+              <span className="min-w-[140px] flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
               {isOwner ? (
                 <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#2f66e5]">
                   Owner
@@ -493,7 +493,7 @@ function AgentAccessSection() {
             >
               <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", r.allowed ? "translate-x-[18px]" : "translate-x-0.5")} />
             </button>
-            <span className={cn("w-16 text-[12px] font-semibold", r.allowed ? "text-[#1c8a3c]" : "text-slate-500")}>{r.allowed ? "Allowed" : "Blocked"}</span>
+            <span className={cn("hidden w-16 text-[12px] font-semibold sm:block", r.allowed ? "text-[#1c8a3c]" : "text-slate-500")}>{r.allowed ? "Allowed" : "Blocked"}</span>
             <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
               <Trash2 size={14} />
             </button>
@@ -588,29 +588,30 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
 
       {/* Header */}
       <header className="sticky top-0 z-10 border-b border-[rgba(211,223,244,0.6)] bg-white/80 backdrop-blur-xl">
-        <div className="mx-auto max-w-[1200px] px-6 h-16 flex items-center justify-between">
+        <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-2 px-4 sm:px-6">
           <a
             href="/"
             title="Back to dashboard"
-            className="flex items-center gap-3 rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            className="flex min-w-0 items-center gap-3 rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
           >
-            <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-[rgba(193,209,236,0.8)] bg-white shadow-[0_2px_8px_rgba(47,102,229,0.12)]">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-[rgba(193,209,236,0.8)] bg-white shadow-[0_2px_8px_rgba(47,102,229,0.12)]">
               <Gem size={16} className="text-[#2f66e5]" strokeWidth={1.75} />
             </div>
-            <div>
+            <div className="min-w-0 truncate">
               <span className="text-[15px] font-bold tracking-[-0.02em] text-slate-900">HiddenGem AI</span>
-              <span className="ml-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">Admin</span>
+              <span className="ml-2 hidden text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 sm:inline">Admin</span>
             </div>
           </a>
-          <div className="flex items-center gap-3">
+          <div className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
             <a
               href="/"
-              className="flex items-center gap-1.5 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+              aria-label="Back to dashboard"
+              className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
             >
               <Home size={13} strokeWidth={2} />
-              Dashboard
+              <span className="hidden sm:inline">Dashboard</span>
             </a>
-            <div className="flex items-center gap-2 text-[12px] font-medium text-slate-500">
+            <div className="hidden items-center gap-2 text-[12px] font-medium text-slate-500 md:flex">
               <span className="h-2 w-2 rounded-full bg-[#30d158]" />
               Authenticated
             </div>
@@ -620,10 +621,11 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                 await getSupabaseBrowserClient().auth.signOut();
                 window.location.href = "/";
               }}
-              className="flex items-center gap-1.5 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-red-200 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+              aria-label="Log out"
+              className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-red-200 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
             >
               <LogOut size={13} strokeWidth={2} />
-              Log Out
+              <span className="hidden sm:inline">Log Out</span>
             </button>
           </div>
         </div>
@@ -632,15 +634,17 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
       <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6">
 
 
-        {/* Tabs */}
-        <div className="flex gap-1 mb-6 border-b border-[rgba(211,223,244,0.6)]">
-          {tabs.map(({ id, label, icon: Icon }) => (
-            <button key={id} onClick={() => setActiveTab(id)}
-              className={cn("flex items-center gap-2 px-4 py-2.5 text-[13px] font-semibold transition-colors border-b-2 -mb-px",
-                activeTab === id ? "border-[#2f66e5] text-[#2f66e5]" : "border-transparent text-slate-500 hover:text-slate-700")}>
-              <Icon size={14} strokeWidth={2} />{label}
-            </button>
-          ))}
+        {/* Tabs - scrollable on narrow screens (4 tabs for super admins) */}
+        <div className="mb-6 border-b border-[rgba(211,223,244,0.6)]">
+          <div className="flex gap-1 overflow-x-auto">
+            {tabs.map(({ id, label, icon: Icon }) => (
+              <button key={id} onClick={() => setActiveTab(id)}
+                className={cn("flex flex-shrink-0 items-center gap-2 whitespace-nowrap px-4 py-2.5 text-[13px] font-semibold transition-colors border-b-2",
+                  activeTab === id ? "border-[#2f66e5] text-[#2f66e5]" : "border-transparent text-slate-500 hover:text-slate-700")}>
+                <Icon size={14} strokeWidth={2} />{label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {activeTab === "keys" && (
