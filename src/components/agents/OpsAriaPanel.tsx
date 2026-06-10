@@ -202,27 +202,21 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
         {/* Brand accent line */}
         <div className="h-[3px] w-full flex-shrink-0 bg-[linear-gradient(90deg,#2f66e5_0%,#bf5af2_100%)]" />
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_6px_16px_rgba(47,102,229,0.3)]">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_6px_16px_rgba(47,102,229,0.3)]">
               <Sparkles size={15} className="text-white" />
             </div>
-            <div>
-              <p className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Jarvis</p>
-              <p className="text-[11px] font-medium text-slate-500">Operations AI Assistant</p>
+            <div className="min-w-0">
+              <p className="truncate text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Jarvis</p>
+              <p className="truncate text-[11px] font-medium text-slate-500">Operations AI Assistant</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {voiceEnabled && (
-              <VoicePicker
-                value={voicePersona}
-                onChange={(id) => { setVoicePersona(id); savePersona(id); }}
-              />
-            )}
+          <div className="flex flex-shrink-0 items-center gap-1.5">
             <button
               onClick={() => setVoiceEnabled((v) => !v)}
               className={cn(
-                "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-all",
+                "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold transition-all",
                 voiceEnabled
                   ? "bg-[var(--brand)] text-white shadow-sm"
                   : "border border-[var(--border)] text-slate-500 hover:border-[var(--brand)] hover:text-[var(--brand)]"
@@ -348,10 +342,19 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
             </button>
           </div>
           {voiceEnabled && (
-            <p className="mt-1.5 flex items-center gap-1.5 px-1 text-[11px] text-slate-500">
-              <span className="inline-flex h-1.5 w-1.5 rounded-full bg-[var(--brand)] animate-pulse" />
-              Conversation mode - Jarvis speaks replies, then listens for yours. Toggle Voice off to stop.
-            </p>
+            <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
+              <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                <span className="inline-flex h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--brand)] animate-pulse" />
+                <span className="truncate">Conversation mode - Jarvis speaks, then listens. Voice off to stop.</span>
+              </p>
+              <div className="flex-shrink-0">
+                <VoicePicker
+                  value={voicePersona}
+                  onChange={(id) => { setVoicePersona(id); savePersona(id); }}
+                  direction="up"
+                />
+              </div>
+            </div>
           )}
         </div>
       </aside>
