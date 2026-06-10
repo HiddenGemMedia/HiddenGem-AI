@@ -554,21 +554,23 @@ export default function ApiAdminView() {
 
       <div className="mx-auto max-w-[1200px] px-4 py-8 sm:px-6">
 
-        {/* Summary stats */}
-        <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 mb-8">
-          {[
-            { icon: Key, label: "Total Keys", value: String(keys.length) },
-            { icon: Shield, label: "Active Keys", value: String(keys.filter(k => k.is_active).length) },
-          ].map(({ icon: Icon, label, value }) => (
-            <div key={label} className="rounded-2xl px-5 py-4 border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
-              <div className="flex items-center gap-2 mb-2">
-                <Icon size={13} className="text-slate-500" strokeWidth={1.75} />
-                <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</span>
+        {/* Summary stats - API-key specific, so only on the keys tab */}
+        {activeTab === "keys" && (
+          <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 mb-8">
+            {[
+              { icon: Key, label: "Total Keys", value: String(keys.length) },
+              { icon: Shield, label: "Active Keys", value: String(keys.filter(k => k.is_active).length) },
+            ].map(({ icon: Icon, label, value }) => (
+              <div key={label} className="rounded-2xl px-5 py-4 border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+                <div className="flex items-center gap-2 mb-2">
+                  <Icon size={13} className="text-slate-500" strokeWidth={1.75} />
+                  <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</span>
+                </div>
+                <span className="text-[26px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
               </div>
-              <span className="text-[26px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
 
         {/* Tabs */}
         <div className="flex gap-1 mb-6 border-b border-[rgba(211,223,244,0.6)]">

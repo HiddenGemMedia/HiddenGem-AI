@@ -17,6 +17,10 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
     return NextResponse.json({ error: "Invalid schedule" }, { status: 400 });
   }
 
+  // Turning notify on routes delivery to the person doing it (verified email)
+  const userEmail = req.headers.get("X-User-Email");
+  if (patch.notify === true && userEmail) patch.notify_email = userEmail;
+
   const { data, error } = await getOpsDb()
     .from("ops_scheduled_tasks")
     .update(patch)

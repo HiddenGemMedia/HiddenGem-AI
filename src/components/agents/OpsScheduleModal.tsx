@@ -167,7 +167,7 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
             </button>
             <span className="text-[13px] font-medium text-slate-700">
               Email me each result
-              <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">(sent to the ops manager email)</span>
+              <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">(sent to your login email)</span>
             </span>
           </label>
         </div>

@@ -57,7 +57,8 @@
 # URL                    - set automatically by Netlify (deploy URL); used to invoke pms-sync-bg
 # PMS_ENCRYPTION_KEY     - 64-char hex string (32 bytes); encrypts PMS credentials at rest. Generate: openssl rand -hex 32
 # OPS_GOOGLE_REDIRECT_URI - e.g. https://your-site.netlify.app/api/v1/agents/google/callback
-# OPS_MANAGER_EMAIL       - email address to send daily briefs and deadline reminders to
+# OPS_MANAGER_EMAIL       - fallback email for system crons (morning brief, deadline check) and
+#                           scheduled tasks with no owner; per-user tasks deliver to the creator's login email
 # MAILGUN_API_KEY         - (optional) enables Jarvis check_email_delivery; also MAILGUN_DOMAIN, MAILGUN_REGION=us|eu
 # ASANA_ACCESS_TOKEN      - (optional) Asana Personal Access Token; with ASANA_PROJECT_ID enables Jarvis asana_task
 # FIREFLIES_API_KEY       - (optional) Fireflies GraphQL API key; enables Jarvis meeting_actions (meeting summaries & action items)

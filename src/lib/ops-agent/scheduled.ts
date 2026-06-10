@@ -42,11 +42,13 @@ const MAX_RESULT = 8000;
 /**
  * Run a scheduled task's prompt through Jarvis in AUTONOMOUS mode and record
  * the result. When opts.notify is true, the result (plus any actions staged
- * for approval during the run) is emailed to OPS_MANAGER_EMAIL.
+ * for approval during the run) is emailed to the task's notify_email - the
+ * verified email of whoever created it / enabled notify. OPS_MANAGER_EMAIL
+ * is only a fallback for tasks with no stored recipient.
  */
 export async function runScheduledTask(
   task: { id: string; prompt: string; title?: string },
-  opts: { notify?: boolean } = {}
+  opts: { notify?: boolean; notifyEmail?: string | null } = {}
 ): Promise<{ status: "success" | "error"; result: string; pending_approvals: number }> {
   const db = getOpsDb();
   const source = `scheduled:${task.title ?? task.id}`;
@@ -81,7 +83,9 @@ export async function runScheduledTask(
   const pendingApprovals = count ?? 0;
 
   // Deliver the result so autonomous work is seen, not buried in a tab.
-  if (opts.notify && process.env.OPS_MANAGER_EMAIL) {
+  // Recipient: the user who owns this automation; env var is only a fallback.
+  const recipient = opts.notifyEmail || process.env.OPS_MANAGER_EMAIL;
+  if (opts.notify && recipient) {
     const title = task.title ?? "Scheduled task";
     const approvalNote = pendingApprovals > 0
       ? `\n\n>> ${pendingApprovals} action${pendingApprovals === 1 ? "" : "s"} awaiting your approval - open /agents to review.`
@@ -89,7 +93,7 @@ export async function runScheduledTask(
     try {
       const { sendOpsEmail } = await import("@/lib/google-ops/gmail");
       await sendOpsEmail(
-        process.env.OPS_MANAGER_EMAIL,
+        recipient,
         `${status === "error" ? "[FAILED] " : ""}Jarvis: ${title}`,
         `${result}${approvalNote}`
       );

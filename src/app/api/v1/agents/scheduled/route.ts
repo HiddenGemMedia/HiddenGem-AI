@@ -26,6 +26,9 @@ export async function POST(req: Request) {
   }
   const sched = SCHEDULES.includes(schedule) ? schedule : "daily";
 
+  // Results are delivered to the creator's verified login email
+  const userEmail = req.headers.get("X-User-Email");
+
   const { data, error } = await getOpsDb()
     .from("ops_scheduled_tasks")
     .insert({
@@ -34,7 +37,8 @@ export async function POST(req: Request) {
       schedule: sched,
       enabled: enabled ?? true,
       notify: notify === true,
-      created_by: "User",
+      notify_email: userEmail ?? null,
+      created_by: userEmail ?? "User",
     })
     .select()
     .single();

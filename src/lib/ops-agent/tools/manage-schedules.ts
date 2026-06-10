@@ -1,5 +1,6 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { getOpsDb } from "@/lib/supabase/ops-service";
+import type { OpsRunContext } from "../agent";
 
 const SCHEDULES = ["hourly", "daily", "weekdays", "weekly", "manual"];
 
@@ -15,20 +16,21 @@ export const manageSchedulesTool: Tool = {
       title:    { type: "string", description: "Short name - required for create" },
       prompt:   { type: "string", description: "Full instruction to run on each execution - required for create" },
       schedule: { type: "string", enum: ["hourly", "daily", "weekdays", "weekly", "manual"], description: "Cadence (default daily)" },
-      notify:   { type: "boolean", description: "Email the run result to the manager (default false)" },
+      notify:   { type: "boolean", description: "Email the run result to the current user (default false)" },
     },
     required: ["action"],
   },
 };
 
-export async function executeManageSchedules(input: Record<string, unknown>) {
+export async function executeManageSchedules(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   const db = getOpsDb();
   const action = input.action as string;
+  const userEmail = ctx.user?.email ?? null;
 
   if (action === "list") {
     const { data, error } = await db
       .from("ops_scheduled_tasks")
-      .select("id, title, prompt, schedule, enabled, notify, last_run_at, last_status")
+      .select("id, title, prompt, schedule, enabled, notify, notify_email, last_run_at, last_status")
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return { schedules: data ?? [], count: data?.length ?? 0 };
@@ -41,7 +43,14 @@ export async function executeManageSchedules(input: Record<string, unknown>) {
     const schedule = SCHEDULES.includes(input.schedule as string) ? (input.schedule as string) : "daily";
     const { data, error } = await db
       .from("ops_scheduled_tasks")
-      .insert({ title, prompt, schedule, enabled: true, notify: input.notify === true, created_by: "Jarvis" })
+      .insert({
+        title, prompt, schedule,
+        enabled: true,
+        notify: input.notify === true,
+        // Results go to whoever asked for the automation (their verified login)
+        notify_email: userEmail,
+        created_by: userEmail ?? "Jarvis",
+      })
       .select()
       .single();
     if (error) throw new Error(error.message);
@@ -56,7 +65,10 @@ export async function executeManageSchedules(input: Record<string, unknown>) {
     if (input.title) patch.title = String(input.title).trim();
     if (input.prompt) patch.prompt = String(input.prompt).trim();
     if (SCHEDULES.includes(input.schedule as string)) patch.schedule = input.schedule;
-    if (typeof input.notify === "boolean") patch.notify = input.notify;
+    if (typeof input.notify === "boolean") {
+      patch.notify = input.notify;
+      if (input.notify && userEmail) patch.notify_email = userEmail;
+    }
     if (!Object.keys(patch).length) throw new Error("nothing to update");
     const { data, error } = await db.from("ops_scheduled_tasks").update(patch).eq("id", id).select().single();
     if (error) throw new Error(error.message);

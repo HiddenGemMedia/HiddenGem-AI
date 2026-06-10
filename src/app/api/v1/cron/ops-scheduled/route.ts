@@ -21,7 +21,7 @@ export async function POST(req: Request) {
   const db = getOpsDb();
   const { data: tasks } = await db
     .from("ops_scheduled_tasks")
-    .select("id, title, prompt, schedule, enabled, notify, last_run_at")
+    .select("id, title, prompt, schedule, enabled, notify, notify_email, last_run_at")
     .eq("enabled", true)
     .neq("schedule", "manual")
     .order("last_run_at", { ascending: true, nullsFirst: true });
@@ -35,7 +35,7 @@ export async function POST(req: Request) {
     if (Date.now() - started > START_DEADLINE_MS) { deferred = due.length - results.length; break; }
     const { status, pending_approvals } = await runScheduledTask(
       { id: t.id, prompt: t.prompt, title: t.title },
-      { notify: t.notify === true }
+      { notify: t.notify === true, notifyEmail: t.notify_email }
     );
     results.push({ id: t.id, title: t.title, status, pending_approvals });
   }
