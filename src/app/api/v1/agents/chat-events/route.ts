@@ -8,22 +8,27 @@ export const runtime = "nodejs";
 // Google Chat expects a synchronous reply within ~30s
 export const maxDuration = 26;
 
-// Google Chat signs every event with a JWT from this issuer; audience is our
-// Cloud project number. Verifying both is what stops anyone else on the
-// internet from POSTing here and running the agent.
+// Google Chat signs every event with a JWT from this issuer. The audience is
+// either our Cloud project number or this endpoint's URL, depending on the
+// "Authentication audience" setting in the Chat app config - accept both.
+// Verifying issuer + audience is what stops anyone else on the internet from
+// POSTing here and running the agent.
 const CHAT_ISSUER = "chat@system.gserviceaccount.com";
 const CERTS_URL = `https://www.googleapis.com/service_accounts/v1/metadata/x509/${CHAT_ISSUER}`;
 
 async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
-  const projectNumber = process.env.GOOGLE_CHAT_PROJECT_NUMBER;
-  if (!projectNumber) return false; // refuse everything until configured
+  const audiences = [
+    process.env.GOOGLE_CHAT_PROJECT_NUMBER,
+    `${process.env.URL ?? "https://hiddengem-ai.netlify.app"}/api/v1/agents/chat-events`,
+  ].filter((a): a is string => !!a);
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-  if (!token) return false;
+  if (!token || audiences.length === 0) return false;
   try {
     const certs = await (await fetch(CERTS_URL)).json();
-    await new OAuth2Client().verifySignedJwtWithCertsAsync(token, certs, projectNumber, [CHAT_ISSUER]);
+    await new OAuth2Client().verifySignedJwtWithCertsAsync(token, certs, audiences, [CHAT_ISSUER]);
     return true;
-  } catch {
+  } catch (err) {
+    console.warn("[chat-events] token verification failed:", err instanceof Error ? err.message : err);
     return false;
   }
 }
