@@ -7,6 +7,7 @@ const SELF_AUTHED_PREFIXES = [
   "/api/v1/public",   // Bearer API-key auth (matches /api/v1/public and /api/v1/public/*)
   "/api/v1/cron",     // CRON_SECRET Bearer auth (called by Netlify scheduler)
   "/api/v1/webhooks", // Bearer API-key auth (called by external systems)
+  "/api/v1/agents/chat-events", // Google Chat events - verified in-route via Google-signed JWT
 ];
 
 export async function middleware(request: NextRequest) {
