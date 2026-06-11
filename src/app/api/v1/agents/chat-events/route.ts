@@ -99,18 +99,29 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
 
 // Version probe so a deploy can be confirmed from outside. No secrets.
 export async function GET() {
-  return NextResponse.json({ ok: true, v: 5 });
+  return NextResponse.json({ ok: true, v: 6 });
 }
 
+type ChatMessage = {
+  text?: string;
+  argumentText?: string; // text minus the @Jarvis mention
+  sender?: { email?: string; displayName?: string };
+};
+
+// Google sends one of two shapes: the classic Chat event (type/message/space)
+// or the Workspace Add-ons wrapper (chat.messagePayload), depending on which
+// infrastructure the app runs on. Support both.
 type ChatEvent = {
-  type?: string; // MESSAGE | ADDED_TO_SPACE | REMOVED_FROM_SPACE
-  message?: {
-    text?: string;
-    argumentText?: string; // text minus the @Jarvis mention
-    sender?: { email?: string; displayName?: string };
-  };
+  type?: string; // MESSAGE | ADDED_TO_SPACE | REMOVED_FROM_SPACE (classic)
+  message?: ChatMessage;
   user?: { email?: string; displayName?: string };
   space?: { name?: string; displayName?: string };
+  chat?: {
+    user?: { email?: string; displayName?: string };
+    messagePayload?: { message?: ChatMessage; space?: { name?: string } };
+    addedToSpacePayload?: { space?: { name?: string } };
+    removedFromSpacePayload?: unknown;
+  };
 };
 
 /** Google Chat renders *bold* (single asterisk) and no headings - downshift markdown. */
@@ -127,30 +138,47 @@ export async function POST(req: NextRequest) {
 
   const event = (await req.json()) as ChatEvent;
 
-  if (event.type === "ADDED_TO_SPACE") {
-    return NextResponse.json({
-      text: "Jarvis at your service. Ask me about tasks, client health, your calendar, email, Drive, or anything operations.",
-    });
+  // Normalize the two event shapes, and reply in the matching format - the
+  // add-ons infrastructure ignores a bare { text } response.
+  const isAddons = !!event.chat;
+  const reply = (text: string) =>
+    isAddons
+      ? NextResponse.json({
+          hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text } } } },
+        })
+      : NextResponse.json({ text });
+
+  const WELCOME =
+    "Jarvis at your service. Ask me about tasks, client health, your calendar, email, Drive, or anything operations.";
+  if (event.type === "ADDED_TO_SPACE" || event.chat?.addedToSpacePayload) return reply(WELCOME);
+
+  const message = event.chat?.messagePayload?.message ?? (event.type === "MESSAGE" ? event.message : undefined);
+  if (!message) {
+    await logDebug("unhandled-event", { type: event.type ?? null, keys: Object.keys(event), chatKeys: event.chat ? Object.keys(event.chat) : null });
+    return NextResponse.json({});
   }
-  if (event.type !== "MESSAGE") return NextResponse.json({});
 
   // Only users granted agents access get a response - same gate as /agents.
-  const email = (event.message?.sender?.email ?? event.user?.email ?? "").toLowerCase() || null;
-  const name = event.message?.sender?.displayName ?? event.user?.displayName ?? undefined;
-  if (!email || !(await canUseAgents(email))) {
-    return NextResponse.json({
-      text: "Sorry - you don't have access to Jarvis. Ask an admin to enable agents for you in HiddenGem AI.",
-    });
+  const sender = message.sender ?? event.chat?.user ?? event.user ?? {};
+  const email = (sender.email ?? "").toLowerCase() || null;
+  const name = sender.displayName ?? undefined;
+  if (!email) {
+    await logDebug("no-sender-email", { sender, chatUser: event.chat?.user ?? null });
+    return reply("I couldn't verify who you are - try again in a moment.");
+  }
+  if (!(await canUseAgents(email))) {
+    return reply("Sorry - you don't have access to Jarvis. Ask an admin to enable agents for you in HiddenGem AI.");
   }
 
-  const text = (event.message?.argumentText ?? event.message?.text ?? "").trim();
+  const text = (message.argumentText ?? message.text ?? "").trim();
   if (!text) {
-    return NextResponse.json({ text: "What can I do for you?" });
+    return reply("What can I do for you?");
   }
 
   // Conversation continuity: one ops session per space+user, keyed by title.
   const db = getOpsDb();
-  const sessionKey = `gchat:${event.space?.name ?? "dm"}:${email}`;
+  const spaceName = event.chat?.messagePayload?.space?.name ?? event.space?.name ?? "dm";
+  const sessionKey = `gchat:${spaceName}:${email}`;
   let sessionId: string | null = null;
   const { data: existing } = await db
     .from("ops_sessions")
@@ -166,17 +194,17 @@ export async function POST(req: NextRequest) {
     sessionId = created?.id ?? null;
   }
 
-  let reply = "";
+  let answer = "";
   try {
     for await (const ev of runOpsAgentStream(text, sessionId, { source: "google-chat", user: { name, email } })) {
-      if (ev.type === "delta") reply += ev.text;
+      if (ev.type === "delta") answer += ev.text;
     }
   } catch (err) {
     console.error("[chat-events]", err instanceof Error ? err.message : err);
-    reply = "Something went wrong on my end - try again in a moment.";
+    answer = "Something went wrong on my end - try again in a moment.";
   }
-  if (!reply.trim()) reply = "(Done - no further details.)";
+  if (!answer.trim()) answer = "(Done - no further details.)";
 
   // Chat text messages cap at 4096 chars
-  return NextResponse.json({ text: toChatFormat(reply).slice(0, 4000) });
+  return reply(toChatFormat(answer).slice(0, 4000));
 }
