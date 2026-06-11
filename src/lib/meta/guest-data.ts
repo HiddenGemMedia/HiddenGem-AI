@@ -54,6 +54,12 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
     toTs(raw.reservationDate) ?? toTs(raw.createdAt) ?? toTs(raw.insertedOn) ??
     toTs(raw.bookedUtcDateTime) ??
     toTs((raw.metadata as Record<string, unknown> | undefined)?.createdUtcDateTime) ??
+    // Last resort: rows synced before createdAt joined the Guesty projection
+    // only carry lastUpdatedAt. For the fresh (<7 day) bookings CAPI sends it
+    // sits within hours of the true booking time - far closer than the
+    // previous fallback (the send moment itself), which made event_time look
+    // like when we called Meta instead of when the guest booked.
+    toTs(raw.lastUpdatedAt) ??
     null;
 
   return { email, phone, name, reservationTs };
