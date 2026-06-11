@@ -333,7 +333,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
               onInterim={setInput}
               onVoiceStart={() => setVoiceEnabled(true)}
               disabled={isLoading}
-              compact
+              responsive
             />
             <button
               onClick={() => handleSend(input)}
