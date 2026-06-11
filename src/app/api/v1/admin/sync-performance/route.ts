@@ -9,8 +9,18 @@ export const maxDuration = 60;
 
 const SHEET_ID = "1VnojM0GKQV7RpAvqmrU3WsEFCkA9bMqU5uOtNu4NZaY";
 
+type SheetRow = { c: ({ v: unknown } | null)[] };
+
 function gvizUrl(sheetName: string) {
   return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:json&sheet=${encodeURIComponent(sheetName)}`;
+}
+
+async function fetchTabJson(tabName: string) {
+  const res = await fetch(gvizUrl(tabName), { cache: "no-store" });
+  if (!res.ok) throw new Error(`Sheet fetch failed: HTTP ${res.status}`);
+  const text = await res.text();
+  // Strip JSONP wrapper: /*O_o*/\ngoogle.visualization.Query.setResponse({...});
+  return JSON.parse(text.replace(/^[^(]+\(/, "").replace(/\);\s*$/, ""));
 }
 
 // Parse Google's "Date(2025,2,1)" format → "2025-03-01" (month is 0-indexed)
@@ -27,8 +37,13 @@ function parseGvizDate(v: unknown): string | null {
 function getNum(v: unknown): number | null {
   if (v == null) return null;
   if (typeof v === "number") return v;
-  const n = parseFloat(String(v).replace(/[$,%,\s]/g, ""));
-  return isNaN(n) ? null : n;
+  const s = String(v).trim();
+  const n = parseFloat(s.replace(/[$,%,\s]/g, ""));
+  if (isNaN(n)) return null;
+  // gviz numeric percent cells arrive as decimal ratios (0.03), but text
+  // cells like "3%" parse to 3 - convert to the same ratio scale so the
+  // *100 percent columns aren't inflated 100x.
+  return s.endsWith("%") ? n / 100 : n;
 }
 
 // For INTEGER DB columns - round decimals; reject values that look like ratios (0 < v < 2)
@@ -47,14 +62,20 @@ function getInt(v: unknown): number | null {
 // hardcoding indices causes completely wrong data to be read.
 type ColMap = Record<string, number>;
 
-function buildColMap(headerRow: { c: ({ v: unknown } | null)[] }): ColMap {
+function buildColMap(headerRow: SheetRow): ColMap {
   const map: ColMap = {};
   headerRow.c.forEach((cell, i) => {
-    const label = String(cell?.v ?? "").toLowerCase().replace(/[^a-z0-9\s]/g, "").trim();
+    const rawLabel = String(cell?.v ?? "").toLowerCase().trim();
+    const label = rawLabel.replace(/[^a-z0-9\s]/g, "").trim();
     if (!label) return;
 
     // Timeline / date
     if (label === "timeline") map.timeline = i;
+    // "Month #" / "Month No" is the month-number sequence; a bare "Month"
+    // header may be either the date column or the sequence - both normalize
+    // to "month" once punctuation is stripped, so check the raw label.
+    if (/^month\s*(#|no|number)$/.test(rawLabel)) map.month_num = i;
+    else if (rawLabel === "month") map.month_label = i;
 
     // Last-year revenue (must check for "ly" prefix first)
     if (label.includes("ly") && label.includes("total") && label.includes("booking")) map.ly_total = i;
@@ -63,6 +84,8 @@ function buildColMap(headerRow: { c: ({ v: unknown } | null)[] }): ColMap {
 
     // Current revenue (no "ly" prefix)
     if (!label.includes("ly") && label.includes("total") && label.includes("booking") && label.includes("revenue")) map.total = i;
+    // Some tabs label the column just "Total Revenue" (e.g. Stay With Branch)
+    if (!label.includes("ly") && label === "total revenue") map.total = i;
     if (!label.includes("ly") && label.includes("direct") && label.includes("booking") && label.includes("revenue")) map.direct = i;
     if (!label.includes("ly") && label.includes("direct") && label.includes("split") && !label.includes("revenue")) map.split = i;
 
@@ -98,7 +121,110 @@ function buildColMap(headerRow: { c: ({ v: unknown } | null)[] }): ColMap {
   return map;
 }
 
-function cell(row: { c: ({ v: unknown } | null)[] }, idx: number | undefined): unknown {
+// Count gviz Date() cells per column - used to find the date column when no
+// recognizable "Timeline" header exists.
+function dateCellCounts(rows: SheetRow[]): Map<number, number> {
+  const counts = new Map<number, number>();
+  for (const row of rows) {
+    (row.c ?? []).forEach((c, i) => {
+      if (typeof c?.v === "string" && /^Date\(\d+,\d+,\d+/.test(c.v)) {
+        counts.set(i, (counts.get(i) ?? 0) + 1);
+      }
+    });
+  }
+  return counts;
+}
+
+function resolveColumns(json: { table?: { cols?: { label?: string }[] } }, rows: SheetRow[]): ColMap {
+  // gviz returns column headers in json.table.cols, use that if available
+  const colHeaders: SheetRow = {
+    c: (json?.table?.cols ?? []).map((col) => ({ v: col.label ?? "" })),
+  };
+  const COL = buildColMap(colHeaders);
+
+  // Fallback: if cols metadata is empty, try to find a header row in the data
+  if (Object.keys(COL).length < 3) {
+    for (const row of rows.slice(0, 3)) {
+      const maybeHeader = buildColMap(row);
+      if (Object.keys(maybeHeader).length >= 3) {
+        Object.assign(COL, maybeHeader);
+        break;
+      }
+    }
+  }
+
+  // Some tabs date their rows in a "Month" column instead of "Timeline"
+  // (e.g. Three Suns Cabins) - trust it only if it actually holds Date() cells.
+  if (COL.timeline == null) {
+    const counts = dateCellCounts(rows);
+    if (COL.month_label != null && (counts.get(COL.month_label) ?? 0) > 0) {
+      COL.timeline = COL.month_label;
+    } else {
+      let best: number | null = null;
+      for (const [i, n] of counts) {
+        if (best == null || n > (counts.get(best) ?? 0)) best = i;
+      }
+      if (best != null) COL.timeline = best;
+    }
+  }
+  // A "Month" column that isn't the date column is the month-number sequence
+  if (COL.month_num == null && COL.month_label != null && COL.month_label !== COL.timeline) {
+    COL.month_num = COL.month_label;
+  }
+  return COL;
+}
+
+// Normalize case/whitespace/punctuation so configured tab names like
+// "Roundhouse Resort and Spa" match the real tab "Roundhouse Resort & Spa",
+// "Stayon30A" matches "Stay on 30a", etc.
+function normalizeTabName(s: string): string {
+  return s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+}
+
+// Candidate real tab names for a misconfigured one: exact normalized matches
+// first, then prefix containment - the latter only when unambiguous.
+function rankTabCandidates(configured: string, pool: string[]): string[] {
+  const target = normalizeTabName(configured);
+  if (!target) return [];
+  const exact: string[] = [];
+  const prefix: string[] = [];
+  for (const c of [...new Set(pool)]) {
+    if (c === configured) continue;
+    const n = normalizeTabName(c);
+    if (!n) continue;
+    if (n === target) exact.push(c);
+    else if (n.startsWith(target) || target.startsWith(n)) prefix.push(c);
+  }
+  if (new Set(prefix.map(normalizeTabName)).size > 1) return exact;
+  return [...exact, ...prefix];
+}
+
+// Known tab/client names, used to fuzzy-resolve misconfigured tab names.
+// gviz silently serves the FIRST tab (Overview) for unknown names, so a bad
+// config never errors on its own. htmlview exposes most of the real tab list;
+// the Overview tab's client column covers the rest. Both are best effort.
+async function loadTabNamePool(): Promise<string[]> {
+  const names = new Set<string>();
+  try {
+    const res = await fetch(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/htmlview`, { cache: "no-store" });
+    const html = await res.text();
+    for (const m of html.matchAll(/items\.push\(\{name:\s*"((?:[^"\\]|\\.)*)"/g)) {
+      const name = m[1].replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).trim();
+      if (name && name !== "Overview" && !name.startsWith("[")) names.add(name);
+    }
+  } catch { /* fall through to Overview names */ }
+  try {
+    const json = await fetchTabJson("Overview");
+    const rows: SheetRow[] = json?.table?.rows ?? [];
+    for (const row of rows) {
+      const name = String(row.c?.[1]?.v ?? "").trim();
+      if (name && name !== "Client") names.add(name);
+    }
+  } catch { /* pool stays partial */ }
+  return [...names];
+}
+
+function cell(row: SheetRow, idx: number | undefined): unknown {
   if (idx == null || idx < 0) return null;
   return row.c[idx]?.v ?? null;
 }
@@ -130,36 +256,40 @@ export async function POST(req: NextRequest) {
 
   const now = new Date().toISOString();
   let totalInserted = 0;
-  const results: { name: string; rows: number; error?: string }[] = [];
+  const results: { name: string; rows: number; error?: string; warnings?: string[] }[] = [];
+  let tabPool: string[] | null = null;
 
   for (const tenant of filtered) {
     try {
-      const res = await fetch(gvizUrl(tenant.performance_sheet_gid!), { cache: "no-store" });
-      if (!res.ok) throw new Error(`Sheet fetch failed: HTTP ${res.status}`);
-      const text = await res.text();
+      const warnings: string[] = [];
+      const configuredTab = tenant.performance_sheet_gid!;
+      let json = await fetchTabJson(configuredTab);
+      let rows: SheetRow[] = json?.table?.rows ?? [];
 
-      // Strip JSONP wrapper: /*O_o*/\ngoogle.visualization.Query.setResponse({...});
-      const json = JSON.parse(text.replace(/^[^(]+\(/, "").replace(/\);\s*$/, ""));
-      const rows: { c: ({ v: unknown } | null)[] }[] = json?.table?.rows ?? [];
+      if (!rows.length) throw new Error(`Sheet returned 0 data rows for "${configuredTab}" - verify the tab name matches exactly in the Google Sheet.`);
 
-      if (!rows.length) throw new Error(`Sheet returned 0 data rows for "${tenant.performance_sheet_gid}" - verify the tab name matches exactly in the Google Sheet.`);
+      let COL = resolveColumns(json, rows);
 
-      // Detect column layout dynamically from the header row (first row with non-date labels)
-      // gviz returns column headers in json.table.cols, use that if available
-      const colHeaders: { c: ({ v: unknown } | null)[] } = {
-        c: (json?.table?.cols ?? []).map((col: { label?: string }) => ({ v: col.label ?? "" })),
-      };
-      const COL = buildColMap(colHeaders);
-
-      // Fallback: if cols metadata is empty, try to find a header row in the data
-      if (Object.keys(COL).length < 3) {
-        for (const row of rows.slice(0, 3)) {
-          const maybeHeader = buildColMap(row);
-          if (Object.keys(maybeHeader).length >= 3) {
-            Object.assign(COL, maybeHeader);
-            break;
-          }
+      // No date column means gviz almost certainly served the Overview
+      // fallback for an unknown tab name - try to resolve the real tab.
+      if (COL.timeline == null) {
+        tabPool ??= await loadTabNamePool();
+        let resolved: string | null = null;
+        for (const candidate of rankTabCandidates(configuredTab, tabPool).slice(0, 4)) {
+          try {
+            const candJson = await fetchTabJson(candidate);
+            const candRows: SheetRow[] = candJson?.table?.rows ?? [];
+            const candCol = resolveColumns(candJson, candRows);
+            if (candCol.timeline != null) {
+              json = candJson; rows = candRows; COL = candCol; resolved = candidate;
+              break;
+            }
+          } catch { /* try the next candidate */ }
         }
+        if (!resolved) {
+          throw new Error(`Sheet tab "${configuredTab}" not found (gviz silently returns the first tab for unknown names) and no unambiguous match among known tabs - fix the tab name in Settings.`);
+        }
+        warnings.push(`Configured tab "${configuredTab}" does not exist - synced from closest matching tab "${resolved}". Update the tab name in Settings.`);
       }
 
       type UpsertRow = {
@@ -173,49 +303,107 @@ export async function POST(req: NextRequest) {
         ig_views: number | null; fb_views: number | null; tiktok_views: number | null; total_views: number | null; total_view_growth: number | null;
         notes: string | null; synced_at: string;
       };
-      const upsertRows: UpsertRow[] = [];
+      type ParsedRow = { data: UpsertRow; monthNum: number | null };
+      const parsedRows: ParsedRow[] = [];
       const skipped: string[] = [];
       for (const row of rows) {
         if (!row.c || row.c.length < 5) { skipped.push("short-row"); continue; }
         const rawDate = cell(row, COL.timeline);
-        const monthDate = parseGvizDate(rawDate);
-        if (!monthDate) { skipped.push(String(rawDate ?? "null")); continue; }
+        const parsedDate = parseGvizDate(rawDate);
+        if (!parsedDate) { skipped.push(String(rawDate ?? "null")); continue; }
+        // Normalize to the 1st - the (tenant_id, month_date) upsert key must
+        // not split a month across rows when a cell uses a mid-month day.
+        const monthDate = `${parsedDate.slice(0, 7)}-01`;
 
-        upsertRows.push({
-          tenant_id: tenant.id,
-          month_date: monthDate,
-          ly_total_booking_revenue: getNum(cell(row, COL.ly_total)),
-          ly_direct_booking_revenue: getNum(cell(row, COL.ly_direct)),
-          // stored as decimal (0.29) → multiply by 100 for percentage
-          ly_direct_booking_split_pct: getNum(cell(row, COL.ly_split)) != null ? (getNum(cell(row, COL.ly_split))! * 100) : null,
-          total_booking_revenue: getNum(cell(row, COL.total)),
-          direct_booking_revenue: getNum(cell(row, COL.direct)),
-          direct_booking_split_pct: getNum(cell(row, COL.split)) != null ? (getNum(cell(row, COL.split))! * 100) : null,
-          website_traffic: getInt(cell(row, COL.website)),
-          ad_spend: getNum(cell(row, COL.ad_spend)),
-          cost_per_follower: getNum(cell(row, COL.cpf)),
-          cost_per_lead: getNum(cell(row, COL.cpl)),
-          cost_per_booking: getNum(cell(row, COL.cpb)),
-          new_leads: getInt(cell(row, COL.new_leads)),
-          ttl_leads: getInt(cell(row, COL.ttl_leads)),
-          lead_growth_pct: getNum(cell(row, COL.lead_growth)),
-          ig_followers: getInt(cell(row, COL.ig_followers)),
-          fb_followers: getInt(cell(row, COL.fb_followers)),
-          tiktok_followers: getInt(cell(row, COL.tiktok_followers)),
-          ttl_followers: getInt(cell(row, COL.ttl_followers)),
-          follower_growth_pct: getNum(cell(row, COL.follower_growth)) != null ? (getNum(cell(row, COL.follower_growth))! * 100) : null,
-          ig_views: getInt(cell(row, COL.ig_views)),
-          fb_views: getInt(cell(row, COL.fb_views)),
-          tiktok_views: getInt(cell(row, COL.tiktok_views)),
-          total_views: getInt(cell(row, COL.total_views)),
-          total_view_growth: getNum(cell(row, COL.total_view_growth)) != null ? (getNum(cell(row, COL.total_view_growth))! * 100) : null,
-          notes: cell(row, COL.notes) ? String(cell(row, COL.notes)) : null,
-          synced_at: now,
+        parsedRows.push({
+          monthNum: getInt(cell(row, COL.month_num)),
+          data: {
+            tenant_id: tenant.id,
+            month_date: monthDate,
+            ly_total_booking_revenue: getNum(cell(row, COL.ly_total)),
+            ly_direct_booking_revenue: getNum(cell(row, COL.ly_direct)),
+            // stored as decimal (0.29) → multiply by 100 for percentage
+            ly_direct_booking_split_pct: getNum(cell(row, COL.ly_split)) != null ? (getNum(cell(row, COL.ly_split))! * 100) : null,
+            total_booking_revenue: getNum(cell(row, COL.total)),
+            direct_booking_revenue: getNum(cell(row, COL.direct)),
+            direct_booking_split_pct: getNum(cell(row, COL.split)) != null ? (getNum(cell(row, COL.split))! * 100) : null,
+            website_traffic: getInt(cell(row, COL.website)),
+            ad_spend: getNum(cell(row, COL.ad_spend)),
+            cost_per_follower: getNum(cell(row, COL.cpf)),
+            cost_per_lead: getNum(cell(row, COL.cpl)),
+            cost_per_booking: getNum(cell(row, COL.cpb)),
+            new_leads: getInt(cell(row, COL.new_leads)),
+            ttl_leads: getInt(cell(row, COL.ttl_leads)),
+            lead_growth_pct: getNum(cell(row, COL.lead_growth)),
+            ig_followers: getInt(cell(row, COL.ig_followers)),
+            fb_followers: getInt(cell(row, COL.fb_followers)),
+            tiktok_followers: getInt(cell(row, COL.tiktok_followers)),
+            ttl_followers: getInt(cell(row, COL.ttl_followers)),
+            follower_growth_pct: getNum(cell(row, COL.follower_growth)) != null ? (getNum(cell(row, COL.follower_growth))! * 100) : null,
+            ig_views: getInt(cell(row, COL.ig_views)),
+            fb_views: getInt(cell(row, COL.fb_views)),
+            tiktok_views: getInt(cell(row, COL.tiktok_views)),
+            total_views: getInt(cell(row, COL.total_views)),
+            total_view_growth: getNum(cell(row, COL.total_view_growth)) != null ? (getNum(cell(row, COL.total_view_growth))! * 100) : null,
+            notes: cell(row, COL.notes) ? String(cell(row, COL.notes)) : null,
+            synced_at: now,
+          },
         });
       }
 
-      // Fill ad_spend from meta_ad_insights where the sheet doesn't have it
-      if (upsertRows.some(r => r.ad_spend == null)) {
+      // Duplicate month_date rows are sheet entry errors (e.g. Cohost's
+      // August 2025 row dated July). Infer the true month from the
+      // month-number sequence when unambiguous; otherwise the keep-first
+      // pass below drops the extras and warns instead of silently
+      // overwriting the real month.
+      const monthIdx = (d: string) => parseInt(d.slice(0, 4), 10) * 12 + parseInt(d.slice(5, 7), 10) - 1;
+      const monthFromIdx = (i: number) => `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}-01`;
+
+      const byDate = new Map<string, ParsedRow[]>();
+      for (const p of parsedRows) {
+        const group = byDate.get(p.data.month_date);
+        if (group) group.push(p); else byDate.set(p.data.month_date, [p]);
+      }
+      const dupGroups = [...byDate.entries()].filter(([, g]) => g.length > 1);
+      if (dupGroups.length > 0) {
+        // The offset between month index and month number must be the same
+        // for every clean row, otherwise the sequence can't anchor inference.
+        const offsets = new Set<number>();
+        for (const [date, group] of byDate) {
+          if (group.length === 1 && group[0].monthNum != null) offsets.add(monthIdx(date) - group[0].monthNum);
+        }
+        const offset = offsets.size === 1 ? [...offsets][0] : null;
+
+        for (const [date, group] of dupGroups) {
+          if (offset == null || group.some((p) => p.monthNum == null)) continue;
+          const inferred = group.map((p) => monthFromIdx(offset + p.monthNum!));
+          const collides = inferred.some((d, i) => inferred.indexOf(d) !== i || (d !== date && byDate.has(d)));
+          if (collides) continue;
+          group.forEach((p, i) => {
+            if (inferred[i] !== date) {
+              warnings.push(`Duplicate month ${date.slice(0, 7)}: row "Month ${p.monthNum}" stored as ${inferred[i].slice(0, 7)} (inferred from the month-number sequence) - fix its Timeline date in the sheet.`);
+              p.data.month_date = inferred[i];
+            }
+          });
+        }
+      }
+
+      // Keep-first pass guarantees unique (tenant_id, month_date) keys and
+      // surfaces any duplicates that inference couldn't resolve.
+      const seenMonths = new Set<string>();
+      const finalRows: UpsertRow[] = [];
+      for (const p of parsedRows) {
+        if (seenMonths.has(p.data.month_date)) {
+          warnings.push(`Duplicate month ${p.data.month_date.slice(0, 7)}: kept the first row and skipped a duplicate - fix the Timeline dates in the sheet.`);
+          continue;
+        }
+        seenMonths.add(p.data.month_date);
+        finalRows.push(p.data);
+      }
+
+      // Fill ad_spend from meta_ad_insights where the sheet doesn't have it.
+      // The table has no provenance column, so record the fill in warnings.
+      if (finalRows.some(r => r.ad_spend == null)) {
         const { data: insights } = await db
           .from("meta_ad_insights")
           .select("date_start, spend")
@@ -230,22 +418,22 @@ export async function POST(req: NextRequest) {
             const mk = String(ins.date_start).slice(0, 7);
             spendByMonth[mk] = (spendByMonth[mk] ?? 0) + Number(ins.spend);
           }
-          for (const row of upsertRows) {
+          const currentMonth = now.slice(0, 7);
+          const metaFilled: string[] = [];
+          for (const row of finalRows) {
             if (row.ad_spend == null) {
               const mk = String(row.month_date).slice(0, 7);
-              row.ad_spend = spendByMonth[mk] != null ? Math.round(spendByMonth[mk] * 100) / 100 : null;
+              if (spendByMonth[mk] != null) {
+                row.ad_spend = Math.round(spendByMonth[mk] * 100) / 100;
+                metaFilled.push(mk === currentMonth ? `${mk} (month-to-date)` : mk);
+              }
             }
+          }
+          if (metaFilled.length > 0) {
+            warnings.push(`ad_spend backfilled from Meta ad insights (no value in the sheet): ${metaFilled.join(", ")}`);
           }
         }
       }
-
-      // Deduplicate by month_date - the Cohost Company sheet has July 2025 twice
-      const finalRows = Object.values(
-        upsertRows.reduce((acc: Record<string, typeof upsertRows[0]>, r) => {
-          acc[r.month_date] = r; // last row for each date wins
-          return acc;
-        }, {})
-      );
 
       if (finalRows.length > 0) {
         const { error: upsertErr } = await db
@@ -258,7 +446,7 @@ export async function POST(req: NextRequest) {
       const debug = finalRows.length === 0 && skipped.length > 0
         ? `Parsed 0/${rows.length} rows. Skipped dates: ${skipped.slice(0,5).join(", ")}`
         : undefined;
-      results.push({ name: tenant.name, rows: finalRows.length, ...(debug ? { error: debug } : {}) });
+      results.push({ name: tenant.name, rows: finalRows.length, ...(debug ? { error: debug } : {}), ...(warnings.length ? { warnings } : {}) });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       results.push({ name: tenant.name, rows: 0, error: msg });

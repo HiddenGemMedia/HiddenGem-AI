@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { isRevenueStatus } from "@/lib/pms/statuses";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -29,14 +30,16 @@ function nightsBetween(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
 
-const PRICING_REVENUE_STATUSES = new Set([
-  "confirmed", "checked_in", "checked_out",
-  "closed",   // Hostfully pre-re-sync
-  "booked",
-  "reserved",
-]);
-
-const OTA_PATTERNS = ["airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor", "marriott", "str-import", "uploaded_"];
+// Lowercase substring patterns for OTA / non-direct channels. "str-import" and
+// "import-str" are the same Guesty bulk-import-of-OTA-data channel under two
+// labels; both must classify identically. whimstay/wander/capital one/third
+// home/crewdogs are booking marketplaces, and google matches the canonical OTA
+// list in src/lib/meta/direct-booking-platforms.ts.
+const OTA_PATTERNS = [
+  "airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor",
+  "marriott", "str-import", "import-str", "uploaded_", "whimstay", "wander",
+  "capital one", "third home", "crewdogs", "google", "agoda",
+];
 function isDirectBooking(platform: string | null | undefined): boolean {
   if (!platform) return true;
   const p = platform.toLowerCase();
@@ -50,6 +53,7 @@ function computeWindows(bookings: BookingRow[], today: Date) {
     availableNights: number;
     occupancyRate: number;
     totalRevenue: number;
+    directRevenue: number;
   }>;
 
   for (const days of [30, 60, 90] as const) {
@@ -58,12 +62,11 @@ function computeWindows(bookings: BookingRow[], today: Date) {
 
     let bookedNights = 0;
     let totalRevenue = 0;
+    let directRevenue = 0;
 
     for (const b of bookings) {
       if (!b.check_in || !b.check_out) continue;
-      const s = (b.status ?? "").toLowerCase();
-      if (!PRICING_REVENUE_STATUSES.has(s)) continue;
-      if (!isDirectBooking(b.platform)) continue;
+      if (!isRevenueStatus(b.status)) continue;
 
       const bStart = parseDate(b.check_in);
       const bEnd = parseDate(b.check_out);
@@ -76,9 +79,14 @@ function computeWindows(bookings: BookingRow[], today: Date) {
       const overlapNights = Math.round(overlapMs / 86400000);
       const totalNights = nightsBetween(bStart, bEnd);
 
+      // All platforms count toward nights/occupancy/revenue - OTA bookings are
+      // real occupancy. The direct-only slice is reported separately so any
+      // direct-focused view can use it with an explicit "Direct" label.
       bookedNights += overlapNights;
       // Pro-rate revenue by nights within the window vs total stay nights
-      totalRevenue += (b.total_revenue ?? 0) * (overlapNights / totalNights);
+      const windowRevenue = (b.total_revenue ?? 0) * (overlapNights / totalNights);
+      totalRevenue += windowRevenue;
+      if (isDirectBooking(b.platform)) directRevenue += windowRevenue;
     }
 
     result[String(days) as WindowKey] = {
@@ -87,6 +95,7 @@ function computeWindows(bookings: BookingRow[], today: Date) {
       availableNights: Math.max(0, days - bookedNights),
       occupancyRate: Math.min(100, Math.round((bookedNights / days) * 100)),
       totalRevenue: Math.round(totalRevenue),
+      directRevenue: Math.round(directRevenue),
     };
   }
 

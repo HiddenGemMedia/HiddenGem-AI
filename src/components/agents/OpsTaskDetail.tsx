@@ -97,15 +97,15 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
       {/* Panel */}
       <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-3.5">
-          <span className={cn("rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em]", PRIORITY_BG[priority])}>
-            {priority} priority
+        <div className="flex flex-wrap items-center justify-between gap-y-2 border-b border-[var(--border)] px-5 py-3.5" style={{ paddingTop: "max(0.875rem, env(safe-area-inset-top))" }}>
+          <span className={cn("whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em]", PRIORITY_BG[priority])}>
+            {priority}<span className="hidden sm:inline"> priority</span>
           </span>
           <div className="flex items-center gap-1.5">
             {task.status !== "done" && (
               <button
                 onClick={async () => { await onUpdate({ status: "done" }); onClose(); }}
-                className="flex items-center gap-1.5 rounded-xl bg-[rgba(48,209,88,0.12)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[#1c8a3c] transition hover:bg-[rgba(48,209,88,0.2)]"
+                className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[rgba(48,209,88,0.12)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[#1c8a3c] transition hover:bg-[rgba(48,209,88,0.2)]"
               >
                 <CheckCircle2 size={13} strokeWidth={2} />
                 Mark Done
@@ -201,7 +201,7 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
 
         {/* Save footer */}
         {dirty && (
-          <div className="border-t border-[var(--border)] p-4">
+          <div className="border-t border-[var(--border)] p-4" style={{ paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}>
             <button
               onClick={handleSave}
               disabled={saving || !title.trim()}

@@ -37,6 +37,12 @@ function initials(name: string) {
   return name.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
 }
 function monthLabel(week: string) {
+  // week is a date-only string ("YYYY-MM-DD") that new Date() parses as UTC midnight;
+  // bucket by the raw string so the 1st of a month doesn't shift into the previous month for viewers west of UTC
+  const [y, m] = week.split("-").map(Number);
+  if (y && m >= 1 && m <= 12) {
+    return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("default", { month: "long", timeZone: "UTC" }) + " " + y;
+  }
   const d = new Date(week);
   return d.toLocaleString("default", { month: "long" }) + " " + d.getFullYear();
 }
@@ -251,7 +257,7 @@ function EmailDashboardClientView({
     return monthTrend.map((m) => ({
       ...m,
       height: Math.max(((m.open - minV) / range) * 56 + 16, 8),
-      short: `${m.month.slice(0, 3)} '${String(m.date.getFullYear()).slice(2)}`,
+      short: `${m.month.slice(0, 3)} '${String(m.date.getUTCFullYear()).slice(2)}`,
     }));
   }, [monthTrend]);
 
@@ -374,7 +380,8 @@ function EmailDashboardClientView({
               </div>
             </div>
 
-            <div className="mt-6">
+            {/* min-w-[44px] on both rows keeps bars and labels column-aligned when the shared wrapper scrolls */}
+            <div className="mt-6 overflow-x-auto">
               <div className="flex h-[118px] items-end gap-2">
                 {monthBars.map((month) => {
                   const active = activeMonth === month.month;
@@ -386,10 +393,10 @@ function EmailDashboardClientView({
                         setActiveMonth((prev) => (prev === month.month ? null : month.month));
                         setActiveTheme(null);
                       }}
-                      className="group flex flex-1 flex-col items-center justify-end"
+                      className="group flex min-w-[44px] flex-1 flex-col items-center justify-end"
                       title={`${month.month}: ${month.open.toFixed(1)}%`}
                     >
-                      <div className="mb-2 rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="mb-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
                         {month.open.toFixed(1)}%
                       </div>
                       <div
@@ -408,7 +415,7 @@ function EmailDashboardClientView({
                       setActiveMonth((prev) => (prev === month.month ? null : month.month));
                       setActiveTheme(null);
                     }}
-                    className={`flex-1 text-center text-[12px] font-semibold ${activeMonth === month.month ? "text-slate-900" : "text-slate-400"}`}
+                    className={`min-w-[44px] flex-1 whitespace-nowrap text-center text-[12px] font-semibold ${activeMonth === month.month ? "text-slate-900" : "text-slate-400"}`}
                   >
                     {month.short}
                   </button>

@@ -88,13 +88,13 @@ export default async function handler(req: Request) {
           ? { since: conn.last_sync_at }
           : { from: from3m.toISOString().split("T")[0], to: to3m.toISOString().split("T")[0] }
       );
-      console.log(`[pms-sync-bg] ${conn.provider} ${conn.id} — fetched ${bookings.length} bookings`);
+      console.log(`[pms-sync-bg] ${conn.provider} ${conn.id} - fetched ${bookings.length} bookings`);
 
       if (bookings.length > 0) {
         const unmatched = bookings.filter((b) => !propIdMap[b.propertyExternalId]);
         if (unmatched.length > 0) {
           const sample = [...new Set(unmatched.slice(0, 5).map((b) => b.propertyExternalId))];
-          console.warn(`[pms-sync-bg] ${conn.provider} — ${unmatched.length}/${bookings.length} bookings have unmatched propertyExternalId. Sample: ${sample.join(", ")}`);
+          console.warn(`[pms-sync-bg] ${conn.provider} - ${unmatched.length}/${bookings.length} bookings have unmatched propertyExternalId. Sample: ${sample.join(", ")}`);
         }
         const bookingRows = bookings
           .filter((b) => propIdMap[b.propertyExternalId])
@@ -120,7 +120,7 @@ export default async function handler(req: Request) {
 
       // ── Derived metrics: daily for last 90 days only ─────────────────
       // Run in 3 batches of 30 (was 14 batches of 10 + 45 historical months).
-      // Historical monthly metrics removed — nothing reads further than 90 days back.
+      // Historical monthly metrics removed - nothing reads further than 90 days back.
       try {
         const metricsNow = new Date();
         const metricDates: string[] = [];
@@ -152,10 +152,10 @@ export default async function handler(req: Request) {
         .update({ sync_status: "idle", last_sync_at: new Date().toISOString() })
         .eq("id", conn.id);
 
-      console.log(`[pms-sync-bg] ${conn.provider} connection ${conn.id} — OK`);
+      console.log(`[pms-sync-bg] ${conn.provider} connection ${conn.id} - OK`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[pms-sync-bg] ${conn.provider} connection ${conn.id} — FAILED:`, msg);
+      console.error(`[pms-sync-bg] ${conn.provider} connection ${conn.id} - FAILED:`, msg);
       await db
         .from("pms_connections")
         .update({ sync_status: "error", last_error: msg.slice(0, 500) })

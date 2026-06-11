@@ -70,6 +70,9 @@ export async function syncMetaAds(tenantId: string): Promise<{
   let campaigns = 0;
   for (const campaign of campaignData.data ?? []) {
     const ca = campaign as Record<string, unknown>;
+    // Meta returns budgets in minor currency units (cents) - convert to dollars
+    const dailyBudget = ca.daily_budget != null ? Number(ca.daily_budget) / 100 : null;
+    const lifetimeBudget = ca.lifetime_budget != null ? Number(ca.lifetime_budget) / 100 : null;
     await db.from("meta_campaigns").upsert(
       {
         tenant_id: tenantId,
@@ -78,6 +81,9 @@ export async function syncMetaAds(tenantId: string): Promise<{
         name: String(ca.name ?? ""),
         status: String(ca.status ?? ""),
         objective: String(ca.objective ?? ""),
+        daily_budget: dailyBudget,
+        lifetime_budget: lifetimeBudget,
+        budget_type: lifetimeBudget != null ? "LIFETIME" : dailyBudget != null ? "DAILY" : null,
         raw_data: ca as Json,
       },
       { onConflict: "tenant_id,external_id" }
@@ -96,7 +102,7 @@ export async function syncMetaAds(tenantId: string): Promise<{
   let insightCursor: string | null = null;
   do {
     const params: Record<string, string> = {
-      fields: "campaign_id,impressions,reach,clicks,spend,actions,action_values,cpm,cpc,ctr",
+      fields: "campaign_id,impressions,reach,clicks,inline_link_clicks,spend,actions,action_values,cpm,cpc,ctr",
       time_range: JSON.stringify({ since: insightStart, until: insightEnd }),
       time_increment: "1",
       level: "campaign",
@@ -135,13 +141,17 @@ export async function syncMetaAds(tenantId: string): Promise<{
     ).filter((a) => a.action_type === "offsite_conversion.fb_pixel_purchase")
       .reduce((s, a) => s + Number(a.value ?? 0), 0);
 
-    const revenue = (
+    // No purchase action_values means value tracking is absent, not $0 - store
+    // null so the UI can distinguish untracked revenue from real zero revenue
+    const purchaseValues = (
       (r.action_values as Array<{ action_type: string; value: string }>) ?? []
-    ).filter((a) => a.action_type === "offsite_conversion.fb_pixel_purchase")
-      .reduce((s, a) => s + Number(a.value ?? 0), 0);
+    ).filter((a) => a.action_type === "offsite_conversion.fb_pixel_purchase");
+    const revenue = purchaseValues.length > 0
+      ? purchaseValues.reduce((s, a) => s + Number(a.value ?? 0), 0)
+      : null;
 
     const spend = Number(r.spend ?? 0);
-    const roas = spend > 0 ? revenue / spend : 0;
+    const roas = revenue != null && spend > 0 ? revenue / spend : null;
 
     insightBatch.push({
       tenant_id: tenantId,

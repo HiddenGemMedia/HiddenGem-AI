@@ -33,7 +33,7 @@ function legacyCopy(text: string) {
 type ApiKey = {
   id: string; name: string; key_prefix: string; tenant_id: string; tenant_name: string;
   scopes: string[]; rate_limit: number; is_active: boolean;
-  last_used_at: string | null; created_at: string; requests_count: number;
+  last_used_at: string | null; expires_at: string | null; created_at: string; requests_count: number;
 };
 type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null; capi_last_sent_at?: string | null; capi_last_sent_count?: number | null };
 
@@ -64,11 +64,12 @@ function errMsg(j: any, fallback = "Failed"): string {
 }
 
 // ── Permissions (super admins only) ────────────────────────────────────────────
-const OWNER_EMAIL = "leshan@hiddengem.media";
 type RoleRow = { email: string; role: "super_admin" | "admin"; updated_at: string };
 
 function PermissionsSection() {
   const [rows, setRows] = useState<RoleRow[]>([]);
+  // Owner email comes from the roles API (single source of truth in lib/roles.ts)
+  const [owner, setOwner] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [newRole, setNewRole] = useState<"admin" | "super_admin">("admin");
@@ -81,6 +82,7 @@ function PermissionsSection() {
     try {
       const j = await (await fetch("/api/v1/admin/roles", { headers: H })).json();
       if (Array.isArray(j.roles)) setRows(j.roles);
+      if (typeof j.owner === "string") setOwner(j.owner);
     } finally { setLoading(false); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -117,7 +119,7 @@ function PermissionsSection() {
   }
 
   const sorted = [...rows].sort((a, b) =>
-    (a.email === OWNER_EMAIL ? -1 : b.email === OWNER_EMAIL ? 1 : a.email.localeCompare(b.email)));
+    (a.email === owner ? -1 : b.email === owner ? 1 : a.email.localeCompare(b.email)));
 
   return (
     <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
@@ -156,7 +158,7 @@ function PermissionsSection() {
         {loading ? (
           <p className="px-4 py-6 text-center text-[13px] text-slate-500">Loading…</p>
         ) : sorted.map((r) => {
-          const isOwner = r.email === OWNER_EMAIL;
+          const isOwner = r.email === owner;
           return (
             <div key={r.email} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
               <span className="min-w-[140px] flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
@@ -192,6 +194,9 @@ function PermissionsSection() {
 // ── CAPI section ───────────────────────────────────────────────────────────────
 function CapiSection({ tenants }: { tenants: Tenant[] }) {
   const [pixelMap, setPixelMap] = useState<Record<string, string>>({});
+  // Saved (server-side) pixel values - drives configured/missing counts, the
+  // status dot, and Preview/Send visibility; pixelMap is just the input state
+  const [savedPixelMap, setSavedPixelMap] = useState<Record<string, string>>({});
   const [saving, setSaving] = useState<string | null>(null);
   const [results, setResults] = useState<Record<string, string>>({});
   const [previewingId, setPreviewingId] = useState<string | null>(null);
@@ -213,6 +218,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
       if (t.capi_last_sent_count != null) cMap[t.id] = t.capi_last_sent_count;
     });
     setPixelMap(pMap);
+    setSavedPixelMap(pMap);
     setLastSentMap(lMap);
     setSentCountMap(cMap);
   }, [tenants]);
@@ -232,6 +238,13 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
     setSaving(null);
     const j = await r.json().catch(() => ({}));
     setResults(prev => ({ ...prev, [tenantId]: r.ok ? "✓ Pixel saved" : `Error: ${errMsg(j)}` }));
+    if (r.ok) {
+      setSavedPixelMap(prev => {
+        const n = { ...prev };
+        if (pixelMap[tenantId]) n[tenantId] = pixelMap[tenantId]; else delete n[tenantId];
+        return n;
+      });
+    }
     setTimeout(() => setResults(prev => { const n = { ...prev }; delete n[tenantId]; return n; }), 3000);
   }
 
@@ -255,16 +268,18 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
     const j = await r.json().catch(() => ({}));
     setSending(null);
     setResults(prev => ({ ...prev, [tenantId]: r.ok ? `✓ ${j.sent ?? 0} events sent to Meta` : `Error: ${errMsg(j)}` }));
-    if (r.ok) {
-      setLastSentMap(prev => ({ ...prev, [tenantId]: new Date().toISOString() }));
-      setSentCountMap(prev => ({ ...prev, [tenantId]: j.sent ?? 0 }));
+    // Only update "Last sent" when something actually went out - the route
+    // returns 200 with sent: 0 (and keeps capi_last_sent_at) for empty queues
+    if (r.ok && (j.sent ?? 0) > 0) {
+      setLastSentMap(prev => ({ ...prev, [tenantId]: j.sent_at ?? new Date().toISOString() }));
+      setSentCountMap(prev => ({ ...prev, [tenantId]: j.sent }));
     }
     setExpandedId(null);
     setPreviewData(d => { const n = { ...d }; delete n[tenantId]; return n; });
   }
 
-  const configured = tenants.filter(t => pixelMap[t.id]);
-  const missing = tenants.filter(t => !pixelMap[t.id]);
+  const configured = tenants.filter(t => savedPixelMap[t.id]);
+  const missing = tenants.filter(t => !savedPixelMap[t.id]);
 
   return (
     <div className="space-y-6">
@@ -278,7 +293,9 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
         {[
           { label: "Clients configured", value: String(configured.length), color: "text-[#2f66e5]" },
           { label: "Missing pixel ID", value: String(missing.length), color: "text-amber-500" },
-          { label: "Total clients", value: String(tenants.length), color: "text-slate-800" },
+          // This tab only lists PMS-connected tenants (CAPI needs bookings), so
+          // label the count accordingly - it is not the org-wide client total
+          { label: "PMS-connected clients", value: String(tenants.length), color: "text-slate-800" },
         ].map(s => (
           <div key={s.label} className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white px-5 py-4 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
             <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{s.label}</p>
@@ -294,7 +311,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
         </div>
 
         {tenants.map(t => {
-          const hasPixel = !!pixelMap[t.id];
+          const hasPixel = !!savedPixelMap[t.id];
           const pData = previewData[t.id];
           const isExpanded = expandedId === t.id;
 
@@ -380,7 +397,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                               {ev.guest.phone_preview && <span className="text-[11px] font-mono bg-[rgba(47,102,229,0.06)] text-[#2f66e5] px-1.5 py-0.5 rounded">{ev.guest.phone_preview}</span>}
                             </div>
                           </div>
-                          <div className="flex-shrink-0 flex gap-1 flex-wrap">
+                          <div className="flex gap-1 flex-wrap">
                             {ev.signals_to_send.map(s => (
                               <span key={s} className="text-[10px] px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[#2f66e5] font-mono">{s}</span>
                             ))}
@@ -398,8 +415,8 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
 
       {/* Send confirmation modal */}
       {confirmId && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => { setConfirmId(null); setConfirmText(""); }} />
+        <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-16 sm:items-center sm:pt-4">
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => { setConfirmId(null); setConfirmText(""); }} />
           <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)] p-6 space-y-4">
             <div>
               <p className="text-[15px] font-semibold text-slate-900">Send bookings to Meta?</p>
@@ -483,12 +500,12 @@ function AgentAccessSection() {
       </p>
 
       {/* Add */}
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <input
           type="email" value={email} onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="name@hiddengem.media"
-          className="flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-900 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
+          className="min-w-[220px] flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-900 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
         />
         <button onClick={add} disabled={busy || !email.includes("@")}
           className="rounded-xl bg-[#2f66e5] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#1579d6] disabled:opacity-50">
@@ -695,8 +712,10 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
             </div>
 
 
+            {/* The fixed grid columns need ~880px - below lg the card layout is
+                used instead so Uses/Expiry/Actions are never clipped */}
             <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+              <div className="hidden lg:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                 <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Uses</span><span className="text-right">Expiry</span><span className="text-right">Actions</span>
               </div>
               {loading ? (
@@ -705,7 +724,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                 <div className="py-16 text-center text-[13px] text-slate-500">{filter ? "No keys match." : "No API keys yet."}</div>
               ) : filtered.map((key) => (
                 <div key={key.id} className={cn("border-b border-[rgba(211,223,244,0.4)] last:border-0 hover:bg-slate-50/60 transition-colors", !key.is_active && "opacity-50")}>
-                  <div className="hidden sm:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] items-center px-5 py-4">
+                  <div className="hidden lg:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] items-center px-5 py-4">
                     <div>
                       <p className="text-[13px] font-semibold text-slate-900">{key.name}</p>
                       <p className="text-[11px] text-slate-500 mt-0.5">Created {fmtDate(key.created_at)}</p>
@@ -718,7 +737,10 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                     <span className="text-[12px] text-slate-500">{fmtDate(key.last_used_at)}</span>
                     <span className="text-right text-[13px] font-semibold text-slate-800">{fmtNum(key.requests_count ?? 0)}</span>
                     <span className="text-right">
-                      <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.1)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">Never</span>
+                      <span className={cn("text-[10px] font-semibold px-2 py-0.5 rounded-full border",
+                        key.expires_at ? "bg-amber-50 text-amber-600 border-amber-200" : "bg-[rgba(48,209,88,0.1)] text-[#30d158] border-[rgba(48,209,88,0.2)]")}>
+                        {fmtDate(key.expires_at)}
+                      </span>
                     </span>
                     <div className="flex items-center justify-end gap-1.5">
                       <button onClick={() => rotateKey(key.id, key.name)} title="Rotate key" className="p-1.5 rounded-lg text-slate-500 hover:text-amber-500 transition-colors">
@@ -732,22 +754,22 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                       </button>
                     </div>
                   </div>
-                  {/* Mobile card */}
-                  <div className="sm:hidden px-4 py-4 space-y-2">
+                  {/* Mobile/tablet card */}
+                  <div className="lg:hidden px-4 py-4 space-y-2">
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <p className="text-[13px] font-semibold text-slate-900">{key.name}</p>
                         <p className="text-[12px] text-slate-500">{key.tenant_name}</p>
                       </div>
-                      <div className="flex gap-1">
-                        <button onClick={() => rotateKey(key.id, key.name)} className="p-1.5 text-slate-500 hover:text-amber-500"><RotateCcw size={14} /></button>
-                        <button onClick={() => toggleActive(key.id, key.is_active)} className="p-1.5 text-slate-500">
+                      <div className="flex gap-2">
+                        <button onClick={() => rotateKey(key.id, key.name)} title="Rotate key" className="p-2.5 text-slate-500 hover:text-amber-500"><RotateCcw size={14} /></button>
+                        <button onClick={() => toggleActive(key.id, key.is_active)} title={key.is_active ? "Disable" : "Enable"} className="p-2.5 text-slate-500">
                           {key.is_active ? <ToggleRight size={18} className="text-[#2f66e5]" /> : <ToggleLeft size={18} />}
                         </button>
-                        <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 text-slate-500 hover:text-red-500"><Trash2 size={14} /></button>
+                        <button onClick={() => revokeKey(key.id, key.name)} title="Delete key" className="p-2.5 text-slate-500 hover:text-red-500"><Trash2 size={14} /></button>
                       </div>
                     </div>
-                    <p className="text-[11px] text-slate-500 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)} · {fmtNum(key.requests_count ?? 0)} uses</p>
+                    <p className="text-[11px] text-slate-500 font-mono">{key.key_prefix}••• · Last used {fmtDate(key.last_used_at)} · {fmtNum(key.requests_count ?? 0)} uses{key.expires_at ? ` · Expires ${fmtDate(key.expires_at)}` : ""}</p>
                   </div>
                 </div>
               ))}
@@ -789,8 +811,8 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      <div className="absolute inset-0 bg-slate-900/60 backdrop-blur-sm" />
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-16 sm:items-center sm:pt-4">
+      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" />
       <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.22)] border border-[rgba(211,223,244,0.92)] overflow-hidden">
         {/* Green header */}
         <div className="bg-[#30d158] px-6 py-5">
@@ -883,8 +905,8 @@ function CreateKeyModal({ tenants, onCreated, onClose }: {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="absolute inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
+    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-16 sm:items-center sm:pt-4" onClick={e => e.target === e.currentTarget && onClose()}>
+      <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
       <div className="relative w-full max-w-md bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)]">
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-[rgba(211,223,244,0.6)]">
           <h3 className="text-[16px] font-semibold text-slate-900">Create API Key</h3>

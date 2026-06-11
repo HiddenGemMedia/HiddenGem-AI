@@ -1,5 +1,6 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data";
 
 export async function assembleSystemPrompt(tenantId: string, userId?: string): Promise<string> {
   const db = getServiceClient();
@@ -101,16 +102,21 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .order("synced_at", { ascending: false })
     .limit(10);
 
-  // PMS: recent occupancy/ADR/RevPAR
+  // PMS: recent occupancy/ADR/RevPAR - computed live from bookings scoped to
+  // this tenant's included/active properties. The pre-aggregated
+  // performance_metrics rows span the whole PMS account (incl. inactive and
+  // filter-excluded properties), which overstated metrics for tenants that
+  // share a PMS account.
   const since90d = new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
-  const { data: pmsMetrics } = await db
-    .from("performance_metrics")
-    .select("metric_date, metric_type, metric_value")
-    .eq("tenant_id", tenantId)
-    .in("metric_type", ["occupancy_rate", "adr", "revpar", "total_revenue"])
-    .gte("metric_date", since90d)
-    .order("metric_date", { ascending: false })
-    .limit(400);
+  const todayIso = new Date().toISOString().split("T")[0];
+  let pmsDaily: Awaited<ReturnType<typeof computeScopedDailyPmsMetrics>> | null = null;
+  if (pmsConn) {
+    try {
+      pmsDaily = await computeScopedDailyPmsMetrics(db, tenantId, includedIds, since90d, todayIso);
+    } catch {
+      pmsDaily = null; // PMS summary section is simply omitted on failure
+    }
+  }
 
   // Monthly performance (last 6 months)
   const { data: monthlyPerf } = await db
@@ -437,19 +443,16 @@ Use the client's own historical data first - these serve as context when the cli
 
   // PMS recent metrics summary
   let pmsMetricsSection = "";
-  if (pmsMetrics && pmsMetrics.length > 0) {
-    const byType: Record<string, number[]> = {};
-    for (const m of pmsMetrics) {
-      if (!byType[m.metric_type]) byType[m.metric_type] = [];
-      if (m.metric_value != null) byType[m.metric_type].push(m.metric_value);
-    }
-    const avg = (arr: number[]) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
-    const occ = avg(byType["occupancy_rate"] ?? []);
-    const adr = avg(byType["adr"] ?? []);
-    const revpar = avg(byType["revpar"] ?? []);
-    const rev = (byType["total_revenue"] ?? []).reduce((a, b) => a + b, 0);
-    if (occ != null || adr != null) {
-      pmsMetricsSection = `\n\n## PMS - Last 90 Days Summary\nAvg occupancy: ${occ != null ? occ.toFixed(1) + "%" : "-"} | Avg ADR: ${adr != null ? "$" + adr.toFixed(0) : "-"} | Avg RevPAR: ${revpar != null ? "$" + revpar.toFixed(0) : "-"} | Total revenue: ${rev > 0 ? "$" + rev.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "-"}\n\nUse the get-pms-data tool with data_type "bookings", "revenue_summary", or "occupancy" for detailed breakdowns.`;
+  if (pmsDaily && pmsDaily.days.length > 0) {
+    const occupiedNights = pmsDaily.days.reduce((s, d) => s + d.occupiedUnits, 0);
+    const rev = pmsDaily.days.reduce((s, d) => s + d.revenue, 0);
+    const availableNights = pmsDaily.propertyCount * pmsDaily.days.length;
+    if (occupiedNights > 0 && availableNights > 0) {
+      const occ = occupiedNights / availableNights * 100;
+      // Weighted ADR: revenue / occupied nights, so empty days don't drag it down
+      const adr = rev / occupiedNights;
+      const revpar = rev / availableNights;
+      pmsMetricsSection = `\n\n## PMS - Last 90 Days Summary\n(Computed from bookings on this client's ${pmsDaily.propertyCount} propert${pmsDaily.propertyCount === 1 ? "y" : "ies"}; revenue pro-rated per night across each stay.)\nAvg occupancy: ${occ.toFixed(1)}% | Avg ADR: $${adr.toFixed(0)} | Avg RevPAR: $${revpar.toFixed(0)} | Total revenue: ${rev > 0 ? "$" + rev.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "-"}\n\nUse the get-pms-data tool with data_type "bookings", "revenue_summary", or "occupancy" for detailed breakdowns.`;
     }
   }
 

@@ -144,7 +144,7 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
           disabled={disabled}
           onClick={() => fileInputRef.current?.click()}
           aria-label="Attach file"
-          className="mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+          className="mb-0.5 flex h-10 w-10 sm:h-8 sm:w-8 flex-shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2 disabled:cursor-not-allowed"
         >
           <Plus size={16} strokeWidth={2} />
         </button>
@@ -180,7 +180,7 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
           disabled={!canSend}
           aria-label="Send message"
           className={cn(
-            "mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
+            "mb-0.5 flex h-10 w-10 sm:h-8 sm:w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
             canSend
               ? "bg-[#1a1a1a] text-white hover:bg-[#333] active:scale-95"
               : "cursor-not-allowed bg-slate-100 text-slate-400"

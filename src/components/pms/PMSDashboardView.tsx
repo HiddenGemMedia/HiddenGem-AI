@@ -30,6 +30,10 @@ const C = {
 // Static fallbacks - replaced at runtime by live API data
 const PROPERTY_COLORS = [C.brand, C.purple, C.emerald, C.amber, "#06b6d4", C.red, "#ec4899", "#8b5cf6", "#14b8a6"];
 
+// Per-property currency from the pricing API (defaults to USD)
+const CURRENCY_SYMBOLS: Record<string, string> = { USD: "$", EUR: "€", GBP: "£", CAD: "C$", AUD: "A$", NZD: "NZ$" };
+const currencySymbol = (c?: string | null) => CURRENCY_SYMBOLS[(c ?? "USD").toUpperCase()] ?? "$";
+
 
 
 /* ─────────────────────────── SHARED STYLES ─────────────────────────── */
@@ -55,7 +59,7 @@ const sectionLabelStyle: React.CSSProperties = {
 };
 
 /* ─────────────────────────── ADR APEX CHART ─────────────────────────── */
-function AdrChart({ adrValues, priceValues, labels }: { adrValues: number[]; priceValues: number[]; labels: string[] }) {
+function AdrChart({ adrValues, priceValues, labels, sym = "$" }: { adrValues: number[]; priceValues: number[]; labels: string[]; sym?: string }) {
   if (adrValues.length === 0) return null;
   const allVals = [...adrValues, ...priceValues].filter(v => v > 0);
   const maxV = allVals.length > 0 ? Math.ceil(Math.max(...allVals) * 1.15 / 100) * 100 : 500;
@@ -107,7 +111,7 @@ function AdrChart({ adrValues, priceValues, labels }: { adrValues: number[]; pri
       tickAmount: 5,
       labels: {
         style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
-        formatter: (v: number) => `$${Math.round(v)}`,
+        formatter: (v: number) => `${sym}${Math.round(v)}`,
       },
     },
     grid: {
@@ -121,7 +125,7 @@ function AdrChart({ adrValues, priceValues, labels }: { adrValues: number[]; pri
       theme: "light",
       shared: true,
       intersect: false,
-      y: { formatter: (v: number) => `$${Math.round(v).toLocaleString()}` },
+      y: { formatter: (v: number) => `${sym}${Math.round(v).toLocaleString()}` },
       style: { fontSize: "12px", fontFamily: "inherit" },
     },
     legend: { show: false },
@@ -190,8 +194,10 @@ function CalendarSection({ bookedDates, gapDates }: { bookedDates: Set<string>; 
         if (bookedDates.has(iso))      map[d] = "booked";
         else if (gapDates.has(iso))    map[d] = "gap";
         else if (!isPast) {
-          // Weekends with no adjacent bookings = potential peak
-          const dow = new Date(iso).getDay();
+          // Weekends with no adjacent bookings = potential peak.
+          // Noon parse keeps the weekday stable across timezones - a bare
+          // YYYY-MM-DD parses as UTC midnight and shifts a day for US viewers.
+          const dow = new Date(iso + "T12:00:00").getDay();
           if (dow === 5 || dow === 6)  map[d] = "peak";
           else                         map[d] = "available";
         } else {
@@ -269,7 +275,7 @@ function Badge({ children, color, bg }: { children: React.ReactNode; color: stri
 }
 
 /* ─────────────────────────── MAIN COMPONENT ─────────────────────────── */
-type LiveProperty = { id: string; name: string; bedrooms: number | null; windows: Record<"30"|"60"|"90", { bookedNights: number; totalDays: number; occupancyRate: number; totalRevenue: number }> };
+type LiveProperty = { id: string; name: string; bedrooms: number | null; currency?: string | null; windows: Record<"30"|"60"|"90", { bookedNights: number; totalDays: number; occupancyRate: number; totalRevenue: number; directRevenue?: number }> };
 
 type BookingEntry = { check_in: string | null; check_out: string | null; status: string | null; total_revenue: number | null; platform: string | null };
 
@@ -280,6 +286,7 @@ type AnalyticsData = {
   hasLeadData: boolean;
   leadMode?: "creation" | "arrival";
   bookingCount: number;
+  avgNights?: number;
 };
 
 const STAY_COLORS = ["#6366f1", "#2f66e5", "#10b981", "#f59e0b", "#f43f5e"];
@@ -326,6 +333,8 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [pageLoading, setPageLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(false);
+  const [reloadKey, setReloadKey] = useState(0);
 
   // Reset state when client changes so stale data from previous client doesn't persist
   useEffect(() => {
@@ -334,6 +343,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     setBookings([]);
     setAnalytics(null);
     setLastSyncAt(null);
+    setFetchError(false);
     setPageLoading(true);
   }, [clientId]);
 
@@ -343,24 +353,29 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     const ac = new AbortController();
     const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
 
-    // Fire pricing, PMS connection, and analytics all at once
+    // Fire pricing, PMS connection, and analytics all at once.
+    // Failed fetches resolve to null so one error doesn't drop the others,
+    // but they flag fetchError so the page shows a banner instead of
+    // rendering "-" values forever with no explanation.
     const propParam = "";
     Promise.all([
-      fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => ({})),
-      fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => ({})),
+      fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => null),
+      fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => null),
       fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics${propParam}`, h).then(r => r.json()).catch(() => null),
     ]).then(([priceJson, pmsData, analyticsJson]) => {
-      if (Array.isArray(priceJson.properties) && priceJson.properties.length > 0) {
+      if (ac.signal.aborted) return;
+      if (!priceJson || !pmsData || !analyticsJson) setFetchError(true);
+      if (priceJson && Array.isArray(priceJson.properties) && priceJson.properties.length > 0) {
         setLiveProps(priceJson.properties);
         setSelectedPropertyId((cur) => cur === "all" ? priceJson.properties[0].id : cur);
       }
       setPageLoading(false);
-      if (pmsData.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
+      if (pmsData?.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
       if (Array.isArray(analyticsJson?.revenueByMonth)) setAnalytics(analyticsJson);
     }).catch(() => {});
     return () => ac.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [clientId]); // runs once on load; analytics refetches separately when property changes
+  }, [clientId, reloadKey]); // runs once on load; analytics refetches separately when property changes
 
   // Re-fetch analytics when property changes (separate effect so it doesn't re-run pricing/pms)
   useEffect(() => {
@@ -455,10 +470,16 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
   // Selected property's ADR from analytics as the base price for the pricing strip
   const selectedPropPrice = useMemo(() => {
-    // Use last month's ADR from analytics as the most accurate nightly rate
+    // Anchor to the most recent month up to and including the current one -
+    // the analytics window extends 6 months ahead, and a sparse future month
+    // (e.g. one 2-night booking) would make all 14 estimated prices arbitrary.
+    // Prefer months with real volume (5+ nights) over thin ones.
     if (analytics?.revenueByMonth) {
-      const last = [...analytics.revenueByMonth].reverse().find(m => m.adr > 0);
-      if (last) return last.adr;
+      const now = new Date();
+      const currentKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+      const past = analytics.revenueByMonth.filter(m => m.key <= currentKey).reverse();
+      const anchor = past.find(m => m.adr > 0 && m.nights >= 5) ?? past.find(m => m.adr > 0);
+      if (anchor) return anchor.adr;
     }
     // Fallback: base_price field from property record if available
     if (selectedPropertyId === "all") {
@@ -499,7 +520,15 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const liveAdrLabels = useMemo(() => analytics?.revenueByMonth.map(m => m.monthShort) ?? null, [analytics]);
   const maxRevPotential = liveRevData ? Math.max(...liveRevData.map(d => d.potential), 1) : 1;
 
+  // Upcoming bookings drive the lead-time KPI; the label must branch on the
+  // same condition as the value or a nights figure renders under a days label
+  const upcomingBookings = bookings.filter(b => b.check_in && new Date(b.check_in + "T00:00:00") > new Date());
+
+  // Currency symbol for all money figures (per-property from the pricing API)
+  const sym = currencySymbol(selectedProperty?.currency ?? liveProps[0]?.currency);
+
   function triggerSync() {
+    if (syncing) return; // in-flight guard - rapid clicks fired concurrent syncs
     setSyncing(true);
     fetch("/api/v1/pms/sync", {
       method: "POST",
@@ -526,11 +555,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           StayMetrics{clientName ? ` · ${clientName}` : ""}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
-          <div onClick={triggerSync}
-            style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, padding: "6px 14px", borderRadius: 99, cursor: "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
+          <button type="button" onClick={triggerSync} disabled={syncing} aria-label="Sync PMS data"
+            style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, fontFamily: "inherit", padding: "6px 14px", borderRadius: 99, cursor: syncing ? "default" : "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
             <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
             {syncing ? "Syncing…" : lastSyncAt ? `Synced ${(() => { const d = Date.now() - new Date(lastSyncAt).getTime(), m = Math.floor(d/60000); return m < 2 ? "just now" : m < 60 ? `${m}m ago` : `${Math.floor(m/60)}h ago`; })()}` : "Sync now"}
-          </div>
+          </button>
           {/* Property filter - live from API */}
           <select
             value={selectedPropertyId}
@@ -555,6 +584,18 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
       <main style={{ padding: "clamp(16px, 4vw, 28px) clamp(16px, 4vw, 36px) 60px", maxWidth: 1480, margin: "0 auto" }}>
 
+        {/* ── Fetch error banner ── */}
+        {fetchError && (
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 18, padding: "12px 16px", background: C.redBg, border: "1px solid rgba(239,68,68,0.25)", borderRadius: 12 }}>
+            <span style={{ fontSize: 13, fontWeight: 600, color: C.red }}>Some PMS data failed to load - the figures below may be incomplete.</span>
+            <button type="button"
+              onClick={() => { setFetchError(false); setPageLoading(true); setReloadKey(k => k + 1); }}
+              style={{ fontFamily: "inherit", fontSize: 12, fontWeight: 700, color: "#fff", background: C.red, border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer" }}>
+              Retry
+            </button>
+          </div>
+        )}
+
         {/* ── Property context banner ── */}
         {!isAllProperties && selectedProperty && (
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18, padding: "10px 16px", background: C.brandLight, borderRadius: 12, border: `1px solid rgba(47,102,229,0.18)` }}>
@@ -569,26 +610,29 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         {/* ── KPIs ── */}
         <SectionRail num="01" title={isAllProperties ? "Portfolio Overview" : `${selectedProperty?.name ?? "Property"} Overview`}/>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
-          <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "-"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "Loading…"} deltaUp={filteredProps.length > 0} accent />
-          <KpiCard icon="💰" value={totalBooked > 0 ? `$${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "-"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
-          <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "-"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "Loading…"} deltaUp={filteredProps.length > 0} />
-          <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "-"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : filteredProps.length > 0 ? "Fully booked" : "Loading…"} deltaUp={null} />
+          <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "-"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
+          <KpiCard icon="💰" value={totalBooked > 0 ? `${sym}${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "-"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
+          <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "-"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
+          <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "-"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : filteredProps.length > 0 ? "Fully booked" : "No data"} deltaUp={null} />
           <KpiCard icon="⏱" value={(() => {
-            const upcoming = bookings.filter(b => b.check_in && new Date(b.check_in + "T00:00:00") > new Date());
-            if (upcoming.length > 0) {
-              const avgDays = Math.round(upcoming.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcoming.length);
+            if (upcomingBookings.length > 0) {
+              const avgDays = Math.round(upcomingBookings.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcomingBookings.length);
               return avgDays > 0 ? `${avgDays}d` : "-";
             }
-            // Compute avg length of stay from analytics when no property-specific bookings loaded
+            // Avg length of stay from analytics when no upcoming bookings are loaded
             if (analytics && analytics.bookingCount > 0) {
-              const totalNights = analytics.stayDistribution.reduce((s, d) => {
-                const mid = d.label === "1 night" ? 1 : d.label === "2 nights (weekend)" ? 2 : d.label === "3–4 nights" ? 3.5 : d.label === "5–7 nights" ? 6 : 9;
-                return s + (d.pct / 100) * mid;
-              }, 0);
+              // Prefer the true average from the API; fall back to reconstructing
+              // from bucket midpoints for cached responses without avgNights
+              const totalNights = analytics.avgNights && analytics.avgNights > 0
+                ? analytics.avgNights
+                : analytics.stayDistribution.reduce((s, d) => {
+                    const mid = d.label === "1 night" ? 1 : d.label === "2 nights (weekend)" ? 2 : d.label === "3–4 nights" ? 3.5 : d.label === "5–7 nights" ? 6 : 9;
+                    return s + (d.pct / 100) * mid;
+                  }, 0);
               return totalNights > 0 ? `${Math.round(totalNights * 10) / 10}n` : "-";
             }
             return "-";
-          })()} label={bookings.length > 0 ? "Avg Days Until Check-in" : "Avg Stay Length"} delta={bookings.length > 0 ? "Upcoming bookings" : analytics?.bookingCount ? "Portfolio avg · last 12m" : "Loading…"} deltaUp={null} />
+          })()} label={upcomingBookings.length > 0 ? "Avg Days Until Check-in" : "Avg Stay Length"} delta={upcomingBookings.length > 0 ? "Upcoming bookings" : analytics?.bookingCount ? (isAllProperties ? "Portfolio avg · last 12m" : "Property avg · last 12m") : "No data"} deltaUp={null} />
         </div>
 
         {/* ── PERFORMANCE BREAKDOWN ── */}
@@ -599,12 +643,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price · rolling 12 months</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · rolling 12 months</div>
             </div>
           </div>
           {liveAdrValues && liveAdrLabels && analytics ? (
             <>
-              <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels}/>
+              <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels} sym={sym}/>
               <div style={{ display: "flex", gap: 20, marginTop: 4, fontSize: 11, fontWeight: 600, color: C.sub, justifyContent: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR
@@ -622,7 +666,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         </div>
 
         {/* Row 2 - Occupancy + Revenue by Month (two equal columns) */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, marginTop: 20 }}>
 
           {/* Occupancy by Property */}
           <div style={card}>
@@ -692,14 +736,14 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 yaxis: {
                   labels: {
                     style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
-                    formatter: (v: number) => v >= 1000 ? `$${Math.round(v / 1000)}k` : `$${Math.round(v)}`,
+                    formatter: (v: number) => v >= 1000 ? `${sym}${Math.round(v / 1000)}k` : `${sym}${Math.round(v)}`,
                   },
                 },
                 grid: { borderColor: "#e2e8f0", strokeDashArray: 4, xaxis: { lines: { show: false } }, yaxis: { lines: { show: true } } },
                 tooltip: {
                   theme: "light",
                   style: { fontSize: "12px", fontFamily: "inherit" },
-                  y: { formatter: (v: number) => `$${Math.round(v).toLocaleString()}`, title: { formatter: () => "Revenue" } },
+                  y: { formatter: (v: number) => `${sym}${Math.round(v).toLocaleString()}`, title: { formatter: () => "Revenue" } },
                 },
                 legend: { show: false },
                 fill: {
@@ -717,7 +761,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         </div>
 
         {/* Row 3 - Length of Stay + Booking Lead Time (two equal columns) */}
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 20, marginTop: 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 20, marginTop: 20 }}>
 
           {/* Length of Stay */}
           <div style={card}>
@@ -852,11 +896,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Dynamic Pricing - Next 14 Nights</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Real-time price per available night</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Estimated nightly price from recent ADR - not live PMS rates</div>
             </div>
-            <div style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 11, fontWeight: 600, padding: "6px 14px", borderRadius: 99, border: `1px solid rgba(16,185,129,0.20)` }}>
-              <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
-              Real-time
+            <div title="Prices are estimated from this property's recent average daily rate, with a weekend premium and gap-night discount applied. They are not pulled live from the PMS."
+              style={{ display: "flex", alignItems: "center", gap: 7, background: C.amberBg, color: "#b45309", fontSize: 11, fontWeight: 600, padding: "6px 14px", borderRadius: 99, border: `1px solid rgba(245,158,11,0.25)` }}>
+              Estimated
             </div>
           </div>
           {selectedPropertyId === "all" ? (
@@ -873,7 +917,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               const date = new Date(iso + "T12:00:00").toLocaleDateString("en-US", { month: "short", day: "numeric" });
               const isBooked = bookedDates.has(iso);
               const isGap    = !isBooked && gapDates.has(iso);
-              const dow      = d.getDay();
+              // d is UTC midnight - getUTCDay keeps Fri/Sat detection correct
+              // for viewers in any timezone (getDay shifted it a day in the US)
+              const dow      = d.getUTCDay();
               const isWeekend = dow === 5 || dow === 6;
               // Price logic: base + weekend premium - gap discount
               const basePrice  = selectedPropPrice ?? null;
@@ -887,7 +933,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               return (
                 <div key={iso} style={{ flexShrink: 0, background: chipBg, border: chipBdr, borderRadius: 12, padding: "10px 14px", textAlign: "center", minWidth: 72, cursor: isBooked ? "default" : "pointer" }}>
                   <div style={{ fontSize: 9, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>{date}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>{isBooked ? "-" : price != null ? `$${price}` : "-"}</div>
+                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>{isBooked ? "-" : price != null ? `${sym}${price}` : "-"}</div>
                   <div style={{ fontSize: 9, fontWeight: 700, marginTop: 3, color: tagColor }}>{tag}</div>
                 </div>
               );

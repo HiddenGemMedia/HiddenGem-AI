@@ -8,7 +8,9 @@ export async function GET(req: NextRequest) {
   if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const db = getServiceClient();
   const [assignmentsResult, pmsResult] = await Promise.all([
-    db.from("meta_client_assignments").select("tenant_id, pixel_id, capi_last_sent_at, ad_account_id").order("tenant_id"),
+    // is_active filter matches the sync/preview routes, so a deactivated
+    // assignment doesn't look configured while Preview/Send would error
+    db.from("meta_client_assignments").select("tenant_id, pixel_id, capi_last_sent_at, ad_account_id").eq("is_active", true).order("tenant_id"),
     db.from("pms_connections").select("tenant_id").eq("is_active", true),
   ]);
   const pms_tenant_ids = (pmsResult.data ?? []).map(p => p.tenant_id);

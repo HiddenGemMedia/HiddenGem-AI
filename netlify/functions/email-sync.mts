@@ -15,7 +15,9 @@ export default async function handler() {
   });
 
   const body = await res.json().catch(() => ({}));
-  console.log(`[email-sync] status=${res.status}`, body);
+  // Stringify so nested diagnostics (skipped counts, warnings, unmatched
+  // clients) appear in the function log instead of "[Object]".
+  console.log(`[email-sync] status=${res.status} ${JSON.stringify(body)}`);
 }
 
 export const config: Config = {

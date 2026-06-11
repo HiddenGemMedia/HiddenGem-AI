@@ -204,7 +204,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
               ].map((item) => (
                 <div key={item.label} className="min-w-0 rounded-[12px] border border-[#dbe6f3] bg-[#f8fbff] px-3 py-3 sm:min-w-[110px] sm:px-4">
                   <div className={`text-[20px] font-bold tracking-[-0.04em] sm:text-[22px] ${item.tone}`}>{item.value}</div>
-                  <div className="text-[9px] font-bold uppercase tracking-[0.11em] text-slate-400">{item.label}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500">{item.label}</div>
                 </div>
               ))}
             </div>
@@ -433,17 +433,17 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                     </div>
                                     <div className="rounded-[10px] border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] px-4 py-2.5">
                                       <div className="text-[16px] font-bold text-[#2f66e5]">{$n(detailData.totalRevenue)}</div>
-                                      <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">Direct Booking Revenue · {detailWindow}D</div>
+                                      <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">Direct Booking Revenue · {detailWindow}D</div>
                                     </div>
                                     {detailData.bookedNights > 0 && (
                                       <div className="rounded-[10px] border border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.06)] px-4 py-2.5">
                                         <div className="text-[16px] font-bold text-[#10b981]">{$n(Math.round(detailData.totalRevenue / detailData.bookedNights))}</div>
-                                        <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">ADR (avg/night)</div>
+                                        <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">ADR (avg/night)</div>
                                       </div>
                                     )}
                                     <div className="rounded-[10px] border border-[#dbe6f3] bg-[#f8fbff] px-4 py-2.5">
                                       <div className="text-[16px] font-bold text-slate-700">{detailData.availableNights}</div>
-                                      <div className="text-[9px] font-bold uppercase tracking-[0.1em] text-slate-400">Nights Open</div>
+                                      <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">Nights Open</div>
                                     </div>
                                   </div>
                                   {/* Night fill grid - shaded squares represent booked nights (sequential approximation) */}

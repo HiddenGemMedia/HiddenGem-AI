@@ -1,5 +1,98 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { REVENUE_STATUSES } from "@/lib/pms/statuses";
+
+/**
+ * Daily occupancy/revenue computed live from pms_bookings, scoped to the
+ * tenant's included property IDs (falling back to its active properties).
+ *
+ * This replaces reads of the pre-aggregated performance_metrics rows, which
+ * the sync RPC computes across ALL properties on the PMS account - including
+ * inactive ones and properties excluded by the tenant's filter - so tenants
+ * sharing a PMS account (e.g. Stay Saluda / Treetop Escapes / Paradise Pointe)
+ * were all served the same portfolio-wide numbers.
+ *
+ * Revenue is pro-rated per night across each stay (total_revenue / nights).
+ */
+export async function computeScopedDailyPmsMetrics(
+  db: SupabaseClient,
+  tenantId: string,
+  includedIds: string[] | null,
+  start: string,
+  end: string
+): Promise<{ propertyCount: number; days: Array<{ date: string; occupiedUnits: number; revenue: number }> }> {
+  // Effective scope: explicit included IDs, else the tenant's active properties
+  let scopeIds = includedIds;
+  if (!scopeIds) {
+    const { data: props, error } = await db
+      .from("pms_properties")
+      .select("id")
+      .eq("tenant_id", tenantId)
+      .eq("is_active", true);
+    if (error) throw new Error(error.message);
+    scopeIds = (props ?? []).map((p: { id: string }) => p.id);
+  }
+  const propertyCount = Math.max(scopeIds.length, 1);
+  if (scopeIds.length === 0) return { propertyCount, days: [] };
+
+  // Bookings overlapping [start, end]: check_in <= end AND check_out > start
+  const PAGE = 1000;
+  const rows: Array<{ check_in: string | null; check_out: string | null; total_revenue: number | null }> = [];
+  let offset = 0;
+  while (true) {
+    const { data, error } = await db
+      .from("pms_bookings")
+      .select("check_in, check_out, total_revenue")
+      .eq("tenant_id", tenantId)
+      .in("status", REVENUE_STATUSES)
+      .in("property_id", scopeIds)
+      .lte("check_in", end)
+      .gt("check_out", start)
+      .order("check_in", { ascending: true })
+      .range(offset, offset + PAGE - 1);
+    if (error) throw new Error(error.message);
+    rows.push(...(data ?? []));
+    if ((data ?? []).length < PAGE) break;
+    offset += PAGE;
+  }
+
+  const DAY_MS = 86400000;
+  const startMs = Date.parse(start.slice(0, 10) + "T00:00:00Z");
+  const endMs = Date.parse(end.slice(0, 10) + "T00:00:00Z");
+  if (isNaN(startMs) || isNaN(endMs) || endMs < startMs) return { propertyCount, days: [] };
+
+  const byDay = new Map<string, { occupied: number; revenue: number }>();
+  for (const b of rows) {
+    if (!b.check_in || !b.check_out) continue;
+    const inMs = Date.parse(String(b.check_in).slice(0, 10) + "T00:00:00Z");
+    const outMs = Date.parse(String(b.check_out).slice(0, 10) + "T00:00:00Z");
+    if (isNaN(inMs) || isNaN(outMs)) continue;
+    const nights = Math.round((outMs - inMs) / DAY_MS);
+    if (nights <= 0) continue;
+    const nightlyRev = (Number(b.total_revenue) || 0) / nights;
+    // A day is occupied when check_in <= day < check_out
+    for (let t = Math.max(inMs, startMs); t < outMs && t <= endMs; t += DAY_MS) {
+      const iso = new Date(t).toISOString().split("T")[0];
+      const d = byDay.get(iso) ?? { occupied: 0, revenue: 0 };
+      d.occupied += 1;
+      d.revenue += nightlyRev;
+      byDay.set(iso, d);
+    }
+  }
+
+  const days: Array<{ date: string; occupiedUnits: number; revenue: number }> = [];
+  for (let t = startMs; t <= endMs; t += DAY_MS) {
+    const iso = new Date(t).toISOString().split("T")[0];
+    const d = byDay.get(iso);
+    days.push({
+      date: iso,
+      occupiedUnits: d?.occupied ?? 0,
+      revenue: Math.round((d?.revenue ?? 0) * 100) / 100,
+    });
+  }
+  return { propertyCount, days };
+}
 
 export const getPmsDataTool = {
   name: "query_pms_data",
@@ -49,7 +142,7 @@ export async function executeGetPmsData(
           "external_id, status, check_in, check_out, guests, total_revenue, platform, property:pms_properties(name, external_id)"
         )
         .eq("tenant_id", tenantId)
-        .in("status", ["confirmed", "checked_in", "checked_out"])
+        .in("status", REVENUE_STATUSES)
         .order("check_in", { ascending: false })
         .limit(limit);
       if (includedIds) query = query.in("property_id", includedIds);
@@ -79,7 +172,7 @@ export async function executeGetPmsData(
           .from("pms_bookings")
           .select("total_revenue, check_in, platform")
           .eq("tenant_id", tenantId)
-          .eq("status", "confirmed")
+          .in("status", REVENUE_STATUSES)
           .gte("check_in", start)
           .lte("check_in", end)
           .order("check_in", { ascending: true })
@@ -102,6 +195,7 @@ export async function executeGetPmsData(
       }, {});
 
       return {
+        note: "Each booking's full revenue is attributed to its check-in date (the 'occupancy' data_type pro-rates revenue per night instead, so monthly totals can differ slightly between the two).",
         period: { start, end },
         total_revenue: Math.round(totalRevenue * 100) / 100,
         booking_count: allBookings.length,
@@ -113,32 +207,37 @@ export async function executeGetPmsData(
       const start = input.date_range?.start ?? new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
       const end   = input.date_range?.end   ?? new Date().toISOString().split("T")[0];
 
-      const { data, error } = await db
-        .from("performance_metrics")
-        .select("metric_date, metric_type, metric_value")
-        .eq("tenant_id", tenantId)
-        .in("metric_type", ["occupancy_rate", "adr", "revpar", "total_revenue"])
-        .gte("metric_date", start)
-        .lte("metric_date", end)
-        .order("metric_date", { ascending: false })
-        .limit(Math.max(limit, 400)); // 90 days × 4 metrics = 360 rows minimum
+      // Computed live from bookings scoped to this tenant's properties - the
+      // pre-aggregated performance_metrics rows span the whole PMS account.
+      const { propertyCount, days } = await computeScopedDailyPmsMetrics(db, tenantId, includedIds, start, end);
 
-      if (error) throw new Error(error.message);
+      const occupiedNights = days.reduce((s, d) => s + d.occupiedUnits, 0);
+      const totalRevenue = days.reduce((s, d) => s + d.revenue, 0);
+      const availableNights = propertyCount * days.length;
+      const round2 = (v: number) => Math.round(v * 100) / 100;
 
-      // Reshape flat rows into per-day objects
-      const byDay: Record<string, Record<string, number | null>> = {};
-      for (const row of data ?? []) {
-        if (!byDay[row.metric_date]) byDay[row.metric_date] = {};
-        byDay[row.metric_date][row.metric_type] = row.metric_value;
-      }
-
-      const daily_metrics = Object.entries(byDay)
-        .sort(([a], [b]) => b.localeCompare(a))
-        .map(([date, metrics]) => ({ date, ...metrics }));
+      const daily_metrics = [...days]
+        .reverse()
+        .slice(0, Math.max(limit, 90)) // most recent days first, bounded output
+        .map(d => ({
+          date: d.date,
+          occupancy_rate: round2(d.occupiedUnits / propertyCount * 100),
+          // null (not 0) on empty days so averages aren't dragged toward zero
+          adr: d.occupiedUnits > 0 ? round2(d.revenue / d.occupiedUnits) : null,
+          revpar: round2(d.revenue / propertyCount),
+          total_revenue: d.revenue,
+        }));
 
       return {
-        note: "Daily metrics computed from confirmed bookings.",
+        note: "Daily metrics computed from bookings on this client's included/active properties. Revenue is pro-rated per night across each stay; ADR counts only occupied nights.",
         period: { start, end },
+        property_count: propertyCount,
+        summary: {
+          avg_occupancy_rate: availableNights > 0 ? round2(occupiedNights / availableNights * 100) : 0,
+          adr: occupiedNights > 0 ? round2(totalRevenue / occupiedNights) : null,
+          revpar: availableNights > 0 ? round2(totalRevenue / availableNights) : 0,
+          total_revenue: round2(totalRevenue),
+        },
         daily_metrics,
       };
     }

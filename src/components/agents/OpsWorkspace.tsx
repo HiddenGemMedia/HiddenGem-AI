@@ -166,12 +166,12 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
   // ── Render ─────────────────────────────────────────────────────────────────
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden">
+    <div className="flex h-screen-safe flex-col overflow-hidden">
 
       {/* ── Top Header ─────────────────────────────────────────────────────── */}
       <header
         className="flex flex-shrink-0 items-center gap-3 border-b border-[var(--border)] bg-[rgba(255,255,255,0.68)] px-3 backdrop-blur-xl sm:px-4"
-        style={{ minHeight: "3.5rem", paddingTop: "max(0px, env(safe-area-inset-top))" }}
+        style={{ minHeight: "calc(3.5rem + env(safe-area-inset-top))", paddingTop: "max(0px, env(safe-area-inset-top))" }}
       >
         <button
           className="flex-shrink-0 rounded-xl p-2.5 text-slate-500 transition-colors hover:bg-white/70 hover:text-[var(--brand)] lg:hidden"
@@ -367,7 +367,7 @@ export default function OpsWorkspace({ googleConnected, googleAuthUrl, userName 
                     await fetch("/api/v1/agents/google", { method: "DELETE", headers: { "X-Dashboard-Session": "1" } });
                     window.location.reload();
                   }}
-                  className="ml-auto text-[11px] font-medium text-slate-400 underline-offset-2 transition-colors hover:text-red-500 hover:underline"
+                  className="-mx-2 -my-3 ml-auto px-2 py-3 text-[11px] font-medium text-slate-400 underline-offset-2 transition-colors hover:text-red-500 hover:underline"
                 >
                   Disconnect
                 </button>

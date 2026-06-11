@@ -76,15 +76,8 @@ export async function validateApiKey(
     if (!success) return null;
   }
 
-  // Increment usage counter (fire-and-forget - don't block the response)
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const currentCount = (data[0] as any).requests_count ?? 0;
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  (db.from("api_keys") as any)
-    .update({ requests_count: currentCount + 1, last_used_at: new Date().toISOString() })
-    .eq("id", key_id)
-    .then(() => {}).catch(() => {});
-
+  // requests_count and last_used_at are updated atomically inside the
+  // resolve_api_key RPC (migration 00048) - no JS-side write needed.
   return { tenantId: tenant_id, scopes, keyId: key_id };
 }
 

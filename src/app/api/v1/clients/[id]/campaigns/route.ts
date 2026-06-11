@@ -36,18 +36,16 @@ export async function GET(
       (() => {
         // Look back 18 months to cover all historical data
         const cutoff = new Date();
+        cutoff.setDate(1); // first-of-month BEFORE month math so day 29-31 can't overflow into the next month
         cutoff.setMonth(cutoff.getMonth() - 18);
-        cutoff.setDate(1); // Start from beginning of that month
         const since = cutoff.toISOString().split("T")[0];
-        // Exclude current month - data is partial and shouldn't appear in charts
-        const now = new Date();
-        const currentMonthStart = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+        // Current-month rows ARE included: the rolling 30/60/90-day windows need
+        // them. The view excludes the partial month from monthly buckets/charts.
         return db
           .from("meta_ad_insights")
           .select("campaign_id, date_start, impressions, reach, clicks, spend, conversions, revenue, cpm, cpc, ctr, roas, raw_data")
           .eq("tenant_id", id)
           .gte("date_start", since)
-          .lt("date_start", currentMonthStart)
           .order("date_start", { ascending: true })
           .limit(10000);
       })(),
@@ -90,7 +88,8 @@ export async function GET(
         avg_cpm: totals.impressions > 0 ? (totals.spend / totals.impressions) * 1000 : 0,
         avg_cpc: totals.clicks > 0 ? totals.spend / totals.clicks : 0,
         daily: rows.map((r) => {
-          const actions = (r.raw_data as { actions?: Array<{ action_type: string; value: string }> } | null)?.actions;
+          const raw = r.raw_data as { actions?: Array<{ action_type: string; value: string }>; inline_link_clicks?: string | number } | null;
+          const actions = raw?.actions;
           return {
             date: r.date_start,
             spend: r.spend ?? 0,
@@ -106,6 +105,10 @@ export async function GET(
             checkout: getAction(actions, "initiate_checkout"),
             purchases: getAction(actions, "purchase"),
             likes: getAction(actions, "like"),
+            // True link clicks - "clicks" is Meta's Clicks (All), ~50% higher
+            linkClicks: Number(raw?.inline_link_clicks) || getAction(actions, "link_click"),
+            // "lead" is Meta's aggregate lead action - 0 when the account runs no lead ads
+            leads: getAction(actions, "lead"),
           };
         }),
       },
@@ -137,8 +140,9 @@ export async function GET(
   for (const row of adsRoiRows) {
     const t = row.campaign_type;
     if (!t) continue;
-    const a = (agg[t] ??= { spend: 0, ad_revenue: 0, impressions: 0, website_visits: 0, followers_leads: 0, fb_bookings: 0, email_bookings: 0, ig_bio_leads: 0, latest: null, latestAction: null });
-    a.spend += Number(row.spend) || 0;
+    const a = (agg[t] ??= { spend: 0, ad_revenue: 0, impressions: 0, website_visits: 0, followers_leads: 0, fb_bookings: 0, email_bookings: 0, ig_bio_leads: 0, spend_with_revenue: 0, spend_with_bookings: 0, spend_with_followers: 0, month_from: null, month_to: null, latest: null, latestAction: null });
+    const spendNum = Number(row.spend) || 0;
+    a.spend += spendNum;
     a.ad_revenue += Number(row.ad_revenue) || 0;
     a.impressions += Number(row.impressions) || 0;
     a.website_visits += Number(row.website_visits) || 0;
@@ -146,6 +150,17 @@ export async function GET(
     a.fb_bookings += Number(row.fb_bookings) || 0;
     a.email_bookings += Number(row.email_bookings) || 0;
     a.ig_bio_leads += Number(row.ig_bio_leads) || 0;
+    // Ratio denominators only count spend from months where the sheet reported
+    // the paired metric - blank/"N/A" months (stored null) otherwise deflate
+    // ROAS and inflate cost-per-booking on clean rows
+    if (row.ad_revenue != null) a.spend_with_revenue += spendNum;
+    if (row.email_bookings != null || row.fb_bookings != null) a.spend_with_bookings += spendNum;
+    if (row.followers_leads != null) a.spend_with_followers += spendNum;
+    if (row.month) {
+      const monthKey = String(row.month).slice(0, 7);
+      a.month_from ??= monthKey; // rows are sorted ascending by month
+      a.month_to = monthKey;
+    }
     a.latest = row; // rows are sorted ascending, so the last seen is the latest month
     if (row.recommended_action) a.latestAction = row.recommended_action;
   }
@@ -159,9 +174,11 @@ export async function GET(
       spend: a.spend, ad_revenue: a.ad_revenue, impressions: a.impressions,
       website_visits: a.website_visits, followers_leads: a.followers_leads,
       fb_bookings: a.fb_bookings, email_bookings: a.email_bookings, ig_bio_leads: a.ig_bio_leads,
-      roas: a.spend > 0 ? a.ad_revenue / a.spend : null,
-      cost_per_booking: bookings > 0 ? a.spend / bookings : null,
-      cost_per_follower_lead: a.followers_leads > 0 ? a.spend / a.followers_leads : null,
+      // The window the sheet rows actually cover - the UI labels "Total" rows with it
+      month_from: a.month_from, month_to: a.month_to,
+      roas: a.spend_with_revenue > 0 ? a.ad_revenue / a.spend_with_revenue : null,
+      cost_per_booking: bookings > 0 && a.spend_with_bookings > 0 ? a.spend_with_bookings / bookings : null,
+      cost_per_follower_lead: a.followers_leads > 0 && a.spend_with_followers > 0 ? a.spend_with_followers / a.followers_leads : null,
       blended_roas: latest.blended_roas ?? null,
       avg_booking_value: latest.avg_booking_value ?? null,
       pct_booking_value_spend: latest.pct_booking_value_spend ?? null,

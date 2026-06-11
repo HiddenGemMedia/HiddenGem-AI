@@ -193,13 +193,14 @@ function DonutChart({ series, labels, colors, height = 310, centerLabel, centerV
     ...chartBase("donut"),
     colors, labels,
     stroke: { colors: ["#ffffff"], width: 5 },
+    tooltip: { theme: "light", y: { formatter: (v: number) => exactNumFmt(v) } },
     plotOptions: {
       pie: {
         donut: {
           size: "70%",
           labels: {
             show: true,
-            value: { show: true, fontSize: "26px", fontWeight: "700", color: "#0f172a", offsetY: 8 },
+            value: { show: true, fontSize: "26px", fontWeight: "700", color: "#0f172a", offsetY: 8, formatter: (val: string) => exactNumFmt(Number(val)) },
             total: { show: true, label: centerLabel, fontSize: "13px", fontWeight: "700", color: "#64748b", formatter: () => cv },
           },
         },
@@ -226,6 +227,8 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const [allMetrics, setAllMetrics] = useState<PerfMetric[]>([]);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [fetchErr, setFetchErr] = useState<string | null>(null);
+  const [fetchAttempt, setFetchAttempt] = useState(0);
   const [selectedMonth, setSelectedMonth] = useState("All");
   const [selectedBreakdown, setSelectedBreakdown] = useState("3 Months Comparison");
   const [monthPickerOpen, setMonthPickerOpen] = useState(false);
@@ -234,20 +237,25 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   useEffect(() => {
     if (!clientId) return;
+    setFetchErr(null);
     setLoading(true);
     fetch(`/api/v1/clients/${clientId}/performance-metrics`, {
       headers: { "X-Dashboard-Session": "1" },
     })
       .then(r => r.json())
       .then(j => {
+        if (j.error) throw new Error(j.error);
         const m: PerfMetric[] = j.metrics ?? [];
         setAllMetrics(m);
         if (j.lastSyncedAt) setLastSyncedAt(j.lastSyncedAt);
         if (m.length > 0) setSelectedMonth(monthLong(m[m.length - 1].month_year));
         setLoading(false);
       })
-      .catch(() => setLoading(false));
-  }, [clientId]);
+      .catch((e) => {
+        setFetchErr(e instanceof Error ? e.message : "Request failed");
+        setLoading(false);
+      });
+  }, [clientId, fetchAttempt]);
 
   useEffect(() => {
     function handlePointerDown(event: MouseEvent) {
@@ -343,6 +351,14 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
         ? latest.ttl_followers - prev.ttl_followers
         : null);
 
+  // Audience card net new uses the same window as its Started value and the platform cards,
+  // so Started + Net New = Current (netNewFollowers stays MoM for the summary and narrative)
+  const windowNetNewFollowers = isAllSelection
+    ? netNewFollowers
+    : (latest && oldest && latest.ttl_followers !== null && oldest.ttl_followers !== null
+        ? latest.ttl_followers - oldest.ttl_followers
+        : null);
+
   // Normalize lead counts when the raw monthly field appears inflated relative to pipeline totals.
   const monthlyLeadSeries = useMemo(() => {
     return metrics.map((metric, index) => {
@@ -410,6 +426,11 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   });
 
   // ── helpers for audience card growth ───────────────────────────────────────
+  // |pct| above 500 is a tiny-baseline sheet formula artifact (e.g. 142700%), not a real KPI
+  function plausibleGrowthPct(pct: number | null): number | null {
+    if (pct === null || !Number.isFinite(pct) || Math.abs(pct) > 500) return null;
+    return pct;
+  }
   function growthBadge(pct: number | null): string {
     if (pct === null) return "-";
     const arrow = pct >= 0 ? "▲" : "▼";
@@ -424,23 +445,23 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     return positiveColor;
   }
 
-  const followerGrowthPct = isAllSelection
+  const followerGrowthPct = plausibleGrowthPct(isAllSelection
     ? (fullPeriodStart?.ttl_followers && fullPeriodEnd?.ttl_followers
         ? Math.round(((n(fullPeriodEnd.ttl_followers) - n(fullPeriodStart.ttl_followers)) / n(fullPeriodStart.ttl_followers)) * 100)
         : null)
-    : latest?.follower_growth !== null ? Math.round(n(latest?.follower_growth) * 100) : null;
-  const igGrowthPct = (isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) && (isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)
-    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) - n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) / n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) * 100) : null;
-  const fbGrowthPct = (isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) && (isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)
-    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) - n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) / n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) * 100) : null;
-  const tiktokGrowthPct = (isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) && (isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)
-    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) - n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) / n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) * 100) : null;
+    : latest?.follower_growth !== null ? Math.round(n(latest?.follower_growth) * 100) : null);
+  const igGrowthPct = plausibleGrowthPct((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) && (isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)
+    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) - n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) / n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) * 100) : null);
+  const fbGrowthPct = plausibleGrowthPct((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) && (isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)
+    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) - n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) / n(isAllSelection ? fullPeriodStart?.fb_followers : oldest?.fb_followers)) * 100) : null);
+  const tiktokGrowthPct = plausibleGrowthPct((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) && (isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)
+    ? Math.round(((n(isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) - n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) / n(isAllSelection ? fullPeriodStart?.tiktok_followers : oldest?.tiktok_followers)) * 100) : null);
 
   // Audience cards
   const audienceCards = [
     {
       label: "Total Followers", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_followers : latest?.ttl_followers) ?? null),
-      netNew: netNewFollowers !== null ? netNewLabel(netNewFollowers) : "-",
+      netNew: windowNetNewFollowers !== null ? netNewLabel(windowNetNewFollowers) : "-",
       started: numFmt((isAllSelection ? fullPeriodStart?.ttl_followers : oldest?.ttl_followers) ?? null),
       growth: growthBadge(followerGrowthPct),
       badgeColor: badgeColor(followerGrowthPct, "text-[#2563eb] bg-[rgba(37,99,235,0.12)]"),
@@ -495,8 +516,11 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   // Lead cards
   const totalNewLeads = monthlyLeadSeries.reduce((sum, value) => sum + value, 0);
+  const leadGrowthPct = displayMonth?.lead_growth !== null && displayMonth?.lead_growth !== undefined
+    ? plausibleGrowthPct(Math.round(n(displayMonth.lead_growth) * 100))
+    : null;
   const leadCards = [
-    { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), note: isAllSelection ? "Period total" : displayMonth?.lead_growth !== null && displayMonth?.lead_growth !== undefined ? `↑ ${Math.round(n(displayMonth?.lead_growth) * 100)}% growth` : "Latest month" },
+    { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), note: isAllSelection ? "Period total" : leadGrowthPct !== null ? `${leadGrowthPct >= 0 ? "↑" : "↓"} ${Math.abs(leadGrowthPct)}% growth` : "Latest month" },
     { label: "Total Pipeline", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_leads : latest?.ttl_leads) ?? null), note: isAllSelection ? "Period-end pipeline total" : latest ? `${monthLong(latest.month_year)} pipeline total` : "-" },
     { label: "Period New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : kFmt(totalNewLeads), note: isAllSelection ? `Across ${allMetrics.length} months` : `Across ${metrics.length} months` },
   ];
@@ -514,39 +538,32 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const igPct = totalViewsDisplay > 0 ? Math.round((igViewsDisplay / totalViewsDisplay) * 100) : 0;
   const fbPct = totalViewsDisplay > 0 ? Math.round((fbViewsDisplay / totalViewsDisplay) * 100) : 0;
   const tiktokPct = totalViewsDisplay > 0 ? Math.round((tiktokViewsDisplay / totalViewsDisplay) * 100) : 0;
-  const donutRawSeries = [
+  // Real follower counts only - the white slice stroke keeps tiny slices visible without inflating their values
+  const donutSeries = [
     n((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) ?? null),
     n((isAllSelection ? fullPeriodEnd?.fb_followers : latest?.fb_followers) ?? null),
     n((isAllSelection ? fullPeriodEnd?.tiktok_followers : latest?.tiktok_followers) ?? null),
   ];
-  const donutSeries = useMemo(() => {
-    const total = donutRawSeries.reduce((sum, value) => sum + value, 0);
-    if (total <= 0) return donutRawSeries;
-
-    const minVisibleShare = total * 0.04;
-    const adjusted = [...donutRawSeries];
-    let added = 0;
-
-    adjusted.forEach((value, index) => {
-      if (value > 0 && value < minVisibleShare) {
-        added += minVisibleShare - value;
-        adjusted[index] = minVisibleShare;
-      }
-    });
-
-    if (added > 0) {
-      const largestIndex = adjusted.reduce((bestIndex, value, index, array) => (
-        value > array[bestIndex] ? index : bestIndex
-      ), 0);
-      adjusted[largestIndex] = Math.max(adjusted[largestIndex] - added, minVisibleShare);
-    }
-
-    return adjusted;
-  }, [donutRawSeries]);
 
   const $kFmt = (v: number) => exactCurrencyFmt(v);
 
   if (loading) return <PageLoader label="Loading performance data…" />;
+
+  if (fetchErr) {
+    return (
+      <div className="flex h-full min-h-[60vh] flex-col items-center justify-center gap-3 text-slate-500">
+        <p className="text-[15px]">Could not load performance data for {clientName}.</p>
+        <p className="text-[12px] text-slate-400">{fetchErr}</p>
+        <button
+          type="button"
+          onClick={() => setFetchAttempt(a => a + 1)}
+          className="rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2 text-[13px] font-semibold text-slate-700 transition hover:border-[rgba(47,102,229,0.3)]"
+        >
+          Retry
+        </button>
+      </div>
+    );
+  }
 
   if (metrics.length === 0) {
     return (
@@ -611,7 +628,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                     <span className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-[14px] leading-none text-slate-500">⌄</span>
                   </button>
                   {monthPickerOpen ? (
-                    <div className="absolute right-0 top-[calc(100%+10px)] z-30 w-[252px] max-w-[calc(100vw-2rem)] rounded-[24px] border border-[rgba(47,102,229,0.14)] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.12)]">
+                    <div className="absolute left-0 sm:left-auto sm:right-0 top-[calc(100%+10px)] z-30 w-[252px] max-w-[calc(100vw-2rem)] rounded-[24px] border border-[rgba(47,102,229,0.14)] bg-white p-3 shadow-[0_18px_40px_rgba(15,23,42,0.12)]">
                       <div className="mb-3 flex items-center gap-2">
                         {availableYears.map(year => (
                           <button
@@ -697,12 +714,12 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
         <section className="mb-8">
           <SectionRail number="01" title="Full Funnel Summary" accent="bg-[#2f66e5]" />
           <div className="grid gap-3 lg:grid-cols-2">
-            <Surface className="rounded-[28px] px-9 pb-9 pt-9">
+            <Surface className="rounded-[28px] px-5 pb-9 pt-9 sm:px-9">
               <h2 className="text-[22px] font-bold tracking-[-0.03em] text-slate-900">Conversion Funnel</h2>
               <div className="mt-10 space-y-6">
                 {funnelRows.map((row, index) => (
                   <div key={row.label}>
-                    <div className="grid items-center gap-4 grid-cols-[124px_1fr_72px] sm:grid-cols-[160px_1fr_80px]">
+                    <div className="grid items-center gap-2 sm:gap-4 grid-cols-[88px_1fr_minmax(64px,auto)] sm:grid-cols-[160px_1fr_minmax(80px,auto)]">
                       <div className="text-right text-[13px] font-semibold text-slate-500">{row.label}</div>
                       <div className="h-[10px] overflow-hidden rounded-full bg-[rgba(148,163,184,0.14)] shadow-[inset_0_0_0_1px_rgba(148,163,184,0.08)]">
                         <div className={`h-full rounded-full ${row.color}`} style={{ width: row.width }} />

@@ -121,7 +121,7 @@ export default function ConversationHistory({
                       <button
                         onClick={() => onSelect(convo.id)}
                         aria-current={isActive ? "true" : undefined}
-                        className="flex min-w-0 flex-1 flex-col px-3 py-2.5 pr-9 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded-xl"
+                        className="flex min-w-0 flex-1 flex-col px-3 py-2.5 pr-9 pointer-coarse:pr-12 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded-xl"
                       >
                         <p className="truncate text-[12.5px] leading-snug text-black">
                           {convo.title}
@@ -130,11 +130,13 @@ export default function ConversationHistory({
                           {formatTime(convo.updated_at)}
                         </p>
                       </button>
+                      {/* Hover-reveal only works where hover exists - on touch
+                          devices keep the button visible (dimmed) with a 40px target. */}
                       <button
                         onClick={() => onDelete(convo.id)}
                         aria-label={`Delete conversation: ${convo.title}`}
                         title="Delete conversation"
-                        className="absolute right-1.5 top-1/2 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 opacity-0 transition-all hover:bg-red-50 hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200 group-hover:opacity-100"
+                        className="absolute right-1.5 top-1/2 flex h-7 w-7 pointer-coarse:h-10 pointer-coarse:w-10 -translate-y-1/2 items-center justify-center rounded-lg text-slate-400 opacity-0 pointer-coarse:opacity-60 transition-all hover:bg-red-50 hover:text-red-500 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-200 group-hover:opacity-100"
                       >
                         <Trash2 size={13} strokeWidth={2} />
                       </button>

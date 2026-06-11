@@ -5,6 +5,7 @@ import { decryptToken } from "@/lib/crypto/credentials";
 import { createHash } from "crypto";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { extractGuestData } from "@/lib/meta/guest-data";
+import { isAdminPlus } from "@/lib/roles";
 
 const GRAPH_VERSION = "v19.0";
 
@@ -13,8 +14,11 @@ const GRAPH_VERSION = "v19.0";
 export const runtime = "nodejs";
 export const maxDuration = 60;
 
-function isDashboard(req: NextRequest) {
-  return req.headers.get("X-Dashboard-Session") === "1";
+// Netlify scheduler (meta-capi-sync.mts) authenticates with the CRON_SECRET
+// Bearer header but carries no X-User-Email, so isAdminPlus alone would 401 it.
+function isCronCaller(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  return !!secret && req.headers.get("authorization") === `Bearer ${secret}`;
 }
 
 function sha256(value: string): string {
@@ -22,7 +26,10 @@ function sha256(value: string): string {
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Sends are irreversible - require admin+ (or the internal scheduler)
+  if (!isCronCaller(req) && !(await isAdminPlus(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   try {
     const { id } = await params;
@@ -235,6 +242,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     return NextResponse.json({
       sent: metaEvents.length,
+      sent_at: metaEvents.length > 0 ? sentAt : null,
       skipped_stale: stale.length,
       skipped_no_signals: noSignalBookingIds.length,
       events_received: totalReceived,

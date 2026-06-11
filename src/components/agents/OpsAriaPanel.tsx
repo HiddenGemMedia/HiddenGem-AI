@@ -205,7 +205,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
         {/* Brand accent line */}
         <div className="h-[3px] w-full flex-shrink-0 bg-[linear-gradient(90deg,#2f66e5_0%,#bf5af2_100%)]" />
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_6px_16px_rgba(47,102,229,0.3)]">
               <Sparkles size={15} className="text-white" />
@@ -231,7 +231,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
             </button>
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100"
+              className="-m-1.5 rounded-lg p-3 text-slate-400 transition hover:bg-slate-100"
               aria-label="Close"
             >
               <X size={16} />
@@ -339,7 +339,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
               onClick={() => handleSend(input)}
               disabled={!input.trim() || isLoading}
               aria-label="Send message"
-              className="mb-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-white transition hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed"
+              className="relative mb-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-white transition after:absolute after:-inset-2 after:content-[''] hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ArrowUp size={13} strokeWidth={2.5} />
             </button>

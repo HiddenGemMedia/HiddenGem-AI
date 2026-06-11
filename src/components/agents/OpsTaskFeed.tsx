@@ -29,7 +29,7 @@ function StatusToggle({ task, onStatusChange }: { task: OpsTask; onStatusChange:
 
   if (isDone) {
     return (
-      <button onClick={onClick} className="flex-shrink-0 -m-1 p-1 text-[#30d158] transition hover:scale-110" aria-label="Reopen task" title="Reopen">
+      <button onClick={onClick} className="flex-shrink-0 -m-3 p-3 text-[#30d158] transition hover:scale-110" aria-label="Reopen task" title="Reopen">
         <CheckCircle2 size={20} className="fill-[rgba(48,209,88,0.15)]" strokeWidth={2} />
       </button>
     );
@@ -37,7 +37,7 @@ function StatusToggle({ task, onStatusChange }: { task: OpsTask; onStatusChange:
   return (
     <button
       onClick={onClick}
-      className="group/check flex-shrink-0 -m-1 p-1 transition hover:scale-110"
+      className="group/check flex-shrink-0 -m-3 p-3 transition hover:scale-110"
       aria-label="Mark complete"
       title="Mark complete"
     >

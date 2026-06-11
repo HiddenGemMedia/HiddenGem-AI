@@ -110,7 +110,7 @@ export default function VoicePicker({ value, onChange, direction = "down" }: Pro
                 <button
                   type="button"
                   onClick={(e) => preview(p.id, e)}
-                  className="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-[var(--brand)]"
+                  className="-m-2 -mt-1.5 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-[var(--brand)]"
                   aria-label={`Preview ${p.label}`}
                   title="Preview"
                 >

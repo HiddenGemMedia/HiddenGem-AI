@@ -64,10 +64,11 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
         <div className="mt-2.5 flex items-center justify-between gap-2">
           <button
             onClick={onNewTask}
-            className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-slate-700"
+            aria-label="New task manually"
+            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-slate-700"
           >
             <Plus size={13} strokeWidth={2.5} />
-            New task manually
+            <span className="hidden min-[400px]:inline">New task manually</span>
           </button>
 
           <div className="flex items-center gap-2">
@@ -79,7 +80,7 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
             <button
               onClick={submit}
               disabled={!value.trim()}
-              className="flex h-9 items-center gap-1.5 rounded-full bg-[var(--brand)] px-4 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--brand)] px-4 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Ask Jarvis
               <ArrowUp size={14} strokeWidth={2.5} />

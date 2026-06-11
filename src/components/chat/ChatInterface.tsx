@@ -179,19 +179,22 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       .catch(() => setConversations([]));
   }, [selectedClient?.id]);
 
-  // Check if the selected client has any knowledge base documents
+  // Check if the selected client has any knowledge base documents.
+  // Probe failures (non-OK or network) are "unknown", not "no data": keep the
+  // last known gate so a transient error doesn't hide tabs or eject the user.
   useEffect(() => {
     if (!selectedClient) { setHasKnowledgeBase(false); return; }
     fetch(`/api/v1/clients/${selectedClient.id}/knowledge`, {
       headers: { "X-Dashboard-Session": "1" },
     })
-      .then((r) => r.json())
-      .then((j) => {
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
         const hasKB = Array.isArray(j.docs) && j.docs.length > 0;
         setHasKnowledgeBase(hasKB);
         if (!hasKB) setActiveView((v) => v === "knowledge" ? "chat" : v);
       })
-      .catch(() => setHasKnowledgeBase(false));
+      .catch(() => {});
   }, [selectedClient?.id]);
 
   // Check if the selected client has a Meta Ads account assigned
@@ -200,8 +203,9 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     fetch(`/api/v1/clients/${selectedClient.id}/campaigns`, {
       headers: { "X-Dashboard-Session": "1" },
     })
-      .then((r) => r.json())
-      .then((j) => {
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
         // The dashboard needs an active Meta Ads connection to render - gate on it
         // so the tab never shows a "not connected" page. Pixel-only assignments
         // (CAPI without an ad account) don't count.
@@ -209,27 +213,33 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         setHasCampaigns(has);
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
       })
-      .catch(() => setHasCampaigns(false));
+      .catch(() => {});
   }, [selectedClient?.id]);
 
   useEffect(() => {
     if (!selectedClient) { setHasEmailData(false); setHasPerformanceData(false); setHasPricingData(false); setHasPms(false); return; }
     const id = selectedClient.id;
     fetch(`/api/v1/email-performance?tenant_id=${id}`, { headers: { "X-Dashboard-Session": "1" } })
-      .then((r) => r.json()).then((j) => {
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
         const has = Array.isArray(j.rows) && j.rows.length > 0;
         setHasEmailData(has);
         if (!has) setActiveView((v) => v === "email" ? "chat" : v);
       }).catch(() => {});
     fetch(`/api/v1/clients/${id}/performance-data`, { headers: { "X-Dashboard-Session": "1" } })
-      .then((r) => r.json()).then((j) => {
-        const has = Array.isArray(j.rows) && j.rows.some((r: Record<string, unknown>) =>
-          r.total_booking_revenue != null || r.new_leads != null || r.ttl_followers != null);
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
+        const has = Array.isArray(j.rows) && j.rows.some((row: Record<string, unknown>) =>
+          row.total_booking_revenue != null || row.new_leads != null || row.ttl_followers != null);
         setHasPerformanceData(has);
         if (!has) setActiveView((v) => v === "performance" ? "chat" : v);
       }).catch(() => {});
     fetch(`/api/v1/clients/${id}/pricing`, { headers: { "X-Dashboard-Session": "1" } })
-      .then((r) => r.json()).then((j) => {
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
         const has = Array.isArray(j.properties) && j.properties.length > 0;
         setHasPricingData(has);
         setHasPms(has); // PMS tab shows when properties exist
@@ -549,7 +559,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           {/* Toggle left nav */}
           <button
             onClick={() => setLeftNavOpen((v) => !v)}
-            className="flex-shrink-0 rounded-xl border border-transparent p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+            className="flex-shrink-0 rounded-xl border border-transparent p-3 sm:p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
             aria-label="Toggle navigation"
           >
           <PanelLeft size={15} />
@@ -573,7 +583,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           <button
             onClick={() => setHistoryOpen((v) => !v)}
             disabled={!showHistory}
-            className="flex-shrink-0 rounded-xl border border-transparent p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+            className="flex-shrink-0 rounded-xl border border-transparent p-3 sm:p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
             aria-label="Toggle conversation history"
           >
             <PanelRight size={15} />
