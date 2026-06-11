@@ -61,9 +61,24 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
     return false;
   }
   try {
-    const certs = await (await fetch(CERTS_URL)).json();
-    await new OAuth2Client().verifySignedJwtWithCertsAsync(token, certs, audiences, [CHAT_ISSUER]);
-    return true;
+    const claims = decodeJwt(token);
+
+    // Legacy form: signed directly by the Chat service account.
+    if (claims?.iss === CHAT_ISSUER) {
+      const certs = await (await fetch(CERTS_URL)).json();
+      await new OAuth2Client().verifySignedJwtWithCertsAsync(token, certs, audiences, [CHAT_ISSUER]);
+      return true;
+    }
+
+    // Modern form: an OIDC ID token from accounts.google.com carrying the Chat
+    // service account's identity. verifyIdToken checks signature, expiry,
+    // issuer, and audience; the email check pins it to Google Chat - without
+    // it, anyone could mint a Google ID token with our URL as the audience.
+    const ticket = await new OAuth2Client().verifyIdToken({ idToken: token, audience: audiences });
+    const payload = ticket.getPayload();
+    if (payload?.email === CHAT_ISSUER && payload.email_verified) return true;
+    await logDebug("wrong-identity", { email: payload?.email ?? null });
+    return false;
   } catch (err) {
     await logDebug("verify-failed", {
       error: err instanceof Error ? err.message : String(err),
@@ -76,7 +91,7 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
 
 // Version probe so a deploy can be confirmed from outside. No secrets.
 export async function GET() {
-  return NextResponse.json({ ok: true, v: 3 });
+  return NextResponse.json({ ok: true, v: 4 });
 }
 
 type ChatEvent = {
