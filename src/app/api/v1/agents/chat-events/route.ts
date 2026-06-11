@@ -16,21 +16,67 @@ export const maxDuration = 26;
 const CHAT_ISSUER = "chat@system.gserviceaccount.com";
 const CERTS_URL = `https://www.googleapis.com/service_accounts/v1/metadata/x509/${CHAT_ISSUER}`;
 
+// Diagnostics: Netlify function logs aren't always at hand, so verification
+// failures are also recorded under a fixed ops session readable from the DB.
+async function logDebug(reason: string, extra: unknown) {
+  try {
+    const db = getOpsDb();
+    const key = "debug:chat-events";
+    let sid: string | undefined;
+    const { data: s } = await db.from("ops_sessions").select("id").eq("title", key).limit(1).maybeSingle();
+    if (s) sid = s.id;
+    else {
+      const { data: c } = await db.from("ops_sessions").insert({ title: key }).select("id").single();
+      sid = c?.id;
+    }
+    if (!sid) return;
+    await db.from("ops_messages").insert({
+      session_id: sid,
+      role: "user",
+      content: `${new Date().toISOString()} ${reason} ${JSON.stringify(extra).slice(0, 1800)}`,
+    });
+  } catch { /* never let diagnostics break the webhook */ }
+}
+
+/** Decode (NOT verify) a JWT to see its claims - used only for failure logs. */
+function decodeJwt(token: string): { header?: unknown; iss?: string; aud?: string; exp?: number } | null {
+  try {
+    const [h, p] = token.split(".");
+    const header = JSON.parse(Buffer.from(h, "base64url").toString());
+    const payload = JSON.parse(Buffer.from(p, "base64url").toString());
+    return { header, iss: payload.iss, aud: payload.aud, exp: payload.exp };
+  } catch {
+    return null;
+  }
+}
+
 async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
   const audiences = [
     process.env.GOOGLE_CHAT_PROJECT_NUMBER,
     `${process.env.URL ?? "https://hiddengem-ai.netlify.app"}/api/v1/agents/chat-events`,
   ].filter((a): a is string => !!a);
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
-  if (!token || audiences.length === 0) return false;
+  if (!token) {
+    await logDebug("no-bearer-token", { authHeader: authHeader?.slice(0, 24) ?? null });
+    return false;
+  }
   try {
     const certs = await (await fetch(CERTS_URL)).json();
     await new OAuth2Client().verifySignedJwtWithCertsAsync(token, certs, audiences, [CHAT_ISSUER]);
     return true;
   } catch (err) {
-    console.warn("[chat-events] token verification failed:", err instanceof Error ? err.message : err);
+    await logDebug("verify-failed", {
+      error: err instanceof Error ? err.message : String(err),
+      expected_audiences: audiences,
+      token_claims: decodeJwt(token),
+    });
     return false;
   }
+}
+
+// Version probe so a deploy can be confirmed from outside. No secrets.
+export async function GET() {
+  return NextResponse.json({ ok: true, v: 3 });
 }
 
 type ChatEvent = {
