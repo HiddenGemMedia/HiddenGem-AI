@@ -178,7 +178,9 @@ function resolveColumns(json: { table?: { cols?: { label?: string }[] } }, rows:
 // "Roundhouse Resort and Spa" match the real tab "Roundhouse Resort & Spa",
 // "Stayon30A" matches "Stay on 30a", etc.
 function normalizeTabName(s: string): string {
-  return s.toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
+  // NFD-strip diacritics first - otherwise the a-z filter deletes accented
+  // letters entirely ("Tàberg" would become "tberg" and never match "Taberg")
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/&/g, "and").replace(/[^a-z0-9]/g, "");
 }
 
 // Candidate real tab names for a misconfigured one: exact normalized matches

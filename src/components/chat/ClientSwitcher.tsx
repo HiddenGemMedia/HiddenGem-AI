@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect } from "react";
 import { ChevronDown, Search, Check } from "lucide-react";
-import { cn } from "@/lib/utils";
+import { cn, deaccent } from "@/lib/utils";
 import type { Client } from "./ChatInterface";
 
 type Props = {
@@ -49,7 +49,7 @@ export default function ClientSwitcher({ clients, selected, onSelect }: Props) {
   }, [open]);
 
   const filtered = clients.filter((c) =>
-    c.name.toLowerCase().includes(search.toLowerCase())
+    deaccent(c.name).includes(deaccent(search))
   );
 
   function swatchClass(idx: number) {

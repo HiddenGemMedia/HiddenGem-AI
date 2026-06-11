@@ -74,9 +74,12 @@ export async function POST(req: NextRequest) {
     .select("id, name, email_sheet_client")
     .eq("is_active", true);
 
-  const clientMap = new Map<string, string>(); // sheetName → tenantId
+  // Keys are accent- and spacing-insensitive so "Táberg Falls" in the sheet
+  // matches a mapping typed without the accent (and vice versa)
+  const normKey = (s: string) => s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+  const clientMap = new Map<string, string>(); // normalized sheetName → tenantId
   for (const t of tenants ?? []) {
-    if (t.email_sheet_client) clientMap.set(t.email_sheet_client.trim(), t.id);
+    if (t.email_sheet_client) clientMap.set(normKey(t.email_sheet_client), t.id);
   }
 
   if (!clientMap.size) {
@@ -179,7 +182,7 @@ export async function POST(req: NextRequest) {
     const { cols, clientName, dateStatus, rawDate } = parsedRows[i];
     let { date } = parsedRows[i];
 
-    const tenantId = clientMap.get(clientName);
+    const tenantId = clientMap.get(normKey(clientName));
     if (!tenantId) {
       skipped.unmappedRows++;
       unmatched.set(clientName, (unmatched.get(clientName) ?? 0) + 1);

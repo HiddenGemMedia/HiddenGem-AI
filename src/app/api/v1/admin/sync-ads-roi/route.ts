@@ -198,6 +198,7 @@ function parseInt2(s: string): number | null {
 
 function normalizeName(name: string): string {
   return name
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // accent-insensitive
     .replace(/\n/g, " ")
     .replace(/['’]/g, "")
     .replace(/\s+Ad\s+Account(\s+\d+(\.\d+)?)?\s*$/i, "")

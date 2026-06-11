@@ -1,4 +1,5 @@
 "use client";
+import { deaccent } from "@/lib/utils";
 
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
@@ -134,7 +135,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
         const occ = p.windows[activeWindow].occupancyRate;
         if (filterState === "HIGH" && occ < 60) return false;
         if (filterState === "LOW" && occ >= 40) return false;
-        if (search.trim() && !p.name.toLowerCase().includes(search.toLowerCase())) return false;
+        if (search.trim() && !deaccent(p.name).includes(deaccent(search))) return false;
         return true;
       })
       .sort((a, b) => {

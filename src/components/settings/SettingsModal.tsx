@@ -15,7 +15,7 @@ import {
   Code2,
 } from "lucide-react";
 import ApiReferencePage from "./ApiReferencePage";
-import { cn } from "@/lib/utils";
+import { cn, deaccent } from "@/lib/utils";
 import ClientSettingsPanel, { type ClientRecord } from "./ClientSettingsPanel";
 
 type Props = {
@@ -679,7 +679,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
                 <Loader2 size={14} className="text-[var(--brand)] animate-spin" />
               </div>
             ) : (
-              clients.filter((c) => !clientSearch || c.name.toLowerCase().includes(clientSearch.toLowerCase())).map((client, idx) => {
+              clients.filter((c) => !clientSearch || deaccent(c.name).includes(deaccent(clientSearch))).map((client, idx) => {
                 const isSelected = selectedClientId === client.id && !showAddForm;
                 const swatch = SWATCH_COLORS[idx % SWATCH_COLORS.length];
                 return (

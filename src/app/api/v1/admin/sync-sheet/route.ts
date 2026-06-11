@@ -14,7 +14,8 @@ const SHEET_ID = "1oEUngQE3ZXc6U4ciRkkg55UrlR-M065kTmCzG8HFhM4";
 const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv`;
 
 function normalize(s: string) {
-  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+  // Strip diacritics before the a-z filter so accented names still match
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
 // Cells like "N/A" / "TBD" mean "no assignment" - treat them as blank so they
