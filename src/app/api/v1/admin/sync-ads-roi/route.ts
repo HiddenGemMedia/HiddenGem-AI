@@ -152,24 +152,35 @@ function decodeHTMLEntities(s: string): string {
 
 // ── CSV parsing ────────────────────────────────────────────────────────────
 
-function parseCSVRow(line: string): string[] {
-  const fields: string[] = [];
+// Parse the WHOLE document quote-aware, never line-by-line: client-name cells
+// in the sheet contain embedded newlines, and splitting on \n first shatters
+// those records (which silently dropped every client whose name cell had one).
+function parseCSV(csv: string): string[][] {
+  const records: string[][] = [];
+  let fields: string[] = [];
   let cur = "";
   let inQuote = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
     if (ch === '"') {
-      if (inQuote && line[i + 1] === '"') { cur += '"'; i++; }
+      if (inQuote && csv[i + 1] === '"') { cur += '"'; i++; }
       else inQuote = !inQuote;
     } else if (ch === "," && !inQuote) {
       fields.push(cur.trim());
+      cur = "";
+    } else if ((ch === "\n" || ch === "\r") && !inQuote) {
+      if (ch === "\r" && csv[i + 1] === "\n") i++;
+      fields.push(cur.trim());
+      records.push(fields);
+      fields = [];
       cur = "";
     } else {
       cur += ch;
     }
   }
   fields.push(cur.trim());
-  return fields;
+  records.push(fields);
+  return records;
 }
 
 function parseMoney(s: string): number | null {
@@ -187,13 +198,19 @@ function parseInt2(s: string): number | null {
 function normalizeName(name: string): string {
   return name
     .replace(/\n/g, " ")
-    .replace(/\s+Ad\s+Account\s*$/i, "")
-    .replace(/\s+Ads\s*$/i, "")
+    .replace(/\s+Ad\s+Account(\s+\d+(\.\d+)?)?\s*$/i, "")
+    .replace(/\s*-\s*Ad\s+Account.*$/i, "")
+    .replace(/\s+Ads?\s*$/i, "")
     .replace(/\s+bnbs?\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
 }
+
+// Sheet client names that don't resemble the tenant name at all.
+const NAME_ALIASES: Record<string, string> = {
+  "roundhouse residences": "roundhouse resort & spa",
+};
 
 // ── row type ───────────────────────────────────────────────────────────────
 
@@ -235,17 +252,17 @@ const CAMPAIGN_TYPES: Record<string, string> = {
 
 type TabSchema = "standard" | "legacyA" | "legacyB";
 
-function detectSchema(lines: string[]): TabSchema {
+function detectSchema(records: string[][]): TabSchema {
   // Standard: header row (row 1) contains "Campaign Type"
-  for (let i = 0; i <= 1 && i < lines.length; i++) {
-    if (parseCSVRow(lines[i]).some(c => c.trim().toLowerCase() === "campaign type")) {
+  for (let i = 0; i <= 1 && i < records.length; i++) {
+    if (records[i].some(c => c.trim().toLowerCase() === "campaign type")) {
       return "standard";
     }
   }
   // Legacy: no "Campaign Type" column; client at col[0], campaign type at col[1]
   // Legacy A: col[3] = "Impressions"
   // Legacy B: col[3] = "Leads/Visitors" / "CPL" / etc.
-  const h = parseCSVRow(lines[0] ?? "");
+  const h = records[0] ?? [];
   if (h[3]?.trim().toLowerCase() === "impressions") return "legacyA";
   return "legacyB";
 }
@@ -253,16 +270,16 @@ function detectSchema(lines: string[]): TabSchema {
 // ── parse one tab's CSV into RoiRows ───────────────────────────────────────
 
 function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, string>, syncedAt: string): RoiRow[] {
-  const lines = csv.split("\n").map(l => l.replace(/\r$/, ""));
+  const records = parseCSV(csv);
   const rowMap = new Map<string, RoiRow>();
   const month = `${monthKey}-01`;
 
-  const schema = detectSchema(lines);
+  const schema = detectSchema(records);
 
   // Standard: detect column offset by finding "Campaign Type" in header row (row 1)
   let colOffset = 0;
-  if (schema === "standard" && lines[1]) {
-    const headerCols = parseCSVRow(lines[1]);
+  if (schema === "standard" && records[1]) {
+    const headerCols = records[1];
     for (let c = 0; c < headerCols.length; c++) {
       if (headerCols[c].trim().toLowerCase() === "campaign type") {
         colOffset = c - 3;
@@ -276,9 +293,14 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
 
   function resolveTenant(sheetName: string): string | null {
     const norm = normalizeName(sheetName);
+    const alias = NAME_ALIASES[norm];
+    if (alias && tenantMap.has(alias)) return tenantMap.get(alias)!;
     if (tenantMap.has(norm)) return tenantMap.get(norm)!;
+    const squished = norm.replace(/\s+/g, "");
     for (const [k, v] of tenantMap) {
       if (norm.includes(k) || k.includes(norm)) return v;
+      // "stay luxe" vs "stayluxe" - spacing-insensitive exact match
+      if (squished === k.replace(/\s+/g, "")) return v;
     }
     return null;
   }
@@ -287,8 +309,8 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
   // Start at row 1 (legacyB has data immediately after header; legacyA has a blank row 1)
   if (schema === "legacyA" || schema === "legacyB") {
     const dataStart = schema === "legacyA" ? 2 : 1;
-    for (let i = dataStart; i < lines.length; i++) {
-      const cols = parseCSVRow(lines[i]);
+    for (let i = dataStart; i < records.length; i++) {
+      const cols = records[i];
       const rawClient = cols[0]?.trim();
       const campaignTypeRaw = cols[1]?.trim().toLowerCase();
 
@@ -360,8 +382,8 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
   }
 
   // Standard format
-  for (let i = 2; i < lines.length; i++) {
-    const cols = parseCSVRow(lines[i]);
+  for (let i = 2; i < records.length; i++) {
+    const cols = records[i];
     if (cols.length < 4) continue;
 
     const rawClient = cols[0]?.trim();
@@ -441,10 +463,11 @@ export async function POST(req: NextRequest) {
     console.warn("[sync-ads-roi] Tab discovery failed, falling back to current month:", e);
   }
 
-  // If discovery failed or returned nothing, fall back to the known tab
+  // No discovered tabs -> abort. The old fallback synced a hardcoded tab
+  // labeled as the CURRENT month, which fabricated a "June" that was really
+  // May's data whenever discovery hiccuped. Failing loudly beats bad data.
   if (!tabs.length) {
-    const currentMonthKey = syncedAt.slice(0, 7); // "YYYY-MM"
-    tabs = [{ gid: "199779058", title: "Current Month", monthKey: currentMonthKey }];
+    return error("INTERNAL_ERROR", "Tab discovery found no monthly tabs - aborting so data isn't mislabeled.");
   }
 
   // ── fetch and parse each tab ───────────────────────────────────────────
