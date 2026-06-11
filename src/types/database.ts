@@ -12,6 +12,31 @@ export type Database = {
   __InternalSupabase: {
     PostgrestVersion: "14.5"
   }
+  graphql_public: {
+    Tables: {
+      [_ in never]: never
+    }
+    Views: {
+      [_ in never]: never
+    }
+    Functions: {
+      graphql: {
+        Args: {
+          extensions?: Json
+          operationName?: string
+          query?: string
+          variables?: Json
+        }
+        Returns: Json
+      }
+    }
+    Enums: {
+      [_ in never]: never
+    }
+    CompositeTypes: {
+      [_ in never]: never
+    }
+  }
   public: {
     Tables: {
       ads_roi: {
@@ -118,6 +143,27 @@ export type Database = {
           email?: string
           id?: string
           role?: string
+        }
+        Relationships: []
+      }
+      agent_access: {
+        Row: {
+          allowed: boolean
+          created_at: string
+          email: string
+          updated_at: string
+        }
+        Insert: {
+          allowed?: boolean
+          created_at?: string
+          email: string
+          updated_at?: string
+        }
+        Update: {
+          allowed?: boolean
+          created_at?: string
+          email?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -335,131 +381,6 @@ export type Database = {
           },
         ]
       }
-      client_performance_metrics: {
-        Row: {
-          ad_spend: number | null
-          checkouts_initiated: number | null
-          client_name: string
-          cost_per_booking: number | null
-          cost_per_follower: number | null
-          cost_per_lead: number | null
-          created_at: string | null
-          direct_booking_revenue: number | null
-          direct_booking_split: number | null
-          fb_followers: number | null
-          fb_views: number | null
-          follower_growth: number | null
-          id: string
-          ig_followers: number | null
-          ig_views: number | null
-          lead_growth: number | null
-          ly_direct_booking_revenue: number | null
-          ly_direct_booking_split: number | null
-          ly_occupancy_rate: number | null
-          ly_total_booking_revenue: number | null
-          month_year: string
-          new_leads: number | null
-          occupancy_rate: number | null
-          occupancy_rate_2024: number | null
-          tenant_id: string | null
-          tiktok_followers: number | null
-          tiktok_views: number | null
-          total_booking_revenue: number | null
-          total_view_growth: number | null
-          total_views: number | null
-          ttl_email_contacts: number | null
-          ttl_followers: number | null
-          ttl_leads: number | null
-          updated_at: string | null
-          website_searches: number | null
-          website_traffic: number | null
-        }
-        Insert: {
-          ad_spend?: number | null
-          checkouts_initiated?: number | null
-          client_name: string
-          cost_per_booking?: number | null
-          cost_per_follower?: number | null
-          cost_per_lead?: number | null
-          created_at?: string | null
-          direct_booking_revenue?: number | null
-          direct_booking_split?: number | null
-          fb_followers?: number | null
-          fb_views?: number | null
-          follower_growth?: number | null
-          id?: string
-          ig_followers?: number | null
-          ig_views?: number | null
-          lead_growth?: number | null
-          ly_direct_booking_revenue?: number | null
-          ly_direct_booking_split?: number | null
-          ly_occupancy_rate?: number | null
-          ly_total_booking_revenue?: number | null
-          month_year: string
-          new_leads?: number | null
-          occupancy_rate?: number | null
-          occupancy_rate_2024?: number | null
-          tenant_id?: string | null
-          tiktok_followers?: number | null
-          tiktok_views?: number | null
-          total_booking_revenue?: number | null
-          total_view_growth?: number | null
-          total_views?: number | null
-          ttl_email_contacts?: number | null
-          ttl_followers?: number | null
-          ttl_leads?: number | null
-          updated_at?: string | null
-          website_searches?: number | null
-          website_traffic?: number | null
-        }
-        Update: {
-          ad_spend?: number | null
-          checkouts_initiated?: number | null
-          client_name?: string
-          cost_per_booking?: number | null
-          cost_per_follower?: number | null
-          cost_per_lead?: number | null
-          created_at?: string | null
-          direct_booking_revenue?: number | null
-          direct_booking_split?: number | null
-          fb_followers?: number | null
-          fb_views?: number | null
-          follower_growth?: number | null
-          id?: string
-          ig_followers?: number | null
-          ig_views?: number | null
-          lead_growth?: number | null
-          ly_direct_booking_revenue?: number | null
-          ly_direct_booking_split?: number | null
-          ly_occupancy_rate?: number | null
-          ly_total_booking_revenue?: number | null
-          month_year?: string
-          new_leads?: number | null
-          occupancy_rate?: number | null
-          occupancy_rate_2024?: number | null
-          tenant_id?: string | null
-          tiktok_followers?: number | null
-          tiktok_views?: number | null
-          total_booking_revenue?: number | null
-          total_view_growth?: number | null
-          total_views?: number | null
-          ttl_email_contacts?: number | null
-          ttl_followers?: number | null
-          ttl_leads?: number | null
-          updated_at?: string | null
-          website_searches?: number | null
-          website_traffic?: number | null
-        }
-        Relationships: [
-          {
-            foreignKeyName: "client_performance_metrics_tenant_id_fkey"
-            columns: ["tenant_id"]
-            isOneToOne: false
-            referencedRelation: "tenants"
-            referencedColumns: ["id"]
-          },
-        ]
-      }
       client_users: {
         Row: {
           created_at: string | null
@@ -552,7 +473,7 @@ export type Database = {
           open_rate: number | null
           send_day: string | null
           send_time: string | null
-          subject_line: string | null
+          subject_line: string
           synced_at: string | null
           tenant_id: string
         }
@@ -568,7 +489,7 @@ export type Database = {
           open_rate?: number | null
           send_day?: string | null
           send_time?: string | null
-          subject_line?: string | null
+          subject_line?: string
           synced_at?: string | null
           tenant_id: string
         }
@@ -584,7 +505,7 @@ export type Database = {
           open_rate?: number | null
           send_day?: string | null
           send_time?: string | null
-          subject_line?: string | null
+          subject_line?: string
           synced_at?: string | null
           tenant_id?: string
         }
@@ -1069,7 +990,7 @@ export type Database = {
       meta_client_assignments: {
         Row: {
           account_name: string | null
-          ad_account_id: string
+          ad_account_id: string | null
           capi_last_sent_at: string | null
           created_at: string | null
           id: string
@@ -1080,7 +1001,7 @@ export type Database = {
         }
         Insert: {
           account_name?: string | null
-          ad_account_id: string
+          ad_account_id?: string | null
           capi_last_sent_at?: string | null
           created_at?: string | null
           id?: string
@@ -1091,7 +1012,7 @@ export type Database = {
         }
         Update: {
           account_name?: string | null
-          ad_account_id?: string
+          ad_account_id?: string | null
           capi_last_sent_at?: string | null
           created_at?: string | null
           id?: string
@@ -1260,6 +1181,277 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      ops_approvals: {
+        Row: {
+          action_type: string
+          created_at: string
+          created_by: string
+          decided_at: string | null
+          error: string | null
+          executed_at: string | null
+          id: string
+          payload: Json
+          source: string | null
+          status: string
+          summary: string
+        }
+        Insert: {
+          action_type: string
+          created_at?: string
+          created_by?: string
+          decided_at?: string | null
+          error?: string | null
+          executed_at?: string | null
+          id?: string
+          payload: Json
+          source?: string | null
+          status?: string
+          summary: string
+        }
+        Update: {
+          action_type?: string
+          created_at?: string
+          created_by?: string
+          decided_at?: string | null
+          error?: string | null
+          executed_at?: string | null
+          id?: string
+          payload?: Json
+          source?: string | null
+          status?: string
+          summary?: string
+        }
+        Relationships: []
+      }
+      ops_google_tokens: {
+        Row: {
+          access_token: string
+          created_at: string
+          id: string
+          refresh_token: string
+          scopes: string[]
+          token_expiry: string
+          updated_at: string
+          user_email: string | null
+        }
+        Insert: {
+          access_token: string
+          created_at?: string
+          id?: string
+          refresh_token: string
+          scopes?: string[]
+          token_expiry: string
+          updated_at?: string
+          user_email?: string | null
+        }
+        Update: {
+          access_token?: string
+          created_at?: string
+          id?: string
+          refresh_token?: string
+          scopes?: string[]
+          token_expiry?: string
+          updated_at?: string
+          user_email?: string | null
+        }
+        Relationships: []
+      }
+      ops_memories: {
+        Row: {
+          category: string
+          content: string
+          created_at: string
+          id: string
+        }
+        Insert: {
+          category?: string
+          content: string
+          created_at?: string
+          id?: string
+        }
+        Update: {
+          category?: string
+          content?: string
+          created_at?: string
+          id?: string
+        }
+        Relationships: []
+      }
+      ops_messages: {
+        Row: {
+          content: string
+          created_at: string
+          id: string
+          role: string
+          session_id: string
+        }
+        Insert: {
+          content: string
+          created_at?: string
+          id?: string
+          role: string
+          session_id: string
+        }
+        Update: {
+          content?: string
+          created_at?: string
+          id?: string
+          role?: string
+          session_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ops_messages_session_id_fkey"
+            columns: ["session_id"]
+            isOneToOne: false
+            referencedRelation: "ops_sessions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ops_scheduled_runs: {
+        Row: {
+          created_at: string
+          id: string
+          result: string | null
+          status: string
+          task_id: string
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          result?: string | null
+          status: string
+          task_id: string
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          result?: string | null
+          status?: string
+          task_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ops_scheduled_runs_task_id_fkey"
+            columns: ["task_id"]
+            isOneToOne: false
+            referencedRelation: "ops_scheduled_tasks"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ops_scheduled_tasks: {
+        Row: {
+          created_at: string
+          created_by: string | null
+          enabled: boolean
+          id: string
+          last_result: string | null
+          last_run_at: string | null
+          last_status: string | null
+          notify: boolean
+          notify_email: string | null
+          prompt: string
+          run_hour: number | null
+          schedule: string
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          last_result?: string | null
+          last_run_at?: string | null
+          last_status?: string | null
+          notify?: boolean
+          notify_email?: string | null
+          prompt: string
+          run_hour?: number | null
+          schedule?: string
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          created_by?: string | null
+          enabled?: boolean
+          id?: string
+          last_result?: string | null
+          last_run_at?: string | null
+          last_status?: string | null
+          notify?: boolean
+          notify_email?: string | null
+          prompt?: string
+          run_hour?: number | null
+          schedule?: string
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      ops_sessions: {
+        Row: {
+          created_at: string
+          id: string
+          title: string | null
+        }
+        Insert: {
+          created_at?: string
+          id?: string
+          title?: string | null
+        }
+        Update: {
+          created_at?: string
+          id?: string
+          title?: string | null
+        }
+        Relationships: []
+      }
+      ops_tasks: {
+        Row: {
+          assignee: string | null
+          created_at: string
+          created_by: string | null
+          description: string | null
+          due_date: string | null
+          id: string
+          priority: string
+          status: string
+          tags: string[] | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          assignee?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          priority?: string
+          status?: string
+          tags?: string[] | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          assignee?: string | null
+          created_at?: string
+          created_by?: string | null
+          description?: string | null
+          due_date?: string | null
+          id?: string
+          priority?: string
+          status?: string
+          tags?: string[] | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       performance_metrics: {
         Row: {
@@ -1532,6 +1724,33 @@ export type Database = {
           },
         ]
       }
+      pms_token_cache: {
+        Row: {
+          access_token: string
+          cache_key: string
+          expires_at: string
+          host_idx: number
+          provider: string
+          updated_at: string
+        }
+        Insert: {
+          access_token: string
+          cache_key: string
+          expires_at: string
+          host_idx?: number
+          provider: string
+          updated_at?: string
+        }
+        Update: {
+          access_token?: string
+          cache_key?: string
+          expires_at?: string
+          host_idx?: number
+          provider?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
       tenants: {
         Row: {
           account_manager: string | null
@@ -1583,6 +1802,27 @@ export type Database = {
           slug?: string
           system_prompt?: string | null
           updated_at?: string | null
+        }
+        Relationships: []
+      }
+      user_roles: {
+        Row: {
+          created_at: string
+          email: string
+          role: string
+          updated_at: string
+        }
+        Insert: {
+          created_at?: string
+          email: string
+          role: string
+          updated_at?: string
+        }
+        Update: {
+          created_at?: string
+          email?: string
+          role?: string
+          updated_at?: string
         }
         Relationships: []
       }
@@ -1855,6 +2095,9 @@ export type CompositeTypes<
     : never
 
 export const Constants = {
+  graphql_public: {
+    Enums: {},
+  },
   public: {
     Enums: {},
   },

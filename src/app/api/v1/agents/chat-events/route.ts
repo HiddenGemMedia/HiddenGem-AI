@@ -26,8 +26,13 @@ async function logDebug(reason: string, extra: unknown) {
     const { data: s } = await db.from("ops_sessions").select("id").eq("title", key).limit(1).maybeSingle();
     if (s) sid = s.id;
     else {
-      const { data: c } = await db.from("ops_sessions").insert({ title: key }).select("id").single();
+      const { data: c, error } = await db.from("ops_sessions").insert({ title: key }).select("id").single();
       sid = c?.id;
+      if (!sid && error) {
+        // A concurrent webhook won the insert race on the unique title index
+        const { data: again } = await db.from("ops_sessions").select("id").eq("title", key).limit(1).maybeSingle();
+        sid = again?.id;
+      }
     }
     if (!sid) return;
     await db.from("ops_messages").insert({
@@ -190,8 +195,23 @@ export async function POST(req: NextRequest) {
   if (existing) {
     sessionId = existing.id;
   } else {
-    const { data: created } = await db.from("ops_sessions").insert({ title: sessionKey }).select("id").single();
+    const { data: created, error: createError } = await db
+      .from("ops_sessions")
+      .insert({ title: sessionKey })
+      .select("id")
+      .single();
     sessionId = created?.id ?? null;
+    if (!sessionId && createError) {
+      // A concurrent webhook won the insert race on the unique title index
+      const { data: winner } = await db
+        .from("ops_sessions")
+        .select("id")
+        .eq("title", sessionKey)
+        .order("created_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
+      sessionId = winner?.id ?? null;
+    }
   }
 
   let answer = "";

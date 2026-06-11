@@ -18,7 +18,10 @@ export async function GET(req: NextRequest) {
   // How many Purchase events the last send transmitted: sent bookings are
   // stamped with the SAME timestamp the assignment's capi_last_sent_at gets
   // (stale/no-signal clears use a different one), so an exact-match count
-  // recovers the per-run figure - including for past runs.
+  // recovers the per-run figure - including for past runs. capi_status
+  // (migration 00054) is NULL on legacy stamps and 'sent' on real deliveries;
+  // filtering on both keeps counts correct and excludes skipped_* clears
+  // should their timestamp ever collide.
   const assignments = assignmentsResult.data ?? [];
   const counts = await Promise.all(
     assignments.map(async (a) => {
@@ -27,7 +30,8 @@ export async function GET(req: NextRequest) {
         .from("pms_bookings")
         .select("id", { count: "exact", head: true })
         .eq("tenant_id", a.tenant_id)
-        .eq("capi_sent_at", a.capi_last_sent_at);
+        .eq("capi_sent_at", a.capi_last_sent_at)
+        .or("capi_status.is.null,capi_status.eq.sent");
       return count ?? 0;
     })
   );

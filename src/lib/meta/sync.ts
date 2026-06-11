@@ -67,6 +67,10 @@ export async function syncMetaAds(tenantId: string): Promise<{
     accessToken
   );
 
+  // Upserts keep the insert-time DEFAULT now() on conflict, so synced_at must
+  // be set explicitly or row freshness goes stale after the first sync
+  const syncedAt = new Date().toISOString();
+
   let campaigns = 0;
   for (const campaign of campaignData.data ?? []) {
     const ca = campaign as Record<string, unknown>;
@@ -85,6 +89,7 @@ export async function syncMetaAds(tenantId: string): Promise<{
         lifetime_budget: lifetimeBudget,
         budget_type: lifetimeBudget != null ? "LIFETIME" : dailyBudget != null ? "DAILY" : null,
         raw_data: ca as Json,
+        synced_at: syncedAt,
       },
       { onConflict: "tenant_id,external_id" }
     );
@@ -169,6 +174,7 @@ export async function syncMetaAds(tenantId: string): Promise<{
       ctr: Number(r.ctr ?? 0),
       roas,
       raw_data: r as Json,
+      synced_at: syncedAt,
     });
   }
 

@@ -435,18 +435,30 @@ export async function POST(req: NextRequest) {
         }
       }
 
-      if (finalRows.length > 0) {
+      // A dated sheet row where every metric cell is blank is a placeholder -
+      // skip it instead of storing an all-NULL month. Notes count as content.
+      const NON_METRIC_KEYS = new Set(["tenant_id", "month_date", "notes", "synced_at"]);
+      const isEmptyMonth = (r: UpsertRow) =>
+        r.notes == null &&
+        Object.entries(r).every(([k, v]) => NON_METRIC_KEYS.has(k) || v == null);
+      const emptyMonths = finalRows.filter(isEmptyMonth).map((r) => r.month_date.slice(0, 7));
+      const upsertRows = finalRows.filter((r) => !isEmptyMonth(r));
+      if (emptyMonths.length > 0) {
+        warnings.push(`Skipped ${emptyMonths.length} empty month row(s) where every metric cell is blank: ${emptyMonths.join(", ")} - fill in or delete the row in the sheet.`);
+      }
+
+      if (upsertRows.length > 0) {
         const { error: upsertErr } = await db
           .from("monthly_performance")
-          .upsert(finalRows, { onConflict: "tenant_id,month_date" });
+          .upsert(upsertRows, { onConflict: "tenant_id,month_date" });
         if (upsertErr) throw new Error(upsertErr.message);
       }
 
-      totalInserted += finalRows.length;
-      const debug = finalRows.length === 0 && skipped.length > 0
+      totalInserted += upsertRows.length;
+      const debug = upsertRows.length === 0 && skipped.length > 0
         ? `Parsed 0/${rows.length} rows. Skipped dates: ${skipped.slice(0,5).join(", ")}`
         : undefined;
-      results.push({ name: tenant.name, rows: finalRows.length, ...(debug ? { error: debug } : {}), ...(warnings.length ? { warnings } : {}) });
+      results.push({ name: tenant.name, rows: upsertRows.length, ...(debug ? { error: debug } : {}), ...(warnings.length ? { warnings } : {}) });
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
       results.push({ name: tenant.name, rows: 0, error: msg });

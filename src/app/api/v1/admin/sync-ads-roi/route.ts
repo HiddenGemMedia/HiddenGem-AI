@@ -253,6 +253,15 @@ const CAMPAIGN_TYPES: Record<string, string> = {
   retarget: "retargeting",
 };
 
+// Every numeric metric on a RoiRow - used to drop placeholder rows where the
+// client/campaign-type labels exist but every metric cell is blank.
+const METRIC_FIELDS: (keyof RoiRow)[] = [
+  "spend", "impressions", "website_visits", "followers_leads", "cost_per_follower_lead",
+  "fb_bookings", "fb_ads_revenue", "fb_roas", "ig_bio_leads", "email_bookings",
+  "avg_booking_value", "cost_per_booking", "pct_booking_value_spend",
+  "ad_revenue", "roas", "blended_roas", "total_direct_booking_revenue",
+];
+
 // Ceilings for fields where sheet data-entry slips produce impossible values
 // (e.g. revenue typed into a ROAS column). Values beyond these are nulled out
 // and surfaced as sync warnings instead of being served to the dashboard.
@@ -321,7 +330,15 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
         }
       }
     }
-    return { rows, warnings };
+    // Skip placeholder rows where every metric cell is blank instead of
+    // upserting all-NULL noise. A recommended_action note counts as content.
+    const kept = rows.filter(
+      r => r.recommended_action != null || METRIC_FIELDS.some(f => r[f] != null)
+    );
+    if (kept.length < rows.length) {
+      warnings.push(`skipped ${rows.length - kept.length} empty row(s) where every metric cell is blank`);
+    }
+    return { rows: kept, warnings };
   }
 
   function resolveTenant(sheetName: string): string | null {

@@ -25,6 +25,20 @@ function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
 }
 
+// Every outcome stamps capi_sent_at (the dequeue marker); capi_status records
+// whether Meta really received the event or the booking was only cleared.
+// capi_status is not yet in the generated DB types (added in migration 00054).
+async function stampBookings(
+  db: ReturnType<typeof getServiceClient>,
+  ids: string[],
+  stamp: { capi_sent_at: string; capi_status: "sent" | "skipped_stale" | "skipped_no_signal" }
+) {
+  for (let i = 0; i < ids.length; i += 500) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await db.from("pms_bookings").update(stamp as any).in("id", ids.slice(i, i + 500));
+  }
+}
+
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   // Sends are irreversible - require admin+ (or the internal scheduler)
   if (!isCronCaller(req) && !(await isAdminPlus(req))) {
@@ -131,12 +145,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
     }
 
-    // Mark stale bookings as sent (without sending) so they don't clog the queue
+    // Clear stale bookings (without sending) so they don't clog the queue
     if (stale.length > 0) {
-      const staleAt = new Date().toISOString();
-      for (let i = 0; i < stale.length; i += 500) {
-        await db.from("pms_bookings").update({ capi_sent_at: staleAt }).in("id", stale.slice(i, i + 500).map(b => b.id));
-      }
+      await stampBookings(db, stale.map(b => b.id), { capi_sent_at: new Date().toISOString(), capi_status: "skipped_stale" });
     }
 
     if (!sendable.length) {
@@ -197,10 +208,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const noSignalBookingIds = events.filter((e) => e.user_data === undefined).map((e) => e._booking_id as string);
 
     if (noSignalBookingIds.length > 0) {
-      const noSigAt = new Date().toISOString();
-      for (let i = 0; i < noSignalBookingIds.length; i += 500) {
-        await db.from("pms_bookings").update({ capi_sent_at: noSigAt }).in("id", noSignalBookingIds.slice(i, i + 500));
-      }
+      await stampBookings(db, noSignalBookingIds, { capi_sent_at: new Date().toISOString(), capi_status: "skipped_no_signal" });
     }
 
     // Strip internal _booking_id before sending to Meta
@@ -210,6 +218,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const capiUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${assignment.pixel_id}/events`;
     let totalReceived = 0;
     const BATCH = 1000;
+    // One timestamp for the whole run: capi-pixels recovers the per-run sent
+    // count by exact-matching booking stamps against capi_last_sent_at.
+    const sentAt = new Date().toISOString();
 
     for (let i = 0; i < metaEvents.length; i += BATCH) {
       const batch = metaEvents.slice(i, i + BATCH);
@@ -221,18 +232,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
       const capiBody = await capiRes.json();
       if (!capiRes.ok) {
-        return NextResponse.json({ error: `Meta CAPI error on batch ${Math.floor(i/BATCH)+1}: ${JSON.stringify(capiBody)}` }, { status: 502 });
+        return NextResponse.json({ error: `Meta CAPI error on batch ${Math.floor(i/BATCH)+1}: ${JSON.stringify(capiBody)} - earlier batches were delivered and stamped; retrying sends only the remainder` }, { status: 502 });
       }
       totalReceived += capiBody.events_received ?? 0;
-    }
-
-    const sentAt = new Date().toISOString();
-    // Mark only sendable bookings that had signals as sent
-    const sentIds = eventsToSend.map((e) => e._booking_id as string);
-    for (let i = 0; i < sentIds.length; i += 500) {
-      await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", sentIds.slice(i, i + 500));
-    }
-    if (metaEvents.length > 0) {
+      // Stamp each batch as soon as Meta accepts it so a failure on a later
+      // batch can't cause delivered bookings to be re-sent on retry
+      // (metaEvents[i] maps 1:1 to eventsToSend[i])
+      await stampBookings(db, eventsToSend.slice(i, i + BATCH).map((e) => e._booking_id as string), { capi_sent_at: sentAt, capi_status: "sent" });
       await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
     }
 

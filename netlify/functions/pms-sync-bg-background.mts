@@ -1,6 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { createPMSAdapter } from "../../src/lib/pms/factory";
+import { cleanupRelocatedBookings } from "../../src/lib/pms/sync";
 import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
 
@@ -96,6 +97,7 @@ export default async function handler(req: Request) {
           const sample = [...new Set(unmatched.slice(0, 5).map((b) => b.propertyExternalId))];
           console.warn(`[pms-sync-bg] ${conn.provider} - ${unmatched.length}/${bookings.length} bookings have unmatched propertyExternalId. Sample: ${sample.join(", ")}`);
         }
+        const bookingSyncedAt = new Date().toISOString();
         const bookingRows = bookings
           .filter((b) => propIdMap[b.propertyExternalId])
           .map((b) => ({
@@ -109,12 +111,16 @@ export default async function handler(req: Request) {
             total_revenue: b.totalRevenue,
             platform: b.platform,
             raw_data: b.rawData as unknown as import("../../src/types/database").Json,
-            synced_at: new Date().toISOString(),
+            synced_at: bookingSyncedAt,
           }));
         for (let i = 0; i < bookingRows.length; i += 100) {
           await db
             .from("pms_bookings")
             .upsert(bookingRows.slice(i, i + 100), { onConflict: "property_id,external_id" });
+        }
+        const staleRemoved = await cleanupRelocatedBookings(db, tenantId, bookingRows, bookingSyncedAt);
+        if (staleRemoved > 0) {
+          console.log(`[pms-sync-bg] ${conn.provider} - removed ${staleRemoved} stale rows left by property reassignment`);
         }
       }
 

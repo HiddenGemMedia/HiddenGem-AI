@@ -79,6 +79,7 @@ export async function POST(req: NextRequest) {
     // Local dev fallback - runs inline (no 15-min limit needed locally)
     const { after } = await import("next/server");
     const { createPMSAdapter } = await import("@/lib/pms/factory");
+    const { cleanupRelocatedBookings } = await import("@/lib/pms/sync");
     const { dispatchWebhook } = await import("@/lib/webhooks/dispatcher");
     const { decryptCredentials } = await import("@/lib/crypto/credentials");
     type PMSProvider = import("@/lib/pms/adapter").PMSProvider;
@@ -115,16 +116,18 @@ export async function POST(req: NextRequest) {
               : { from: from3m.toISOString().split("T")[0], to: to3m.toISOString().split("T")[0] }
           );
           if (bookings.length > 0) {
+            const bookingSyncedAt = new Date().toISOString();
             const bookingRows = bookings.filter((b) => propIdMap[b.propertyExternalId]).map((b) => ({
               tenant_id: tenantId, property_id: propIdMap[b.propertyExternalId], external_id: b.externalId,
               status: b.status, check_in: b.checkIn || null, check_out: b.checkOut || null,
               guests: b.guests, total_revenue: b.totalRevenue, platform: b.platform,
               raw_data: b.rawData as unknown as import("@/types/database").Json,
-              synced_at: new Date().toISOString(),
+              synced_at: bookingSyncedAt,
             }));
             for (let i = 0; i < bookingRows.length; i += 100) {
               await db.from("pms_bookings").upsert(bookingRows.slice(i, i + 100), { onConflict: "property_id,external_id" });
             }
+            await cleanupRelocatedBookings(db, tenantId, bookingRows, bookingSyncedAt);
             totalBookings += bookingRows.length;
           }
           // Derived metrics: daily for last 90 days, 3 batches of 30

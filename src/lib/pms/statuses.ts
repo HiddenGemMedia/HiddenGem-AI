@@ -38,3 +38,11 @@ export const CALENDAR_BLOCKING_STATUSES: string[] = [
 export function isRevenueStatus(status: string | null | undefined): boolean {
   return REVENUE_STATUS_SET.has((status ?? "").toLowerCase());
 }
+
+// Refund/adjustment entries can sync as confirmed bookings with negative
+// total_revenue (observed 2026-06: 7 rows, largest -$4,154.09). Floor them at 0
+// in revenue/ADR aggregations so they don't subtract from totals or distort
+// per-night rates; the raw value stays stored on the booking row.
+export function clampBookingRevenue(totalRevenue: number | null | undefined): number {
+  return Math.max(totalRevenue ?? 0, 0);
+}
