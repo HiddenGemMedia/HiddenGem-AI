@@ -1249,11 +1249,14 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
         body: JSON.stringify({ tenant_id: clientId }),
       });
       const syncJ = await syncRes.json();
-      if (!syncRes.ok) throw new Error(syncJ.error ?? "Sync failed");
-      const result = syncJ.results?.[0];
-      const rows = result?.rows ?? syncJ.totalInserted ?? 0;
+      if (!syncRes.ok) throw new Error(syncJ.error?.message ?? syncJ.error ?? "Sync failed");
+      // The route wraps its payload as { data: { totalInserted, results } }
+      const payload = syncJ.data ?? syncJ;
+      const result = payload.results?.[0];
+      const rows = result?.rows ?? payload.totalInserted ?? 0;
       if (result?.error) throw new Error(result.error);
-      setSyncResult(`✓ ${rows} months synced`);
+      const warn = result?.warnings?.length ? ` (${result.warnings[0]})` : "";
+      setSyncResult(`✓ ${rows} months synced${warn}`);
       setOk2(true);
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
     finally { setSaving(false); setSyncing(false); }
