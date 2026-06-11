@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
     const db = getServiceClient();
     const { data, error } = await db
       .from("email_campaigns")
-      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, notes, synced_at")
+      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, notes, email_link, synced_at")
       .eq("tenant_id", tenantId)
       .order("date_sent", { ascending: false })
       .limit(500);
@@ -81,6 +81,7 @@ export async function GET(req: NextRequest) {
         send_day: r.send_day ?? "",
         send_time: r.send_time ?? "",
         notes: r.notes ?? "",
+        link: (r as { email_link?: string | null }).email_link ?? "",
       }));
 
     const lastSyncedAt = (data ?? []).reduce((best: string | null, r: { synced_at?: string | null }) => {

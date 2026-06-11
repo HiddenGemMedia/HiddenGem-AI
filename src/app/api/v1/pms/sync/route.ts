@@ -144,7 +144,7 @@ export async function POST(req: NextRequest) {
               );
             }
           } catch { /* metric errors don't fail the sync */ }
-          await db.from("pms_connections").update({ sync_status: "idle", last_sync_at: new Date().toISOString() }).eq("id", conn.id);
+          await db.from("pms_connections").update({ sync_status: "idle", last_sync_at: new Date().toISOString(), last_error: null }).eq("id", conn.id);
         } catch (err) {
           console.error(`[pms/sync] connection ${conn.id}:`, err);
           await db.from("pms_connections").update({ sync_status: "error" }).eq("id", conn.id);

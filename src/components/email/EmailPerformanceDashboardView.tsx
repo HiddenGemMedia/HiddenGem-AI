@@ -10,6 +10,8 @@ type Row = {
   open: number; ctr: number; ctor: number;
   seg: string; subj: string;
   send_day: string; send_time: string; notes: string;
+  /** GHL preview URL for the sent email, when the sheet has one */
+  link?: string;
 };
 type SortField = "week" | "openRate" | "ctr" | "ctor";
 
@@ -499,7 +501,13 @@ function EmailDashboardClientView({
                     <div key={`${row.week}-${index}`} className="border-b border-[#eef3fb] hover:bg-[#f8fbff]">
                       {/* Mobile card */}
                       <div className="sm:hidden px-4 py-3 space-y-2">
-                        <div className="text-[13px] font-medium leading-[1.45] text-slate-900">{row.subj}</div>
+                        <div className="text-[13px] font-medium leading-[1.45] text-slate-900">
+                          {row.link ? (
+                            <a href={row.link} target="_blank" rel="noopener noreferrer" className="underline decoration-slate-300 underline-offset-2 hover:text-[var(--brand)] hover:decoration-[var(--brand)]" title="View the sent email">
+                              {row.subj}
+                            </a>
+                          ) : row.subj}
+                        </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tone}12`, color: tone }}>{theme}</span>
                           <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={segStyle}>{row.seg}</span>
@@ -526,7 +534,13 @@ function EmailDashboardClientView({
                       {/* Desktop row */}
                       <div className="hidden sm:grid items-start px-5 py-3" style={{ gridTemplateColumns: "minmax(0,1fr) 132px 150px 76px 68px 68px" }}>
                         <div className="min-w-0">
-                          <div className="text-[13px] font-medium leading-[1.45] text-slate-900">{row.subj}</div>
+                          <div className="text-[13px] font-medium leading-[1.45] text-slate-900">
+                            {row.link ? (
+                              <a href={row.link} target="_blank" rel="noopener noreferrer" className="underline decoration-slate-300 underline-offset-2 hover:text-[var(--brand)] hover:decoration-[var(--brand)]" title="View the sent email">
+                                {row.subj}
+                              </a>
+                            ) : row.subj}
+                          </div>
                           <div className="mt-1 flex flex-wrap gap-1">
                             <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tone}12`, color: tone }}>{theme}</span>
                             {row.notes && <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">{row.notes}</span>}

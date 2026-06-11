@@ -546,6 +546,7 @@ export type Database = {
           ctor: number | null
           ctr: number | null
           date_sent: string
+          email_link: string | null
           id: string
           notes: string | null
           open_rate: number | null
@@ -561,6 +562,7 @@ export type Database = {
           ctor?: number | null
           ctr?: number | null
           date_sent: string
+          email_link?: string | null
           id?: string
           notes?: string | null
           open_rate?: number | null
@@ -576,6 +578,7 @@ export type Database = {
           ctor?: number | null
           ctr?: number | null
           date_sent?: string
+          email_link?: string | null
           id?: string
           notes?: string | null
           open_rate?: number | null

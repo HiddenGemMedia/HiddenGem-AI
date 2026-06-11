@@ -171,6 +171,7 @@ export async function POST(req: NextRequest) {
     audience_segment: string | null; audience_size: number | null;
     open_rate: number | null; ctr: number | null; ctor: number | null;
     send_day: string | null; send_time: string | null; notes: string | null;
+    email_link: string | null;
     synced_at: string;
   }[] = [];
 
@@ -242,6 +243,9 @@ export async function POST(req: NextRequest) {
       ctr:              ctr,
       ctor:             ctor,
       notes:            cols[13]?.trim() || null,
+      // Col 12 "Link to Email": keep only real URLs - hyperlinked display
+      // text (e.g. the client name) loses its target in the CSV export
+      email_link:       /^https?:\/\//i.test(cols[12]?.trim() ?? "") ? cols[12].trim() : null,
       synced_at: now,
     });
   }

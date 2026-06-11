@@ -149,7 +149,9 @@ export default async function handler(req: Request) {
 
       await db
         .from("pms_connections")
-        .update({ sync_status: "idle", last_sync_at: new Date().toISOString() })
+        // Clear last_error: a stale failure message reads as a live outage to
+        // the admin UI and to Jarvis
+        .update({ sync_status: "idle", last_sync_at: new Date().toISOString(), last_error: null })
         .eq("id", conn.id);
 
       console.log(`[pms-sync-bg] ${conn.provider} connection ${conn.id} - OK`);
