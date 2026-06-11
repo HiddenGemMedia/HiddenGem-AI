@@ -28,10 +28,14 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
   const userEmail = req.headers.get("X-User-Email");
   if (patch.notify === true && userEmail) patch.notify_email = userEmail;
 
+  const owner = userEmail?.toLowerCase();
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
+
   const { data, error } = await getOpsDb()
     .from("ops_scheduled_tasks")
     .update(patch)
     .eq("id", id)
+    .eq("owner_email", owner)
     .select()
     .single();
 
@@ -42,7 +46,9 @@ export async function PATCH(req: NextRequest, { params }: { params: Promise<{ id
 export async function DELETE(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!auth(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
-  const { error } = await getOpsDb().from("ops_scheduled_tasks").delete().eq("id", id);
+  const owner = req.headers.get("X-User-Email")?.toLowerCase();
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
+  const { error } = await getOpsDb().from("ops_scheduled_tasks").delete().eq("id", id).eq("owner_email", owner);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });
 }

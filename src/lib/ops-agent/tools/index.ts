@@ -41,7 +41,7 @@ export const OPS_TOOLS = [
 
 export async function executeOpsTool(name: string, input: Record<string, unknown>, ctx: OpsRunContext = {}): Promise<unknown> {
   switch (name) {
-    case "manage_tasks":           return executeManageTasks(input);
+    case "manage_tasks":           return executeManageTasks(input, ctx);
     case "manage_schedules":       return executeManageSchedules(input, ctx);
     case "team_workload":          return executeTeamWorkload();
     case "client_health":          return executeClientHealth(input);

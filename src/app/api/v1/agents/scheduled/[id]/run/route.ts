@@ -14,10 +14,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   if (!auth(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { id } = await params;
 
+  const owner = req.headers.get("X-User-Email")?.toLowerCase();
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
+
   const { data: task } = await getOpsDb()
     .from("ops_scheduled_tasks")
     .select("id, prompt, title")
     .eq("id", id)
+    .eq("owner_email", owner)
     .maybeSingle();
 
   if (!task) return NextResponse.json({ error: "Task not found" }, { status: 404 });
