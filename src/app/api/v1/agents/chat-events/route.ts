@@ -70,14 +70,22 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
       return true;
     }
 
-    // Modern form: an OIDC ID token from accounts.google.com carrying the Chat
-    // service account's identity. verifyIdToken checks signature, expiry,
-    // issuer, and audience; the email check pins it to Google Chat - without
-    // it, anyone could mint a Google ID token with our URL as the audience.
+    // Modern form: an OIDC ID token from accounts.google.com. verifyIdToken
+    // checks signature, expiry, issuer, and audience; the identity check pins
+    // it to Google Chat - without it, anyone could mint a Google ID token
+    // with our URL as the audience. Chat apps on the Workspace Add-ons
+    // infrastructure call as the project's own service agent
+    // (service-<project number>@gcp-sa-gsuiteaddons...), so the project
+    // number must match OURS - someone else's Chat app has a different one.
+    const projectNumber = process.env.GOOGLE_CHAT_PROJECT_NUMBER;
+    const allowedIdentities = [
+      CHAT_ISSUER,
+      projectNumber ? `service-${projectNumber}@gcp-sa-gsuiteaddons.iam.gserviceaccount.com` : null,
+    ].filter((e): e is string => !!e);
     const ticket = await new OAuth2Client().verifyIdToken({ idToken: token, audience: audiences });
     const payload = ticket.getPayload();
-    if (payload?.email === CHAT_ISSUER && payload.email_verified) return true;
-    await logDebug("wrong-identity", { email: payload?.email ?? null });
+    if (payload?.email && payload.email_verified && allowedIdentities.includes(payload.email)) return true;
+    await logDebug("wrong-identity", { email: payload?.email ?? null, allowed: allowedIdentities });
     return false;
   } catch (err) {
     await logDebug("verify-failed", {
@@ -91,7 +99,7 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
 
 // Version probe so a deploy can be confirmed from outside. No secrets.
 export async function GET() {
-  return NextResponse.json({ ok: true, v: 4 });
+  return NextResponse.json({ ok: true, v: 5 });
 }
 
 type ChatEvent = {
