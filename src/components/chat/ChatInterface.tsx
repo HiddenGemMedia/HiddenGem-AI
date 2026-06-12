@@ -15,6 +15,8 @@ import KnowledgeBaseView from "@/components/knowledge/KnowledgeBaseView";
 import PricingToolView from "@/components/pricing/PricingToolView";
 import CampaignsDashboardView from "@/components/campaigns/CampaignsDashboardView";
 import PMSDashboardView from "@/components/pms/PMSDashboardView";
+import LeaderboardView from "@/components/leaderboard/LeaderboardView";
+import TrackingDashboardView from "@/components/tracking/TrackingDashboardView";
 import LoginModal from "@/components/auth/LoginModal";
 import VoiceOutput from "@/components/agents/VoiceOutput";
 
@@ -51,7 +53,7 @@ export type Message = {
   attachments?: MessageAttachment[];
 };
 
-type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms";
+type WorkspaceView = "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms" | "leaderboard" | "tracking";
 
 type Props = {
   initialClients: Client[];
@@ -474,6 +476,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     activeView === "pricing" ? "Pricing Tool" :
     activeView === "campaigns" ? "Campaigns" :
     activeView === "pms" ? "PMS Data" :
+    activeView === "tracking" ? "Tracking" :
     currentTitle;
   const showHistory = activeView === "chat";
 
@@ -521,6 +524,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           hasPerformanceData={hasPerformanceData}
           hasPricingData={hasPricingData}
           hasPms={hasPms}
+          hasTracking={selectedClient?.slug === "flohom"}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
           userName={userName}
         />
@@ -553,6 +557,21 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           </nav>
 
 
+          {/* Leaderboard button */}
+          <button
+            onClick={() => {
+              const next = activeView === "leaderboard" ? "chat" : "leaderboard"
+              setActiveView(next)
+              if (next === "leaderboard") setLeftNavOpen(false)
+              else setLeftNavOpen(true)
+            }}
+            className="flex-shrink-0 rounded-xl px-3 py-1.5 text-[12px] font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            style={{ background: activeView === "leaderboard" ? '#005bbf' : '#0071E3' }}
+            aria-label="Leaderboard"
+          >
+            Leaderboard
+          </button>
+
           {/* Toggle right history panel */}
           <button
             onClick={() => setHistoryOpen((v) => !v)}
@@ -567,7 +586,9 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto bg-transparent">
-          {activeView === "performance" ? (
+          {activeView === "leaderboard" ? (
+            <LeaderboardView />
+          ) : activeView === "performance" ? (
             <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id ?? ""} />
           ) : activeView === "email" ? (
             <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} clientId={selectedClient?.id} emailSheetClient={selectedClient?.email_sheet_client} />
@@ -579,6 +600,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : activeView === "pms" ? (
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
+          ) : activeView === "tracking" && selectedClient?.slug === "flohom" ? (
+            <TrackingDashboardView />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (

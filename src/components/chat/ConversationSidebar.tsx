@@ -18,6 +18,7 @@ import {
   Calculator,
   Building2,
   LogOut,
+  Activity,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
@@ -28,14 +29,15 @@ type Props = {
   selectedClient: Client | null;
   onClientChange: (client: Client) => void;
   onSettingsOpen: () => void;
-  activeView: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms";
-  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms") => void;
+  activeView: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms" | "leaderboard" | "tracking";
+  onNavigate: (view: "chat" | "knowledge" | "performance" | "email" | "pricing" | "campaigns" | "pms" | "leaderboard" | "tracking") => void;
   hasKnowledgeBase?: boolean;
   hasCampaigns?: boolean;
   hasEmailData?: boolean;
   hasPerformanceData?: boolean;
   hasPricingData?: boolean;
   hasPms?: boolean;
+  hasTracking?: boolean;
   onFilterApply?: (month: number, year: number) => void;
   userName?: string | null;
 };
@@ -48,6 +50,7 @@ const NAV_ITEMS = [
   { icon: Calculator, label: "Pricing Tool", view: "pricing" as const },
   { icon: Target, label: "Campaigns", view: "campaigns" as const },
   { icon: Building2, label: "PMS Data", view: "pms" as const },
+  { icon: Activity, label: "Tracking", view: "tracking" as const },
 ];
 
 export default function ConversationSidebar({
@@ -63,6 +66,7 @@ export default function ConversationSidebar({
   hasPerformanceData = false,
   hasPricingData = false,
   hasPms = false,
+  hasTracking = false,
   onFilterApply: _onFilterApply,
   userName,
 }: Props) {
@@ -169,6 +173,7 @@ export default function ConversationSidebar({
             if (item.view === "performance" && !hasPerformanceData) return false;
             if (item.view === "pricing" && !hasPricingData) return false;
             if (item.view === "pms" && !hasPms) return false;
+            if (item.view === "tracking" && !hasTracking) return false;
             return true;
           }).map((item) => {
             const isInteractive = "view" in item;
