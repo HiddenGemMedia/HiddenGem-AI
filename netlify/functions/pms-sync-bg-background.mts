@@ -1,7 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { createPMSAdapter } from "../../src/lib/pms/factory";
-import { cleanupRelocatedBookings } from "../../src/lib/pms/sync";
+import { cleanupRelocatedBookings, prunePmsBookings, retentionWindow } from "../../src/lib/pms/sync";
 import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
 
@@ -81,13 +81,13 @@ export default async function handler(req: Request) {
       );
 
       // ── Bookings ───────────────────────────────────────────────────
-      const bgSyncNow = new Date();
-      const from3m = new Date(bgSyncNow); from3m.setMonth(from3m.getMonth() - 3);
-      const to3m   = new Date(bgSyncNow); to3m.setMonth(to3m.getMonth() + 3);
+      // First sync fetches exactly the retention window so stored data matches
+      // intent; later syncs fetch incrementally by modification time.
+      const window = retentionWindow();
       const bookings = await adapter.fetchBookings(
         conn.last_sync_at
           ? { since: conn.last_sync_at }
-          : { from: from3m.toISOString().split("T")[0], to: to3m.toISOString().split("T")[0] }
+          : { from: window.from, to: window.to }
       );
       console.log(`[pms-sync-bg] ${conn.provider} ${conn.id} - fetched ${bookings.length} bookings`);
 
@@ -122,6 +122,12 @@ export default async function handler(req: Request) {
         if (staleRemoved > 0) {
           console.log(`[pms-sync-bg] ${conn.provider} - removed ${staleRemoved} stale rows left by property reassignment`);
         }
+      }
+
+      // Enforce the retention window (16mo back / 24mo forward) every run.
+      {
+        const pruned = await prunePmsBookings(db, tenantId);
+        if (pruned > 0) console.log(`[pms-sync-bg] ${conn.provider} - pruned ${pruned} bookings outside the retention window`);
       }
 
       // ── Derived metrics: daily for last 90 days only ─────────────────

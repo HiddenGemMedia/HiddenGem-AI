@@ -79,7 +79,7 @@ export async function POST(req: NextRequest) {
     // Local dev fallback - runs inline (no 15-min limit needed locally)
     const { after } = await import("next/server");
     const { createPMSAdapter } = await import("@/lib/pms/factory");
-    const { cleanupRelocatedBookings } = await import("@/lib/pms/sync");
+    const { cleanupRelocatedBookings, prunePmsBookings, retentionWindow } = await import("@/lib/pms/sync");
     const { dispatchWebhook } = await import("@/lib/webhooks/dispatcher");
     const { decryptCredentials } = await import("@/lib/crypto/credentials");
     type PMSProvider = import("@/lib/pms/adapter").PMSProvider;
@@ -107,13 +107,11 @@ export async function POST(req: NextRequest) {
           }
           const { data: storedProps } = await db.from("pms_properties").select("id, external_id").eq("tenant_id", tenantId).limit(5000);
           const propIdMap: Record<string, string> = Object.fromEntries((storedProps ?? []).map((p) => [p.external_id, p.id]));
-          const syncNow = new Date();
-          const from3m = new Date(syncNow); from3m.setMonth(from3m.getMonth() - 3);
-          const to3m   = new Date(syncNow); to3m.setMonth(to3m.getMonth() + 3);
+          const window = retentionWindow();
           const bookings = await adapter.fetchBookings(
             conn.last_sync_at
               ? { since: conn.last_sync_at }
-              : { from: from3m.toISOString().split("T")[0], to: to3m.toISOString().split("T")[0] }
+              : { from: window.from, to: window.to }
           );
           if (bookings.length > 0) {
             const bookingSyncedAt = new Date().toISOString();
@@ -130,6 +128,8 @@ export async function POST(req: NextRequest) {
             await cleanupRelocatedBookings(db, tenantId, bookingRows, bookingSyncedAt);
             totalBookings += bookingRows.length;
           }
+          // Enforce the retention window (16mo back / 24mo forward)
+          await prunePmsBookings(db, tenantId);
           // Derived metrics: daily for last 90 days, 3 batches of 30
           try {
             const metricsNow = new Date();

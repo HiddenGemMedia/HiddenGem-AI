@@ -6,6 +6,57 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  * src/app/api/v1/pms/sync/route.ts).
  */
 
+// Retention window: at any time we keep bookings whose stay falls within
+// [today - 16 months, today + 24 months]. This is the single source of truth
+// for both how far the first sync fetches and what the prune trims, so stored
+// data exactly matches intent (and pms_bookings - 89% of the DB - stays bounded).
+export const RETENTION_MONTHS_BACK = 16;
+export const RETENTION_MONTHS_FORWARD = 24;
+
+/** ISO YYYY-MM-DD cutoffs for the retention window, relative to `now`. */
+export function retentionWindow(now = new Date()): { from: string; to: string } {
+  const back = new Date(now); back.setMonth(back.getMonth() - RETENTION_MONTHS_BACK);
+  const fwd = new Date(now); fwd.setMonth(fwd.getMonth() + RETENTION_MONTHS_FORWARD);
+  return { from: back.toISOString().split("T")[0], to: fwd.toISOString().split("T")[0] };
+}
+
+/**
+ * Trim bookings outside the retention window for a tenant. A booking is kept
+ * when its stay overlaps [from, to]; rows with no usable dates are left alone.
+ * Returns the number of rows deleted.
+ */
+export async function prunePmsBookings(
+  db: SupabaseClient<any, any, any>,
+  tenantId: string,
+  now = new Date()
+): Promise<number> {
+  const { from, to } = retentionWindow(now);
+  let deleted = 0;
+
+  // 1. Stay ended before the window (check_out known and before `from`).
+  const a = await db.from("pms_bookings").delete({ count: "exact" })
+    .eq("tenant_id", tenantId).not("check_out", "is", null).lt("check_out", from);
+  deleted += a.count ?? 0;
+
+  // 2. No check_out recorded, but arrival is before the window.
+  const b = await db.from("pms_bookings").delete({ count: "exact" })
+    .eq("tenant_id", tenantId).is("check_out", null).not("check_in", "is", null).lt("check_in", from);
+  deleted += b.count ?? 0;
+
+  // 3. Arrival beyond the forward window.
+  const c = await db.from("pms_bookings").delete({ count: "exact" })
+    .eq("tenant_id", tenantId).not("check_in", "is", null).gt("check_in", to);
+  deleted += c.count ?? 0;
+
+  // Keep PMS-derived daily metrics on the same 16-month floor. The sync only
+  // recomputes the trailing 90 days, so older rows are frozen snapshots - drop
+  // the ones now outside the retention window.
+  await db.from("performance_metrics").delete()
+    .eq("tenant_id", tenantId).eq("source", "pms_derived").lt("metric_date", from);
+
+  return deleted;
+}
+
 // pms_bookings is unique on (property_id, external_id), so when the PMS moves a
 // booking to a different listing the upsert inserts a fresh row and the old row
 // survives, double-counting the stay. After each upsert run, delete rows that
