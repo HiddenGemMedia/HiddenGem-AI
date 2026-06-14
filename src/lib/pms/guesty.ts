@@ -43,6 +43,10 @@ const LISTING_FIELDS = [
   "type cleaningFee defaultCheckInTime defaultCheckOutTime",
 ].join(" ");
 
+// Heavy reservation sub-objects dropped from the stored payload after revenue/
+// platform extraction. Audited as unread by every consumer; ~93% of the bytes.
+export const GUESTY_RAWDATA_DROP_KEYS = ["money", "integration", "listing"] as const;
+
 // Fields we request from /reservations - without this Guesty returns only minimal data
 const RESERVATION_FIELDS = [
   "_id status checkInDateLocalized checkOutDateLocalized checkIn checkOut",
@@ -436,6 +440,13 @@ export class GuestyAdapter implements PMSAdapter {
       if (guestName) enrichedRawData._guestName = guestName;
       if (res.confirmationCode) enrichedRawData._confirmationCode = res.confirmationCode;
       if (res.nightsCount) enrichedRawData._nights = res.nightsCount;
+      // Trim the three heavy, unread sub-objects (~93% of a Guesty booking's
+      // stored payload). money/integration/listing are consumed ONLY here at
+      // sync time - totalRevenue, platform and propertyExternalId above are
+      // already extracted into dedicated columns; no read path touches these
+      // keys (audited). guest contact + timestamps are preserved untouched.
+      // Keep in sync with migration 00058's jsonb strip.
+      for (const k of GUESTY_RAWDATA_DROP_KEYS) delete enrichedRawData[k];
 
       return {
         externalId: String(res._id ?? res.id ?? ""),
