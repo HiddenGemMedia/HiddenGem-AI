@@ -7,11 +7,11 @@ import type { SupabaseClient } from "@supabase/supabase-js";
  */
 
 // Retention window: at any time we keep bookings whose stay falls within
-// [today - 16 months, today + 24 months]. This is the single source of truth
+// [today - 16 months, today + 16 months]. This is the single source of truth
 // for both how far the first sync fetches and what the prune trims, so stored
 // data exactly matches intent (and pms_bookings - 89% of the DB - stays bounded).
 export const RETENTION_MONTHS_BACK = 16;
-export const RETENTION_MONTHS_FORWARD = 24;
+export const RETENTION_MONTHS_FORWARD = 16;
 
 /** ISO YYYY-MM-DD cutoffs for the retention window, relative to `now`. */
 export function retentionWindow(now = new Date()): { from: string; to: string } {
