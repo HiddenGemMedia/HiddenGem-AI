@@ -90,8 +90,11 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Exclude auth routes (PKCE exchange), static assets, and the MCP edge route
+  // Exclude OAuth-return routes (they own their own session-cookie handling so
+  // a token rotated mid-callback isn't dropped), static assets, and the MCP
+  // edge route. The Supabase login callback (auth/) and the ops Google connect
+  // callback both finish an OAuth round-trip and must not be double-handled.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|auth/|api/mcp/|.*\\.(?:svg|png|jpg|ico)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|auth/|api/v1/agents/google/callback|api/mcp/|.*\\.(?:svg|png|jpg|ico)).*)",
   ],
 };

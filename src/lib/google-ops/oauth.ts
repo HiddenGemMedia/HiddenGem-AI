@@ -1,6 +1,12 @@
 import { google } from "googleapis";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 
+// Data scopes only - deliberately NO openid/email. The ops connection is a
+// permission grant for Calendar/Gmail/Drive/Chat, not a sign-in: Jarvis gets
+// the user's identity from their verified app session, never from Google here.
+// Requesting openid/email turned this into a Google sign-in to (potentially)
+// the same OAuth client the app login uses, which entangled it with the
+// Supabase auth session and logged the connector out on return.
 export const OPS_SCOPES = [
   "https://www.googleapis.com/auth/calendar.events",
   "https://www.googleapis.com/auth/gmail.send",
@@ -9,8 +15,6 @@ export const OPS_SCOPES = [
   "https://www.googleapis.com/auth/chat.spaces.readonly",
   "https://www.googleapis.com/auth/chat.messages.readonly",
   "https://www.googleapis.com/auth/chat.messages.create",
-  "openid",
-  "email",
 ];
 
 const REDIRECT_URI =
