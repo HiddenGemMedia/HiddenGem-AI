@@ -1,6 +1,6 @@
 export type PMSProvider =
   | "guesty" | "hostaway" | "lodgify" | "hostfully"
-  | "ownerrez" | "igms" | "smoobu" | "beds24"
+  | "ownerrez" | "igms" | "smoobu" | "beds24" | "hospitable"
   | "streamline" | "liverez" | "track" | "custom";
 
 export interface PMSAddress {

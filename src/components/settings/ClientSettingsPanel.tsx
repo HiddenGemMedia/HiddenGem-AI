@@ -307,6 +307,7 @@ const PMS_PROVIDERS = [
   { value: "lodgify",    label: "Lodgify" },
   { value: "ownerrez",   label: "OwnerRez" },
   { value: "hostfully",  label: "Hostfully" },
+  { value: "hospitable", label: "Hospitable" },
   { value: "igms",       label: "iGMS" },
   { value: "smoobu",     label: "Smoobu" },
   { value: "beds24",     label: "Beds24" },
@@ -315,13 +316,14 @@ const PMS_PROVIDERS = [
   { value: "track",      label: "Track (ResortPro)" },
   { value: "custom",     label: "Custom / Other" },
 ] as const;
-type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "igms" | "smoobu" | "beds24" | "streamline" | "liverez" | "track" | "custom";
+type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "hospitable" | "igms" | "smoobu" | "beds24" | "streamline" | "liverez" | "track" | "custom";
 function credFields(p: PmsProvider): { key: string; label: string; type?: string }[] {
   switch (p) {
     case "guesty":    return [{ key: "client_id", label: "Client ID" }, { key: "client_secret", label: "Client Secret", type: "password" }];
     case "hostaway":  return [{ key: "account_id", label: "Account ID" }, { key: "client_secret", label: "API Key", type: "password" }];
     case "ownerrez":  return [{ key: "client_id", label: "Client ID" }, { key: "client_secret", label: "Client Secret", type: "password" }];
     case "hostfully": return [{ key: "api_key", label: "API Key", type: "password" }, { key: "agency_uid", label: "Agency UID" }];
+    case "hospitable": return [{ key: "token", label: "Personal Access Token", type: "password" }];
     case "beds24":    return [{ key: "entry_id", label: "Entry ID" }, { key: "api_key", label: "API Key", type: "password" }];
     case "streamline":
     case "liverez":
