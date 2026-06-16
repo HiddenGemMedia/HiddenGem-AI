@@ -172,58 +172,61 @@ export class HospitableAdapter implements PMSAdapter {
     const startDate = params?.from ?? wideBack.toISOString().slice(0, 10);
     const endDate   = params?.to   ?? wideFwd.toISOString().slice(0, 10);
 
-    // Property UUIDs can be many; batch into groups so the query string stays sane.
+    // A reservation does NOT echo back the Hospitable property UUID (its only
+    // listing link is a channel platform_id that doesn't match property.id), so
+    // we fetch one property at a time and tag every reservation with the UUID we
+    // queried. That's the only reliable property attribution.
     const out: PMSBooking[] = [];
-    for (let i = 0; i < ids.length; i += 40) {
-      const batch = ids.slice(i, i + 40);
+    for (const propId of ids) {
       const reservations = await this.getAll(
         "/reservations",
-        { include: "guest,financials,listings", start_date: startDate, end_date: endDate },
-        { "properties[]": batch }
+        { include: "guest,financials", start_date: startDate, end_date: endDate },
+        { "properties[]": [propId] }
       );
-      for (const res of reservations) out.push(this.mapReservation(res));
+      for (const res of reservations) out.push(this.mapReservation(res, propId));
     }
     return out;
   }
 
-  private mapReservation(res: Record<string, unknown>): PMSBooking {
+  private mapReservation(res: Record<string, unknown>, propertyExternalId: string): PMSBooking {
     const statusObj = (res.reservation_status ?? {}) as Record<string, unknown>;
     const statusCurrent = (statusObj.current ?? {}) as Record<string, unknown>;
-    const rawStatus = str(statusCurrent.category ?? res.status ?? statusObj.category).toLowerCase();
+    // Hospitable categories come space-separated ("not accepted", "checked in") -
+    // normalize to the underscore keys in STATUS_MAP.
+    const rawStatus = str(statusCurrent.category ?? res.status ?? statusObj.category).toLowerCase().replace(/[\s-]+/g, "_");
 
-    // property link: with include=listings the reservation carries listings[].id;
-    // also try common single-id field names.
-    const listings = (res.listings ?? []) as Record<string, unknown>[];
-    const propertyExternalId =
-      str(res.property_id) || str(res.property_uuid) ||
-      str(Array.isArray(listings) && listings[0]?.id) ||
-      str((res.listing as Record<string, unknown>)?.id);
-
-    // revenue: Hospitable nests money under financials; try the common shapes.
+    // Revenue: the guest's gross total, nested under financials.guest.total_price
+    // and denominated in CENTS. Fall back through related fields, then host side.
     const fin = (res.financials ?? {}) as Record<string, unknown>;
+    const finGuest = (fin.guest ?? {}) as Record<string, unknown>;
     const finHost = (fin.host ?? {}) as Record<string, unknown>;
-    const revenue = Number(
-      finHost.revenue ?? finHost.payout ?? finHost.total ??
-      fin.revenue ?? fin.payout ?? fin.total ??
-      (res.total_price as Record<string, unknown>)?.amount ?? res.total_price ?? 0
-    );
+    const amt = (o: unknown): number | null => {
+      const v = (o as Record<string, unknown>)?.amount;
+      return v == null ? null : Number(v);
+    };
+    const cents =
+      amt(finGuest.total_price) ?? amt(finGuest.payments) ?? amt(finGuest.accommodation) ??
+      amt(finHost.revenue) ?? amt(finHost.accommodation) ?? 0;
+    const revenue = Math.round((cents / 100) * 100) / 100;
 
     const guests = (res.guests ?? {}) as Record<string, unknown>;
     const guestCount = Number(
-      (typeof res.guests === "number" ? res.guests : guests.total) ?? guests.adults ?? res.number_of_guests ?? 1
+      (typeof res.guests === "number" ? res.guests : guests.total) ?? guests.adult_count ?? 1
     );
 
     // Normalize the guest + booking-creation timestamp into the field names the
-    // shared CAPI extractor (src/lib/meta/guest-data.ts) reads - Hospitable uses
-    // snake_case first_name/last_name, which the extractor wouldn't otherwise see.
+    // shared CAPI extractor (src/lib/meta/guest-data.ts) reads. Hospitable uses
+    // snake_case first_name/last_name and a phone_numbers ARRAY.
     const g = (res.guest ?? {}) as Record<string, unknown>;
+    const phones = Array.isArray(g.phone_numbers) ? (g.phone_numbers as unknown[]) : [];
+    const phone = str(phones[0]) || str(g.phone ?? g.phone_number) || null;
     const fullName = [str(g.first_name), str(g.last_name)].filter(Boolean).join(" ") || str(g.name);
     const createdAt =
-      str(res.booked_at) || str(res.created_at) || str(res.created) || str(res.reserved_at) || str(res.booking_date);
+      str(res.booking_date) || str(res.booked_at) || str(res.created_at) || str(res.created) || str(res.reserved_at);
 
     const enrichedRaw: Record<string, unknown> = {
       ...res,
-      guest: { ...g, email: str(g.email) || null, phone: str(g.phone ?? g.phone_number) || null, fullName },
+      guest: { ...g, email: str(g.email) || null, phone, fullName },
       ...(createdAt ? { createdAt } : {}),
     };
 
