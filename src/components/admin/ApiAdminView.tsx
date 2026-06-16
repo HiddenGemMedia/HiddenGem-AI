@@ -41,7 +41,7 @@ type CapiPreview = {
   pending_count: number;
   match_summary: { high: number; medium: number; none: number };
   events: Array<{
-    booking_id: string; property: string; check_in: string; revenue: number;
+    booking_id: string; property: string; check_in: string; event_time: string; revenue: number;
     match_quality: string;
     guest: { name: string; email_preview: string | null; phone_preview: string | null; ghl_match: string | null };
     signals_to_send: string[];
@@ -388,7 +388,8 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                           <div className="flex-1 min-w-0">
                             <div className="flex items-center gap-2 flex-wrap">
                               <span className="text-[12px] font-semibold text-slate-800 truncate">{ev.property || ev.booking_id}</span>
-                              <span className="text-[11px] text-slate-500">{ev.check_in}</span>
+                              {/* The exact event_time sent to Meta (booking date), not the stay date */}
+                              <span className="text-[11px] text-slate-500" title="Event time sent to Meta (when the guest booked)">{ev.event_time?.slice(0, 10)}</span>
                               <span className="text-[12px] font-medium text-slate-700">${Math.round(ev.revenue ?? 0).toLocaleString()}</span>
                             </div>
                             <div className="flex items-center gap-2 mt-1 flex-wrap">
