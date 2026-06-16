@@ -102,9 +102,18 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
   }
 }
 
-// Version probe so a deploy can be confirmed from outside. No secrets.
+// Version probe so a deploy can be confirmed from outside. Reports whether
+// server env vars are visible to the function runtime (booleans only, never
+// the values) - used to debug why the ElevenLabs voice falls back in prod.
 export async function GET() {
-  return NextResponse.json({ ok: true, v: 6 });
+  return NextResponse.json({
+    ok: true,
+    v: 7,
+    env: {
+      elevenlabs: !!process.env.ELEVENLABS_API_KEY,
+      elevenlabs_voice_id: !!process.env.ELEVENLABS_VOICE_ID,
+    },
+  });
 }
 
 type ChatMessage = {
