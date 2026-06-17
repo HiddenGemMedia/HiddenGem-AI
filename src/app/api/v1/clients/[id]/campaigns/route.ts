@@ -186,19 +186,16 @@ export async function GET(
     };
   }
 
-  // Aggregate ROI-sheet metrics by month ("YYYY-MM") across campaign types, so the
-  // per-month portfolio table can show real ig_bio_leads / email_bookings / fb_bookings
-  // / followers_leads instead of estimates.
-  const adsRoiByMonth: Record<string, { ig_bio_leads: number; email_bookings: number; fb_bookings: number; followers_leads: number }> = {};
+  // Build adsRoiByMonth: { "YYYY-MM": { followers: {...}, retargeting: {...}, new_leads: {...} } }
+  // Each campaign_type row for that month is stored in full so the dashboard can render
+  // per-month channel cards with real metrics when the user clicks a calendar month.
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const adsRoiByMonth: Record<string, Record<string, any>> = {};
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   for (const row of (adsRoi as any[]) ?? []) {
-    if (!row.month) continue;
+    if (!row.month || !row.campaign_type) continue;
     const key = String(row.month).slice(0, 7); // YYYY-MM
-    const m = (adsRoiByMonth[key] ??= { ig_bio_leads: 0, email_bookings: 0, fb_bookings: 0, followers_leads: 0 });
-    m.ig_bio_leads   += Number(row.ig_bio_leads) || 0;
-    m.email_bookings += Number(row.email_bookings) || 0;
-    m.fb_bookings    += Number(row.fb_bookings) || 0;
-    m.followers_leads += Number(row.followers_leads) || 0;
+    (adsRoiByMonth[key] ??= {})[row.campaign_type] = row;
   }
 
   return NextResponse.json({

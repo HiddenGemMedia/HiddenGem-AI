@@ -342,14 +342,34 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     ? allMetrics.reduce((sum, metric) => sum + n(metric.direct_booking_split), 0) / allMetrics.length
     : 0;
 
-  // Net new followers (latest vs prev)
-  const netNewFollowers = isAllSelection
-    ? (fullPeriodEnd && fullPeriodStart && fullPeriodEnd.ttl_followers !== null && fullPeriodStart.ttl_followers !== null
-        ? fullPeriodEnd.ttl_followers - fullPeriodStart.ttl_followers
-        : null)
-    : (latest && prev && latest.ttl_followers !== null && prev.ttl_followers !== null
-        ? latest.ttl_followers - prev.ttl_followers
-        : null);
+  // Total followers for a row: prefer ttl_followers, fall back to sum of platform fields
+  const rowTtlFollowers = (m: PerfMetric | null) => {
+    if (!m) return null;
+    if (m.ttl_followers !== null) return m.ttl_followers;
+    const s = n(m.ig_followers) + n(m.fb_followers) + n(m.tiktok_followers);
+    return s > 0 ? s : null;
+  };
+
+  // Total followers across the period: sum net new per month (month[i] - month[i-1])
+  // Falls back to end - start when all months have data, or just the end-period total
+  const netNewFollowers = (() => {
+    if (isAllSelection) {
+      if (allMetrics.length === 0) return null;
+      // Sum monthly gains across all months
+      let total = 0;
+      let hasAny = false;
+      for (let i = 1; i < allMetrics.length; i++) {
+        const cur = rowTtlFollowers(allMetrics[i]);
+        const prv = rowTtlFollowers(allMetrics[i - 1]);
+        if (cur !== null && prv !== null) { total += cur - prv; hasAny = true; }
+      }
+      if (hasAny) return total;
+      // fallback: just show the end-period total if no gain data
+      return rowTtlFollowers(fullPeriodEnd);
+    }
+    // Single month: show total followers for the selected month
+    return rowTtlFollowers(latest);
+  })();
 
   // Audience card net new uses the same window as its Started value and the platform cards,
   // so Started + Net New = Current (netNewFollowers stays MoM for the summary and narrative)
@@ -409,7 +429,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   const funnelBaseRows = [
     { label: "Content Views", value: isAllSelection ? numFmt(allTotalViews) : numFmt(displayMonth?.total_views ?? null), raw: isAllSelection ? allTotalViews : n(displayMonth?.total_views), color: "bg-[#f5a332]" },
-    { label: "Total Followers", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_followers : displayMonth?.ttl_followers) ?? null), raw: n((isAllSelection ? fullPeriodEnd?.ttl_followers : displayMonth?.ttl_followers) ?? null), color: "bg-[#2f66e5]" },
+    { label: "Total Followers", value: numFmt(rowTtlFollowers(isAllSelection ? fullPeriodEnd : displayMonth)), raw: n(rowTtlFollowers(isAllSelection ? fullPeriodEnd : displayMonth) ?? 0), color: "bg-[#2f66e5]" },
     { label: "Sessions", value: isAllSelection ? numFmt(allTotalSessions) : numFmt(displayMonth?.website_traffic ?? null), raw: isAllSelection ? allTotalSessions : n(displayMonth?.website_traffic), color: "bg-[#75c3f7]" },
     { label: "New Leads", value: isAllSelection ? numFmt(allTotalNewLeads) : numFmt(displayNewLeads), raw: isAllSelection ? allTotalNewLeads : displayNewLeads, color: "bg-[#63d26d]" },
     { label: "Revenue", value: isAllSelection ? $fmt(allDirectRevenue) : $fmt(displayMonth?.direct_booking_revenue ?? null), raw: isAllSelection ? allDirectRevenue : n(displayMonth?.direct_booking_revenue), color: "bg-[#b260f4]" },
@@ -445,10 +465,13 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     return positiveColor;
   }
 
+  // Pooja's rowTtlFollowers accessor + main's plausibleGrowthPct clamp (audit
+  // fix that suppresses absurd >500% growth badges).
   const followerGrowthPct = plausibleGrowthPct(isAllSelection
-    ? (fullPeriodStart?.ttl_followers && fullPeriodEnd?.ttl_followers
-        ? Math.round(((n(fullPeriodEnd.ttl_followers) - n(fullPeriodStart.ttl_followers)) / n(fullPeriodStart.ttl_followers)) * 100)
-        : null)
+    ? (() => {
+        const s = rowTtlFollowers(fullPeriodStart), e = rowTtlFollowers(fullPeriodEnd);
+        return s && e ? Math.round(((e - s) / s) * 100) : null;
+      })()
     : latest?.follower_growth !== null ? Math.round(n(latest?.follower_growth) * 100) : null);
   const igGrowthPct = plausibleGrowthPct((isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) && (isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)
     ? Math.round(((n(isAllSelection ? fullPeriodEnd?.ig_followers : latest?.ig_followers) - n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) / n(isAllSelection ? fullPeriodStart?.ig_followers : oldest?.ig_followers)) * 100) : null);
@@ -460,9 +483,9 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   // Audience cards
   const audienceCards = [
     {
-      label: "Total Followers", value: numFmt((isAllSelection ? fullPeriodEnd?.ttl_followers : latest?.ttl_followers) ?? null),
+      label: "Total Followers", value: numFmt(rowTtlFollowers(isAllSelection ? fullPeriodEnd : latest)),
       netNew: windowNetNewFollowers !== null ? netNewLabel(windowNetNewFollowers) : "-",
-      started: numFmt((isAllSelection ? fullPeriodStart?.ttl_followers : oldest?.ttl_followers) ?? null),
+      started: numFmt(rowTtlFollowers(isAllSelection ? fullPeriodStart : oldest)),
       growth: growthBadge(followerGrowthPct),
       badgeColor: badgeColor(followerGrowthPct, "text-[#2563eb] bg-[rgba(37,99,235,0.12)]"),
     },

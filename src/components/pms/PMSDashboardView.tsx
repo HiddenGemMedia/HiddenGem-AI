@@ -64,6 +64,9 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$" }: { adrValues: nu
   const allVals = [...adrValues, ...priceValues].filter(v => v > 0);
   const maxV = allVals.length > 0 ? Math.ceil(Math.max(...allVals) * 1.15 / 100) * 100 : 500;
 
+  // Current month is always index 5 in the rolling 12-month window (-5 → +6)
+  const currentMonthLabel = labels[5] ?? "";
+
   const options: ApexCharts.ApexOptions = {
     chart: {
       type: "line",
@@ -97,12 +100,34 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$" }: { adrValues: nu
       strokeWidth: 2.5,
       hover: { size: 6 },
     },
+    annotations: {
+      xaxis: [{
+        x: currentMonthLabel,
+        borderColor: C.brand,
+        borderWidth: 1.5,
+        strokeDashArray: 4,
+        label: {
+          text: "Today",
+          position: "top",
+          orientation: "horizontal",
+          style: {
+            background: C.brand,
+            color: "#fff",
+            fontSize: "10px",
+            fontWeight: "700",
+            fontFamily: "inherit",
+            padding: { top: 3, bottom: 3, left: 7, right: 7 },
+          },
+        },
+      }],
+    },
     xaxis: {
       categories: labels,
       axisBorder: { show: false },
       axisTicks: { show: false },
       labels: {
-        style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
+        style: { fontSize: "11px", fontWeight: "600", fontFamily: "inherit" },
+        formatter: (val: string) => val === currentMonthLabel ? `[${val}]` : val,
       },
     },
     yaxis: {
@@ -552,7 +577,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "8px clamp(16px, 4vw, 36px)", minHeight: 64, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
         <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink }}>
           <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 13, fontWeight: 700 }}>✦</div>
-          StayMetrics{clientName ? ` · ${clientName}` : ""}
+          PMS{clientName ? ` · ${clientName}` : ""}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <button type="button" onClick={triggerSync} disabled={syncing} aria-label="Sync PMS data"
@@ -644,6 +669,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
               <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · rolling 12 months</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
+                <span style={{ fontSize: 10, color: "#94a3b8" }}>← 6 months past</span>
+                <span style={{ fontSize: 10, fontWeight: 700, color: C.brand, background: "rgba(47,102,229,0.08)", border: `1px solid rgba(47,102,229,0.2)`, borderRadius: 5, padding: "1px 7px" }}>current month</span>
+                <span style={{ fontSize: 10, color: "#94a3b8" }}>6 months ahead →</span>
+                <span style={{ fontSize: 10, color: "#94a3b8", marginLeft: 4 }}>· Future months show already-made bookings only</span>
+              </div>
             </div>
           </div>
           {liveAdrValues && liveAdrLabels && analytics ? (
