@@ -50,6 +50,54 @@ export async function GET(req: NextRequest) {
 
   if (rErr) return NextResponse.json({ error: rErr.message }, { status: 500 });
 
+  // Email open-rate / CTR per tenant (averaged across their campaigns)
+  const { data: emailRows } = await db
+    .from("email_campaigns")
+    .select("tenant_id, open_rate, ctr");
+  const emailByTenant = new Map<string, { open: number; ctr: number }>();
+  {
+    const acc = new Map<string, { o: number; on: number; c: number; cn: number }>();
+    for (const e of emailRows ?? []) {
+      const a = acc.get(e.tenant_id) ?? { o: 0, on: 0, c: 0, cn: 0 };
+      if (e.open_rate != null) { a.o += Number(e.open_rate); a.on++; }
+      if (e.ctr != null)       { a.c += Number(e.ctr);       a.cn++; }
+      acc.set(e.tenant_id, a);
+    }
+    for (const [tid, a] of acc) emailByTenant.set(tid, {
+      open: a.on ? Math.round((a.o / a.on) * 10) / 10 : 0,
+      ctr:  a.cn ? Math.round((a.c / a.cn) * 100) / 100 : 0,
+    });
+  }
+
+  // Occupancy over the last 30/60/90 days per tenant (PMS-derived daily metrics)
+  const since90 = new Date(); since90.setDate(since90.getDate() - 90);
+  const { data: occRows } = await db
+    .from("performance_metrics")
+    .select("tenant_id, metric_date, metric_value")
+    .eq("metric_type", "occupancy_rate")
+    .eq("source", "pms_derived")
+    .gte("metric_date", since90.toISOString().slice(0, 10));
+  const occByTenant = new Map<string, { o30: number; o60: number; o90: number }>();
+  {
+    const today = new Date();
+    const cut = (d: number) => { const x = new Date(today); x.setDate(x.getDate() - d); return x.toISOString().slice(0, 10); };
+    const c30 = cut(30), c60 = cut(60);
+    const acc = new Map<string, { s30: number; n30: number; s60: number; n60: number; s90: number; n90: number }>();
+    for (const r of occRows ?? []) {
+      const a = acc.get(r.tenant_id) ?? { s30: 0, n30: 0, s60: 0, n60: 0, s90: 0, n90: 0 };
+      const v = Number(r.metric_value); const d = r.metric_date as string;
+      a.s90 += v; a.n90++;
+      if (d >= c60) { a.s60 += v; a.n60++; }
+      if (d >= c30) { a.s30 += v; a.n30++; }
+      acc.set(r.tenant_id, a);
+    }
+    for (const [tid, a] of acc) occByTenant.set(tid, {
+      o30: a.n30 ? Math.round(a.s30 / a.n30) : 0,
+      o60: a.n60 ? Math.round(a.s60 / a.n60) : 0,
+      o90: a.n90 ? Math.round(a.s90 / a.n90) : 0,
+    });
+  }
+
   // Find the most recent month that has data
   const months = [...new Set((roiRows ?? []).map((r) => r.month as string))].sort().reverse();
   const latestMonth = months[0] ?? null;
@@ -93,19 +141,21 @@ export async function GET(req: NextRequest) {
       const a = byTenant.get(t.id)!;
       const roas = a.spend > 0 ? a.revenue / a.spend : 0;
       const score = calcScore(a.revenue, roas, a.leads, a.visits, maxRev, maxRoas, maxLeads, maxVisits);
+      const email = emailByTenant.get(t.id) ?? { open: 0, ctr: 0 };
+      const occ = occByTenant.get(t.id) ?? { o30: 0, o60: 0, o90: 0 };
       return {
         id:     initials(t.name),
         name:   t.name,
         loc:    t.slug,
-        open:   0,
-        ctr:    0,
+        open:   email.open,
+        ctr:    email.ctr,
         views:  a.visits,
         netNew: a.leads,
         rev:    a.revenue,
         spend:  a.spend,
         roas:   Math.round(roas * 10) / 10,
-        dp:     0,
-        o30:    0, o60: 0, o90: 0,
+        dp:     occ.o30, // "dynamic pricing"/occupancy proxy = current 30-day occupancy
+        o30:    occ.o30, o60: occ.o60, o90: occ.o90,
         col:    COLORS[i % COLORS.length],
         score,
       };
