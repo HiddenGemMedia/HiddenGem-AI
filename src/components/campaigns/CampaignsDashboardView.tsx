@@ -10,7 +10,7 @@ const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
 // ── types ──────────────────────────────────────────────────────────────────
 
-type DailyInsight = { date: string; spend: number; impressions: number; reach: number; clicks: number; conversions: number; revenue: number; cpm: number; cpc: number; ctr: number; roas: number; checkout?: number; purchases?: number; likes?: number };
+type DailyInsight = { date: string; spend: number; impressions: number; reach: number; clicks: number; conversions: number; revenue: number; cpm: number; cpc: number; ctr: number; roas: number; checkout?: number; purchases?: number; likes?: number; linkClicks?: number; leads?: number };
 
 type Campaign = {
   id: string;
@@ -247,7 +247,8 @@ function filterByRange(campaigns: Campaign[], range: DateRange): Campaign[] {
   const days = range === "30d" ? 30 : range === "60d" ? 60 : 90;
   const cutoff = new Date();
   cutoff.setDate(cutoff.getDate() - days);
-  const cutoffStr = cutoff.toISOString().split("T")[0];
+  // Local date parts, not toISOString() - UTC formatting shifts the cutoff a day late for users west of UTC
+  const cutoffStr = `${cutoff.getFullYear()}-${String(cutoff.getMonth() + 1).padStart(2, "0")}-${String(cutoff.getDate()).padStart(2, "0")}`;
   return campaigns.map((c) => {
     const rows = c.insights.daily.filter((d) => d.date >= cutoffStr);
     const spend = rows.reduce((a, r) => a + r.spend, 0);
@@ -650,13 +651,18 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   const monthlyBuckets = useMemo<MonthlyBucket[]>(() => {
     const monthMap = new Map<string, MonthlyBucket>();
+    // Exclude the partial current month from monthly buckets/charts - the API
+    // still ships its rows so the rolling 30/60/90-day windows stay complete
+    const now = new Date();
+    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
     for (const campaign of allCampaigns) {
       const type = detectCampaignType(campaign);
       for (const row of campaign.insights.daily) {
         const key = monthKeyFromDate(row.date);
-        const visits = row.clicks;
-        const leads = row.conversions;
+        if (key === currentMonthKey) continue;
+        const visits = row.linkClicks ?? 0; // true link clicks, not Clicks (All)
+        const leads = row.leads ?? 0; // real Meta lead actions, not pixel conversions
         const followers = row.likes ?? 0; // real Meta page-like / follow actions
         const bookings = row.conversions;
 
@@ -1588,7 +1594,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   const totalImpressions = viewMonths.reduce((s, m) => s + m.impressions, 0);
                   const totalReach       = viewMonths.reduce((s, m) => s + m.reach, 0);
                   const totalClicks      = viewMonths.reduce((s, m) => s + m.clicks, 0);
+                  const totalLinkClicks  = viewMonths.reduce((s, m) => s + m.visits, 0);
                   const totalSpend       = viewMonths.reduce((s, m) => s + m.spend, 0);
+                  // CPM/CPC/CTR use Clicks (All) to match Meta's definitions and the synced rates
                   const avgCpm = totalImpressions > 0 ? (totalSpend / totalImpressions) * 1000 : 0;
                   const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0;
                   const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
@@ -1600,7 +1608,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           { label: "CPM",          value: avgCpm > 0 ? "$" + avgCpm.toFixed(2) : "-",       color: "#2f66e5" },
                           { label: "CPC",          value: avgCpc > 0 ? "$" + avgCpc.toFixed(2) : "-",       color: "#7c4df3" },
                           { label: "CTR",          value: avgCtr > 0 ? avgCtr.toFixed(2) + "%" : "-",       color: "#f59e0b" },
-                          { label: "Link Clicks",  value: n(totalClicks),                                    color: "#10b981" },
+                          { label: "Link Clicks",  value: n(totalLinkClicks),                                color: "#10b981" },
                           { label: "Impressions",  value: totalImpressions >= 1000 ? (totalImpressions / 1000).toFixed(1) + "K" : n(totalImpressions), color: "#0ea5e9" },
                           { label: "Reach",        value: totalReach >= 1000 ? (totalReach / 1000).toFixed(1) + "K" : n(totalReach), color: "#f43f5e" },
                         ].map(({ label, value, color }) => (
@@ -1634,7 +1642,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                             series={[
                               { name: "Impressions", data: viewMonths.map((b) => b.impressions) },
                               { name: "Reach",       data: viewMonths.map((b) => b.reach) },
-                              { name: "Link Clicks", data: viewMonths.map((b) => b.clicks) },
+                              { name: "Link Clicks", data: viewMonths.map((b) => b.visits) },
                             ]}
                           />
                         </div>
