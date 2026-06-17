@@ -3,7 +3,7 @@
 import { useMemo, useState, useEffect, useRef } from "react";
 import dynamic from "next/dynamic";
 import SyncBadge from "@/components/ui/SyncBadge";
-import { PageLoader } from "@/components/ui/PageLoader";
+import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -570,7 +570,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   const $kFmt = (v: number) => exactCurrencyFmt(v);
 
-  if (loading) return <PageLoader label="Loading performance data…" />;
+  if (loading) return <DashboardSkeleton variant="metrics" />;
 
   if (fetchErr) {
     return (

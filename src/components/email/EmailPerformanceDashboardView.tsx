@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import SyncBadge from "@/components/ui/SyncBadge";
-import { PageLoader } from "@/components/ui/PageLoader";
+import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 
 // ── TYPES ─────────────────────────────────────────────────────────────────────
 type Row = {
@@ -103,7 +103,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
     return () => ac.abort();
   }, [clientId, clientName, emailSheetClient]);
 
-  if (loading) return <PageLoader label="Loading email data…" />;
+  if (loading) return <DashboardSkeleton variant="metrics" />;
 
   if (fetchErr) {
     return (

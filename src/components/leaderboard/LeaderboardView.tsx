@@ -807,8 +807,18 @@ export default function LeaderboardView() {
       </section>
 
       {loading && (
-        <div style={{ textAlign: 'center', padding: '120px 24px', color: '#A8A8AD', fontSize: 14, letterSpacing: 1, textTransform: 'uppercase' }}>
-          Loading results…
+        <div className="px-6 py-10">
+          {/* Podium + rankings skeleton so the page shows its shape while data loads */}
+          <div className="mx-auto flex max-w-2xl items-end justify-center gap-4">
+            <div className="h-28 w-24 animate-pulse rounded-[20px] bg-slate-200/70" />
+            <div className="h-40 w-28 animate-pulse rounded-[20px] bg-slate-200/70" />
+            <div className="h-24 w-24 animate-pulse rounded-[20px] bg-slate-200/70" />
+          </div>
+          <div className="mx-auto mt-8 max-w-2xl space-y-3">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <div key={i} className="h-14 w-full animate-pulse rounded-[16px] bg-slate-200/70" />
+            ))}
+          </div>
         </div>
       )}
 

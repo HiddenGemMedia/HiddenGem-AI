@@ -4,7 +4,7 @@ import { deaccent } from "@/lib/utils";
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronUp } from "lucide-react";
 import SyncBadge from "@/components/ui/SyncBadge";
-import { PageLoader } from "@/components/ui/PageLoader";
+import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 
 type WindowKey = "30" | "60" | "90";
 
@@ -148,7 +148,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
 
   // ── loading / error ──────────────────────────────────────────────────────
 
-  if (loading) return <PageLoader label="Loading pricing data…" />;
+  if (loading) return <DashboardSkeleton variant="table" />;
 
   if (error) {
     return (

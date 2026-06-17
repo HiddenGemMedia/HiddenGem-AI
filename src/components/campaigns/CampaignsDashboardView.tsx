@@ -4,7 +4,7 @@ import React, { useState, useEffect, useCallback, useMemo, useRef } from "react"
 import dynamic from "next/dynamic";
 import { RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off } from "lucide-react";
 import SyncBadge from "@/components/ui/SyncBadge";
-import { PageLoader } from "@/components/ui/PageLoader";
+import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -997,7 +997,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   }, [activeRoi]);
 
   // ── loading ──────────────────────────────────────────────────────────────
-  if (loading) return <PageLoader label="Loading campaigns data…" />;
+  if (loading) return <DashboardSkeleton variant="metrics" />;
 
   // ── not connected — only block if there's also no ads_roi data ───────────
   const hasAdsRoiData = Object.keys(data?.adsRoiByMonth ?? {}).length > 0;

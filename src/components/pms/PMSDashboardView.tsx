@@ -2,7 +2,7 @@
 
 import React, { useMemo, useState, useEffect } from "react";
 import dynamic from "next/dynamic";
-import { PageLoader } from "@/components/ui/PageLoader";
+import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
 
@@ -577,7 +577,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }
 
 
-  if (pageLoading) return <PageLoader label="Loading PMS data…" />;
+  if (pageLoading) return <DashboardSkeleton variant="metrics" />;
 
   return (
     <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>
