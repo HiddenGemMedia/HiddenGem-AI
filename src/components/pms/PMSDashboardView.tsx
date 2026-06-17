@@ -372,32 +372,41 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     setPageLoading(true);
   }, [clientId]);
 
-  // Single effect: fire all three data fetches in parallel on load
+  // Fire all three fetches in parallel, but gate FIRST PAINT only on the two
+  // light ones (pricing + PMS connection, which drive the property list and KPI
+  // cards). The heavy analytics aggregation populates its charts behind its own
+  // state, so it never holds the whole page behind a spinner.
+  // Failed fetches resolve to null so one error doesn't drop the others; they
+  // flag fetchError so the page shows a banner instead of silent "-" values.
   useEffect(() => {
     if (!clientId) return;
     const ac = new AbortController();
     const h = { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal };
-
-    // Fire pricing, PMS connection, and analytics all at once.
-    // Failed fetches resolve to null so one error doesn't drop the others,
-    // but they flag fetchError so the page shows a banner instead of
-    // rendering "-" values forever with no explanation.
     const propParam = "";
-    Promise.all([
-      fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => null),
-      fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => null),
-      fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics${propParam}`, h).then(r => r.json()).catch(() => null),
-    ]).then(([priceJson, pmsData, analyticsJson]) => {
+
+    const pricingP   = fetch(`/api/v1/clients/${clientId}/pricing`, h).then(r => r.json()).catch(() => null);
+    const pmsP       = fetch(`/api/v1/clients/${clientId}/pms`, h).then(r => r.json()).catch(() => null);
+    const analyticsP = fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics${propParam}`, h).then(r => r.json()).catch(() => null);
+
+    // Gate: page is usable as soon as pricing + connection land.
+    Promise.all([pricingP, pmsP]).then(([priceJson, pmsData]) => {
       if (ac.signal.aborted) return;
-      if (!priceJson || !pmsData || !analyticsJson) setFetchError(true);
+      if (!priceJson || !pmsData) setFetchError(true);
       if (priceJson && Array.isArray(priceJson.properties) && priceJson.properties.length > 0) {
         setLiveProps(priceJson.properties);
         setSelectedPropertyId((cur) => cur === "all" ? priceJson.properties[0].id : cur);
       }
-      setPageLoading(false);
       if (pmsData?.connection?.last_sync_at) setLastSyncAt(pmsData.connection.last_sync_at);
-      if (Array.isArray(analyticsJson?.revenueByMonth)) setAnalytics(analyticsJson);
+      setPageLoading(false);
     }).catch(() => {});
+
+    // Charts fill in independently when the heavy aggregation returns.
+    analyticsP.then((analyticsJson) => {
+      if (ac.signal.aborted) return;
+      if (!analyticsJson) { setFetchError(true); return; }
+      if (Array.isArray(analyticsJson.revenueByMonth)) setAnalytics(analyticsJson);
+    }).catch(() => {});
+
     return () => ac.abort();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, reloadKey]); // runs once on load; analytics refetches separately when property changes

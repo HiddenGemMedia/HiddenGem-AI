@@ -11,7 +11,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const db = getServiceClient();
   const { data, error } = await db
     .from("monthly_performance")
-    .select("*")
+    // Explicit columns the UI reads - skips notes (free text), cost_per_* and
+    // ids that the dashboard never renders, trimming the payload.
+    .select("month_date, total_booking_revenue, direct_booking_revenue, direct_booking_split_pct, ly_total_booking_revenue, ly_direct_booking_revenue, new_leads, ttl_leads, lead_growth_pct, website_traffic, ad_spend, ig_followers, fb_followers, tiktok_followers, ttl_followers, follower_growth_pct, ig_views, fb_views, tiktok_views, total_views, total_view_growth, synced_at")
     .eq("tenant_id", id)
     .order("month_date", { ascending: true });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });

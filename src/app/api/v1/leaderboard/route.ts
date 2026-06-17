@@ -34,26 +34,40 @@ export async function GET(req: NextRequest) {
 
   const db = getServiceClient();
 
-  // Get all active tenants
-  const { data: tenants, error: tErr } = await db
-    .from("tenants")
-    .select("id, name, slug")
-    .eq("is_active", true)
-    .order("name");
+  // Every dataset below is independent, so fetch them in ONE parallel round-trip
+  // (Promise.all) instead of six sequential awaits stacked end-to-end.
+  const since90 = new Date(); since90.setDate(since90.getDate() - 90);
+  const [
+    { data: tenants, error: tErr },
+    { data: roiRows, error: rErr },
+    { data: emailRows },
+    { data: occRows },
+    { data: perfRows },
+    { data: subjRows },
+  ] = await Promise.all([
+    db.from("tenants")
+      .select("id, name, slug").eq("is_active", true).order("name"),
+    db.from("ads_roi")
+      .select("tenant_id, month, campaign_type, spend, ad_revenue, fb_ads_revenue, ig_bio_leads, followers_leads, website_visits, fb_bookings, email_bookings"),
+    db.from("email_campaigns")
+      .select("tenant_id, open_rate, ctr"),
+    db.from("performance_metrics")
+      .select("tenant_id, metric_date, metric_value")
+      .eq("metric_type", "occupancy_rate").eq("source", "pms_derived")
+      .gte("metric_date", since90.toISOString().slice(0, 10)),
+    db.from("monthly_performance")
+      .select("tenant_id, month_date, ttl_followers, total_views")
+      .order("month_date", { ascending: false }),
+    db.from("email_campaigns")
+      .select("subject_line, open_rate, ctr")
+      .not("subject_line", "is", null).neq("subject_line", "").not("open_rate", "is", null)
+      .order("open_rate", { ascending: false }).limit(8),
+  ]);
 
   if (tErr) return NextResponse.json({ error: tErr.message }, { status: 500 });
-
-  // Get all ads_roi rows
-  const { data: roiRows, error: rErr } = await db
-    .from("ads_roi")
-    .select("tenant_id, month, campaign_type, spend, ad_revenue, fb_ads_revenue, ig_bio_leads, followers_leads, website_visits, fb_bookings, email_bookings");
-
   if (rErr) return NextResponse.json({ error: rErr.message }, { status: 500 });
 
   // Email open-rate / CTR per tenant (averaged across their campaigns)
-  const { data: emailRows } = await db
-    .from("email_campaigns")
-    .select("tenant_id, open_rate, ctr");
   const emailByTenant = new Map<string, { open: number; ctr: number }>();
   {
     const acc = new Map<string, { o: number; on: number; c: number; cn: number }>();
@@ -69,14 +83,7 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // Occupancy over the last 30/60/90 days per tenant (PMS-derived daily metrics)
-  const since90 = new Date(); since90.setDate(since90.getDate() - 90);
-  const { data: occRows } = await db
-    .from("performance_metrics")
-    .select("tenant_id, metric_date, metric_value")
-    .eq("metric_type", "occupancy_rate")
-    .eq("source", "pms_derived")
-    .gte("metric_date", since90.toISOString().slice(0, 10));
+  // Occupancy over the last 30/60/90 days per tenant (PMS-derived daily metrics, fetched above)
   const occByTenant = new Map<string, { o30: number; o60: number; o90: number }>();
   {
     const today = new Date();
@@ -98,26 +105,14 @@ export async function GET(req: NextRequest) {
     });
   }
 
-  // Social: latest-month followers + total views per tenant (monthly_performance)
-  const { data: perfRows } = await db
-    .from("monthly_performance")
-    .select("tenant_id, month_date, ttl_followers, total_views")
-    .order("month_date", { ascending: false });
+  // Social: latest-month followers + total views per tenant (monthly_performance, fetched above)
   const socialByTenant = new Map<string, { followers: number; views: number }>();
   for (const p of perfRows ?? []) {
     if (socialByTenant.has(p.tenant_id)) continue; // first = latest month (ordered desc)
     socialByTenant.set(p.tenant_id, { followers: Number(p.ttl_followers ?? 0), views: Number(p.total_views ?? 0) });
   }
 
-  // Top email subject lines by open rate (real campaigns)
-  const { data: subjRows } = await db
-    .from("email_campaigns")
-    .select("subject_line, open_rate, ctr")
-    .not("subject_line", "is", null)
-    .neq("subject_line", "")
-    .not("open_rate", "is", null)
-    .order("open_rate", { ascending: false })
-    .limit(8);
+  // Top email subject lines by open rate (real campaigns, fetched above)
   const subjectLines = (subjRows ?? []).map((s) => ({
     t: s.subject_line as string,
     open: Number(s.open_rate ?? 0),

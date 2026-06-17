@@ -75,6 +75,20 @@ export async function GET(
       const [wLastYear, wLastMonth] = months12[11].key.split("-").map(Number);
       const windowEnd = new Date(Date.UTC(wLastYear, wLastMonth, 0)).toISOString().split("T")[0];
 
+      // Fire the lead-time sample NOW so it runs concurrently with the revenue
+      // paging below (the two queries are independent). Calling .then() starts
+      // the request; we await the result after the paging loop completes.
+      let leadQuery = db
+        .from("pms_bookings")
+        .select("check_in, raw_data")
+        .eq("tenant_id", id)
+        .in("status", REVENUE_STATUSES)
+        .not("raw_data", "is", null)
+        .order("check_in", { ascending: false })
+        .limit(singlePropertyId ? 500 : 150); // larger sample for single property
+      if (propertyIds) leadQuery = leadQuery.in("property_id", propertyIds);
+      const leadSamplePromise = leadQuery.then((r) => r);
+
       // Supabase PostgREST hard-caps at 1000 rows regardless of .limit(); page
       // in 1000-row batches until exhausted (large tenants exceed 4000 rows in
       // a 12-month window, so a fixed page count would silently truncate).
@@ -149,22 +163,14 @@ export async function GET(
       ];
 
       // Lead time - extract creation date from raw_data in JS (PostgREST JSONB extraction
-      // in .select() is unreliable across versions; safer to load raw_data for a small sample)
+      // in .select() is unreliable across versions; safer to load raw_data for a small sample).
+      // The query was fired before the paging loop above so it overlaps with it.
       const leadBuckets = [0, 0, 0, 0, 0];
       let hasLeadData = false;
       // True only when a sampled creation date actually filled a bucket - the
       // basis for leadMode (a createdAt field merely existing is not enough).
       let usedCreationDates = false;
-      let leadQuery = db
-        .from("pms_bookings")
-        .select("check_in, raw_data")
-        .eq("tenant_id", id)
-        .in("status", REVENUE_STATUSES)
-        .not("raw_data", "is", null)
-        .order("check_in", { ascending: false })
-        .limit(singlePropertyId ? 500 : 150); // larger sample for single property
-      if (propertyIds) leadQuery = leadQuery.in("property_id", propertyIds);
-      const { data: leadSample } = await leadQuery;
+      const { data: leadSample } = await leadSamplePromise;
 
       for (const b of leadSample ?? []) {
         if (!b.check_in || !b.raw_data) continue;

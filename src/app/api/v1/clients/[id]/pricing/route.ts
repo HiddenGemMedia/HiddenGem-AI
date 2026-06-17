@@ -113,16 +113,18 @@ export async function GET(
 
   const includedIds = await resolvePropertyIds(db, id);
 
+  // Filter to the included properties in the DB (was a JS .filter after pulling
+  // every active property); pushing .in() server-side returns only wanted rows.
+  let propsQuery = db
+    .from("pms_properties")
+    .select("id, name, bedrooms, base_price, currency")
+    .eq("tenant_id", id)
+    .eq("is_active", true)
+    .order("name", { ascending: true });
+  if (includedIds) propsQuery = propsQuery.in("id", includedIds);
+
   const [{ data: properties, error: propErr }, { data: bookings }] = await Promise.all([
-    db
-      .from("pms_properties")
-      .select("id, name, bedrooms, base_price, currency")
-      .eq("tenant_id", id)
-      .eq("is_active", true)
-      .order("name", { ascending: true })
-      .then(r => includedIds
-        ? { ...r, data: (r.data ?? []).filter((p: { id: string }) => includedIds.includes(p.id)) }
-        : r),
+    propsQuery,
     // Forward-looking: bookings with check_in ≤ today+90 and check_out ≥ today.
     // Filter to included property IDs first (critical for large portfolios like Paradise Pointe
     // which has 253 total properties but only 46 included - without this filter the 1000-row
