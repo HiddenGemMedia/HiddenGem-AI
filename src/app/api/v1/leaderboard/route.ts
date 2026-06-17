@@ -98,6 +98,32 @@ export async function GET(req: NextRequest) {
     });
   }
 
+  // Social: latest-month followers + total views per tenant (monthly_performance)
+  const { data: perfRows } = await db
+    .from("monthly_performance")
+    .select("tenant_id, month_date, ttl_followers, total_views")
+    .order("month_date", { ascending: false });
+  const socialByTenant = new Map<string, { followers: number; views: number }>();
+  for (const p of perfRows ?? []) {
+    if (socialByTenant.has(p.tenant_id)) continue; // first = latest month (ordered desc)
+    socialByTenant.set(p.tenant_id, { followers: Number(p.ttl_followers ?? 0), views: Number(p.total_views ?? 0) });
+  }
+
+  // Top email subject lines by open rate (real campaigns)
+  const { data: subjRows } = await db
+    .from("email_campaigns")
+    .select("subject_line, open_rate, ctr")
+    .not("subject_line", "is", null)
+    .neq("subject_line", "")
+    .not("open_rate", "is", null)
+    .order("open_rate", { ascending: false })
+    .limit(8);
+  const subjectLines = (subjRows ?? []).map((s) => ({
+    t: s.subject_line as string,
+    open: Number(s.open_rate ?? 0),
+    ctr: Number(s.ctr ?? 0),
+  }));
+
   // Find the most recent month that has data
   const months = [...new Set((roiRows ?? []).map((r) => r.month as string))].sort().reverse();
   const latestMonth = months[0] ?? null;
@@ -143,6 +169,7 @@ export async function GET(req: NextRequest) {
       const score = calcScore(a.revenue, roas, a.leads, a.visits, maxRev, maxRoas, maxLeads, maxVisits);
       const email = emailByTenant.get(t.id) ?? { open: 0, ctr: 0 };
       const occ = occByTenant.get(t.id) ?? { o30: 0, o60: 0, o90: 0 };
+      const social = socialByTenant.get(t.id) ?? { followers: 0, views: 0 };
       return {
         id:     initials(t.name),
         name:   t.name,
@@ -150,6 +177,8 @@ export async function GET(req: NextRequest) {
         open:   email.open,
         ctr:    email.ctr,
         views:  a.visits,
+        socialViews: social.views,
+        followers:   social.followers,
         netNew: a.leads,
         rev:    a.revenue,
         spend:  a.spend,
@@ -162,5 +191,5 @@ export async function GET(req: NextRequest) {
     })
     .sort((a, b) => b.score - a.score);
 
-  return NextResponse.json({ clients, latestMonth, source: "ads_roi" });
+  return NextResponse.json({ clients, subjectLines, latestMonth, source: "ads_roi" });
 }
