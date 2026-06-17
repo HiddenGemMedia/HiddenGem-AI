@@ -395,7 +395,8 @@ function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: bool
               ["Impressions", n(campaign.insights.impressions)],
               ["Clicks", n(campaign.insights.clicks)],
               ["CTR", pct(campaign.insights.avg_ctr)],
-              ["ROAS", roas(campaign.insights.avg_roas)],
+              // Revenue 0 across the window means purchase values are untracked, not a 0.00x ROAS
+              ["ROAS", campaign.insights.revenue > 0 ? roas(campaign.insights.avg_roas) : "-"],
               ["Conversions", n(campaign.insights.conversions)],
             ].map(([label, value]) => (
               <div key={label} className="flex items-center justify-between border-b border-[#f1f5f9] pb-2 last:border-0 last:pb-0">
@@ -404,12 +405,14 @@ function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: bool
               </div>
             ))}
           </div>
-          {campaign.daily_budget != null && (
+          {(campaign.daily_budget != null || campaign.lifetime_budget != null) && (
             <div className="mt-3 rounded-lg border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.06)] px-3 py-2">
               <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#2f66e5]">
                 {campaign.budget_type === "LIFETIME" ? "Lifetime Budget" : "Daily Budget"}
               </p>
-              <p className="mt-0.5 text-[16px] font-bold text-slate-900">{$n(campaign.daily_budget)}</p>
+              <p className="mt-0.5 text-[16px] font-bold text-slate-900">
+                {$n((campaign.budget_type === "LIFETIME" ? campaign.lifetime_budget : campaign.daily_budget) ?? 0)}
+              </p>
             </div>
           )}
         </div>
@@ -1806,8 +1809,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.impressions)}</span>
                         <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.clicks)}</span>
                         <span className="text-center text-[13px] text-slate-600">{pct(campaign.insights.avg_ctr)}</span>
-                        <span className={`text-center text-[13px] font-bold ${campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"}`}>
-                          {roas(campaign.insights.avg_roas)}
+                        {/* Zero revenue across the window = purchase values untracked - neutral "-", not a red failing ROAS */}
+                        <span className={`text-center text-[13px] font-bold ${campaign.insights.revenue > 0 ? (campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]") : "text-slate-400"}`}>
+                          {campaign.insights.revenue > 0 ? roas(campaign.insights.avg_roas) : "-"}
                         </span>
                         <span className="flex justify-center text-slate-500">
                           {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
@@ -1853,7 +1857,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {[
                             ["Spend", $n(campaign.insights.spend), "text-slate-900"],
-                            ["ROAS", roas(campaign.insights.avg_roas), campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]"],
+                            ["ROAS", campaign.insights.revenue > 0 ? roas(campaign.insights.avg_roas) : "-", campaign.insights.revenue > 0 ? (campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]") : "text-slate-400"],
                             ["CTR", pct(campaign.insights.avg_ctr), "text-slate-700"],
                           ].map(([label, value, color]) => (
                             <div key={label} className="rounded-xl border border-[#dbe6f3] bg-white px-3 py-2">
