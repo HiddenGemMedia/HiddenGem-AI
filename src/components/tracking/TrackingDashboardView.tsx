@@ -287,7 +287,9 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
               ))}
             </div>
           }>
-            <Chart type="line" series={capiSeries} options={capiOptions} height={200} />
+            {capi && capi.daily.length > 0
+              ? <Chart type="line" series={capiSeries} options={capiOptions} height={200} />
+              : <div style={{ height: 200, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: MUTED }}>No Purchase events sent in the last 90 days</div>}
           </ChartCard>
         </div>
 
@@ -321,7 +323,9 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
             </table>
           </div>
           <ChartCard title="Revenue by Channel" sub="Booked stays, last 90 days">
-            <Chart type="donut" series={channels.map(c => c.revenue)} options={utmDonutOptions} height={220} />
+            {channels.length > 0
+              ? <Chart type="donut" series={channels.map(c => c.revenue)} options={utmDonutOptions} height={220} />
+              : <div style={{ height: 220, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 12, color: MUTED }}>No channel data</div>}
           </ChartCard>
         </div>
 
