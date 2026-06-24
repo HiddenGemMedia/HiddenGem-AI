@@ -9,14 +9,17 @@ import { useInView } from './useInView'
 interface LBClient {
   id: string; name: string; loc: string
   open: number; ctr: number; views: number; netNew: number
+  socialViews: number; followers: number
   rev: number; spend: number; roas: number; dp: number
   o30: number; o60: number; o90: number
   col: string; score: number
 }
+interface SubjectLine { t: string; open: number; ctr: number }
 
 /* ── data hook ───────────────────────────────────────────────────────────── */
 function useLeaderboardData() {
   const [clients, setClients] = useState<LBClient[]>([])
+  const [subjectLines, setSubjectLines] = useState<SubjectLine[]>([])
   const [latestMonth, setLatestMonth] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -25,13 +28,14 @@ function useLeaderboardData() {
       .then(r => r.json())
       .then(d => {
         setClients(d.clients ?? [])
+        setSubjectLines(d.subjectLines ?? [])
         setLatestMonth(d.latestMonth ?? null)
       })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
 
-  return { clients, latestMonth, loading }
+  return { clients, subjectLines, latestMonth, loading }
 }
 
 /* Callback-ref based scroll trigger — works even when element is conditionally rendered.
@@ -78,57 +82,9 @@ const PLACE_LABELS= ['1st Place', '2nd Place', '3rd Place']
 
 type EmailTabId = 'open' | 'ctr' | 'sub' | 'theme'
 
-const EMAIL_OPEN = [
-  { id: 'SV', name: 'Seahorse Villas',       loc: 'Turks & Caicos', open: 58.4, ctr: 8.2, col: '#B8860B' },
-  { id: 'PM', name: 'Palm Meadows',           loc: 'Scottsdale, AZ',  open: 54.1, ctr: 6.7, col: '#2563EB' },
-  { id: 'CC', name: 'Casa Cielo',             loc: 'Tulum, Mexico',   open: 51.8, ctr: 9.1, col: '#7C5CE0' },
-]
-const EMAIL_CTR = [
-  { id: 'CC', name: 'Casa Cielo',             loc: 'Tulum, Mexico',   open: 51.8, ctr: 9.1, col: '#7C5CE0' },
-  { id: 'SV', name: 'Seahorse Villas',        loc: 'Turks & Caicos',  open: 58.4, ctr: 8.2, col: '#B8860B' },
-  { id: 'TR', name: 'The Ridgeline',          loc: 'Sedona, AZ',      open: 46.2, ctr: 7.9, col: '#D9486C' },
-]
-const SUBJECT_LINES = [
-  { t: '"Your Turks & Caicos escape is still waiting…"',   open: 62.3, ctr: 9.8, theme: 'Urgency' },
-  { t: '"3 nights left at our summer rate"',               open: 58.1, ctr: 8.4, theme: 'Scarcity' },
-  { t: '"You asked. We listened. New dates are live."',    open: 55.7, ctr: 7.6, theme: 'Social proof' },
-  { t: '"Pack light. We\'ve got the rest covered."',       open: 52.9, ctr: 6.9, theme: 'Lifestyle' },
-  { t: '"Your loyalty perk expires in 48 hours"',          open: 49.3, ctr: 8.1, theme: 'Urgency' },
-]
-const EMAIL_THEMES = [
-  { name: 'Urgency & Scarcity',  open: 59.2, ctr: 9.1, sends: 14 },
-  { name: 'Lifestyle & Escape',  open: 52.7, ctr: 6.8, sends: 11 },
-  { name: 'Loyalty & Rewards',   open: 48.4, ctr: 7.4, sends: 8  },
-  { name: 'New Arrivals',        open: 41.1, ctr: 5.2, sends: 6  },
-]
-
-const SOCIAL_BUBBLES = [
-  { id: 'SV', name: 'Seahorse Villas',    views: 4_820_000, col: '#B8860B' },
-  { id: 'CC', name: 'Casa Cielo',         views: 3_910_000, col: '#7C5CE0' },
-  { id: 'PM', name: 'Palm Meadows',       views: 3_150_000, col: '#2563EB' },
-  { id: 'TR', name: 'The Ridgeline',      views: 2_640_000, col: '#D9486C' },
-  { id: 'BH', name: 'Blue Horizon',       views: 2_180_000, col: '#0E9AA7' },
-  { id: 'WV', name: 'Willow View',        views: 1_730_000, col: '#1E9E51' },
-  { id: 'GR', name: 'Grand Retreat',      views: 1_290_000, col: '#E36414' },
-]
-const SOCIAL_FOLLOWERS = [
-  { id: 'SV', name: 'Seahorse Villas',    loc: 'Turks & Caicos', netNew: 3_240, col: '#B8860B' },
-  { id: 'CC', name: 'Casa Cielo',         loc: 'Tulum, Mexico',  netNew: 2_870, col: '#7C5CE0' },
-  { id: 'PM', name: 'Palm Meadows',       loc: 'Scottsdale, AZ', netNew: 2_310, col: '#2563EB' },
-]
-const SOCIAL_TOTAL_VIEWS = 21_500_000
-
-const REVENUE_BARS = [
-  { id: 'SV', name: 'Seahorse Villas',  rev: 48_200, roas: 6.4 },
-  { id: 'CC', name: 'Casa Cielo',       rev: 37_900, roas: 5.1 },
-  { id: 'PM', name: 'Palm Meadows',     rev: 29_500, roas: 4.8 },
-]
-const REVENUE_BAR_MAX = 48_200
-const REVENUE_OCC = [
-  { id: 'SV', name: 'Seahorse Villas',    loc: 'Turks & Caicos', o30: 94, o60: 88, o90: 82, col: '#B8860B' },
-  { id: 'CC', name: 'Casa Cielo',         loc: 'Tulum, Mexico',  o30: 91, o60: 85, o90: 79, col: '#7C5CE0' },
-  { id: 'PM', name: 'Palm Meadows',       loc: 'Scottsdale, AZ', o30: 87, o60: 81, o90: 76, col: '#2563EB' },
-]
+// Sub-leaderboards are derived from the live `clients` data inside the
+// component (see the derived consts after the data hook). Email "themes" had
+// no data source in the platform, so that sub-tab is hidden.
 const RING_COLORS   = ['#C9A227', '#7C5CE0', '#2563EB']
 const CIRCUMFERENCE = 2 * Math.PI * 36
 
@@ -339,12 +295,12 @@ function SocialLogoBadge({ platform, left, top, size, delay, duration, dx, dy, r
   )
 }
 
-function FloatingBubbleField({ triggered }: { triggered: boolean }) {
+function FloatingBubbleField({ triggered, data }: { triggered: boolean; data: { id: string; name: string; views: number; col: string }[] }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const [mouse, setMouse] = useState<{ x: number; y: number } | null>(null)
   const [hoveredId, setHoveredId] = useState<string | null>(null)
 
-  const bubbles = useMemo(() => SOCIAL_BUBBLES.map((bubble, index) => {
+  const bubbles = useMemo(() => data.slice(0, 7).map((bubble, index) => {
     const layout = [
       { left: '18%', top: '18%', lx: 18, ly: 18 },
       { left: '36%', top: '26%', lx: 36, ly: 26 },
@@ -355,7 +311,7 @@ function FloatingBubbleField({ triggered }: { triggered: boolean }) {
       { left: '60%', top: '62%', lx: 60, ly: 62 },
     ][index]
 
-    const size = Math.round(86 + (bubble.views / SOCIAL_BUBBLES[0].views) * 126)
+    const size = Math.round(86 + (bubble.views / (data[0]?.views || 1)) * 126)
 
     return {
       ...bubble,
@@ -370,7 +326,7 @@ function FloatingBubbleField({ triggered }: { triggered: boolean }) {
       dx3: `${5 + (index % 5)}px`,
       dy3: `${-4 - (index % 3)}px`,
     }
-  }), [])
+  }), [data])
 
   const logos = [
     { platform: 'instagram' as const, left: '14%', top: '52%', size: 70, delay: '-1.8s', duration: '11s', dx: '14px', dy: '-10px', rot: '2deg' },
@@ -732,7 +688,22 @@ function ThemeRow({ t, i, visible, maxOpen }: { t: { name: string; open: number;
 
 export default function LeaderboardView() {
   useAnimStyles()
-  const { clients, latestMonth, loading } = useLeaderboardData()
+  const { clients, subjectLines, latestMonth, loading } = useLeaderboardData()
+
+  // Sub-leaderboards derived from the live clients + subject lines (all DB-backed).
+  const EMAIL_OPEN = [...clients].filter(c => c.open > 0).sort((a, b) => b.open - a.open).slice(0, 3)
+  const EMAIL_CTR  = [...clients].filter(c => c.ctr > 0).sort((a, b) => b.ctr - a.ctr).slice(0, 3)
+  const SUBJECT_LINES = subjectLines
+  const SOCIAL_BUBBLES = [...clients].filter(c => c.socialViews > 0).sort((a, b) => b.socialViews - a.socialViews).slice(0, 7)
+    .map(c => ({ id: c.id, name: c.name, views: c.socialViews, col: c.col }))
+  const SOCIAL_FOLLOWERS = [...clients].filter(c => c.followers > 0).sort((a, b) => b.followers - a.followers).slice(0, 3)
+    .map(c => ({ id: c.id, name: c.name, loc: c.loc, netNew: c.followers, col: c.col }))
+  const SOCIAL_TOTAL_VIEWS = clients.reduce((s, c) => s + (c.socialViews || 0), 0)
+  const REVENUE_BARS = [...clients].sort((a, b) => b.rev - a.rev).slice(0, 3)
+  const REVENUE_BAR_MAX = Math.max(1, ...clients.map(c => c.rev))
+  const REVENUE_OCC = [...clients].filter(c => c.o90 > 0).sort((a, b) => b.o90 - a.o90).slice(0, 3)
+    .map(c => ({ id: c.id, name: c.name, loc: c.loc, o30: c.o30, o60: c.o60, o90: c.o90, col: c.col }))
+
   const [activeTab, setActiveTab] = useState<EmailTabId>('open')
   const [subVisible, setSubVisible] = useState(false)
   const [themeVisible, setThemeVisible] = useState(false)
@@ -836,8 +807,18 @@ export default function LeaderboardView() {
       </section>
 
       {loading && (
-        <div style={{ textAlign: 'center', padding: '120px 24px', color: '#A8A8AD', fontSize: 14, letterSpacing: 1, textTransform: 'uppercase' }}>
-          Loading results…
+        <div className="px-6 py-10">
+          {/* Podium + rankings skeleton so the page shows its shape while data loads */}
+          <div className="mx-auto flex max-w-2xl items-end justify-center gap-4">
+            <div className="h-28 w-24 animate-pulse rounded-[20px] bg-slate-200/70" />
+            <div className="h-40 w-28 animate-pulse rounded-[20px] bg-slate-200/70" />
+            <div className="h-24 w-24 animate-pulse rounded-[20px] bg-slate-200/70" />
+          </div>
+          <div className="mx-auto mt-8 max-w-2xl space-y-3">
+            {Array.from({ length: 7 }).map((_, i) => (
+              <div key={i} className="h-14 w-full animate-pulse rounded-[16px] bg-slate-200/70" />
+            ))}
+          </div>
         </div>
       )}
 
@@ -882,11 +863,11 @@ export default function LeaderboardView() {
         <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 28px', position: 'relative', zIndex: 1 }}>
           <div ref={emailRef} style={kicker('#34C759', emailIn)}>Email Performance</div>
           <h2 style={secTitle}>Inboxes, won.</h2>
-          <p style={secSub}>Switch between the four email leaderboards.</p>
+          <p style={secSub}>Switch between the email leaderboards.</p>
 
-          {/* tabs */}
+          {/* tabs - "Themes" omitted: no email-theme categorization in the data */}
           <div style={{ display: 'inline-flex', gap: 4, background: 'rgba(0,0,0,.06)', padding: 4, borderRadius: 14, marginBottom: 36, flexWrap: 'wrap' as const }}>
-            {(['open','ctr','sub','theme'] as EmailTabId[]).map((id) => {
+            {(['open','ctr','sub'] as EmailTabId[]).map((id) => {
               const labels: Record<EmailTabId, string> = { open: 'Open Rate', ctr: 'Click-Through', sub: 'Subject Lines', theme: 'Themes' }
               return (
                 <button key={id} onClick={() => {
@@ -963,17 +944,9 @@ export default function LeaderboardView() {
                       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' as const }}>
                         <span style={{ fontSize: 12.5, color: '#6E6E73' }}><b style={{ color: '#34C759', fontWeight: 700, fontSize: 14 }}>{s.open}%</b> open</span>
                         <span style={{ fontSize: 12.5, color: '#6E6E73' }}>{s.ctr}% CTR</span>
-                        <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: .5, textTransform: 'uppercase' as const, background: '#F5F5F7', padding: '3px 9px', borderRadius: 5, color: '#6E6E73' }}>{s.theme}</span>
                       </div>
                     </div>
                   </div>
-                ))}
-              </div>
-            )}
-            {activeTab === 'theme' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 24, maxWidth: 640 }}>
-                {EMAIL_THEMES.map((t, i) => (
-                  <ThemeRow key={i} t={t} i={i} visible={themeVisible} maxOpen={EMAIL_THEMES[0].open} />
                 ))}
               </div>
             )}
@@ -1010,7 +983,7 @@ export default function LeaderboardView() {
           </div>
         </div>
 
-        <FloatingBubbleField triggered={socialIn} />
+        <FloatingBubbleField triggered={socialIn} data={SOCIAL_BUBBLES} />
 
         {/* follower cards */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16, marginTop: 48 }}>
