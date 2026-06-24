@@ -547,7 +547,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           hasPerformanceData={hasPerformanceData}
           hasPricingData={hasPricingData}
           hasPms={hasPms}
-          hasTracking={false}
+          hasTracking={selectedClient?.slug === "flohom"}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
           userName={userName}
           canAgents={canAgents}

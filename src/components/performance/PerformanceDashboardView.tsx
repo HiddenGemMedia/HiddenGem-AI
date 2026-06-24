@@ -371,14 +371,6 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     return rowTtlFollowers(latest);
   })();
 
-  // Audience card net new uses the same window as its Started value and the platform cards,
-  // so Started + Net New = Current (netNewFollowers stays MoM for the summary and narrative)
-  const windowNetNewFollowers = isAllSelection
-    ? netNewFollowers
-    : (latest && oldest && latest.ttl_followers !== null && oldest.ttl_followers !== null
-        ? latest.ttl_followers - oldest.ttl_followers
-        : null);
-
   // Normalize lead counts when the raw monthly field appears inflated relative to pipeline totals.
   const monthlyLeadSeries = useMemo(() => {
     return metrics.map((metric, index) => {
@@ -484,7 +476,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const audienceCards = [
     {
       label: "Total Followers", value: numFmt(rowTtlFollowers(isAllSelection ? fullPeriodEnd : latest)),
-      netNew: windowNetNewFollowers !== null ? netNewLabel(windowNetNewFollowers) : "-",
+      netNew: netNewFollowers !== null ? netNewLabel(netNewFollowers) : "-",
       started: numFmt(rowTtlFollowers(isAllSelection ? fullPeriodStart : oldest)),
       growth: growthBadge(followerGrowthPct),
       badgeColor: badgeColor(followerGrowthPct, "text-[#2563eb] bg-[rgba(37,99,235,0.12)]"),
