@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 
 const Chart = dynamic(() => import("react-apexcharts"), { ssr: false });
@@ -16,23 +17,9 @@ const BG = "#eef4fd";
 
 const days = ["Jun 1","Jun 2","Jun 3","Jun 4","Jun 5","Jun 6","Jun 7","Jun 8","Jun 9","Jun 10","Jun 11","Jun 12"];
 
-const capiEvents = [
-  { emoji: "🔍", label: "Searches",   stage: "ToF", stageColor: INDIGO,  count: 2341, pct: 100 },
-  { emoji: "👁",  label: "ViewContent",stage: "MoF", stageColor: AMBER,   count: 1187, pct: 50  },
-  { emoji: "🛒",  label: "Checkouts",  stage: "MoF", stageColor: AMBER,   count: 284,  pct: 28  },
-  { emoji: "⚠️",  label: "Abandoned",  stage: "BoF", stageColor: RED,     count: 82,   pct: 35  },
-  { emoji: "✅",  label: "Purchases",  stage: "BoF", stageColor: EMERALD, count: 38,   pct: 16  },
-  { emoji: "📧",  label: "Leads",      stage: "ToF", stageColor: PURPLE,  count: 612,  pct: 48  },
-];
-
-const utmRows = [
-  { source: "meta",     medium: "paid_social", sessions: 1840, bookings: 18, revenue: 19980 },
-  { source: "google",   medium: "organic",     sessions: 920,  bookings: 9,  revenue: 9990  },
-  { source: "email",    medium: "email",       sessions: 480,  bookings: 6,  revenue: 6660  },
-  { source: "direct",   medium: "none",        sessions: 360,  bookings: 4,  revenue: 4440  },
-  { source: "linkinbio",medium: "organic",     sessions: 210,  bookings: 1,  revenue: 1110  },
-];
-
+// CAPI events + booking channels are now fetched live (see the component's
+// useEffect); their former mock arrays were removed. The arrays below remain as
+// clearly-labeled illustrative samples for panels with no data source yet.
 const journeyData = [
   { source: "Meta Ad → Email",  steps: ["Meta Ad","Email Capture","Email Flow","Landing Page"], days: 22, bookings: 14, color: INDIGO  },
   { source: "Meta Ad → Direct", steps: ["Meta Ad","Landing Page","Checkout"],                   days: 8,  bookings: 10, color: PURPLE  },
@@ -105,13 +92,36 @@ function ChartCard({ title, sub, headerRight, children }: { title: string; sub?:
   );
 }
 
-export default function TrackingDashboardView() {
+type TrackingData = {
+  ads: { month: string | null; revenue: number; spend: number; roas: number; bookings: number; costPerBookingPct: number };
+  capi: { totals: { sent: number; skipped_stale: number; skipped_no_signal: number }; total: number; daily: { date: string; count: number }[] };
+  channels: { channel: string; bookings: number; revenue: number }[];
+};
+
+const fmt$ = (n: number) => "$" + Math.round(n).toLocaleString();
+
+export default function TrackingDashboardView({ clientId }: { clientId?: string }) {
+  // LIVE data (ads_roi + pms_bookings.capi_status + pms_bookings.platform).
+  // The other panels below are clearly-labeled illustrative samples - their
+  // data pipelines do not exist yet (see DYNAMIC_DATA_GAPS.md).
+  const [data, setData] = useState<TrackingData | null>(null);
+  useEffect(() => {
+    if (!clientId) return;
+    const ac = new AbortController();
+    fetch(`/api/v1/clients/${clientId}/tracking`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
+      .then(r => r.json()).then(d => { if (!ac.signal.aborted) setData(d); }).catch(() => {});
+    return () => ac.abort();
+  }, [clientId]);
+  const ads = data?.ads;
+  const capi = data?.capi;
+  const channels = data?.channels ?? [];
+
   const capiOptions: ApexCharts.ApexOptions = {
     chart: { type: "line", toolbar: { show: false }, sparkline: { enabled: false } },
     stroke: { curve: "smooth", width: 2 },
     fill: { type: "gradient", gradient: { shadeIntensity: 1, opacityFrom: 0.15, opacityTo: 0.01 } },
-    colors: [INDIGO, AMBER, EMERALD],
-    xaxis: { categories: days, labels: { style: { fontFamily: "inherit", fontSize: "10px", colors: MUTED } }, axisBorder: { show: false }, axisTicks: { show: false } },
+    colors: [EMERALD],
+    xaxis: { categories: (capi?.daily ?? []).map(d => d.date.slice(5)), labels: { style: { fontFamily: "inherit", fontSize: "10px", colors: MUTED } }, axisBorder: { show: false }, axisTicks: { show: false } },
     yaxis: { labels: { style: { fontFamily: "inherit", fontSize: "10px", colors: MUTED } } },
     grid: { borderColor: "#F0EEE8", strokeDashArray: 3 },
     legend: { show: false },
@@ -119,16 +129,16 @@ export default function TrackingDashboardView() {
     markers: { size: 3 },
   };
 
+  // Real series: server-side Purchase events sent per day (the only CAPI event
+  // this platform generates). Empty until purchases fall in the 7-day window.
   const capiSeries = [
-    { name: "Searches",  data: [180,210,195,230,205,248,212,264,240,278,255,290] },
-    { name: "Checkouts", data: [18,22,20,26,21,28,24,30,27,32,29,34] },
-    { name: "Purchases", data: [2,3,3,4,3,4,3,4,4,5,4,5] },
+    { name: "Purchase events sent", data: (capi?.daily ?? []).map(d => d.count) },
   ];
 
   const utmDonutOptions: ApexCharts.ApexOptions = {
     chart: { type: "donut" },
-    colors: [INDIGO, EMERALD, AMBER, PURPLE, RED],
-    labels: utmRows.map(r => r.source),
+    colors: [INDIGO, EMERALD, AMBER, PURPLE, RED, "#0E9AA7", "#94a3b8"],
+    labels: channels.map(c => c.channel),
     legend: { position: "right", fontSize: "11px", fontFamily: "inherit", fontWeight: 600, labels: { colors: MUTED } },
     plotOptions: { pie: { donut: { size: "68%" } } },
     stroke: { width: 0 },
@@ -171,19 +181,25 @@ export default function TrackingDashboardView() {
     <div style={{ background: BG, minHeight: "100%", WebkitFontSmoothing: "antialiased" }}>
       <div style={{ maxWidth: 1280, margin: "0 auto", padding: "32px 32px 80px" }}>
 
-        {/* ROAS Banner */}
+        {/* Live vs. sample disclaimer */}
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 10, background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 12, padding: "12px 16px", marginBottom: 16, fontSize: 12.5, color: "#9a3412", lineHeight: 1.5 }}>
+          <span style={{ fontSize: 14 }}>⚠️</span>
+          <span><b>Live data:</b> the ROAS summary, CAPI Events, and Channel panels read from the database (ads_roi + booking data) and refresh on each sync. <b>All other panels are illustrative samples</b> — their sources (web UTM/sessions, journey, abandonment, promo codes, surveys, branded search, budget) aren&apos;t captured yet (see DYNAMIC_DATA_GAPS.md).</span>
+        </div>
+
+        {/* ROAS Banner — live: ads_roi (latest month) */}
         <div style={{ background: "linear-gradient(135deg, #0A0A0A 0%, #1a1a2e 100%)", borderRadius: 20, padding: "28px 32px", display: "flex", alignItems: "center", gap: 40, marginBottom: 4 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.4)", marginBottom: 6 }}>Overall ROAS</div>
-            <div style={{ fontSize: 48, fontWeight: 600, color: "#fff", letterSpacing: "-0.04em", lineHeight: 1 }}>7.4×</div>
-            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", marginTop: 6 }}>Target <span style={{ color: EMERALD, fontWeight: 700 }}>5–10×</span> · On track</div>
+            <div style={{ fontSize: 48, fontWeight: 600, color: "#fff", letterSpacing: "-0.04em", lineHeight: 1 }}>{ads && ads.roas > 0 ? `${ads.roas}×` : "—"}</div>
+            <div style={{ fontSize: 12, color: "rgba(255,255,255,0.4)", marginTop: 6 }}>Target <span style={{ color: EMERALD, fontWeight: 700 }}>5–10×</span></div>
           </div>
           <div style={{ width: 1, height: 60, background: "rgba(255,255,255,0.1)" }} />
           {[
-            { val: "$42,180", label: "Total Revenue" },
-            { val: "$5,700",  label: "Ad Spend" },
-            { val: "13.5%",   label: "Cost / Booking" },
-            { val: "38",      label: "Bookings" },
+            { val: ads ? fmt$(ads.revenue) : "—", label: "Total Revenue" },
+            { val: ads ? fmt$(ads.spend) : "—",  label: "Ad Spend" },
+            { val: ads && ads.costPerBookingPct > 0 ? `${ads.costPerBookingPct}%` : "—",   label: "Cost / Booking" },
+            { val: ads ? String(ads.bookings) : "—",      label: "Bookings" },
           ].map((s, i) => (
             <div key={i} style={{ textAlign: "center" }}>
               <div style={{ fontSize: 24, fontWeight: 600, color: "#fff" }}>{s.val}</div>
@@ -224,7 +240,7 @@ export default function TrackingDashboardView() {
         {/* CAPI Events */}
         <SectionLabel>CAPI Events</SectionLabel>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
-          <ChartCard title="Conversion API Events" sub="Searches → Checkouts → Purchases">
+          <ChartCard title="Conversion API Events" sub="Server-side Purchase events sent to Meta">
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
@@ -234,28 +250,37 @@ export default function TrackingDashboardView() {
                 </tr>
               </thead>
               <tbody>
-                {capiEvents.map(e => (
-                  <tr key={e.label}>
-                    <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 13, verticalAlign: "middle" }}>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8, background: `${e.stageColor}18`, color: e.stageColor }}>{e.emoji} {e.label}</span>
-                    </td>
-                    <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 11, fontWeight: 700, color: e.stageColor, verticalAlign: "middle" }}>{e.stage}</td>
-                    <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12, fontWeight: 500, verticalAlign: "middle" }}>{e.count.toLocaleString()}</td>
-                    <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, verticalAlign: "middle" }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                        <div style={{ flex: 1, height: 6, background: BORDER, borderRadius: 3, overflow: "hidden", maxWidth: 120 }}>
-                          <div style={{ height: "100%", width: `${e.pct}%`, background: e.stageColor, borderRadius: 3 }} />
+                {(() => {
+                  const t = capi?.totals ?? { sent: 0, skipped_stale: 0, skipped_no_signal: 0 };
+                  const total = Math.max(1, capi?.total ?? 0);
+                  const rows = [
+                    { label: "Purchase · sent",       emoji: "✅", stage: "Sent",    color: EMERALD, count: t.sent },
+                    { label: "Skipped · stale (>7d)", emoji: "⏳", stage: "Skipped", color: AMBER,   count: t.skipped_stale },
+                    { label: "Skipped · no signal",   emoji: "🚫", stage: "Skipped", color: MUTED,   count: t.skipped_no_signal },
+                  ];
+                  return rows.map(e => (
+                    <tr key={e.label}>
+                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 13, verticalAlign: "middle" }}>
+                        <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 11, fontWeight: 700, padding: "4px 10px", borderRadius: 8, background: `${e.color}18`, color: e.color }}>{e.emoji} {e.label}</span>
+                      </td>
+                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 11, fontWeight: 700, color: e.color, verticalAlign: "middle" }}>{e.stage}</td>
+                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12, fontWeight: 500, verticalAlign: "middle" }}>{e.count.toLocaleString()}</td>
+                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, verticalAlign: "middle" }}>
+                        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                          <div style={{ flex: 1, height: 6, background: BORDER, borderRadius: 3, overflow: "hidden", maxWidth: 120 }}>
+                            <div style={{ height: "100%", width: `${Math.round((e.count / total) * 100)}%`, background: e.color, borderRadius: 3 }} />
+                          </div>
                         </div>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                      </td>
+                    </tr>
+                  ));
+                })()}
               </tbody>
             </table>
           </ChartCard>
-          <ChartCard title="CAPI Event Trend" sub="Last 12 days" headerRight={
+          <ChartCard title="CAPI Event Trend" sub="Purchase events sent per day (last 90d)" headerRight={
             <div style={{ display: "flex", gap: 12 }}>
-              {[["Searches",INDIGO],["Checkouts",AMBER],["Purchases",EMERALD]].map(([l,c]) => (
+              {[["Purchase events sent",EMERALD]].map(([l,c]) => (
                 <div key={l} style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 10, fontWeight: 600, color: MUTED }}>
                   <div style={{ width: 8, height: 8, borderRadius: "50%", background: c }} />{l}
                 </div>
@@ -266,37 +291,37 @@ export default function TrackingDashboardView() {
           </ChartCard>
         </div>
 
-        {/* UTM Tracking */}
-        <SectionLabel>UTM Tracking</SectionLabel>
+        {/* Booking Channels — live: pms_bookings.platform (last 90 days) */}
+        <SectionLabel>Booking Channels</SectionLabel>
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
           <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 20, overflow: "hidden" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
                 <tr>
-                  {["UTM Source","Medium","Sessions","Bookings","Revenue","Conv %"].map(h => (
+                  {["Channel","Bookings","Revenue","% of Rev"].map(h => (
                     <th key={h} style={{ textAlign: "left", fontSize: 10, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: MUTED, padding: "10px 16px", borderBottom: `1px solid ${BORDER}`, background: BG }}>{h}</th>
                   ))}
                 </tr>
               </thead>
               <tbody>
-                {utmRows.map(r => {
-                  const conv = ((r.bookings / r.sessions) * 100).toFixed(1);
-                  return (
-                    <tr key={r.source}>
-                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 13, fontWeight: 700 }}>{r.source}</td>
-                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}` }}><span style={{ fontSize: 10, background: BG, padding: "3px 8px", borderRadius: 6, fontWeight: 600, color: MUTED }}>{r.medium}</span></td>
-                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12 }}>{r.sessions.toLocaleString()}</td>
-                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12 }}>{r.bookings}</td>
-                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12, color: EMERALD }}>${r.revenue.toLocaleString()}</td>
-                      <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}` }}><Delta up={parseFloat(conv) > 1.5}>{conv}%</Delta></td>
-                    </tr>
-                  );
-                })}
+                {channels.length === 0
+                  ? <tr><td colSpan={4} style={{ padding: "16px", fontSize: 12, color: MUTED }}>No booking data in the last 90 days.</td></tr>
+                  : (() => {
+                      const totalRev = Math.max(1, channels.reduce((s, c) => s + c.revenue, 0));
+                      return channels.map(r => (
+                        <tr key={r.channel}>
+                          <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 13, fontWeight: 700 }}>{r.channel}</td>
+                          <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12 }}>{r.bookings}</td>
+                          <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12, color: EMERALD }}>{fmt$(r.revenue)}</td>
+                          <td style={{ padding: "13px 16px", borderBottom: `1px solid ${BORDER}`, fontSize: 12 }}>{Math.round((r.revenue / totalRev) * 100)}%</td>
+                        </tr>
+                      ));
+                    })()}
               </tbody>
             </table>
           </div>
-          <ChartCard title="Revenue by UTM Source" sub="Attributed bookings this period">
-            <Chart type="donut" series={utmRows.map(r => r.revenue)} options={utmDonutOptions} height={220} />
+          <ChartCard title="Revenue by Channel" sub="Booked stays, last 90 days">
+            <Chart type="donut" series={channels.map(c => c.revenue)} options={utmDonutOptions} height={220} />
           </ChartCard>
         </div>
 

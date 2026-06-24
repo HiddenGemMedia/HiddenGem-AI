@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { classifyEmailTheme, aggregateThemes } from "@/lib/email/themes";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -50,7 +51,7 @@ export async function GET(req: NextRequest) {
     db.from("ads_roi")
       .select("tenant_id, month, campaign_type, spend, ad_revenue, fb_ads_revenue, ig_bio_leads, followers_leads, website_visits, fb_bookings, email_bookings"),
     db.from("email_campaigns")
-      .select("tenant_id, open_rate, ctr"),
+      .select("tenant_id, subject_line, open_rate, ctr"),
     db.from("performance_metrics")
       .select("tenant_id, metric_date, metric_value")
       .eq("metric_type", "occupancy_rate").eq("source", "pms_derived")
@@ -112,12 +113,21 @@ export async function GET(req: NextRequest) {
     socialByTenant.set(p.tenant_id, { followers: Number(p.ttl_followers ?? 0), views: Number(p.total_views ?? 0) });
   }
 
-  // Top email subject lines by open rate (real campaigns, fetched above)
+  // Top email subject lines by open rate (real campaigns, fetched above).
+  // Each line is tagged with a heuristic theme (see src/lib/email/themes.ts).
   const subjectLines = (subjRows ?? []).map((s) => ({
     t: s.subject_line as string,
     open: Number(s.open_rate ?? 0),
     ctr: Number(s.ctr ?? 0),
+    theme: classifyEmailTheme(s.subject_line),
   }));
+
+  // Email themes: classify every campaign's subject line and aggregate the REAL
+  // open/CTR per theme. Derived from the live email_campaigns rows fetched
+  // above, so it refreshes on each email sync.
+  const themes = aggregateThemes(
+    (emailRows ?? []) as Array<{ subject_line: string | null; open_rate: number | null; ctr: number | null }>,
+  );
 
   // Find the most recent month that has data
   const months = [...new Set((roiRows ?? []).map((r) => r.month as string))].sort().reverse();
@@ -144,7 +154,7 @@ export async function GET(req: NextRequest) {
   const tenantsWithData = (tenants ?? []).filter((t) => byTenant.has(t.id));
 
   if (tenantsWithData.length === 0) {
-    return NextResponse.json({ clients: [], latestMonth, source: "ads_roi" });
+    return NextResponse.json({ clients: [], subjectLines, themes, latestMonth, source: "ads_roi" });
   }
 
   // Compute maxes for normalisation
@@ -186,5 +196,5 @@ export async function GET(req: NextRequest) {
     })
     .sort((a, b) => b.score - a.score);
 
-  return NextResponse.json({ clients, subjectLines, latestMonth, source: "ads_roi" });
+  return NextResponse.json({ clients, subjectLines, themes, latestMonth, source: "ads_roi" });
 }

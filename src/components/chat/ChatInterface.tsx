@@ -626,7 +626,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           ) : activeView === "pms" ? (
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
           ) : activeView === "tracking" && selectedClient?.slug === "flohom" ? (
-            <TrackingDashboardView />
+            <TrackingDashboardView clientId={selectedClient?.id} />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (

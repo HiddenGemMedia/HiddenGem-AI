@@ -14,12 +14,14 @@ interface LBClient {
   o30: number; o60: number; o90: number
   col: string; score: number
 }
-interface SubjectLine { t: string; open: number; ctr: number }
+interface SubjectLine { t: string; open: number; ctr: number; theme: string }
+interface ThemeStat { name: string; open: number; ctr: number; sends: number }
 
 /* ── data hook ───────────────────────────────────────────────────────────── */
 function useLeaderboardData() {
   const [clients, setClients] = useState<LBClient[]>([])
   const [subjectLines, setSubjectLines] = useState<SubjectLine[]>([])
+  const [themes, setThemes] = useState<ThemeStat[]>([])
   const [latestMonth, setLatestMonth] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -29,13 +31,14 @@ function useLeaderboardData() {
       .then(d => {
         setClients(d.clients ?? [])
         setSubjectLines(d.subjectLines ?? [])
+        setThemes(d.themes ?? [])
         setLatestMonth(d.latestMonth ?? null)
       })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
 
-  return { clients, subjectLines, latestMonth, loading }
+  return { clients, subjectLines, themes, latestMonth, loading }
 }
 
 /* Callback-ref based scroll trigger — works even when element is conditionally rendered.
@@ -688,12 +691,13 @@ function ThemeRow({ t, i, visible, maxOpen }: { t: { name: string; open: number;
 
 export default function LeaderboardView() {
   useAnimStyles()
-  const { clients, subjectLines, latestMonth, loading } = useLeaderboardData()
+  const { clients, subjectLines, themes, latestMonth, loading } = useLeaderboardData()
 
   // Sub-leaderboards derived from the live clients + subject lines (all DB-backed).
   const EMAIL_OPEN = [...clients].filter(c => c.open > 0).sort((a, b) => b.open - a.open).slice(0, 3)
   const EMAIL_CTR  = [...clients].filter(c => c.ctr > 0).sort((a, b) => b.ctr - a.ctr).slice(0, 3)
   const SUBJECT_LINES = subjectLines
+  const EMAIL_THEMES = themes // real per-theme open/CTR/sends (classified from live subject lines)
   const SOCIAL_BUBBLES = [...clients].filter(c => c.socialViews > 0).sort((a, b) => b.socialViews - a.socialViews).slice(0, 7)
     .map(c => ({ id: c.id, name: c.name, views: c.socialViews, col: c.col }))
   const SOCIAL_FOLLOWERS = [...clients].filter(c => c.followers > 0).sort((a, b) => b.followers - a.followers).slice(0, 3)
@@ -865,9 +869,9 @@ export default function LeaderboardView() {
           <h2 style={secTitle}>Inboxes, won.</h2>
           <p style={secSub}>Switch between the email leaderboards.</p>
 
-          {/* tabs - "Themes" omitted: no email-theme categorization in the data */}
+          {/* tabs - "Themes" = subject lines classified by keyword theme (see src/lib/email/themes.ts); open/CTR are real */}
           <div style={{ display: 'inline-flex', gap: 4, background: 'rgba(0,0,0,.06)', padding: 4, borderRadius: 14, marginBottom: 36, flexWrap: 'wrap' as const }}>
-            {(['open','ctr','sub'] as EmailTabId[]).map((id) => {
+            {(['open','ctr','sub','theme'] as EmailTabId[]).map((id) => {
               const labels: Record<EmailTabId, string> = { open: 'Open Rate', ctr: 'Click-Through', sub: 'Subject Lines', theme: 'Themes' }
               return (
                 <button key={id} onClick={() => {
@@ -944,10 +948,20 @@ export default function LeaderboardView() {
                       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' as const }}>
                         <span style={{ fontSize: 12.5, color: '#6E6E73' }}><b style={{ color: '#34C759', fontWeight: 700, fontSize: 14 }}>{s.open}%</b> open</span>
                         <span style={{ fontSize: 12.5, color: '#6E6E73' }}>{s.ctr}% CTR</span>
+                        {s.theme && <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: .5, textTransform: 'uppercase' as const, background: '#F5F5F7', padding: '3px 9px', borderRadius: 5, color: '#6E6E73' }}>{s.theme}</span>}
                       </div>
                     </div>
                   </div>
                 ))}
+              </div>
+            )}
+            {activeTab === 'theme' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680 }}>
+                {EMAIL_THEMES.length === 0
+                  ? <div style={{ fontSize: 13, color: '#6E6E73' }}>No themed campaigns yet.</div>
+                  : EMAIL_THEMES.map((t, i) => (
+                      <ThemeRow key={t.name} t={t} i={i} visible={themeVisible} maxOpen={EMAIL_THEMES[0]?.open ?? 1} />
+                    ))}
               </div>
             )}
           </div>
