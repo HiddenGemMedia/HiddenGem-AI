@@ -1150,7 +1150,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   <table className="min-w-full border-collapse">
                     <thead>
                       <tr className="border-b-2 border-[#dbe6f3] bg-[rgba(239,246,255,0.55)]">
-                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Visits", "New Leads", "Followers", "IG Bio Leads", "Bookings Email", "Bookings FB", "Cost/Booking"].map((heading) => (
+                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Visits", "New Leads", "Followers", "IG Bio Leads", "Bookings Email", "Bookings FB", "Cost/Booking"].map((heading) => (
                           <th key={heading} className="whitespace-nowrap px-5 py-4 text-left text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
                             {heading}
                           </th>
@@ -1176,7 +1176,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{$n(bucket.revenue)}</td>
                               <td className="px-5 py-4 text-[13px] font-semibold text-slate-700">{roas(bucket.roas)}</td>
                               <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.impressions)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.reach)}</td>
                               <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.clicks)}</td>
                               <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.conversions)}</td>
                               <td className="px-5 py-4 text-[13px] text-slate-700">{bucket.cpm > 0 ? $n(bucket.cpm) : dash}</td>
@@ -1602,7 +1601,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           { label: "CTR",          value: avgCtr > 0 ? avgCtr.toFixed(2) + "%" : "-",       color: "#f59e0b" },
                           { label: "Link Clicks",  value: n(totalClicks),                                    color: "#10b981" },
                           { label: "Impressions",  value: totalImpressions >= 1000 ? (totalImpressions / 1000).toFixed(1) + "K" : n(totalImpressions), color: "#0ea5e9" },
-                          { label: "Reach",        value: totalReach >= 1000 ? (totalReach / 1000).toFixed(1) + "K" : n(totalReach), color: "#f43f5e" },
                         ].map(({ label, value, color }) => (
                           <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-4 py-4">
                             <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
@@ -1616,7 +1614,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
                         {/* Left: Volume - Impressions, Reach, Link Clicks */}
                         <div>
-                          <div className="mb-2 text-[12px] font-semibold text-slate-500">Impressions · Reach · Link Clicks</div>
+                          <div className="mb-2 text-[12px] font-semibold text-slate-500">Impressions · Link Clicks</div>
                           <Chart
                             type="bar"
                             height={240}
@@ -1624,7 +1622,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                             options={{
                               ...chartBase,
                               chart: { ...chartBase.chart, type: "bar", stacked: false },
-                              colors: ["#0ea5e9", "#f43f5e", "#10b981"],
+                              colors: ["#0ea5e9", "#10b981"],
                               plotOptions: { bar: { columnWidth: "55%", borderRadius: 5, borderRadiusApplication: "end" } },
                               xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
                               yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v >= 1000 ? Math.round(v / 1000) + "K" : String(Math.round(v)) } },
@@ -1633,7 +1631,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                             }}
                             series={[
                               { name: "Impressions", data: viewMonths.map((b) => b.impressions) },
-                              { name: "Reach",       data: viewMonths.map((b) => b.reach) },
                               { name: "Link Clicks", data: viewMonths.map((b) => b.clicks) },
                             ]}
                           />
