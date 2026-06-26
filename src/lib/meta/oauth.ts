@@ -57,10 +57,21 @@ export async function getLongLivedToken(shortToken: string): Promise<{
 export async function getAdAccounts(
   accessToken: string
 ): Promise<Array<{ id: string; name: string; account_id: string }>> {
-  const res = await fetch(
-    `${GRAPH_URL}/me/adaccounts?fields=id,name,account_id&access_token=${accessToken}`
-  );
-  if (!res.ok) throw new Error(`Failed to fetch ad accounts: ${res.status}`);
-  const data = await res.json();
-  return data.data ?? [];
+  // Meta's /me/adaccounts pages at 25 by default. Without a high limit AND
+  // following paging.next, agencies with >25 ad accounts had clients silently
+  // dropped from the picker (e.g. an account at position 50 of 57 never showed).
+  const out: Array<{ id: string; name: string; account_id: string }> = [];
+  let url: string | null =
+    `${GRAPH_URL}/me/adaccounts?fields=id,name,account_id&limit=200&access_token=${accessToken}`;
+  let guard = 0;
+  while (url && guard < 50) {
+    const res: Response = await fetch(url);
+    if (!res.ok) throw new Error(`Failed to fetch ad accounts: ${res.status}`);
+    const data: { data?: Array<{ id: string; name: string; account_id: string }>; paging?: { next?: string } } = await res.json();
+    out.push(...(data.data ?? []));
+    url = data.paging?.next ?? null; // already carries the cursor + token
+    guard++;
+  }
+  // Sort alphabetically so a 50+ account picker is actually navigable.
+  return out.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 }
