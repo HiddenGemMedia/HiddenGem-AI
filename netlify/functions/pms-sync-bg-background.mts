@@ -48,6 +48,9 @@ export default async function handler(req: Request) {
       // ── Properties ────────────────────────────────────────────────
       const properties = await adapter.fetchProperties();
       if (properties.length > 0) {
+        // One timestamp for the whole run so the prune below can tell
+        // "touched this run" from "no longer in the account".
+        const propSyncedAt = new Date().toISOString();
         const propRows = properties.map((p) => ({
           tenant_id: tenantId,
           connection_id: conn.id,
@@ -61,12 +64,34 @@ export default async function handler(req: Request) {
           currency: p.currency,
           is_active: p.isActive ?? true,
           raw_data: p.rawData as unknown as import("../../src/types/database").Json,
-          synced_at: new Date().toISOString(),
+          synced_at: propSyncedAt,
         }));
         for (let i = 0; i < propRows.length; i += 100) {
           await db
             .from("pms_properties")
             .upsert(propRows.slice(i, i + 100), { onConflict: "connection_id,external_id" });
+        }
+
+        // Prune properties that vanished from the account (e.g. credentials
+        // repointed at a different PMS account). Every CURRENT listing was just
+        // stamped with propSyncedAt; any property on this connection with an
+        // older synced_at is gone from the account, so remove it + its bookings
+        // so stale data can't stack up. Guarded by the non-empty fetch above, so
+        // a failed/empty sync never prunes live data.
+        const { data: stale } = await db
+          .from("pms_properties")
+          .select("id")
+          .eq("connection_id", conn.id)
+          .lt("synced_at", propSyncedAt);
+        const staleIds = (stale ?? []).map((p: { id: string }) => p.id);
+        if (staleIds.length > 0) {
+          for (let i = 0; i < staleIds.length; i += 100) {
+            await db.from("pms_bookings").delete().in("property_id", staleIds.slice(i, i + 100));
+          }
+          for (let i = 0; i < staleIds.length; i += 100) {
+            await db.from("pms_properties").delete().in("id", staleIds.slice(i, i + 100));
+          }
+          console.warn(`[pms-sync-bg] connection ${conn.id}: pruned ${staleIds.length} stale properties no longer in the account (and their bookings)`);
         }
       }
 
