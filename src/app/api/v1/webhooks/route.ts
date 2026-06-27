@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { encryptToken } from "@/lib/crypto/credentials";
 import { nanoid } from "nanoid";
 import type { WebhookEventType } from "@/lib/webhooks/events";
 
@@ -75,7 +76,7 @@ export async function POST(req: NextRequest) {
       tenant_id: auth.tenantId,
       name: body.name ?? null,
       url: body.url,
-      secret,
+      secret: await encryptToken(secret), // stored encrypted; plaintext returned once below
       events: body.events,
       is_active: true,
     })

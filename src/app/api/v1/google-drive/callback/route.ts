@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { exchangeCode } from "@/lib/google-drive/oauth";
 import { getServiceClient } from "@/lib/supabase/service";
+import { encryptToken } from "@/lib/crypto/credentials";
 
 export async function GET(req: NextRequest) {
   const code = req.nextUrl.searchParams.get("code");
@@ -26,8 +27,8 @@ export async function GET(req: NextRequest) {
     .upsert(
       {
         tenant_id: tenantId,
-        access_token: tokens.access_token,
-        refresh_token: tokens.refresh_token ?? "",
+        access_token: await encryptToken(tokens.access_token),
+        refresh_token: await encryptToken(tokens.refresh_token ?? ""),
         token_expires_at: tokens.expiry_date
           ? new Date(tokens.expiry_date).toISOString()
           : null,

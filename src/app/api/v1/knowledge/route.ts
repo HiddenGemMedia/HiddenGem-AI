@@ -4,6 +4,7 @@ import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 import { extractDriveFileId, getFileMetadata } from "@/lib/google-drive/client";
 import { syncDocument } from "@/lib/google-drive/sync";
+import { decryptToken } from "@/lib/crypto/credentials";
 
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey(req);
@@ -55,9 +56,11 @@ export async function POST(req: NextRequest) {
   }
 
   const c = conn as { access_token: string; refresh_token: string };
+  const driveAccess = await decryptToken(c.access_token);
+  const driveRefresh = await decryptToken(c.refresh_token);
 
   // Get file metadata
-  const meta = await getFileMetadata(c.access_token, c.refresh_token, fileId).catch(() => null);
+  const meta = await getFileMetadata(driveAccess, driveRefresh, fileId).catch(() => null);
   if (!meta) return error("BAD_REQUEST", "Could not access Google Drive file. Ensure the file is shared.");
 
   // Upsert the document record

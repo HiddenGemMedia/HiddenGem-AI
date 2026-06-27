@@ -10,9 +10,11 @@ async function getKey(): Promise<CryptoKey | null> {
   const hex = process.env.PMS_ENCRYPTION_KEY;
   if (!hex || hex.length !== 64) {
     if (process.env.NODE_ENV === "production") {
-      console.error("[SECURITY] PMS_ENCRYPTION_KEY is not set - credentials are stored unencrypted. Generate a 64-char hex key and add it to your environment variables immediately.");
+      // Fail CLOSED in production: never silently store or serve secrets in
+      // plaintext. A missing/invalid key now hard-errors instead of degrading.
+      throw new Error("[SECURITY] PMS_ENCRYPTION_KEY is missing or not 64 hex chars in production - refusing to read or write credentials.");
     }
-    return null;
+    return null; // dev convenience: plaintext allowed locally without a key
   }
   const bytes = new Uint8Array(32);
   for (let i = 0; i < 32; i++) bytes[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);

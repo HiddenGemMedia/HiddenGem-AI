@@ -11,6 +11,8 @@
 // functions (pms-sync-bg) whose esbuild step only resolves relative paths.
 import { createHash } from "crypto";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
+// Relative import only - this module is bundled into Netlify functions.
+import { encryptToken, decryptToken } from "../crypto/credentials";
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 let _db: SupabaseClient<any, any, any> | null = null;
@@ -45,7 +47,7 @@ export async function getCachedToken(cacheKey: string): Promise<CachedToken | nu
     if (!data) return null;
     const expiresAt = new Date(data.expires_at).getTime();
     if (isNaN(expiresAt) || expiresAt < Date.now() + 60_000) return null;
-    return { accessToken: data.access_token, hostIdx: data.host_idx ?? 0, expiresAt };
+    return { accessToken: await decryptToken(data.access_token), hostIdx: data.host_idx ?? 0, expiresAt };
   } catch {
     return null;
   }
@@ -63,7 +65,7 @@ export async function setCachedToken(
       {
         cache_key: cacheKey,
         provider,
-        access_token: accessToken,
+        access_token: await encryptToken(accessToken),
         host_idx: hostIdx,
         expires_at: new Date(expiresAtMs).toISOString(),
         updated_at: new Date().toISOString(),

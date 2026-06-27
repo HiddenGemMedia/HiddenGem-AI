@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { decryptToken } from "@/lib/crypto/credentials";
 import type { WebhookEventType, WebhookPayload } from "./events";
 
 const RETRY_DELAYS_MS = [60_000, 300_000, 1_800_000, 7_200_000, 28_800_000, 86_400_000];
@@ -62,7 +63,8 @@ export async function deliverWebhook(deliveryId: string): Promise<void> {
 
   const payloadStr = JSON.stringify(delivery.payload);
   const timestamp = Math.floor(Date.now() / 1000).toString();
-  const signature = `sha256=${await hmacSha256(endpoint.secret, `${timestamp}.${payloadStr}`)}`;
+  const secret = await decryptToken(endpoint.secret); // decrypt at-rest secret to HMAC-sign
+  const signature = `sha256=${await hmacSha256(secret, `${timestamp}.${payloadStr}`)}`;
 
   let responseStatus = 0;
   let responseBody = "";

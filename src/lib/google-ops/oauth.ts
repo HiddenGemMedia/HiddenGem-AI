@@ -1,5 +1,6 @@
 import { google } from "googleapis";
 import { getOpsDb } from "@/lib/supabase/ops-service";
+import { encryptToken, decryptToken } from "@/lib/crypto/credentials";
 
 // Data scopes only - deliberately NO openid/email. The ops connection is a
 // permission grant for Calendar/Gmail/Drive/Chat, not a sign-in: Jarvis gets
@@ -68,17 +69,17 @@ export async function saveOpsTokens(
     .from("ops_google_tokens").select("id, refresh_token").eq("user_email", email).maybeSingle();
   if (existing) {
     await db.from("ops_google_tokens").update({
-      access_token: tokens.access_token!,
+      access_token: await encryptToken(tokens.access_token!),
       // Google only returns refresh_token on first consent - keep the old one otherwise
-      ...(tokens.refresh_token ? { refresh_token: tokens.refresh_token } : {}),
+      ...(tokens.refresh_token ? { refresh_token: await encryptToken(tokens.refresh_token) } : {}),
       token_expiry: expiry,
       scopes,
     }).eq("id", existing.id);
   } else {
     await db.from("ops_google_tokens").insert({
       user_email: email,
-      access_token: tokens.access_token!,
-      refresh_token: tokens.refresh_token!,
+      access_token: await encryptToken(tokens.access_token!),
+      refresh_token: await encryptToken(tokens.refresh_token!),
       token_expiry: expiry,
       scopes,
     });
@@ -118,14 +119,14 @@ export async function getValidOpsToken(userEmail?: string | null): Promise<strin
 
   const expiresAt = new Date(data.token_expiry).getTime();
   const bufferMs = 5 * 60 * 1000;
-  if (Date.now() < expiresAt - bufferMs) return data.access_token;
+  if (Date.now() < expiresAt - bufferMs) return await decryptToken(data.access_token);
 
   // Refresh
   const oauth2 = createOAuthClient();
-  oauth2.setCredentials({ refresh_token: data.refresh_token });
+  oauth2.setCredentials({ refresh_token: await decryptToken(data.refresh_token) });
   const { credentials } = await oauth2.refreshAccessToken();
   await db.from("ops_google_tokens").update({
-    access_token: credentials.access_token!,
+    access_token: await encryptToken(credentials.access_token!),
     token_expiry: new Date(credentials.expiry_date ?? Date.now() + 3600 * 1000).toISOString(),
   }).eq("id", data.id);
   return credentials.access_token!;
