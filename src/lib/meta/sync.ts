@@ -11,10 +11,13 @@ async function graphGet<T>(
   accessToken: string
 ): Promise<T> {
   const url = new URL(`${GRAPH_URL}${path}`);
-  url.searchParams.set("access_token", accessToken);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
-  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(20000) }).catch((e) => {
+  // Token goes in the Authorization header, never the URL (keeps it out of logs).
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(20000),
+  }).catch((e) => {
     throw new Error(`Meta API request failed ${path}: ${e instanceof Error ? e.message : "timeout"}`);
   });
   if (!res.ok) {

@@ -10,9 +10,12 @@ function isDashboard(req: NextRequest) {
 
 async function graphGet(path: string, token: string, params: Record<string, string> = {}) {
   const url = new URL(`${GRAPH}${path}`);
-  url.searchParams.set("access_token", token);
   Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-  const res = await fetch(url.toString(), { signal: AbortSignal.timeout(10000) });
+  // Token in the Authorization header, never the URL (keeps it out of logs).
+  const res = await fetch(url.toString(), {
+    headers: { Authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(10000),
+  });
   const text = await res.text();
   if (!res.ok) throw new Error(`Meta API ${res.status}: ${text.slice(0, 200)}`);
   return JSON.parse(text);
