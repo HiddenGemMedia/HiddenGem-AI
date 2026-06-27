@@ -1,15 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
-
-function isAdmin(req: NextRequest) {
-  const secret = process.env.ADMIN_SECRET;
-  return secret && req.headers.get("X-Admin-Secret") === secret;
-}
+import { isAdminPlus } from "@/lib/roles";
 
 // GET /api/v1/admin/debug-booking?tenant_id=XXX
 // Returns raw_data keys and revenue fields from a sample booking
 export async function GET(req: NextRequest) {
-  if (!isAdmin(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const tenantId = req.nextUrl.searchParams.get("tenant_id");
   if (!tenantId) return NextResponse.json({ error: "tenant_id required" }, { status: 400 });
 
