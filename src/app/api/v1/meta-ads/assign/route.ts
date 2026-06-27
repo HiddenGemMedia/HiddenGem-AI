@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { isAdminPlus } from "@/lib/roles";
 
 export async function GET(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
@@ -35,6 +36,10 @@ export async function POST(req: NextRequest) {
     const auth = await validateApiKey(req);
     if (!auth) return error("UNAUTHORIZED", "Invalid or missing API key");
     apiKeyTenantId = auth.tenantId; // API key callers are scoped to their own tenant
+  } else if (!(await isAdminPlus(req))) {
+    // Assigning/reassigning a client's pixel or ad account is an admin action -
+    // a plain staff session must not be able to point a client at another pixel.
+    return error("UNAUTHORIZED", "Admin access required to assign a pixel or ad account");
   }
 
   let body: { tenant_id?: string; ad_account_id?: string; account_name?: string; pixel_id?: string };

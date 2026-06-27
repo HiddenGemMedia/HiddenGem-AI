@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
+import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
 
 const GRAPH = "https://graph.facebook.com/v19.0";
 
@@ -50,19 +51,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const since30d = Math.floor(Date.now() / 1000) - 30 * 86400;
 
-    // 1. Pixel event stats - how many Purchase events Meta received
+    // 1. Pixel event stats - how many Purchase events Meta received (30d).
+    // aggregation MUST be a Meta-supported value ("event_name" is rejected with
+    // HTTP 400, which the .catch swallowed -> the dashboard silently showed 0).
+    // event_total_counts returns cumulative per-event counts since start_time as
+    // data[0].data = [{ value: <event_name>, count }].
     const pixelStats = await graphGet(`/${assignment.pixel_id}/stats`, token, {
       start_time: String(since30d),
-      aggregation: "event_name",
+      aggregation: "event_total_counts",
     }).catch(() => null);
 
-    const purchaseEvents = (pixelStats?.data ?? []).find(
-      (e: { event_name: string }) => e.event_name === "Purchase"
-    );
+    const eventCounts = (pixelStats?.data?.[0]?.data ?? []) as Array<{ value: string; count: number }>;
+    const purchaseCount = eventCounts.find((e) => e.value === "Purchase")?.count ?? 0;
 
-    // 2. Pixel info + match quality score
+    // 2. Pixel info. NB: event_match_quality_score is NOT a field on the pixel
+    // node (HTTP 400) - Meta only surfaces EMQ in the Events Manager UI. Read
+    // last_fired_time instead, which confirms the pixel is receiving events.
     const pixelInfo = await graphGet(`/${assignment.pixel_id}`, token, {
-      fields: "name,event_match_quality_score",
+      fields: "name,last_fired_time",
     }).catch(() => null);
 
     // 3. Ads Insights - attributed purchases and ROAS by campaign (last 30 days)
@@ -101,6 +107,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .eq("tenant_id", id)
       .not("capi_sent_at", "is", null);
 
+    // Pending = bookings the send route would actually send: direct-booking only
+    // (OTA bookings are never sent), confirmed/paid, not yet sent. Without the
+    // OTA filter this badly overcounted (e.g. 3,191 vs 0 real for an OTA-heavy
+    // client).
     const { count: pendingCount } = await db
       .from("pms_bookings")
       .select("id", { count: "exact", head: true })
@@ -108,17 +118,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .in("status", ["confirmed", "checked_in", "checked_out"])
       .is("capi_sent_at", null)
       .not("total_revenue", "is", null)
-      .gt("total_revenue", 0);
+      .gt("total_revenue", 0)
+      .or(DIRECT_BOOKING_OR_FILTER);
 
     return NextResponse.json({
       pixel_id: assignment.pixel_id,
       pixel_name: pixelInfo?.name ?? null,
-      match_quality_score: pixelInfo?.event_match_quality_score ?? null,
+      pixel_last_fired: pixelInfo?.last_fired_time ?? null,
+      match_quality_score: null, // Meta does not expose EMQ via the Graph API
       last_sent: assignment.capi_last_sent_at,
       our_bookings: { sent: sentCount ?? 0, pending: pendingCount ?? 0 },
       meta_received_30d: {
-        purchase_count: purchaseEvents?.count ?? 0,
-        total_value: purchaseEvents?.usd_amount ?? 0,
+        purchase_count: purchaseCount,
+        total_value: 0, // event_total_counts returns counts only, not value
       },
       campaigns: campaigns.sort((a, b) => (b as { roas: number }).roas - (a as { roas: number }).roas),
     });

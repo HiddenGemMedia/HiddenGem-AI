@@ -25,6 +25,33 @@ function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
 }
 
+// Meta matches phone numbers only after normalizing to country-code + digits
+// (no +/spaces). Guest/GHL phones are stored digits-only, so a bare US 10-digit
+// number hashes to something Meta (which prefixes "1") can never match - phone
+// matches silently miss. Prefix "1" on NANP 10-digit numbers; numbers that
+// already carry a country code (11+ digits) are left as-is.
+function normalizePhoneForMeta(raw: string): string {
+  const d = raw.replace(/\D/g, "");
+  return d.length === 10 ? `1${d}` : d;
+}
+
+// Best-effort: page a CAPI send failure to Google Chat if a webhook is set.
+// Never throws - alerting must not break or block a send.
+async function alertCapiFailure(text: string): Promise<void> {
+  const webhook = process.env.GOOGLE_CHAT_WEBHOOK_URL;
+  if (!webhook) return;
+  try {
+    await fetch(webhook, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `⚠️ ${text}` }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    /* best-effort */
+  }
+}
+
 // Every outcome stamps capi_sent_at (the dequeue marker); capi_status records
 // whether Meta really received the event or the booking was only cleared.
 // capi_status is not yet in the generated DB types (added in migration 00054).
@@ -173,7 +200,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // Build user_data - send every signal we have; Meta tries each independently
       const userData: Record<string, unknown> = {};
       if (enrichedEmail) userData.em = [sha256(enrichedEmail)];
-      if (enrichedPhone) userData.ph = [sha256(enrichedPhone)];
+      if (enrichedPhone) userData.ph = [sha256(normalizePhoneForMeta(enrichedPhone))];
       if (firstName)     userData.fn = [sha256(firstName)]; // first name as tiebreaker
 
       // event_time: reservation creation > recent check-in > now. Meta rejects
@@ -217,6 +244,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Send to Meta in batches of 1000 (API limit per request)
     const capiUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${assignment.pixel_id}/events`;
     let totalReceived = 0;
+    let totalDropped = 0; // accepted with HTTP 200 but NOT counted by Meta (silent drops)
     const BATCH = 1000;
     // One timestamp for the whole run: capi-pixels recovers the per-run sent
     // count by exact-matching booking stamps against capi_last_sent_at.
@@ -224,6 +252,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     for (let i = 0; i < metaEvents.length; i += BATCH) {
       const batch = metaEvents.slice(i, i + BATCH);
+      const batchNo = Math.floor(i / BATCH) + 1;
       const capiRes = await fetch(capiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -232,14 +261,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
       const capiBody = await capiRes.json();
       if (!capiRes.ok) {
-        return NextResponse.json({ error: `Meta CAPI error on batch ${Math.floor(i/BATCH)+1}: ${JSON.stringify(capiBody)} - earlier batches were delivered and stamped; retrying sends only the remainder` }, { status: 502 });
+        // Hard failure: leave this batch unsent (capi_sent_at stays null -> retried
+        // next run). Log + page so it is never a silent failure.
+        const detail = JSON.stringify(capiBody).slice(0, 500);
+        console.error(`[meta-capi/sync] tenant=${id} batch ${batchNo} HTTP ${capiRes.status}: ${detail}`);
+        await alertCapiFailure(`Meta CAPI send FAILED - pixel ${assignment.pixel_id}, tenant ${id}, batch ${batchNo}, HTTP ${capiRes.status}: ${detail}`);
+        return NextResponse.json({ error: `Meta CAPI error on batch ${batchNo}: ${detail} - earlier batches were delivered and stamped; retrying sends only the remainder`, sent: i, events_received: totalReceived }, { status: 502 });
       }
-      totalReceived += capiBody.events_received ?? 0;
+      // Meta returns HTTP 200 even when it silently drops events (bad data / low
+      // match quality). events_received is what it actually accepted - compare it.
+      const received = capiBody.events_received ?? 0;
+      totalReceived += received;
+      if (received < batch.length) {
+        totalDropped += batch.length - received;
+        console.warn(`[meta-capi/sync] tenant=${id} batch ${batchNo}: Meta accepted ${received}/${batch.length}, dropped ${batch.length - received}`, JSON.stringify(capiBody.messages ?? capiBody).slice(0, 400));
+      }
       // Stamp each batch as soon as Meta accepts it so a failure on a later
       // batch can't cause delivered bookings to be re-sent on retry
       // (metaEvents[i] maps 1:1 to eventsToSend[i])
       await stampBookings(db, eventsToSend.slice(i, i + BATCH).map((e) => e._booking_id as string), { capi_sent_at: sentAt, capi_status: "sent" });
       await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
+    }
+
+    if (totalDropped > 0) {
+      await alertCapiFailure(`Meta CAPI dropped ${totalDropped}/${metaEvents.length} events for pixel ${assignment.pixel_id} (tenant ${id}) - HTTP 200 but events_received was short. Check Events Manager / payload.`);
     }
 
     const withPhone = metaEvents.filter((e) => e.user_data?.ph).length;
@@ -252,6 +297,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       skipped_stale: stale.length,
       skipped_no_signals: noSignalBookingIds.length,
       events_received: totalReceived,
+      events_dropped: totalDropped,
       match_quality: {
         with_phone_and_email: withBoth,
         with_phone_only: withPhone - withBoth,
