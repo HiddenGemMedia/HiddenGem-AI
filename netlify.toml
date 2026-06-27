@@ -35,6 +35,12 @@
 [functions."ghl-sync"]
   schedule = "0 */4 * * *"
 
+# Security: scan every Meta ad account for takeover fingerprints (new business
+# /user with access, status flip to disabled/closed, spend spike) and alert to
+# Google Chat. Hourly so a takeover is caught fast.
+[functions."meta-security-monitor"]
+  schedule = "0 * * * *"
+
 # Ops Agent scheduled jobs - runs Jarvis's per-user scheduled tasks hourly.
 # (The old ops-morning-brief / ops-deadline-check system crons were replaced
 # by per-user scheduled tasks: "Daily Operations Brief" covers both, anchored
@@ -59,3 +65,7 @@
 # MAILGUN_API_KEY         - (optional) enables Jarvis check_email_delivery; also MAILGUN_DOMAIN, MAILGUN_REGION=us|eu
 # ASANA_ACCESS_TOKEN      - (optional) Asana Personal Access Token; with ASANA_PROJECT_ID enables Jarvis asana_task
 # FIREFLIES_API_KEY       - (optional) Fireflies GraphQL API key; enables Jarvis meeting_actions (meeting summaries & action items)
+# GOOGLE_CHAT_WEBHOOK_URL - (recommended) Google Chat incoming-webhook URL for the security-alert space; the meta-security-monitor
+#                           posts takeover alerts here. Most robust for unattended automation (no OAuth token / space membership).
+# SECURITY_ALERT_CHAT_SPACE - (optional) fallback: a Chat space id ("spaces/AAAA...") to post alerts via the OAuth Chat API
+#                           (the platform owner's connected Google account must be a member). Used only if GOOGLE_CHAT_WEBHOOK_URL is unset.
