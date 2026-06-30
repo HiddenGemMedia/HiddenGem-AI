@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type {
   PMSAdapter,
   PMSProperty,
@@ -114,7 +115,7 @@ export class GuestyAdapter implements PMSAdapter {
           : reqAbort.signal;
         let res: Response;
         try {
-          res = await fetch(host.auth, {
+          res = await pmsFetch(host.auth, {
             method: "POST",
             headers: { "Content-Type": "application/x-www-form-urlencoded" },
             body,
@@ -168,7 +169,7 @@ export class GuestyAdapter implements PMSAdapter {
     if (cached) {
       const url = new URL(`${HOSTS[cached.hostIdx]?.base ?? HOSTS[0].base}${path}`);
       Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-      const res = await fetch(url.toString(), {
+      const res = await pmsFetch(url.toString(), {
         headers: { Authorization: `Bearer ${cached.accessToken}` },
         signal,
       });
@@ -201,7 +202,7 @@ export class GuestyAdapter implements PMSAdapter {
 
       let authRes: Response;
       try {
-        authRes = await fetch(host.auth, {
+        authRes = await pmsFetch(host.auth, {
           method: "POST",
           headers: { "Content-Type": "application/x-www-form-urlencoded" },
           body: new URLSearchParams(bodyParams),
@@ -231,7 +232,7 @@ export class GuestyAdapter implements PMSAdapter {
       const url = new URL(`${host.base}${path}`);
       Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
-      const apiRes = await fetch(url.toString(), {
+      const apiRes = await pmsFetch(url.toString(), {
         headers: { Authorization: `Bearer ${access_token}` },
         signal,
       });
@@ -266,7 +267,7 @@ export class GuestyAdapter implements PMSAdapter {
       const reqTimer = setTimeout(() => reqAbort.abort(), 30_000);
       let res: Response;
       try {
-        res = await fetch(url.toString(), {
+        res = await pmsFetch(url.toString(), {
           headers: { Authorization: `Bearer ${token}` },
           signal: reqAbort.signal,
         });

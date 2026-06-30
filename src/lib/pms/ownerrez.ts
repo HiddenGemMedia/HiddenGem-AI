@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams } from "./adapter";
 
 const BASE_URL = "https://api.ownerreservations.com/v2";
@@ -18,7 +19,7 @@ export class OwnerRezAdapter implements PMSAdapter {
   private async get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
     const url = new URL(`${BASE_URL}${path}`);
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-    const res = await fetch(url.toString(), {
+    const res = await pmsFetch(url.toString(), {
       headers: { Authorization: this.authHeader, Accept: "application/json" },
     });
     if (!res.ok) {

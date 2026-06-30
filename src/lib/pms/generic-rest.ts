@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams } from "./adapter";
 
 /**
@@ -29,7 +30,7 @@ export class GenericRestAdapter implements PMSAdapter {
   }
 
   private async get<T>(path: string): Promise<T> {
-    const res = await fetch(`${this.baseUrl()}${path}`, {
+    const res = await pmsFetch(`${this.baseUrl()}${path}`, {
       headers: {
         ...(this.authHeader ? { Authorization: this.authHeader } : {}),
         Accept: "application/json",

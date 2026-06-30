@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { isAdminPlus } from "@/lib/roles";
+import { pmsFetch } from "@/lib/pms/safe-fetch"; // read-only PMS guard (blocks any non-read call)
 
 // GET /api/v1/admin/test-hostfully
 // Fetches Hostfully credentials, grabs one confirmed lead, calls POST /quotes on it
@@ -29,7 +30,7 @@ export async function GET(req: NextRequest) {
   const leadsUrl = new URL(`${BASE}/leads`);
   leadsUrl.searchParams.set("agencyUid", creds.agency_uid);
   leadsUrl.searchParams.set("_limit", "20");
-  const leadsRes = await fetch(leadsUrl.toString(), { headers });
+  const leadsRes = await pmsFetch(leadsUrl.toString(), { headers });
   const leadsData = await leadsRes.json() as Record<string, unknown>;
   const leads = (leadsData.leads ?? []) as Record<string, unknown>[];
 
@@ -48,7 +49,7 @@ export async function GET(req: NextRequest) {
   // Test POST /quotes
   const quotesUrl = new URL(`${BASE}/quotes`);
   quotesUrl.searchParams.set("agencyUid", creds.agency_uid);
-  const quotesRes = await fetch(quotesUrl.toString(), {
+  const quotesRes = await pmsFetch(quotesUrl.toString(), {
     method: "POST",
     headers: { ...headers, "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -68,7 +69,7 @@ export async function GET(req: NextRequest) {
   const quotesListUrl = new URL(`${BASE}/quotes`);
   quotesListUrl.searchParams.set("agencyUid", creds.agency_uid);
   quotesListUrl.searchParams.set("_limit", "5");
-  const quotesListRes = await fetch(quotesListUrl.toString(), { headers });
+  const quotesListRes = await pmsFetch(quotesListUrl.toString(), { headers });
   const quotesListStatus = quotesListRes.status;
   let quotesListData: unknown;
   try { quotesListData = await quotesListRes.json(); } catch { quotesListData = await quotesListRes.text().catch(() => ""); }

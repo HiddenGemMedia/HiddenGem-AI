@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type {
   PMSAdapter,
   PMSProperty,
@@ -77,7 +78,7 @@ export class HospitableAdapter implements PMSAdapter {
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
     Object.entries(arrayParams).forEach(([k, vals]) => vals.forEach((v) => url.searchParams.append(k, v)));
 
-    const res = await fetch(url.toString(), {
+    const res = await pmsFetch(url.toString(), {
       headers: { Authorization: `Bearer ${this.token()}`, Accept: "application/json" },
     });
     if (!res.ok) {

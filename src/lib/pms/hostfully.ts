@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams } from "./adapter";
 
 type HostfullyCredentials = { api_key: string; agency_uid: string };
@@ -29,7 +30,7 @@ export class HostfullyAdapter implements PMSAdapter {
       if (attempt > 0) await new Promise((r) => setTimeout(r, 2000 * attempt));
       let res: Response;
       try {
-        res = await fetch(url.toString(), {
+        res = await pmsFetch(url.toString(), {
           headers: { "X-HOSTFULLY-APIKEY": this.credentials.api_key, Accept: "application/json" },
         });
       } catch (err) {
@@ -47,7 +48,7 @@ export class HostfullyAdapter implements PMSAdapter {
   private async post<T>(path: string, body: Record<string, unknown>): Promise<T> {
     const url = new URL(`${BASE_URL}${path}`);
     url.searchParams.set("agencyUid", this.credentials.agency_uid);
-    const res = await fetch(url.toString(), {
+    const res = await pmsFetch(url.toString(), {
       method: "POST",
       headers: {
         "X-HOSTFULLY-APIKEY": this.credentials.api_key,

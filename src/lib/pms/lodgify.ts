@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams } from "./adapter";
 
 const BASE_URL = "https://api.lodgify.com";
@@ -14,7 +15,7 @@ export class LodgifyAdapter implements PMSAdapter {
   private async get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
     const url = new URL(`${BASE_URL}${path}`);
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-    const res = await fetch(url.toString(), {
+    const res = await pmsFetch(url.toString(), {
       headers: { "X-ApiKey": this.credentials.api_key, Accept: "application/json" },
     });
     if (!res.ok) {
