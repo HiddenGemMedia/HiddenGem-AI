@@ -4,6 +4,7 @@ import { createPMSAdapter } from "../../src/lib/pms/factory";
 import { cleanupRelocatedBookings, prunePmsBookings, retentionWindow } from "../../src/lib/pms/sync";
 import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
+import { sanitizeSyncError } from "../../src/lib/pms/sanitize-error";
 
 function getDb() {
   return createClient(
@@ -197,7 +198,7 @@ export default async function handler(req: Request) {
       console.error(`[pms-sync-bg] ${conn.provider} connection ${conn.id} - FAILED:`, msg);
       await db
         .from("pms_connections")
-        .update({ sync_status: "error", last_error: msg.slice(0, 500) })
+        .update({ sync_status: "error", last_error: sanitizeSyncError(msg) })
         .eq("id", conn.id);
     }
   }

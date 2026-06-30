@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { validateWebhookUrl } from "@/lib/webhooks/validate-url";
 
 export async function GET(
   req: NextRequest,
@@ -50,6 +51,14 @@ export async function PUT(
     body = await req.json();
   } catch {
     return error("BAD_REQUEST", "Invalid JSON body");
+  }
+
+  // Validate the destination URL on update too (the create route already does):
+  // otherwise an endpoint created with a safe URL could be repointed at an
+  // internal/private address (SSRF). Only checked when url is actually changing.
+  if (body.url !== undefined) {
+    const urlErr = validateWebhookUrl(body.url);
+    if (urlErr) return error("BAD_REQUEST", `Invalid 'url' - ${urlErr}`);
   }
 
   const { data, error: dbErr } = await db

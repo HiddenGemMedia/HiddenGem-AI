@@ -5,6 +5,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { encryptToken } from "@/lib/crypto/credentials";
 import { nanoid } from "nanoid";
 import type { WebhookEventType } from "@/lib/webhooks/events";
+import { validateWebhookUrl } from "@/lib/webhooks/validate-url";
 
 const VALID_EVENTS: WebhookEventType[] = [
   "chat.completed",
@@ -14,21 +15,6 @@ const VALID_EVENTS: WebhookEventType[] = [
   "document.error",
   "analysis.ready",
 ];
-
-function validateWebhookUrl(rawUrl: string): string | null {
-  let url: URL;
-  try { url = new URL(rawUrl); } catch { return "must be a valid URL"; }
-  if (url.protocol !== "https:") return "must use HTTPS";
-  const host = url.hostname.toLowerCase().replace(/^\[/, "").replace(/\]$/, "");
-  if (
-    host === "localhost" || host.endsWith(".local") ||
-    /^127\./.test(host) || /^10\./.test(host) ||
-    /^172\.(1[6-9]|2\d|3[01])\./.test(host) ||
-    /^192\.168\./.test(host) || /^169\.254\./.test(host) ||
-    host === "::1" || host === "0.0.0.0" || host === "0"
-  ) return "must not point to a private or internal address";
-  return null;
-}
 
 export async function GET(req: NextRequest) {
   const auth = await validateApiKey(req);
