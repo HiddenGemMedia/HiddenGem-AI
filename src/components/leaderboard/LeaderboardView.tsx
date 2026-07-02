@@ -789,7 +789,7 @@ export default function LeaderboardView() {
         </h1>
 
         <p style={{ fontSize: 'clamp(16px,2.2vw,21px)', fontWeight: 500, color: '#6B6B70', letterSpacing: -.3, maxWidth: 540, marginTop: 24, lineHeight: 1.5, position: 'relative' }}>
-          Forty-two properties. One quarter. Every open, click, view and booking — measured, compared, and crowned.
+          {clients.length || 42} properties. One quarter. Every open, click, view and booking — measured, compared, and crowned.
         </p>
 
         <div style={{ display: 'flex', gap: 36, marginTop: 54, flexWrap: 'wrap', justifyContent: 'center', position: 'relative' }}>
@@ -973,7 +973,7 @@ export default function LeaderboardView() {
         <SectionSparkles color="#30B0C7" />
         <div style={{ position: 'relative', zIndex: 1 }}>
         <div ref={socialRef} style={kicker('#30B0C7', socialIn)}>Social Reach</div>
-        <h2 style={secTitle}>Twenty-one million views.</h2>
+        <h2 style={secTitle}>{bigCountM} views.</h2>
         <p style={secSub}>Bubble size = total views this quarter. Hover for exact numbers.</p>
 
         {/* big counter */}
