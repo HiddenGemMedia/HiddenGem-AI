@@ -133,8 +133,12 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       .catch(() => {});
   }, []);
 
-  // Fetch clients on mount
-  useEffect(() => { refreshClients(); }, [refreshClients]);
+  // The server provides the full client list (same fields as /api/v1/clients),
+  // so only fall back to the API when the server-side fetch failed or was empty.
+  // refreshClients stays wired to SettingsModal so edits still refresh the list.
+  useEffect(() => {
+    if (initialClients.length === 0) refreshClients();
+  }, [initialClients, refreshClients]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");

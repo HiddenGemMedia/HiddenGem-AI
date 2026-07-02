@@ -1,57 +1,67 @@
 export const dynamic = "force-dynamic";
 
-import ChatInterface from "@/components/chat/ChatInterface";
+import ChatInterface, { type Client } from "@/components/chat/ChatInterface";
 import { getServiceClient } from "@/lib/supabase/service";
-import { createSupabaseServerClient } from "@/lib/supabase/server";
+import { getVerifiedIdentity } from "@/lib/server-identity";
 import { getRole } from "@/lib/roles";
 import { canUseAgents } from "@/lib/agent-access";
 
-export default async function Home({ searchParams }: { searchParams?: Promise<{ auth_error?: string }> }) {
-  // Verify auth before fetching tenant list - unauthenticated users must not
-  // see internal client names and UUIDs embedded in the page HTML.
-  const supabase = await createSupabaseServerClient();
-  const { data: { user } } = await supabase.auth.getUser();
-  const isAuthenticated = !!user?.email?.endsWith("@hiddengem.media");
+// Every field of ChatInterface's Client type - the client list rendered from
+// this page must carry the same fields the /api/v1/clients endpoint returns,
+// so dashboards (e.g. email, which reads email_sheet_client) work on first
+// render without a follow-up fetch.
+const CLIENT_FIELDS =
+  "id, name, slug, account_manager, marketing_assistant, email_sheet_client, performance_sheet_gid";
 
-  let clients: { id: string; name: string; slug: string }[] = [];
-
-  if (isAuthenticated) {
-    try {
-      const db = getServiceClient();
-      const { data: tenants } = await db
-        .from("tenants")
-        .select("id, name, slug")
-        .eq("is_active", true)
-        .order("name");
-
-      clients = (tenants ?? []).map((t) => ({
-        id: t.id,
-        name: t.name,
-        slug: t.slug,
-      }));
-    } catch {
-      // Supabase not configured yet - render UI without clients
-    }
+async function fetchActiveClients(): Promise<Client[]> {
+  try {
+    const db = getServiceClient();
+    const { data: tenants } = await db
+      .from("tenants")
+      .select(CLIENT_FIELDS)
+      .eq("is_active", true)
+      .order("name");
+    return tenants ?? [];
+  } catch {
+    // Supabase not configured yet - render UI without clients
+    return [];
   }
-  const userId = isAuthenticated ? (user?.id ?? null) : null;
-  const userName = isAuthenticated
-    ? ((user?.user_metadata?.full_name ?? user?.user_metadata?.name ?? "") as string).split(" ")[0] || null
-    : null;
+}
 
-  // Show Agents/Admin nav links only to users who can actually open them
+export default async function Home({ searchParams }: { searchParams?: Promise<{ auth_error?: string }> }) {
+  // Identity was already verified by the middleware (JWT signature + expiry);
+  // it strips and re-sets these headers, so they cannot be forged. Verify the
+  // domain before fetching the tenant list - unauthenticated users must not
+  // see internal client names and UUIDs embedded in the page HTML.
+  const { email, userId, firstName } = await getVerifiedIdentity();
+  const isAuthenticated = !!email?.endsWith("@hiddengem.media");
+
+  let clients: Client[] = [];
   let canAgents = false;
   let canAdmin = false;
+
   if (isAuthenticated) {
-    try {
-      [canAgents, canAdmin] = await Promise.all([
-        canUseAgents(user?.email),
-        getRole(user?.email).then((r) => r != null),
-      ]);
-    } catch { /* default to hidden */ }
+    // Independent lookups - run them in one parallel wave. Each falls back to
+    // its safe default on failure (empty list / hidden nav links).
+    [clients, canAgents, canAdmin] = await Promise.all([
+      fetchActiveClients(),
+      canUseAgents(email).catch(() => false),
+      getRole(email).then((r) => r != null).catch(() => false),
+    ]);
   }
 
   const params = await searchParams;
   const authError = params?.auth_error ?? null;
 
-  return <ChatInterface initialClients={clients} isAuthenticated={isAuthenticated} authError={authError} userId={userId} userName={userName} canAgents={canAgents} canAdmin={canAdmin} />;
+  return (
+    <ChatInterface
+      initialClients={clients}
+      isAuthenticated={isAuthenticated}
+      authError={authError}
+      userId={isAuthenticated ? userId : null}
+      userName={isAuthenticated ? firstName : null}
+      canAgents={canAgents}
+      canAdmin={canAdmin}
+    />
+  );
 }
