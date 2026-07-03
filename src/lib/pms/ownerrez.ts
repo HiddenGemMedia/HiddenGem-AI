@@ -3,7 +3,11 @@ import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams
 
 const BASE_URL = "https://api.ownerreservations.com/v2";
 
+// v2 BookingStatus enum is lowercase: active | canceled | pending.
+// "active" = a real stay -> map to our confirmed. Legacy PascalCase values
+// kept as fallbacks in case any v1-era payloads resurface.
 const STATUS_MAP: Record<string, string> = {
+  active: "confirmed", canceled: "cancelled", cancelled: "cancelled", pending: "pending",
   Booked: "confirmed", Confirmed: "confirmed", Inquiry: "inquiry",
   Cancelled: "cancelled", Blocked: "blocked", Closed: "confirmed",
 };
@@ -97,16 +101,21 @@ export class OwnerRezAdapter implements PMSAdapter {
     const results = await this.getAll<unknown>("/bookings", query);
     return results.map((r: unknown) => {
       const res = r as Record<string, unknown>;
+      // OwnerRez v2 returns snake_case fields (property_id, arrival,
+      // departure, total_amount, listing_site); the old camelCase names were
+      // v1-era and never matched, so every booking was dropped by the
+      // property-id filter. camelCase kept as fallback only.
       const rawStatus = String(res.status ?? "");
       return {
         externalId: String(res.id ?? ""),
-        propertyExternalId: String(res.propertyId ?? res.propertyID ?? ""),
+        propertyExternalId: String(res.property_id ?? res.propertyId ?? res.propertyID ?? ""),
         status: STATUS_MAP[rawStatus] ?? rawStatus.toLowerCase(),
-        checkIn: String(res.arrivalDate ?? res.checkIn ?? ""),
-        checkOut: String(res.departureDate ?? res.checkOut ?? ""),
-        guests: Number(res.adultCount ?? res.guests ?? 0),
-        totalRevenue: Number(res.totalAmount ?? res.totalPrice ?? 0),
-        platform: String(res.channelName ?? res.source ?? "direct"),
+        checkIn: String(res.arrival ?? res.arrivalDate ?? res.checkIn ?? "").slice(0, 10),
+        checkOut: String(res.departure ?? res.departureDate ?? res.checkOut ?? "").slice(0, 10),
+        guests: Number(res.adults ?? res.adultCount ?? res.guests ?? 0),
+        totalRevenue: Number(res.total_amount ?? res.totalAmount ?? res.totalPrice ?? 0),
+        // listing_site identifies the OTA; empty/null = direct booking
+        platform: String(res.listing_site ?? res.channelName ?? res.source ?? "") || "direct",
         rawData: res,
       };
     });

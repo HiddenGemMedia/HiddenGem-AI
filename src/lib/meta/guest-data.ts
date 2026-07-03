@@ -47,6 +47,8 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
   const name =
     str(guest.fullName) ||
     [str(guest.firstName), str(guest.lastName)].filter(Boolean).join(" ") ||
+    // OwnerRez v2 GuestPartialModel - snake_case
+    [str(guest.first_name), str(guest.last_name)].filter(Boolean).join(" ") ||
     [str(gi.firstName), str(gi.lastName)].filter(Boolean).join(" ") ||
     str(raw.guestName) || str(raw._guestName) || null;
 
