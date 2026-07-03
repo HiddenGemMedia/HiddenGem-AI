@@ -262,7 +262,15 @@ export async function GET(
       .order("check_in", { ascending: true })
       .limit(2000);
 
-    if (propertyId) query = query.eq("property_id", propertyId);
+    if (propertyId) {
+      query = query.eq("property_id", propertyId);
+    } else {
+      // Scope to the tenant's own properties - tenants sharing a PMS account
+      // sync the whole account's bookings under each tenant_id, and without
+      // this the calendar shows other clients' stays.
+      const includedPropertyIds = await resolvePropertyIds(db, id);
+      if (includedPropertyIds) query = query.in("property_id", includedPropertyIds);
+    }
     if (from) query = query.gte("check_out", from);
     if (to)   query = query.lte("check_in",  to);
 

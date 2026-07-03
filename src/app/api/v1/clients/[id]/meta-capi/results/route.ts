@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
 import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 const GRAPH = "https://graph.facebook.com/v19.0";
 
@@ -100,18 +101,24 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       }).filter((c: { attributed_purchases: number; spend: number }) => c.spend > 0);
     }
 
-    // 4. How many bookings we've sent from our DB
-    const { count: sentCount } = await db
+    // 4. How many bookings we've sent from our DB. Scope to the tenant's own
+    // properties (shared PMS accounts sync the whole account under each
+    // tenant_id) - same rule the send route (meta-capi/sync) applies.
+    const includedPropertyIds = await resolvePropertyIds(db, id);
+
+    let sentQuery = db
       .from("pms_bookings")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", id)
       .not("capi_sent_at", "is", null);
+    if (includedPropertyIds) sentQuery = sentQuery.in("property_id", includedPropertyIds);
+    const { count: sentCount } = await sentQuery;
 
     // Pending = bookings the send route would actually send: direct-booking only
     // (OTA bookings are never sent), confirmed/paid, not yet sent. Without the
     // OTA filter this badly overcounted (e.g. 3,191 vs 0 real for an OTA-heavy
     // client).
-    const { count: pendingCount } = await db
+    let pendingQuery = db
       .from("pms_bookings")
       .select("id", { count: "exact", head: true })
       .eq("tenant_id", id)
@@ -120,6 +127,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .not("total_revenue", "is", null)
       .gt("total_revenue", 0)
       .or(DIRECT_BOOKING_OR_FILTER);
+    if (includedPropertyIds) pendingQuery = pendingQuery.in("property_id", includedPropertyIds);
+    const { count: pendingCount } = await pendingQuery;
 
     return NextResponse.json({
       pixel_id: assignment.pixel_id,

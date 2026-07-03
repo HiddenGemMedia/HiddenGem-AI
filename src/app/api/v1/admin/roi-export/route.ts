@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
 import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 // Read-only export powering the auto-generated Ads ROI report: per-tenant,
 // per-campaign Meta metrics summed over an explicit date window (from the
@@ -88,7 +89,7 @@ export async function GET(req: NextRequest) {
       fetchAll((afterId, page) => {
         let q = db
           .from("pms_bookings")
-          .select("id, tenant_id, total_revenue")
+          .select("id, tenant_id, property_id, total_revenue")
           .gte("check_in", from)
           .lte("check_in", to)
           .in("status", REVENUE_STATUSES)
@@ -100,6 +101,27 @@ export async function GET(req: NextRequest) {
         return q;
       }),
     ]);
+
+    // Apply per-tenant property scoping. Tenants sharing one PMS account sync
+    // the whole account's bookings under each tenant_id; pms_included_property_ids
+    // / pms_property_filter narrow reads to the tenant's own properties (same
+    // rule as pms analytics and meta-capi/sync). Without this, shared-account
+    // bookings are multi-counted across tenants. A booking with no property_id
+    // is dropped when a filter exists - it cannot be attributed to the tenant.
+    const bookingTenantIds = [...new Set(bookings.map((b) => b.tenant_id))];
+    const propertyScope = new Map<string, string[] | null>(
+      await Promise.all(
+        bookingTenantIds.map(async (tid): Promise<[string, string[] | null]> => [
+          tid,
+          await resolvePropertyIds(db, tid),
+        ])
+      )
+    );
+    const scopedBookings = bookings.filter((b) => {
+      const scope = propertyScope.get(b.tenant_id);
+      if (!scope) return true; // no filter configured - all properties belong to the tenant
+      return b.property_id != null && scope.includes(b.property_id);
+    });
 
     const campaignById = new Map(campaigns.map((c) => [c.id, c]));
 
@@ -160,7 +182,7 @@ export async function GET(req: NextRequest) {
       (tenants[agg.tenant_id] ??= { campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0 })
         .campaigns.push(agg);
     }
-    for (const b of bookings) {
+    for (const b of scopedBookings) {
       const t = (tenants[b.tenant_id] ??= { campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0 });
       t.direct_booking_revenue += clampBookingRevenue(b.total_revenue);
       t.direct_booking_count += 1;
