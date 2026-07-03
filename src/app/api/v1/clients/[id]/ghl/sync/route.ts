@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
+import { ghlFetch } from "@/lib/ghl/read-only";
 
 const GHL_BASE = "https://services.leadconnectorhq.com";
 const GHL_VERSION = "2021-07-28";
@@ -14,7 +15,7 @@ function isDashboard(req: NextRequest) {
 
 async function ghlGet(path: string, token: string): Promise<Record<string, unknown>> {
   const url = path.startsWith("http") ? path : `${GHL_BASE}${path}`;
-  const res = await fetch(url, {
+  const res = await ghlFetch(url, {
     headers: { Authorization: `Bearer ${token}`, Version: GHL_VERSION },
     signal: AbortSignal.timeout(PAGE_TIMEOUT_MS),
   });
@@ -91,9 +92,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
               || String(c.name ?? c.email ?? "Unknown"),
             email: c.email ? String(c.email) : null,
             phone: c.phone ? String(c.phone) : null,
+            // Full tag list (not just the first 3) - lead-source counting
+            // (e.g. "instagram lead") matches on these.
             role: Array.isArray(c.tags) && (c.tags as string[]).length > 0
-              ? (c.tags as string[]).slice(0, 3).join(", ")
+              ? (c.tags as string[]).join(", ")
               : (c.type ? String(c.type) : null),
+            // GHL's real lead-creation time, so time-windowed lead counts are
+            // exact even for the initial bulk import (falls back to now()).
+            ...(c.dateAdded ? { created_at: String(c.dateAdded) } : {}),
             updated_at: new Date().toISOString(),
           }));
 
