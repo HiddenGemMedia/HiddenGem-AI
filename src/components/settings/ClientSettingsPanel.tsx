@@ -321,7 +321,10 @@ function credFields(p: PmsProvider): { key: string; label: string; type?: string
   switch (p) {
     case "guesty":    return [{ key: "client_id", label: "Client ID" }, { key: "client_secret", label: "Client Secret", type: "password" }];
     case "hostaway":  return [{ key: "account_id", label: "Account ID" }, { key: "client_secret", label: "API Key", type: "password" }];
-    case "ownerrez":  return [{ key: "client_id", label: "Client ID" }, { key: "client_secret", label: "Client Secret", type: "password" }];
+    // OwnerRez v2 uses Basic auth: username = account login email, password =
+    // Personal Access Token (OwnerRez Settings -> Developer/API Settings).
+    // Keys stay client_id/client_secret - that's what the adapter reads.
+    case "ownerrez":  return [{ key: "client_id", label: "OwnerRez Account Email" }, { key: "client_secret", label: "Personal Access Token", type: "password" }];
     case "hostfully": return [{ key: "api_key", label: "API Key", type: "password" }, { key: "agency_uid", label: "Agency UID" }];
     case "hospitable": return [{ key: "token", label: "Personal Access Token", type: "password" }];
     case "beds24":    return [{ key: "entry_id", label: "Entry ID" }, { key: "api_key", label: "API Key", type: "password" }];
