@@ -65,7 +65,12 @@ export async function GET(req: NextRequest) {
   const db = getServiceClient();
 
   try {
-    const [campaigns, insights, bookings] = await Promise.all([
+    // Exclusive upper bound for timestamp columns (from/to are inclusive dates)
+    const toExclusive = new Date(new Date(`${to}T00:00:00Z`).getTime() + 86400000)
+      .toISOString()
+      .split("T")[0];
+
+    const [campaigns, insights, bookings, igLeads] = await Promise.all([
       fetchAll((afterId, page) => {
         let q = db
           .from("meta_campaigns")
@@ -95,6 +100,22 @@ export async function GET(req: NextRequest) {
           .in("status", REVENUE_STATUSES)
           .gt("total_revenue", 0)
           .or(DIRECT_BOOKING_OR_FILTER)
+          .order("id")
+          .limit(page);
+        if (afterId) q = q.gt("id", afterId);
+        return q;
+      }),
+      // Instagram-bio leads: GHL-synced contacts tagged "instagram lead"
+      // (tags land in client_contacts.role). created_at approximates the lead
+      // date - exact for contacts synced by the 4-hourly GHL sync after the
+      // initial import; the initial bulk import stamps its own sync date.
+      fetchAll((afterId, page) => {
+        let q = db
+          .from("client_contacts")
+          .select("id, tenant_id")
+          .ilike("role", "%instagram lead%")
+          .gte("created_at", from)
+          .lt("created_at", toExclusive)
           .order("id")
           .limit(page);
         if (afterId) q = q.gt("id", afterId);
@@ -180,15 +201,19 @@ export async function GET(req: NextRequest) {
     }
 
     // Group campaigns per tenant
-    const tenants: Record<string, { campaigns: CampaignAgg[]; direct_booking_revenue: number; direct_booking_count: number }> = {};
+    type TenantAgg = { campaigns: CampaignAgg[]; direct_booking_revenue: number; direct_booking_count: number; ig_bio_leads: number };
+    const emptyTenant = (): TenantAgg => ({ campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0, ig_bio_leads: 0 });
+    const tenants: Record<string, TenantAgg> = {};
     for (const agg of byCampaign.values()) {
-      (tenants[agg.tenant_id] ??= { campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0 })
-        .campaigns.push(agg);
+      (tenants[agg.tenant_id] ??= emptyTenant()).campaigns.push(agg);
     }
     for (const b of scopedBookings) {
-      const t = (tenants[b.tenant_id] ??= { campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0 });
+      const t = (tenants[b.tenant_id] ??= emptyTenant());
       t.direct_booking_revenue += clampBookingRevenue(b.total_revenue);
       t.direct_booking_count += 1;
+    }
+    for (const lead of igLeads) {
+      (tenants[lead.tenant_id] ??= emptyTenant()).ig_bio_leads += 1;
     }
 
     return NextResponse.json({ from, to, tenants });
