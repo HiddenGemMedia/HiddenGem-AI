@@ -77,8 +77,15 @@ export default async function handler(req: Request) {
         // repointed at a different PMS account). Every CURRENT listing was just
         // stamped with propSyncedAt; any property on this connection with an
         // older synced_at is gone from the account, so remove it + its bookings
-        // so stale data can't stack up. Guarded by the non-empty fetch above, so
-        // a failed/empty sync never prunes live data.
+        // so stale data can't stack up.
+        //
+        // SAFETY: some PMS listing endpoints return PARTIAL sets between calls
+        // (observed on Guesty: 215 -> 133 -> 47 -> 215 listings on one account
+        // within hours). A partial fetch must never cascade into deleting
+        // booking history, so prune only when this run looks complete: it must
+        // cover >= 90% of what we have stored AND drop no more than 20% of
+        // stored properties (small accounts: at most 3). Otherwise skip and
+        // log - a genuinely removed listing gets pruned by a later full fetch.
         const { data: stale } = await db
           .from("pms_properties")
           .select("id")
@@ -86,13 +93,25 @@ export default async function handler(req: Request) {
           .lt("synced_at", propSyncedAt);
         const staleIds = (stale ?? []).map((p: { id: string }) => p.id);
         if (staleIds.length > 0) {
-          for (let i = 0; i < staleIds.length; i += 100) {
-            await db.from("pms_bookings").delete().in("property_id", staleIds.slice(i, i + 100));
+          const storedCount = staleIds.length + properties.length;
+          const pruneSafe =
+            properties.length >= storedCount * 0.9 &&
+            staleIds.length <= Math.max(3, Math.floor(storedCount * 0.2));
+          if (!pruneSafe) {
+            console.warn(
+              `[pms-sync-bg] connection ${conn.id}: SKIPPED pruning ${staleIds.length} properties - ` +
+                `fetch returned ${properties.length}/${storedCount} stored properties and looks partial; ` +
+                `refusing to delete booking history on an incomplete listing fetch`
+            );
+          } else {
+            for (let i = 0; i < staleIds.length; i += 100) {
+              await db.from("pms_bookings").delete().in("property_id", staleIds.slice(i, i + 100));
+            }
+            for (let i = 0; i < staleIds.length; i += 100) {
+              await db.from("pms_properties").delete().in("id", staleIds.slice(i, i + 100));
+            }
+            console.warn(`[pms-sync-bg] connection ${conn.id}: pruned ${staleIds.length} stale properties no longer in the account (and their bookings)`);
           }
-          for (let i = 0; i < staleIds.length; i += 100) {
-            await db.from("pms_properties").delete().in("id", staleIds.slice(i, i + 100));
-          }
-          console.warn(`[pms-sync-bg] connection ${conn.id}: pruned ${staleIds.length} stale properties no longer in the account (and their bookings)`);
         }
       }
 

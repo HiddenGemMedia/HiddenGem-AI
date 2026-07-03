@@ -128,8 +128,12 @@ export async function POST(req: NextRequest) {
             // this connection with an OLDER synced_at is no longer returned by
             // the PMS (e.g. the credentials were pointed at a different account),
             // so remove it and its bookings to stop stale data stacking up.
-            // Guarded by the non-empty fetch above: a failed/empty sync skips
-            // this whole block, so a transient outage can never prune live data.
+            //
+            // SAFETY: some PMS listing endpoints return PARTIAL sets between
+            // calls (observed on Guesty: 215 -> 133 -> 47 -> 215 within hours).
+            // A partial fetch must never cascade into deleting booking history:
+            // prune only when this run covered >= 90% of stored properties AND
+            // drops no more than 20% (small accounts: at most 3).
             const { data: stale } = await db
               .from("pms_properties")
               .select("id")
@@ -137,13 +141,25 @@ export async function POST(req: NextRequest) {
               .lt("synced_at", propSyncedAt);
             const staleIds = (stale ?? []).map((p) => p.id);
             if (staleIds.length > 0) {
-              for (let i = 0; i < staleIds.length; i += 100) {
-                await db.from("pms_bookings").delete().in("property_id", staleIds.slice(i, i + 100));
+              const storedCount = staleIds.length + properties.length;
+              const pruneSafe =
+                properties.length >= storedCount * 0.9 &&
+                staleIds.length <= Math.max(3, Math.floor(storedCount * 0.2));
+              if (!pruneSafe) {
+                console.warn(
+                  `[pms/sync] connection ${conn.id}: SKIPPED pruning ${staleIds.length} properties - ` +
+                    `fetch returned ${properties.length}/${storedCount} stored properties and looks partial; ` +
+                    `refusing to delete booking history on an incomplete listing fetch`
+                );
+              } else {
+                for (let i = 0; i < staleIds.length; i += 100) {
+                  await db.from("pms_bookings").delete().in("property_id", staleIds.slice(i, i + 100));
+                }
+                for (let i = 0; i < staleIds.length; i += 100) {
+                  await db.from("pms_properties").delete().in("id", staleIds.slice(i, i + 100));
+                }
+                console.warn(`[pms/sync] connection ${conn.id}: pruned ${staleIds.length} stale properties no longer in the account (and their bookings)`);
               }
-              for (let i = 0; i < staleIds.length; i += 100) {
-                await db.from("pms_properties").delete().in("id", staleIds.slice(i, i + 100));
-              }
-              console.warn(`[pms/sync] connection ${conn.id}: pruned ${staleIds.length} stale properties no longer in the account (and their bookings)`);
             }
           }
           const { data: storedProps } = await db.from("pms_properties").select("id, external_id").eq("tenant_id", tenantId).limit(5000);
