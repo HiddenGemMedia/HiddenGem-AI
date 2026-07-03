@@ -1,4 +1,4 @@
-import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
+import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
@@ -32,13 +32,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const includedPropertyIds = await resolvePropertyIds(db, id);
-    type BookingPreviewRow = { id: string; external_id: string; check_in: string | null; check_out: string | null; total_revenue: number | null; guests: number | null; status: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
+    type BookingPreviewRow = { id: string; external_id: string; check_in: string | null; check_out: string | null; total_revenue: number | null; guests: number | null; status: string | null; platform: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
 
     // Fetch first page of bookings + GHL contacts in parallel for speed
     const baseQuery = () => {
       let q = db
         .from("pms_bookings")
-        .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
+        .select("id, external_id, check_in, check_out, total_revenue, guests, status, platform, raw_data, property:pms_properties(name)")
         .eq("tenant_id", id)
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .is("capi_sent_at", null)
@@ -79,7 +79,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         )
       );
     }
-    const bookings = allBookings;
+    // Authoritative direct-booking check on top of the DB pre-filter - keeps
+    // the preview consistent with what the send route will actually send.
+    const bookings = allBookings.filter((b) => isDirectPlatform(b.platform));
     const { data: ghlContacts } = ghlResult;
 
     const phoneMap = new Map<string, { email: string | null; name: string | null }>();

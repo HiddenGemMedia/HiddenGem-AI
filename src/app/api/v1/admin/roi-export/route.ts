@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
-import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
+import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
@@ -89,7 +89,7 @@ export async function GET(req: NextRequest) {
       fetchAll((afterId, page) => {
         let q = db
           .from("pms_bookings")
-          .select("id, tenant_id, property_id, total_revenue")
+          .select("id, tenant_id, property_id, total_revenue, platform")
           .gte("check_in", from)
           .lte("check_in", to)
           .in("status", REVENUE_STATUSES)
@@ -118,6 +118,9 @@ export async function GET(req: NextRequest) {
       )
     );
     const scopedBookings = bookings.filter((b) => {
+      // Authoritative direct check on top of the DB pre-filter - catches the
+      // per-PMS case/spelling variants of OTA labels the exact list misses.
+      if (!isDirectPlatform(b.platform)) return false;
       const scope = propertyScope.get(b.tenant_id);
       if (!scope) return true; // no filter configured - all properties belong to the tenant
       return b.property_id != null && scope.includes(b.property_id);

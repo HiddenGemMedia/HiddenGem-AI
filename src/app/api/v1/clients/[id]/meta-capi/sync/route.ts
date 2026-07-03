@@ -1,4 +1,4 @@
-import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
+import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
@@ -98,13 +98,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const includedPropertyIds = await resolvePropertyIds(db, id);
 
     // Fetch ALL unsent bookings (paginate to bypass Supabase 1000-row cap)
-    type BookingRow = { id: string; external_id: string; check_in: string | null; total_revenue: number | null; guests: number | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
+    type BookingRow = { id: string; external_id: string; check_in: string | null; total_revenue: number | null; guests: number | null; platform: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
     const allBookings: BookingRow[] = [];
     let offset = 0;
     while (true) {
       let pageQuery = db
         .from("pms_bookings")
-        .select("id, external_id, check_in, total_revenue, guests, raw_data, property:pms_properties(name)")
+        .select("id, external_id, check_in, total_revenue, guests, platform, raw_data, property:pms_properties(name)")
         .eq("tenant_id", id)
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .is("capi_sent_at", null)
@@ -120,7 +120,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (page.length < 1000) break;
       offset += 1000;
     }
-    const bookings = allBookings;
+    // Authoritative direct-booking check on top of the DB pre-filter - the
+    // exact-match filter misses per-PMS case/spelling variants of OTA labels,
+    // and OTA bookings must never be sent to Meta as purchase events.
+    const bookings = allBookings.filter((b) => isDirectPlatform(b.platform));
 
     // Load ALL GHL contacts for cross-signal matching
     // Guests often use different phones when booking vs. inquiry form.

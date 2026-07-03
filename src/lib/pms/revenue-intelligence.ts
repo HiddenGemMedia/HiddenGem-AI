@@ -1,5 +1,6 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "./property-filter";
+import { isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 
 export type WindowData = {
   bookedNights: number;
@@ -145,12 +146,9 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
     "reserved",  // some PMS adapters
   ]);
 
-  const OTA_PATTERNS = ["airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor", "marriott", "str-import", "uploaded_"];
-  function isDirectBooking(platform: string | null | undefined): boolean {
-    if (!platform) return true;
-    const p = platform.toLowerCase();
-    return !OTA_PATTERNS.some(ota => p.includes(ota));
-  }
+  // Direct-vs-OTA classification lives in one shared helper so revenue
+  // intelligence, Meta CAPI and the ROI export agree on what "direct" means.
+  const isDirectBooking = isDirectPlatform;
 
   // All status-valid bookings - used for occupancy/nights
   const validBookings = allBookings.filter((b: { property_id: string; status: string | null; platform?: string | null }) => {
