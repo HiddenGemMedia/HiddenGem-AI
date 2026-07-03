@@ -8,11 +8,18 @@ export async function POST(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
   let tenantId: string;
 
+  // full=true re-fetches the whole retention window instead of the incremental
+  // "since last sync" delta. Needed to backfill history after property rows
+  // were recreated (their bookings cascade-delete and the incremental sync
+  // never re-imports bookings the PMS hasn't touched since).
+  let full = false;
+
   if (isDashboard) {
-    let body: { tenant_id?: string };
+    let body: { tenant_id?: string; full?: boolean };
     try { body = await req.json(); } catch { body = {}; }
     if (!body.tenant_id) return error("UNAUTHORIZED", "tenant_id required for dashboard session");
     tenantId = body.tenant_id;
+    full = body.full === true;
   } else {
     const auth = await validateApiKey(req);
     if (!auth) return error("UNAUTHORIZED", "Invalid or missing API key");
@@ -64,7 +71,7 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${cronSecret}`,
       },
-      body: JSON.stringify({ tenant_id: tenantId, connection_ids: connIds }),
+      body: JSON.stringify({ tenant_id: tenantId, connection_ids: connIds, full }),
     }).then(async (bgRes) => {
       if (!bgRes.ok) {
         const text = await bgRes.text().catch(() => "");
@@ -135,7 +142,7 @@ export async function POST(req: NextRequest) {
           const propIdMap: Record<string, string> = Object.fromEntries((storedProps ?? []).map((p) => [p.external_id, p.id]));
           const window = retentionWindow();
           const bookings = await adapter.fetchBookings(
-            conn.last_sync_at
+            conn.last_sync_at && !full
               ? { since: conn.last_sync_at }
               : { from: window.from, to: window.to }
           );

@@ -20,14 +20,14 @@ export default async function handler(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  let body: { tenant_id: string; connection_ids: string[] };
+  let body: { tenant_id: string; connection_ids: string[]; full?: boolean };
   try {
     body = await req.json();
   } catch {
     return new Response("Invalid JSON", { status: 400 });
   }
 
-  const { tenant_id: tenantId, connection_ids: connectionIds } = body;
+  const { tenant_id: tenantId, connection_ids: connectionIds, full = false } = body;
   if (!tenantId || !connectionIds?.length) {
     return new Response("Missing tenant_id or connection_ids", { status: 400 });
   }
@@ -109,9 +109,11 @@ export default async function handler(req: Request) {
       // ── Bookings ───────────────────────────────────────────────────
       // First sync fetches exactly the retention window so stored data matches
       // intent; later syncs fetch incrementally by modification time.
+      // full=true forces the window fetch to backfill history (e.g. after
+      // property rows were recreated and their bookings cascade-deleted).
       const window = retentionWindow();
       const bookings = await adapter.fetchBookings(
-        conn.last_sync_at
+        conn.last_sync_at && !full
           ? { since: conn.last_sync_at }
           : { from: window.from, to: window.to }
       );
