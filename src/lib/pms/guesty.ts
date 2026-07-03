@@ -372,26 +372,42 @@ export class GuestyAdapter implements PMSAdapter {
   }
 
   async fetchBookings(params?: BookingQueryParams): Promise<PMSBooking[]> {
-    const query: Record<string, string> = { fields: RESERVATION_FIELDS };
+    let results: unknown[];
 
     if (params?.since) {
       // Delta sync - only reservations updated since last sync
-      query["filters[0][field]"] = "lastUpdatedAt";
-      query["filters[0][operator]"] = "$gte";
-      query["filters[0][value]"] = params.since;
+      results = await this.getAll<unknown>("/reservations", {
+        fields: RESERVATION_FIELDS,
+        "filters[0][field]": "lastUpdatedAt",
+        "filters[0][operator]": "$gte",
+        "filters[0][value]": params.since,
+      });
     } else {
-      // Full sync - 3 months back to 3 months forward
+      // Full sync. One filtered query over a multi-month window on a large
+      // account exceeds Guesty's response time (and our per-request timeout),
+      // so slice the window into calendar months and fetch sequentially -
+      // pages within each slice still load in parallel via getAll.
       const from = params?.from ?? new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
       const to   = params?.to   ?? new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
-      query["filters[0][field]"]    = "checkIn";
-      query["filters[0][operator]"] = "$gte";
-      query["filters[0][value]"]    = from;
-      query["filters[1][field]"]    = "checkIn";
-      query["filters[1][operator]"] = "$lte";
-      query["filters[1][value]"]    = to;
+      const iso = (d: Date) => d.toISOString().split("T")[0];
+      const end = new Date(`${to}T00:00:00Z`);
+      let sliceStart = new Date(`${from}T00:00:00Z`);
+      results = [];
+      while (sliceStart <= end) {
+        const nextMonth = new Date(Date.UTC(sliceStart.getUTCFullYear(), sliceStart.getUTCMonth() + 1, 1));
+        const sliceEnd = nextMonth <= end ? new Date(nextMonth.getTime() - 86400000) : end;
+        results.push(...await this.getAll<unknown>("/reservations", {
+          fields: RESERVATION_FIELDS,
+          "filters[0][field]": "checkIn",
+          "filters[0][operator]": "$gte",
+          "filters[0][value]": iso(sliceStart),
+          "filters[1][field]": "checkIn",
+          "filters[1][operator]": "$lte",
+          "filters[1][value]": iso(sliceEnd),
+        }));
+        sliceStart = nextMonth;
+      }
     }
-
-    const results = await this.getAll<unknown>("/reservations", query);
     return results.map((r: unknown) => {
       const res = r as Record<string, unknown>;
       const money = (res.money ?? {}) as Record<string, unknown>;
