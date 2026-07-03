@@ -20,14 +20,14 @@ export default async function handler(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  let body: { tenant_id: string; connection_ids: string[]; full?: boolean };
+  let body: { tenant_id: string; connection_ids: string[]; full?: boolean; from?: string; to?: string };
   try {
     body = await req.json();
   } catch {
     return new Response("Invalid JSON", { status: 400 });
   }
 
-  const { tenant_id: tenantId, connection_ids: connectionIds, full = false } = body;
+  const { tenant_id: tenantId, connection_ids: connectionIds, full = false, from: fullFrom, to: fullTo } = body;
   if (!tenantId || !connectionIds?.length) {
     return new Response("Missing tenant_id or connection_ids", { status: 400 });
   }
@@ -115,7 +115,7 @@ export default async function handler(req: Request) {
       const bookings = await adapter.fetchBookings(
         conn.last_sync_at && !full
           ? { since: conn.last_sync_at }
-          : { from: window.from, to: window.to }
+          : { from: (full && fullFrom) || window.from, to: (full && fullTo) || window.to }
       );
       console.log(`[pms-sync-bg] ${conn.provider} ${conn.id} - fetched ${bookings.length} bookings`);
 

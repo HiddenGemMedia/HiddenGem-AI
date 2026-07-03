@@ -8,18 +8,26 @@ export async function POST(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
   let tenantId: string;
 
-  // full=true re-fetches the whole retention window instead of the incremental
-  // "since last sync" delta. Needed to backfill history after property rows
-  // were recreated (their bookings cascade-delete and the incremental sync
-  // never re-imports bookings the PMS hasn't touched since).
+  // full=true re-fetches a whole window instead of the incremental "since
+  // last sync" delta. Needed to backfill history after property rows were
+  // recreated (their bookings cascade-delete and the incremental sync never
+  // re-imports bookings the PMS hasn't touched since). Optional from/to
+  // narrow the backfill window - a full retention-window fetch on a large
+  // account can exceed the background function's 15-minute budget, and the
+  // sync only writes after the whole fetch completes.
   let full = false;
+  let fullFrom: string | undefined;
+  let fullTo: string | undefined;
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
   if (isDashboard) {
-    let body: { tenant_id?: string; full?: boolean };
+    let body: { tenant_id?: string; full?: boolean; from?: string; to?: string };
     try { body = await req.json(); } catch { body = {}; }
     if (!body.tenant_id) return error("UNAUTHORIZED", "tenant_id required for dashboard session");
     tenantId = body.tenant_id;
     full = body.full === true;
+    if (full && body.from && DATE_RE.test(body.from)) fullFrom = body.from;
+    if (full && body.to && DATE_RE.test(body.to)) fullTo = body.to;
   } else {
     const auth = await validateApiKey(req);
     if (!auth) return error("UNAUTHORIZED", "Invalid or missing API key");
@@ -71,7 +79,7 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${cronSecret}`,
       },
-      body: JSON.stringify({ tenant_id: tenantId, connection_ids: connIds, full }),
+      body: JSON.stringify({ tenant_id: tenantId, connection_ids: connIds, full, from: fullFrom, to: fullTo }),
     }).then(async (bgRes) => {
       if (!bgRes.ok) {
         const text = await bgRes.text().catch(() => "");
@@ -144,7 +152,7 @@ export async function POST(req: NextRequest) {
           const bookings = await adapter.fetchBookings(
             conn.last_sync_at && !full
               ? { since: conn.last_sync_at }
-              : { from: window.from, to: window.to }
+              : { from: fullFrom ?? window.from, to: fullTo ?? window.to }
           );
           if (bookings.length > 0) {
             const bookingSyncedAt = new Date().toISOString();
