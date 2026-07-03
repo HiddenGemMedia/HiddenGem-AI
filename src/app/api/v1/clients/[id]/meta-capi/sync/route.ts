@@ -231,11 +231,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       };
     });
 
-    // Meta requires at least one customer info param (em/ph/fn) per event.
-    // Events with no signals cannot be matched and will be rejected by Meta (error_subcode 2804050).
-    // Mark them as sent now so they don't clog the queue forever.
-    const eventsToSend = events.filter((e) => e.user_data !== undefined);
-    const noSignalBookingIds = events.filter((e) => e.user_data === undefined).map((e) => e._booking_id as string);
+    // Meta requires a strong customer identifier (email or phone) per event.
+    // A lone hashed first name counts as "no customer information parameters,
+    // or ... too broad" (error_subcode 2804050) and rejects the WHOLE batch -
+    // fn is only useful as a tiebreaker alongside em/ph. Send only events with
+    // em or ph; stamp the rest as skipped so they don't clog the queue forever.
+    const hasStrongSignal = (e: (typeof events)[number]) =>
+      e.user_data !== undefined && ("em" in e.user_data || "ph" in e.user_data);
+    const eventsToSend = events.filter(hasStrongSignal);
+    const noSignalBookingIds = events.filter((e) => !hasStrongSignal(e)).map((e) => e._booking_id as string);
 
     if (noSignalBookingIds.length > 0) {
       await stampBookings(db, noSignalBookingIds, { capi_sent_at: new Date().toISOString(), capi_status: "skipped_no_signal" });

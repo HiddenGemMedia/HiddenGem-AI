@@ -123,6 +123,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       if (enrichedPhone) signals.push("phone");
       if (name)          signals.push("first_name");
 
+      // Mirrors the sync route: Meta rejects events without a strong
+      // identifier (email or phone) - a lone first name is "too broad".
+      const hasStrongSignal = !!enrichedEmail || !!enrichedPhone;
+
       return {
         booking_id:    b.external_id,
         property:      propertyName,
@@ -131,8 +135,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         revenue:       b.total_revenue,
         status:        b.status,
         event_time:    new Date(eventTime * 1000).toISOString(),
-        will_send:     !isStale,
-        skip_reason:   isStale ? "outside_7_day_window" : null,
+        will_send:     !isStale && hasStrongSignal,
+        skip_reason:   isStale ? "outside_7_day_window" : !hasStrongSignal ? "no_email_or_phone" : null,
         guest: {
           name:          name ?? "Unknown",
           email_found:   !!enrichedEmail,
