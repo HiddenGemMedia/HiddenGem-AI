@@ -3,6 +3,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { extractGuestData } from "@/lib/meta/guest-data";
 
 // Read-only export powering the auto-generated Ads ROI report: per-tenant,
 // per-campaign Meta metrics summed over an explicit date window (from the
@@ -94,7 +95,7 @@ export async function GET(req: NextRequest) {
       fetchAll((afterId, page) => {
         let q = db
           .from("pms_bookings")
-          .select("id, tenant_id, property_id, total_revenue, platform")
+          .select("id, tenant_id, property_id, total_revenue, platform, check_in, raw_data")
           .gte("check_in", from)
           .lte("check_in", to)
           .in("status", REVENUE_STATUSES)
@@ -201,8 +202,9 @@ export async function GET(req: NextRequest) {
     }
 
     // Group campaigns per tenant
-    type TenantAgg = { campaigns: CampaignAgg[]; direct_booking_revenue: number; direct_booking_count: number; ig_bio_leads: number };
-    const emptyTenant = (): TenantAgg => ({ campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0, ig_bio_leads: 0 });
+    type DirectBooking = { check_in: string | null; revenue: number; guest: string | null; email: string | null };
+    type TenantAgg = { campaigns: CampaignAgg[]; direct_booking_revenue: number; direct_booking_count: number; ig_bio_leads: number; direct_bookings: DirectBooking[] };
+    const emptyTenant = (): TenantAgg => ({ campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0, ig_bio_leads: 0, direct_bookings: [] });
     const tenants: Record<string, TenantAgg> = {};
     for (const agg of byCampaign.values()) {
       (tenants[agg.tenant_id] ??= emptyTenant()).campaigns.push(agg);
@@ -211,6 +213,18 @@ export async function GET(req: NextRequest) {
       const t = (tenants[b.tenant_id] ??= emptyTenant());
       t.direct_booking_revenue += clampBookingRevenue(b.total_revenue);
       t.direct_booking_count += 1;
+      // Guest identity for the report's Bookings (Email) column - same
+      // extraction the CAPI sender uses, so coverage matches what Meta gets.
+      const g = b.raw_data ? extractGuestData(b.raw_data as Record<string, unknown>) : null;
+      t.direct_bookings.push({
+        check_in: b.check_in ?? null,
+        revenue: clampBookingRevenue(b.total_revenue),
+        guest: g?.name ?? null,
+        email: g?.email ?? null,
+      });
+    }
+    for (const t of Object.values(tenants)) {
+      t.direct_bookings.sort((a, b) => (a.check_in ?? "").localeCompare(b.check_in ?? ""));
     }
     for (const lead of igLeads) {
       (tenants[lead.tenant_id] ??= emptyTenant()).ig_bio_leads += 1;
