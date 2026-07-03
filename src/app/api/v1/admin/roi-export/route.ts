@@ -28,16 +28,22 @@ function sumActions(actions: ActionRow[] | null | undefined, ...types: string[])
 }
 
 // Supabase PostgREST caps responses at 1000 rows; page until exhausted.
-async function fetchAll<T>(
-  buildQuery: (offset: number, pageSize: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
+// Keyset pagination (order by id, resume after the last id) instead of
+// offset/range: a concurrent sync inserting/deleting rows shifts offsets and
+// silently skips or double-counts rows, while a keyset cursor stays stable.
+async function fetchAll<T extends { id: string }>(
+  buildQuery: (afterId: string | null, pageSize: number) => PromiseLike<{ data: T[] | null; error: { message: string } | null }>
 ): Promise<T[]> {
   const PAGE = 1000;
   const rows: T[] = [];
-  for (let offset = 0; ; offset += PAGE) {
-    const { data, error } = await buildQuery(offset, PAGE);
+  let afterId: string | null = null;
+  for (;;) {
+    const { data, error } = await buildQuery(afterId, PAGE);
     if (error) throw new Error(error.message);
-    rows.push(...(data ?? []));
-    if ((data ?? []).length < PAGE) return rows;
+    const batch = data ?? [];
+    rows.push(...batch);
+    if (batch.length < PAGE) return rows;
+    afterId = batch[batch.length - 1].id;
   }
 }
 
@@ -59,34 +65,40 @@ export async function GET(req: NextRequest) {
 
   try {
     const [campaigns, insights, bookings] = await Promise.all([
-      fetchAll((offset, page) =>
-        db
+      fetchAll((afterId, page) => {
+        let q = db
           .from("meta_campaigns")
           .select("id, tenant_id, name, objective, status")
           .order("id")
-          .range(offset, offset + page - 1)
-      ),
-      fetchAll((offset, page) =>
-        db
+          .limit(page);
+        if (afterId) q = q.gt("id", afterId);
+        return q;
+      }),
+      fetchAll((afterId, page) => {
+        let q = db
           .from("meta_ad_insights")
-          .select("tenant_id, campaign_id, spend, impressions, clicks, conversions, revenue, raw_data")
+          .select("id, tenant_id, campaign_id, spend, impressions, clicks, conversions, revenue, raw_data")
           .gte("date_start", from)
           .lte("date_start", to)
           .order("id")
-          .range(offset, offset + page - 1)
-      ),
-      fetchAll((offset, page) =>
-        db
+          .limit(page);
+        if (afterId) q = q.gt("id", afterId);
+        return q;
+      }),
+      fetchAll((afterId, page) => {
+        let q = db
           .from("pms_bookings")
-          .select("tenant_id, total_revenue")
+          .select("id, tenant_id, total_revenue")
           .gte("check_in", from)
           .lte("check_in", to)
           .in("status", REVENUE_STATUSES)
           .gt("total_revenue", 0)
           .or(DIRECT_BOOKING_OR_FILTER)
           .order("id")
-          .range(offset, offset + page - 1)
-      ),
+          .limit(page);
+        if (afterId) q = q.gt("id", afterId);
+        return q;
+      }),
     ]);
 
     const campaignById = new Map(campaigns.map((c) => [c.id, c]));
@@ -136,7 +148,10 @@ export async function GET(req: NextRequest) {
       agg.link_clicks += sumActions(actions, "link_click");
       agg.landing_page_views += sumActions(actions, "landing_page_view");
       agg.page_likes_follows += sumActions(actions, "like", "follow");
-      agg.leads += sumActions(actions, "lead", "offsite_conversion.fb_pixel_lead");
+      // "lead" is Meta's aggregate lead action; it already includes the
+      // granular offsite_conversion.fb_pixel_lead - counting both would
+      // double-count (see campaigns route, which reads the aggregate alone).
+      agg.leads += sumActions(actions, "lead");
     }
 
     // Group campaigns per tenant
