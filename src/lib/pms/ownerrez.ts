@@ -99,6 +99,40 @@ export class OwnerRezAdapter implements PMSAdapter {
       query.to   = to;
     }
     const results = await this.getAll<unknown>("/bookings", query);
+
+    // Booking payloads carry guest NAMES only; emails and phones live on the
+    // guest record (GET /v2/guests/{id}: email_addresses[], phones[]). Fetch
+    // each unique guest once and inject the contact info into rawData.guest,
+    // where extractGuestData (Meta CAPI + reports) already looks. Read-only
+    // GETs; a failed guest fetch never fails the sync.
+    const guestIds = [
+      ...new Set(
+        results
+          .map((r) => String((r as Record<string, unknown>).guest_id ?? ""))
+          .filter(Boolean)
+      ),
+    ];
+    const guestContact = new Map<string, { email: string | null; phone: string | null }>();
+    const CONCURRENCY = 4;
+    for (let i = 0; i < guestIds.length; i += CONCURRENCY) {
+      await Promise.all(
+        guestIds.slice(i, i + CONCURRENCY).map(async (gid) => {
+          try {
+            const g = await this.get<Record<string, unknown>>(`/guests/${gid}`);
+            const emails = (g.email_addresses as Array<{ address?: string; is_default?: boolean }> | undefined) ?? [];
+            const phones = (g.phones as Array<{ number?: string; is_default?: boolean }> | undefined) ?? [];
+            guestContact.set(gid, {
+              email: emails.find((e) => e.is_default)?.address ?? emails[0]?.address ?? null,
+              phone: phones.find((p) => p.is_default)?.number ?? phones[0]?.number ?? null,
+            });
+          } catch {
+            /* guest lookup failure - booking still syncs, just without contact info */
+          }
+        })
+      );
+      if (i + CONCURRENCY < guestIds.length) await new Promise((r) => setTimeout(r, 150));
+    }
+
     return results.map((r: unknown) => {
       const res = r as Record<string, unknown>;
       // OwnerRez v2 returns snake_case fields (property_id, arrival,
@@ -106,6 +140,12 @@ export class OwnerRezAdapter implements PMSAdapter {
       // v1-era and never matched, so every booking was dropped by the
       // property-id filter. camelCase kept as fallback only.
       const rawStatus = String(res.status ?? "");
+      const contact = guestContact.get(String(res.guest_id ?? ""));
+      const guest = {
+        ...((res.guest && typeof res.guest === "object" ? res.guest : {}) as Record<string, unknown>),
+        ...(contact?.email ? { email: contact.email } : {}),
+        ...(contact?.phone ? { phone: contact.phone } : {}),
+      };
       return {
         externalId: String(res.id ?? ""),
         propertyExternalId: String(res.property_id ?? res.propertyId ?? res.propertyID ?? ""),
@@ -116,7 +156,7 @@ export class OwnerRezAdapter implements PMSAdapter {
         totalRevenue: Number(res.total_amount ?? res.totalAmount ?? res.totalPrice ?? 0),
         // listing_site identifies the OTA; empty/null = direct booking
         platform: String(res.listing_site ?? res.channelName ?? res.source ?? "") || "direct",
-        rawData: res,
+        rawData: { ...res, guest },
       };
     });
   }
