@@ -29,18 +29,20 @@ export class OwnerRezAdapter implements PMSAdapter {
     return res.json();
   }
 
+  // OwnerRez v2 pages with limit/offset and returns an { items, limit,
+  // offset, next_page_url } envelope (pageSize/page are not v2 params).
   private async getAll<T>(path: string, params: Record<string, string> = {}): Promise<T[]> {
-    const PAGE_SIZE = 100;
-    let page = 1;
+    const LIMIT = 100;
+    let offset = 0;
     const all: T[] = [];
     while (true) {
       const data = await this.get<{ items?: T[]; data?: T[] }>(path, {
-        ...params, pageSize: String(PAGE_SIZE), page: String(page),
+        ...params, limit: String(LIMIT), offset: String(offset),
       });
       const items = data.items ?? data.data ?? [];
       all.push(...(items as T[]));
-      if (items.length < PAGE_SIZE) break;
-      page++;
+      if (items.length < LIMIT) break;
+      offset += LIMIT;
       await new Promise((r) => setTimeout(r, 200));
     }
     return all;
@@ -76,14 +78,21 @@ export class OwnerRezAdapter implements PMSAdapter {
   }
 
   async fetchBookings(params?: BookingQueryParams): Promise<PMSBooking[]> {
-    const query: Record<string, string> = {};
+    // include_guest adds guest names to the booking payload for match keys
+    const query: Record<string, string> = { include_guest: "true" };
     if (params?.since) {
-      query.modifiedSince = params.since;
+      // "Filter for bookings created or changed since a specific date"
+      query.since_utc = params.since;
     } else {
       const from = params?.from ?? new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
       const to   = params?.to   ?? new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
-      query.arrivalFrom = from;
-      query.arrivalTo   = to;
+      // /v2/bookings REQUIRES property_ids or since_utc even for date-window
+      // queries ("Either 'property_ids' or 'since_utc' is required."). An
+      // epoch since_utc satisfies the requirement; from/to then bound the
+      // stays: from = departures on or after, to = arrivals on or before.
+      query.since_utc = "2000-01-01T00:00:00Z";
+      query.from = from;
+      query.to   = to;
     }
     const results = await this.getAll<unknown>("/bookings", query);
     return results.map((r: unknown) => {
