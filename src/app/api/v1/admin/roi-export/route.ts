@@ -14,6 +14,10 @@ import { extractGuestData } from "@/lib/meta/guest-data";
 // Auth: middleware-verified dashboard session or the CRON_SECRET grant - same
 // trust model as the other /api/v1/admin/* routes.
 
+// Paged reads across three tables can exceed the default serverless budget
+// on cold starts as data grows.
+export const maxDuration = 60;
+
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }

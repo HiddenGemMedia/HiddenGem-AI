@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { GENERATED_MONTHS_FROM } from "@/lib/roi/generate";
 
 // Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
@@ -596,7 +597,7 @@ export async function POST(req: NextRequest) {
   // ── fetch and parse each tab ───────────────────────────────────────────
 
   const allRows: RoiRow[] = [];
-  const results: { tab: string; month: string; rows: number }[] = [];
+  const results: { tab: string; month: string; rows: number; skipped?: string }[] = [];
   const errors: string[] = [];
 
   await Promise.all(
@@ -624,20 +625,42 @@ export async function POST(req: NextRequest) {
     return error("INTERNAL_ERROR", `No rows parsed from any tab.${errors.length ? " Errors: " + errors.join("; ") : ""}`);
   }
 
+  // ── cede generator-owned rows ──────────────────────────────────────────
+  // Months >= GENERATED_MONTHS_FROM for tenants with LIVE connections (Meta
+  // ad account or active PMS) are computed by cron/roi-generate from real
+  // data - the manual sheet must not overwrite them. Sheet rows for tenants
+  // WITHOUT live connections still flow through for any month: the sheet is
+  // their only data source.
+  const [{ data: metaTenants }, { data: pmsTenants }] = await Promise.all([
+    db.from("meta_client_assignments").select("tenant_id").eq("is_active", true).not("ad_account_id", "is", null),
+    db.from("pms_connections").select("tenant_id").eq("is_active", true),
+  ]);
+  const liveTenants = new Set([
+    ...(metaTenants ?? []).map((t) => t.tenant_id),
+    ...(pmsTenants ?? []).map((t) => t.tenant_id),
+  ]);
+  const beforeCede = allRows.length;
+  const rowsToUpsert = allRows.filter(
+    (r) => !(String(r.month) >= GENERATED_MONTHS_FROM && liveTenants.has(r.tenant_id))
+  );
+  const ceded = beforeCede - rowsToUpsert.length;
+
   // ── upsert all rows ────────────────────────────────────────────────────
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const dba = db as any;
   const BATCH = 100;
-  for (let i = 0; i < allRows.length; i += BATCH) {
+  for (let i = 0; i < rowsToUpsert.length; i += BATCH) {
     const { error: upsertErr } = await dba
       .from("ads_roi")
-      .upsert(allRows.slice(i, i + BATCH), { onConflict: "tenant_id,campaign_type,month" });
+      .upsert(rowsToUpsert.slice(i, i + BATCH), { onConflict: "tenant_id,campaign_type,month" });
     if (upsertErr) return error("INTERNAL_ERROR", upsertErr.message);
   }
+  if (ceded > 0) console.log(`[sync-ads-roi] ceded ${ceded} rows in generator-owned months to cron/roi-generate`);
 
   return ok({
-    upserted: allRows.length,
+    upserted: rowsToUpsert.length,
+    ceded_to_generator: ceded,
     tabs: results,
     ...(errors.length ? { warnings: errors } : {}),
   });

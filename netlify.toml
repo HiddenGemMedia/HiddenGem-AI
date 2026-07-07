@@ -35,6 +35,12 @@
 [functions."ghl-sync"]
   schedule = "0 */4 * * *"
 
+# Live ROI generator - computes ads_roi rows for current+previous month from
+# Meta insights + PMS bookings + GHL leads. Runs at :45, after the meta/pms
+# (:00) and capi (:30) syncs, so each cycle reflects fresh data.
+[functions."roi-generate"]
+  schedule = "45 */4 * * *"
+
 # Security: scan every Meta ad account for takeover fingerprints (new business
 # /user with access, status flip to disabled/closed, spend spike) and alert to
 # Google Chat. Hourly so a takeover is caught fast.
