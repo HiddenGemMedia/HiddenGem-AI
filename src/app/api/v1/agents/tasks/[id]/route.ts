@@ -5,6 +5,12 @@ function auth(req: NextRequest) {
   return !!req.headers.get("X-Dashboard-Session");
 }
 
+// Per-user scoping - you can only touch your own tasks
+function ownerEmail(req: NextRequest): string | null {
+  const e = req.headers.get("X-User-Email");
+  return e ? e.toLowerCase() : null;
+}
+
 const ALLOWED_FIELDS = ["title", "description", "status", "priority", "due_date", "assignee", "tags"];
 
 export async function PATCH(
@@ -19,10 +25,14 @@ export async function PATCH(
     Object.entries(body).filter(([k]) => ALLOWED_FIELDS.includes(k))
   );
 
+  const owner = ownerEmail(req);
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
+
   const { data, error } = await getOpsDb()
     .from("ops_tasks")
     .update(patch)
     .eq("id", id)
+    .eq("owner_email", owner)
     .select()
     .single();
 
@@ -38,10 +48,14 @@ export async function DELETE(
 
   const { id } = await params;
 
+  const owner = ownerEmail(req);
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
+
   const { error } = await getOpsDb()
     .from("ops_tasks")
     .delete()
-    .eq("id", id);
+    .eq("id", id)
+    .eq("owner_email", owner);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ ok: true });

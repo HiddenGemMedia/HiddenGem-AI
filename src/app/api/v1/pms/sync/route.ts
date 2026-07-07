@@ -8,11 +8,26 @@ export async function POST(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
   let tenantId: string;
 
+  // full=true re-fetches a whole window instead of the incremental "since
+  // last sync" delta. Needed to backfill history after property rows were
+  // recreated (their bookings cascade-delete and the incremental sync never
+  // re-imports bookings the PMS hasn't touched since). Optional from/to
+  // narrow the backfill window - a full retention-window fetch on a large
+  // account can exceed the background function's 15-minute budget, and the
+  // sync only writes after the whole fetch completes.
+  let full = false;
+  let fullFrom: string | undefined;
+  let fullTo: string | undefined;
+  const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
+
   if (isDashboard) {
-    let body: { tenant_id?: string };
+    let body: { tenant_id?: string; full?: boolean; from?: string; to?: string };
     try { body = await req.json(); } catch { body = {}; }
     if (!body.tenant_id) return error("UNAUTHORIZED", "tenant_id required for dashboard session");
     tenantId = body.tenant_id;
+    full = body.full === true;
+    if (full && body.from && DATE_RE.test(body.from)) fullFrom = body.from;
+    if (full && body.to && DATE_RE.test(body.to)) fullTo = body.to;
   } else {
     const auth = await validateApiKey(req);
     if (!auth) return error("UNAUTHORIZED", "Invalid or missing API key");
@@ -64,7 +79,7 @@ export async function POST(req: NextRequest) {
         "Content-Type": "application/json",
         Authorization: `Bearer ${cronSecret}`,
       },
-      body: JSON.stringify({ tenant_id: tenantId, connection_ids: connIds }),
+      body: JSON.stringify({ tenant_id: tenantId, connection_ids: connIds, full, from: fullFrom, to: fullTo }),
     }).then(async (bgRes) => {
       if (!bgRes.ok) {
         const text = await bgRes.text().catch(() => "");
@@ -79,6 +94,7 @@ export async function POST(req: NextRequest) {
     // Local dev fallback - runs inline (no 15-min limit needed locally)
     const { after } = await import("next/server");
     const { createPMSAdapter } = await import("@/lib/pms/factory");
+    const { cleanupRelocatedBookings, prunePmsBookings, retentionWindow } = await import("@/lib/pms/sync");
     const { dispatchWebhook } = await import("@/lib/webhooks/dispatcher");
     const { decryptCredentials } = await import("@/lib/crypto/credentials");
     type PMSProvider = import("@/lib/pms/adapter").PMSProvider;
@@ -91,42 +107,86 @@ export async function POST(req: NextRequest) {
           const adapter = createPMSAdapter(conn.provider as PMSProvider, credentials);
           const properties = await adapter.fetchProperties();
           if (properties.length > 0) {
+            // One timestamp for the whole run, so the prune below can reliably
+            // tell "touched this run" from "no longer in the account".
+            const propSyncedAt = new Date().toISOString();
             const propRows = properties.map((p) => ({
               tenant_id: tenantId, connection_id: conn.id, external_id: p.externalId,
               name: p.name, address: p.address as unknown as import("@/types/database").Json, bedrooms: p.bedrooms, bathrooms: p.bathrooms,
               amenities: p.amenities, base_price: p.basePrice, currency: p.currency,
               is_active: p.isActive ?? true,
               raw_data: p.rawData as unknown as import("@/types/database").Json,
-              synced_at: new Date().toISOString(),
+              synced_at: propSyncedAt,
             }));
             for (let i = 0; i < propRows.length; i += 100) {
               await db.from("pms_properties").upsert(propRows.slice(i, i + 100), { onConflict: "connection_id,external_id" });
             }
             totalProperties += properties.length;
+
+            // Prune properties that vanished from the account. The upsert just
+            // stamped every CURRENT listing with propSyncedAt; any property on
+            // this connection with an OLDER synced_at is no longer returned by
+            // the PMS (e.g. the credentials were pointed at a different account),
+            // so remove it and its bookings to stop stale data stacking up.
+            //
+            // SAFETY: some PMS listing endpoints return PARTIAL sets between
+            // calls (observed on Guesty: 215 -> 133 -> 47 -> 215 within hours).
+            // A partial fetch must never cascade into deleting booking history:
+            // prune only when this run covered >= 90% of stored properties AND
+            // drops no more than 20% (small accounts: at most 3).
+            const { data: stale } = await db
+              .from("pms_properties")
+              .select("id")
+              .eq("connection_id", conn.id)
+              .lt("synced_at", propSyncedAt);
+            const staleIds = (stale ?? []).map((p) => p.id);
+            if (staleIds.length > 0) {
+              const storedCount = staleIds.length + properties.length;
+              const pruneSafe =
+                properties.length >= storedCount * 0.9 &&
+                staleIds.length <= Math.max(3, Math.floor(storedCount * 0.2));
+              if (!pruneSafe) {
+                console.warn(
+                  `[pms/sync] connection ${conn.id}: SKIPPED pruning ${staleIds.length} properties - ` +
+                    `fetch returned ${properties.length}/${storedCount} stored properties and looks partial; ` +
+                    `refusing to delete booking history on an incomplete listing fetch`
+                );
+              } else {
+                for (let i = 0; i < staleIds.length; i += 100) {
+                  await db.from("pms_bookings").delete().in("property_id", staleIds.slice(i, i + 100));
+                }
+                for (let i = 0; i < staleIds.length; i += 100) {
+                  await db.from("pms_properties").delete().in("id", staleIds.slice(i, i + 100));
+                }
+                console.warn(`[pms/sync] connection ${conn.id}: pruned ${staleIds.length} stale properties no longer in the account (and their bookings)`);
+              }
+            }
           }
           const { data: storedProps } = await db.from("pms_properties").select("id, external_id").eq("tenant_id", tenantId).limit(5000);
           const propIdMap: Record<string, string> = Object.fromEntries((storedProps ?? []).map((p) => [p.external_id, p.id]));
-          const syncNow = new Date();
-          const from3m = new Date(syncNow); from3m.setMonth(from3m.getMonth() - 3);
-          const to3m   = new Date(syncNow); to3m.setMonth(to3m.getMonth() + 3);
+          const window = retentionWindow();
           const bookings = await adapter.fetchBookings(
-            conn.last_sync_at
+            conn.last_sync_at && !full
               ? { since: conn.last_sync_at }
-              : { from: from3m.toISOString().split("T")[0], to: to3m.toISOString().split("T")[0] }
+              : { from: fullFrom ?? window.from, to: fullTo ?? window.to }
           );
           if (bookings.length > 0) {
+            const bookingSyncedAt = new Date().toISOString();
             const bookingRows = bookings.filter((b) => propIdMap[b.propertyExternalId]).map((b) => ({
               tenant_id: tenantId, property_id: propIdMap[b.propertyExternalId], external_id: b.externalId,
               status: b.status, check_in: b.checkIn || null, check_out: b.checkOut || null,
               guests: b.guests, total_revenue: b.totalRevenue, platform: b.platform,
               raw_data: b.rawData as unknown as import("@/types/database").Json,
-              synced_at: new Date().toISOString(),
+              synced_at: bookingSyncedAt,
             }));
             for (let i = 0; i < bookingRows.length; i += 100) {
               await db.from("pms_bookings").upsert(bookingRows.slice(i, i + 100), { onConflict: "property_id,external_id" });
             }
+            await cleanupRelocatedBookings(db, tenantId, bookingRows, bookingSyncedAt);
             totalBookings += bookingRows.length;
           }
+          // Enforce the retention window (16mo back / 24mo forward)
+          await prunePmsBookings(db, tenantId);
           // Derived metrics: daily for last 90 days, 3 batches of 30
           try {
             const metricsNow = new Date();
@@ -144,7 +204,7 @@ export async function POST(req: NextRequest) {
               );
             }
           } catch { /* metric errors don't fail the sync */ }
-          await db.from("pms_connections").update({ sync_status: "idle", last_sync_at: new Date().toISOString() }).eq("id", conn.id);
+          await db.from("pms_connections").update({ sync_status: "idle", last_sync_at: new Date().toISOString(), last_error: null }).eq("id", conn.id);
         } catch (err) {
           console.error(`[pms/sync] connection ${conn.id}:`, err);
           await db.from("pms_connections").update({ sync_status: "error" }).eq("id", conn.id);

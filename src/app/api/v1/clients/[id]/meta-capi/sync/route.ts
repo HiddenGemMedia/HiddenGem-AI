@@ -1,54 +1,76 @@
-import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
+import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
 import { createHash } from "crypto";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { extractGuestData } from "@/lib/meta/guest-data";
+import { isAdminPlus } from "@/lib/roles";
 
 const GRAPH_VERSION = "v19.0";
 
-function isDashboard(req: NextRequest) {
-  return req.headers.get("X-Dashboard-Session") === "1";
+// First runs paginate a client's whole unsent backlog + chunked DB updates +
+// Meta batches - needs more than the 10s default function budget.
+export const runtime = "nodejs";
+export const maxDuration = 60;
+
+// Netlify scheduler (meta-capi-sync.mts) authenticates with the CRON_SECRET
+// Bearer header but carries no X-User-Email, so isAdminPlus alone would 401 it.
+function isCronCaller(req: NextRequest) {
+  const secret = process.env.CRON_SECRET;
+  return !!secret && req.headers.get("authorization") === `Bearer ${secret}`;
 }
 
 function sha256(value: string): string {
   return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
 }
 
-// Extract guest contact info from different PMS raw_data structures
-function extractGuestData(raw: Record<string, unknown>) {
-  const guest = (raw.guest ?? {}) as Record<string, unknown>;
+// Meta matches phone numbers only after normalizing to country-code + digits
+// (no +/spaces). Guest/GHL phones are stored digits-only, so a bare US 10-digit
+// number hashes to something Meta (which prefixes "1") can never match - phone
+// matches silently miss. Prefix "1" on NANP 10-digit numbers; numbers that
+// already carry a country code (11+ digits) are left as-is.
+function normalizePhoneForMeta(raw: string): string {
+  const d = raw.replace(/\D/g, "");
+  return d.length === 10 ? `1${d}` : d;
+}
 
-  // Email: try all known locations (often redacted by PMS APIs)
-  const email =
-    String(raw.email ?? raw.guestEmail ?? raw.guest_email ?? guest.email ?? "").trim() || null;
+// Best-effort: page a CAPI send failure to Google Chat if a webhook is set.
+// Never throws - alerting must not break or block a send.
+async function alertCapiFailure(text: string): Promise<void> {
+  const webhook = process.env.GOOGLE_CHAT_WEBHOOK_URL;
+  if (!webhook) return;
+  try {
+    await fetch(webhook, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text: `⚠️ ${text}` }),
+      signal: AbortSignal.timeout(8000),
+    });
+  } catch {
+    /* best-effort */
+  }
+}
 
-  // Phone: Guesty stores it in raw.guest.phone, Hostaway in raw.phone
-  const rawPhone = String(
-    guest.phone ?? raw.phone ?? raw.guestPhone ?? raw.guest_phone ?? ""
-  ).trim();
-  // Normalize: strip non-digits for hashing
-  const phone = rawPhone.replace(/\D/g, "") || null;
-
-  // Guest name (for possible future matching)
-  const name = String(
-    guest.fullName ?? [guest.firstName, guest.lastName].filter(Boolean).join(" ") ??
-    raw.guestName ?? raw._guestName ?? ""
-  ).trim() || null;
-
-  // Booking creation time (when the guest booked, not when they check in)
-  // This is critical for correct attribution window matching in Meta
-  const reservationDateRaw =
-    raw.reservationDate ?? raw.createdAt ?? raw.insertedOn ?? raw.reservationDate ?? null;
-  const reservationTs = reservationDateRaw
-    ? Math.floor(new Date(String(reservationDateRaw)).getTime() / 1000)
-    : null;
-
-  return { email, phone, name, reservationTs };
+// Every outcome stamps capi_sent_at (the dequeue marker); capi_status records
+// whether Meta really received the event or the booking was only cleared.
+// capi_status is not yet in the generated DB types (added in migration 00054).
+async function stampBookings(
+  db: ReturnType<typeof getServiceClient>,
+  ids: string[],
+  stamp: { capi_sent_at: string; capi_status: "sent" | "skipped_stale" | "skipped_no_signal" }
+) {
+  for (let i = 0; i < ids.length; i += 500) {
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    await db.from("pms_bookings").update(stamp as any).in("id", ids.slice(i, i + 500));
+  }
 }
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
-  if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Sends are irreversible - require admin+ (or the internal scheduler)
+  if (!isCronCaller(req) && !(await isAdminPlus(req))) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
 
   try {
     const { id } = await params;
@@ -76,13 +98,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const includedPropertyIds = await resolvePropertyIds(db, id);
 
     // Fetch ALL unsent bookings (paginate to bypass Supabase 1000-row cap)
-    type BookingRow = { id: string; external_id: string; check_in: string | null; total_revenue: number | null; guests: number | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
+    type BookingRow = { id: string; external_id: string; check_in: string | null; total_revenue: number | null; guests: number | null; platform: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
     const allBookings: BookingRow[] = [];
     let offset = 0;
     while (true) {
       let pageQuery = db
         .from("pms_bookings")
-        .select("id, external_id, check_in, total_revenue, guests, raw_data, property:pms_properties(name)")
+        .select("id, external_id, check_in, total_revenue, guests, platform, raw_data, property:pms_properties(name)")
         .eq("tenant_id", id)
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .is("capi_sent_at", null)
@@ -98,7 +120,10 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (page.length < 1000) break;
       offset += 1000;
     }
-    const bookings = allBookings;
+    // Authoritative direct-booking check on top of the DB pre-filter - the
+    // exact-match filter misses per-PMS case/spelling variants of OTA labels,
+    // and OTA bookings must never be sent to Meta as purchase events.
+    const bookings = allBookings.filter((b) => isDirectPlatform(b.platform));
 
     // Load ALL GHL contacts for cross-signal matching
     // Guests often use different phones when booking vs. inquiry form.
@@ -150,12 +175,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       }
     }
 
-    // Mark stale bookings as sent (without sending) so they don't clog the queue
+    // Clear stale bookings (without sending) so they don't clog the queue
     if (stale.length > 0) {
-      const staleAt = new Date().toISOString();
-      for (let i = 0; i < stale.length; i += 500) {
-        await db.from("pms_bookings").update({ capi_sent_at: staleAt }).in("id", stale.slice(i, i + 500).map(b => b.id));
-      }
+      await stampBookings(db, stale.map(b => b.id), { capi_sent_at: new Date().toISOString(), capi_status: "skipped_stale" });
     }
 
     if (!sendable.length) {
@@ -181,12 +203,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       // Build user_data - send every signal we have; Meta tries each independently
       const userData: Record<string, unknown> = {};
       if (enrichedEmail) userData.em = [sha256(enrichedEmail)];
-      if (enrichedPhone) userData.ph = [sha256(enrichedPhone)];
+      if (enrichedPhone) userData.ph = [sha256(normalizePhoneForMeta(enrichedPhone))];
       if (firstName)     userData.fn = [sha256(firstName)]; // first name as tiebreaker
 
-      // event_time: reservation creation > recent check-in > now (all capped at now)
+      // event_time: reservation creation > recent check-in > now. Meta rejects
+      // future timestamps, so always cap at now (covers PMS clock skew).
       const checkInTs = b.check_in ? Math.floor(new Date(b.check_in).getTime() / 1000) : null;
-      const eventTime = reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now);
+      const eventTime = Math.min(reservationTs ?? (checkInTs && checkInTs < now ? checkInTs : now), now);
 
       return {
         event_name: "Purchase",
@@ -208,17 +231,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       };
     });
 
-    // Meta requires at least one customer info param (em/ph/fn) per event.
-    // Events with no signals cannot be matched and will be rejected by Meta (error_subcode 2804050).
-    // Mark them as sent now so they don't clog the queue forever.
-    const eventsToSend = events.filter((e) => e.user_data !== undefined);
-    const noSignalBookingIds = events.filter((e) => e.user_data === undefined).map((e) => e._booking_id as string);
+    // Meta requires a strong customer identifier (email or phone) per event.
+    // A lone hashed first name counts as "no customer information parameters,
+    // or ... too broad" (error_subcode 2804050) and rejects the WHOLE batch -
+    // fn is only useful as a tiebreaker alongside em/ph. Send only events with
+    // em or ph; stamp the rest as skipped so they don't clog the queue forever.
+    const hasStrongSignal = (e: (typeof events)[number]) =>
+      e.user_data !== undefined && ("em" in e.user_data || "ph" in e.user_data);
+    const eventsToSend = events.filter(hasStrongSignal);
+    const noSignalBookingIds = events.filter((e) => !hasStrongSignal(e)).map((e) => e._booking_id as string);
 
     if (noSignalBookingIds.length > 0) {
-      const noSigAt = new Date().toISOString();
-      for (let i = 0; i < noSignalBookingIds.length; i += 500) {
-        await db.from("pms_bookings").update({ capi_sent_at: noSigAt }).in("id", noSignalBookingIds.slice(i, i + 500));
-      }
+      await stampBookings(db, noSignalBookingIds, { capi_sent_at: new Date().toISOString(), capi_status: "skipped_no_signal" });
     }
 
     // Strip internal _booking_id before sending to Meta
@@ -227,10 +251,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // Send to Meta in batches of 1000 (API limit per request)
     const capiUrl = `https://graph.facebook.com/${GRAPH_VERSION}/${assignment.pixel_id}/events`;
     let totalReceived = 0;
+    let totalDropped = 0; // accepted with HTTP 200 but NOT counted by Meta (silent drops)
     const BATCH = 1000;
+    // One timestamp for the whole run: capi-pixels recovers the per-run sent
+    // count by exact-matching booking stamps against capi_last_sent_at.
+    const sentAt = new Date().toISOString();
 
     for (let i = 0; i < metaEvents.length; i += BATCH) {
       const batch = metaEvents.slice(i, i + BATCH);
+      const batchNo = Math.floor(i / BATCH) + 1;
       const capiRes = await fetch(capiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -239,19 +268,30 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       });
       const capiBody = await capiRes.json();
       if (!capiRes.ok) {
-        return NextResponse.json({ error: `Meta CAPI error on batch ${Math.floor(i/BATCH)+1}: ${JSON.stringify(capiBody)}` }, { status: 502 });
+        // Hard failure: leave this batch unsent (capi_sent_at stays null -> retried
+        // next run). Log + page so it is never a silent failure.
+        const detail = JSON.stringify(capiBody).slice(0, 500);
+        console.error(`[meta-capi/sync] tenant=${id} batch ${batchNo} HTTP ${capiRes.status}: ${detail}`);
+        await alertCapiFailure(`Meta CAPI send FAILED - pixel ${assignment.pixel_id}, tenant ${id}, batch ${batchNo}, HTTP ${capiRes.status}: ${detail}`);
+        return NextResponse.json({ error: `Meta CAPI error on batch ${batchNo}: ${detail} - earlier batches were delivered and stamped; retrying sends only the remainder`, sent: i, events_received: totalReceived }, { status: 502 });
       }
-      totalReceived += capiBody.events_received ?? 0;
+      // Meta returns HTTP 200 even when it silently drops events (bad data / low
+      // match quality). events_received is what it actually accepted - compare it.
+      const received = capiBody.events_received ?? 0;
+      totalReceived += received;
+      if (received < batch.length) {
+        totalDropped += batch.length - received;
+        console.warn(`[meta-capi/sync] tenant=${id} batch ${batchNo}: Meta accepted ${received}/${batch.length}, dropped ${batch.length - received}`, JSON.stringify(capiBody.messages ?? capiBody).slice(0, 400));
+      }
+      // Stamp each batch as soon as Meta accepts it so a failure on a later
+      // batch can't cause delivered bookings to be re-sent on retry
+      // (metaEvents[i] maps 1:1 to eventsToSend[i])
+      await stampBookings(db, eventsToSend.slice(i, i + BATCH).map((e) => e._booking_id as string), { capi_sent_at: sentAt, capi_status: "sent" });
+      await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
     }
 
-    const sentAt = new Date().toISOString();
-    // Mark only sendable bookings that had signals as sent
-    const sentIds = eventsToSend.map((e) => e._booking_id as string);
-    for (let i = 0; i < sentIds.length; i += 500) {
-      await db.from("pms_bookings").update({ capi_sent_at: sentAt }).in("id", sentIds.slice(i, i + 500));
-    }
-    if (metaEvents.length > 0) {
-      await db.from("meta_client_assignments").update({ capi_last_sent_at: sentAt }).eq("tenant_id", id);
+    if (totalDropped > 0) {
+      await alertCapiFailure(`Meta CAPI dropped ${totalDropped}/${metaEvents.length} events for pixel ${assignment.pixel_id} (tenant ${id}) - HTTP 200 but events_received was short. Check Events Manager / payload.`);
     }
 
     const withPhone = metaEvents.filter((e) => e.user_data?.ph).length;
@@ -260,9 +300,11 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     return NextResponse.json({
       sent: metaEvents.length,
+      sent_at: metaEvents.length > 0 ? sentAt : null,
       skipped_stale: stale.length,
       skipped_no_signals: noSignalBookingIds.length,
       events_received: totalReceived,
+      events_dropped: totalDropped,
       match_quality: {
         with_phone_and_email: withBoth,
         with_phone_only: withPhone - withBoth,

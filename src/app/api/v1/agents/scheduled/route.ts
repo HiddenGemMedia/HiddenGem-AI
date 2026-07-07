@@ -9,9 +9,13 @@ function auth(req: Request) {
 
 export async function GET(req: Request) {
   if (!auth(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Per-user: each agent user manages their own automations
+  const owner = req.headers.get("X-User-Email")?.toLowerCase();
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
   const { data, error } = await getOpsDb()
     .from("ops_scheduled_tasks")
     .select("*")
+    .eq("owner_email", owner)
     .order("created_at", { ascending: false });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   return NextResponse.json({ tasks: data ?? [] });
@@ -41,6 +45,7 @@ export async function POST(req: Request) {
       notify_email: userEmail ?? null,
       run_hour: runHour,
       created_by: userEmail ?? "User",
+      owner_email: userEmail?.toLowerCase() ?? null,
     })
     .select()
     .single();

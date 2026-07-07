@@ -1,8 +1,10 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { createPMSAdapter } from "../../src/lib/pms/factory";
+import { cleanupRelocatedBookings, prunePmsBookings, retentionWindow } from "../../src/lib/pms/sync";
 import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
+import { sanitizeSyncError } from "../../src/lib/pms/sanitize-error";
 
 function getDb() {
   return createClient(
@@ -18,14 +20,14 @@ export default async function handler(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
 
-  let body: { tenant_id: string; connection_ids: string[] };
+  let body: { tenant_id: string; connection_ids: string[]; full?: boolean; from?: string; to?: string };
   try {
     body = await req.json();
   } catch {
     return new Response("Invalid JSON", { status: 400 });
   }
 
-  const { tenant_id: tenantId, connection_ids: connectionIds } = body;
+  const { tenant_id: tenantId, connection_ids: connectionIds, full = false, from: fullFrom, to: fullTo } = body;
   if (!tenantId || !connectionIds?.length) {
     return new Response("Missing tenant_id or connection_ids", { status: 400 });
   }
@@ -47,6 +49,9 @@ export default async function handler(req: Request) {
       // ── Properties ────────────────────────────────────────────────
       const properties = await adapter.fetchProperties();
       if (properties.length > 0) {
+        // One timestamp for the whole run so the prune below can tell
+        // "touched this run" from "no longer in the account".
+        const propSyncedAt = new Date().toISOString();
         const propRows = properties.map((p) => ({
           tenant_id: tenantId,
           connection_id: conn.id,
@@ -60,12 +65,53 @@ export default async function handler(req: Request) {
           currency: p.currency,
           is_active: p.isActive ?? true,
           raw_data: p.rawData as unknown as import("../../src/types/database").Json,
-          synced_at: new Date().toISOString(),
+          synced_at: propSyncedAt,
         }));
         for (let i = 0; i < propRows.length; i += 100) {
           await db
             .from("pms_properties")
             .upsert(propRows.slice(i, i + 100), { onConflict: "connection_id,external_id" });
+        }
+
+        // Prune properties that vanished from the account (e.g. credentials
+        // repointed at a different PMS account). Every CURRENT listing was just
+        // stamped with propSyncedAt; any property on this connection with an
+        // older synced_at is gone from the account, so remove it + its bookings
+        // so stale data can't stack up.
+        //
+        // SAFETY: some PMS listing endpoints return PARTIAL sets between calls
+        // (observed on Guesty: 215 -> 133 -> 47 -> 215 listings on one account
+        // within hours). A partial fetch must never cascade into deleting
+        // booking history, so prune only when this run looks complete: it must
+        // cover >= 90% of what we have stored AND drop no more than 20% of
+        // stored properties (small accounts: at most 3). Otherwise skip and
+        // log - a genuinely removed listing gets pruned by a later full fetch.
+        const { data: stale } = await db
+          .from("pms_properties")
+          .select("id")
+          .eq("connection_id", conn.id)
+          .lt("synced_at", propSyncedAt);
+        const staleIds = (stale ?? []).map((p: { id: string }) => p.id);
+        if (staleIds.length > 0) {
+          const storedCount = staleIds.length + properties.length;
+          const pruneSafe =
+            properties.length >= storedCount * 0.9 &&
+            staleIds.length <= Math.max(3, Math.floor(storedCount * 0.2));
+          if (!pruneSafe) {
+            console.warn(
+              `[pms-sync-bg] connection ${conn.id}: SKIPPED pruning ${staleIds.length} properties - ` +
+                `fetch returned ${properties.length}/${storedCount} stored properties and looks partial; ` +
+                `refusing to delete booking history on an incomplete listing fetch`
+            );
+          } else {
+            for (let i = 0; i < staleIds.length; i += 100) {
+              await db.from("pms_bookings").delete().in("property_id", staleIds.slice(i, i + 100));
+            }
+            for (let i = 0; i < staleIds.length; i += 100) {
+              await db.from("pms_properties").delete().in("id", staleIds.slice(i, i + 100));
+            }
+            console.warn(`[pms-sync-bg] connection ${conn.id}: pruned ${staleIds.length} stale properties no longer in the account (and their bookings)`);
+          }
         }
       }
 
@@ -80,22 +126,25 @@ export default async function handler(req: Request) {
       );
 
       // ── Bookings ───────────────────────────────────────────────────
-      const bgSyncNow = new Date();
-      const from3m = new Date(bgSyncNow); from3m.setMonth(from3m.getMonth() - 3);
-      const to3m   = new Date(bgSyncNow); to3m.setMonth(to3m.getMonth() + 3);
+      // First sync fetches exactly the retention window so stored data matches
+      // intent; later syncs fetch incrementally by modification time.
+      // full=true forces the window fetch to backfill history (e.g. after
+      // property rows were recreated and their bookings cascade-deleted).
+      const window = retentionWindow();
       const bookings = await adapter.fetchBookings(
-        conn.last_sync_at
+        conn.last_sync_at && !full
           ? { since: conn.last_sync_at }
-          : { from: from3m.toISOString().split("T")[0], to: to3m.toISOString().split("T")[0] }
+          : { from: (full && fullFrom) || window.from, to: (full && fullTo) || window.to }
       );
-      console.log(`[pms-sync-bg] ${conn.provider} ${conn.id} — fetched ${bookings.length} bookings`);
+      console.log(`[pms-sync-bg] ${conn.provider} ${conn.id} - fetched ${bookings.length} bookings`);
 
       if (bookings.length > 0) {
         const unmatched = bookings.filter((b) => !propIdMap[b.propertyExternalId]);
         if (unmatched.length > 0) {
           const sample = [...new Set(unmatched.slice(0, 5).map((b) => b.propertyExternalId))];
-          console.warn(`[pms-sync-bg] ${conn.provider} — ${unmatched.length}/${bookings.length} bookings have unmatched propertyExternalId. Sample: ${sample.join(", ")}`);
+          console.warn(`[pms-sync-bg] ${conn.provider} - ${unmatched.length}/${bookings.length} bookings have unmatched propertyExternalId. Sample: ${sample.join(", ")}`);
         }
+        const bookingSyncedAt = new Date().toISOString();
         const bookingRows = bookings
           .filter((b) => propIdMap[b.propertyExternalId])
           .map((b) => ({
@@ -109,18 +158,28 @@ export default async function handler(req: Request) {
             total_revenue: b.totalRevenue,
             platform: b.platform,
             raw_data: b.rawData as unknown as import("../../src/types/database").Json,
-            synced_at: new Date().toISOString(),
+            synced_at: bookingSyncedAt,
           }));
         for (let i = 0; i < bookingRows.length; i += 100) {
           await db
             .from("pms_bookings")
             .upsert(bookingRows.slice(i, i + 100), { onConflict: "property_id,external_id" });
         }
+        const staleRemoved = await cleanupRelocatedBookings(db, tenantId, bookingRows, bookingSyncedAt);
+        if (staleRemoved > 0) {
+          console.log(`[pms-sync-bg] ${conn.provider} - removed ${staleRemoved} stale rows left by property reassignment`);
+        }
+      }
+
+      // Enforce the retention window (16mo back / 24mo forward) every run.
+      {
+        const pruned = await prunePmsBookings(db, tenantId);
+        if (pruned > 0) console.log(`[pms-sync-bg] ${conn.provider} - pruned ${pruned} bookings outside the retention window`);
       }
 
       // ── Derived metrics: daily for last 90 days only ─────────────────
       // Run in 3 batches of 30 (was 14 batches of 10 + 45 historical months).
-      // Historical monthly metrics removed — nothing reads further than 90 days back.
+      // Historical monthly metrics removed - nothing reads further than 90 days back.
       try {
         const metricsNow = new Date();
         const metricDates: string[] = [];
@@ -149,16 +208,18 @@ export default async function handler(req: Request) {
 
       await db
         .from("pms_connections")
-        .update({ sync_status: "idle", last_sync_at: new Date().toISOString() })
+        // Clear last_error: a stale failure message reads as a live outage to
+        // the admin UI and to Jarvis
+        .update({ sync_status: "idle", last_sync_at: new Date().toISOString(), last_error: null })
         .eq("id", conn.id);
 
-      console.log(`[pms-sync-bg] ${conn.provider} connection ${conn.id} — OK`);
+      console.log(`[pms-sync-bg] ${conn.provider} connection ${conn.id} - OK`);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      console.error(`[pms-sync-bg] ${conn.provider} connection ${conn.id} — FAILED:`, msg);
+      console.error(`[pms-sync-bg] ${conn.provider} connection ${conn.id} - FAILED:`, msg);
       await db
         .from("pms_connections")
-        .update({ sync_status: "error", last_error: msg.slice(0, 500) })
+        .update({ sync_status: "error", last_error: sanitizeSyncError(msg) })
         .eq("id", conn.id);
     }
   }

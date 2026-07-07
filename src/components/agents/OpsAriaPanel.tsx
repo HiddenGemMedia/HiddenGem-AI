@@ -5,7 +5,7 @@ import { X, ArrowUp, Volume2, VolumeX, Sparkles } from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cn } from "@/lib/utils";
-import VoiceInput from "./VoiceInput";
+import VoiceInput, { type VoiceInputHandle } from "./VoiceInput";
 import VoiceOutput from "./VoiceOutput";
 import VoicePicker from "./VoicePicker";
 import { type VoicePersonaId, readSavedPersona, savePersona } from "@/lib/voice-personas";
@@ -15,6 +15,8 @@ type Message = { id: string; role: "user" | "assistant"; content: string };
 type Props = {
   onClose: () => void;
   initialPrompt?: string;
+  /** True when the panel was opened by speaking - voice replies turn on automatically. */
+  initialVoice?: boolean;
   onTasksChanged?: () => void;
   onSchedule?: (prompt: string) => void;
   userName?: string | null;
@@ -37,7 +39,7 @@ const MD_COMPONENTS = {
   ),
 };
 
-export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, onSchedule, userName }: Props) {
+export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onTasksChanged, onSchedule, userName }: Props) {
   const [messages,      setMessages]      = useState<Message[]>([]);
   const [input,         setInput]         = useState("");
   const [streaming,     setStreaming]      = useState<string | null>(null);
@@ -49,9 +51,15 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
 
   // Load saved voice preference on mount (client-only)
   useEffect(() => { setVoicePersona(readSavedPersona()); }, []);
+  // Spoke to open the panel -> Jarvis speaks back
+  useEffect(() => { if (initialVoice) setVoiceEnabled(true); }, [initialVoice]);
   const [activeTool,    setActiveTool]    = useState<string | null>(null);
   const bottomRef   = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const micRef      = useRef<VoiceInputHandle>(null);
+  // Conversation mode reads the latest value inside the speech-end callback
+  const voiceEnabledRef = useRef(voiceEnabled);
+  useEffect(() => { voiceEnabledRef.current = voiceEnabled; }, [voiceEnabled]);
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -90,6 +98,9 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
     send_email:            "Drafting email…",
     search_emails:         "Searching inbox…",
     search_drive:          "Searching Drive…",
+    list_chat_spaces:      "Listing Chat spaces…",
+    read_chat_messages:    "Reading Chat messages…",
+    send_chat_message:     "Drafting Chat message…",
     save_memory:           "Saving to memory…",
     search_web:            "Searching the web…",
   };
@@ -194,27 +205,21 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
         {/* Brand accent line */}
         <div className="h-[3px] w-full flex-shrink-0 bg-[linear-gradient(90deg,#2f66e5_0%,#bf5af2_100%)]" />
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-4 py-3">
-          <div className="flex items-center gap-2.5">
-            <div className="flex h-9 w-9 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_6px_16px_rgba(47,102,229,0.3)]">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
+            <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_6px_16px_rgba(47,102,229,0.3)]">
               <Sparkles size={15} className="text-white" />
             </div>
-            <div>
-              <p className="text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Jarvis</p>
-              <p className="text-[11px] font-medium text-slate-500">Operations AI Assistant</p>
+            <div className="min-w-0">
+              <p className="truncate text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Jarvis</p>
+              <p className="truncate text-[11px] font-medium text-slate-500">Operations AI Assistant</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
-            {voiceEnabled && (
-              <VoicePicker
-                value={voicePersona}
-                onChange={(id) => { setVoicePersona(id); savePersona(id); }}
-              />
-            )}
+          <div className="flex flex-shrink-0 items-center gap-1.5">
             <button
               onClick={() => setVoiceEnabled((v) => !v)}
               className={cn(
-                "flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-semibold transition-all",
+                "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold transition-all",
                 voiceEnabled
                   ? "bg-[var(--brand)] text-white shadow-sm"
                   : "border border-[var(--border)] text-slate-500 hover:border-[var(--brand)] hover:text-[var(--brand)]"
@@ -226,7 +231,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
             </button>
             <button
               onClick={onClose}
-              className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100"
+              className="-m-1.5 rounded-lg p-3 text-slate-400 transition hover:bg-slate-100"
               aria-label="Close"
             >
               <X size={16} />
@@ -240,7 +245,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
             <div className="space-y-4">
               <div className="rounded-[18px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.06)_0%,rgba(191,90,242,0.05)_100%)] p-4">
                 <p className="text-[13px] leading-relaxed text-slate-600">
-                  Good day{userName ? `, ${userName}` : ""}. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail &amp; Drive, draft emails, and more.
+                  Good day{userName ? `, ${userName}` : ""}. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail, Drive &amp; Chat, draft emails, and more.
                 </p>
               </div>
               <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Try asking</p>
@@ -298,7 +303,13 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
           <div ref={bottomRef} />
         </div>
 
-        <VoiceOutput text={lastResponse} enabled={voiceEnabled} persona={voicePersona} />
+        <VoiceOutput
+          text={lastResponse}
+          enabled={voiceEnabled}
+          persona={voicePersona}
+          // Conversation mode: when Jarvis finishes speaking, listen for the reply
+          onSpeechEnd={() => { if (voiceEnabledRef.current) micRef.current?.start(); }}
+        />
 
         {/* Input */}
         <div className="border-t border-[var(--border)] p-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
@@ -317,20 +328,37 @@ export default function OpsAriaPanel({ onClose, initialPrompt, onTasksChanged, o
               className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-500 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"
             />
             <VoiceInput
+              ref={micRef}
               onTranscript={handleSend}
+              onInterim={setInput}
               onVoiceStart={() => setVoiceEnabled(true)}
               disabled={isLoading}
-              compact
+              responsive
             />
             <button
               onClick={() => handleSend(input)}
               disabled={!input.trim() || isLoading}
               aria-label="Send message"
-              className="mb-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-white transition hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed"
+              className="relative mb-0.5 flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-[var(--brand)] text-white transition after:absolute after:-inset-2 after:content-[''] hover:opacity-90 disabled:opacity-30 disabled:cursor-not-allowed"
             >
               <ArrowUp size={13} strokeWidth={2.5} />
             </button>
           </div>
+          {voiceEnabled && (
+            <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
+              <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
+                <span className="inline-flex h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--brand)] animate-pulse" />
+                <span className="truncate">Conversation mode - Jarvis speaks, then listens. Voice off to stop.</span>
+              </p>
+              <div className="flex-shrink-0">
+                <VoicePicker
+                  value={voicePersona}
+                  onChange={(id) => { setVoicePersona(id); savePersona(id); }}
+                  direction="up"
+                />
+              </div>
+            </div>
+          )}
         </div>
       </aside>
     </>

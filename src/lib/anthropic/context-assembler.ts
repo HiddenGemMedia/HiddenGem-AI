@@ -1,5 +1,6 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data";
 
 export async function assembleSystemPrompt(tenantId: string, userId?: string): Promise<string> {
   const db = getServiceClient();
@@ -101,16 +102,21 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .order("synced_at", { ascending: false })
     .limit(10);
 
-  // PMS: recent occupancy/ADR/RevPAR
+  // PMS: recent occupancy/ADR/RevPAR - computed live from bookings scoped to
+  // this tenant's included/active properties. The pre-aggregated
+  // performance_metrics rows span the whole PMS account (incl. inactive and
+  // filter-excluded properties), which overstated metrics for tenants that
+  // share a PMS account.
   const since90d = new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
-  const { data: pmsMetrics } = await db
-    .from("performance_metrics")
-    .select("metric_date, metric_type, metric_value")
-    .eq("tenant_id", tenantId)
-    .in("metric_type", ["occupancy_rate", "adr", "revpar", "total_revenue"])
-    .gte("metric_date", since90d)
-    .order("metric_date", { ascending: false })
-    .limit(400);
+  const todayIso = new Date().toISOString().split("T")[0];
+  let pmsDaily: Awaited<ReturnType<typeof computeScopedDailyPmsMetrics>> | null = null;
+  if (pmsConn) {
+    try {
+      pmsDaily = await computeScopedDailyPmsMetrics(db, tenantId, includedIds, since90d, todayIso);
+    } catch {
+      pmsDaily = null; // PMS summary section is simply omitted on failure
+    }
+  }
 
   // Monthly performance (last 6 months)
   const { data: monthlyPerf } = await db
@@ -119,6 +125,16 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .eq("tenant_id", tenantId)
     .order("month_date", { ascending: false })
     .limit(6);
+
+  // Campaign ROI (ads_roi) - the exact table behind the Campaigns page. Live
+  // for months >= 2026-06 (computed from Meta + PMS + GHL by the ROI
+  // generator), historical months from the tracking sheet. This is the
+  // authoritative ad-ROI source the client sees on their dashboard.
+  const { data: adsRoi } = await db
+    .from("ads_roi")
+    .select("month, campaign_type, spend, ad_revenue, fb_ads_revenue, roas, blended_roas, fb_bookings, ig_bio_leads, followers_leads, cost_per_booking, total_direct_booking_revenue, recommended_action")
+    .eq("tenant_id", tenantId)
+    .order("month", { ascending: false });
 
   // GHL: contact count
   const { count: ghlContactCount } = await db
@@ -187,6 +203,7 @@ You have access to the following tools. **Call them. Do not guess.**
 - **GoHighLevel CRM**: ${ghlConn ? `Connected (${ghlConn.location_name ?? ghlConn.location_id}) - ${ghlContactCount ? `${ghlContactCount} contacts in database` : "sync contacts in Settings → GoHighLevel → Sync GHL data"}` : "not connected"} - use the **query_ghl_contacts** tool for ALL GHL questions (contacts, leads, tags, counts). All GHL data comes from the synced database.
 - **Email Campaigns**: ${emailCampaigns && emailCampaigns.length > 0 ? `${emailCampaigns.length} recent campaigns in injected data below` : "no email data synced yet"}
 - **Monthly Performance**: ${monthlyPerf && monthlyPerf.length > 0 ? `${monthlyPerf.length} months in injected data below` : "not configured"}
+- **Campaign ROI (ads_roi)**: ${adsRoi && adsRoi.length > 0 ? `${new Set(adsRoi.map((r) => String(r.month).slice(0, 7))).size} months in injected data below` : "no ad-ROI data"}
 - **Pricing / Bookings**: use the get-pms-data tool with data_type "revenue_summary" or "occupancy"
 
 For support or technical issues: direct to Leshan at leshan@hiddengem.media.
@@ -334,7 +351,7 @@ Use the client's own historical data first - these serve as context when the cli
 
 **Occupancy/pricing questions** - Pull occupancy data. Present occupancy rate, ADR, and RevPAR together - they tell a complete story. If ADR rose but occupancy fell, address whether pricing hit a resistance point.
 
-**Ads / advertising questions** - When a client asks about "ads," "our ads," "ad performance," or "how are the ads doing," they are referring to the Campaigns page data (ads_roi table: spend, ROAS, leads, bookings, cost-per-booking, revenue). Use the injected Monthly Performance data for this. Do NOT default to the Meta Ads tool for these questions unless the client explicitly asks for Meta-level campaign breakdown. The Campaigns page is the primary source of truth for ad ROI.
+**Ads / advertising questions** - When a client asks about "ads," "our ads," "ad performance," or "how are the ads doing," they are referring to the Campaigns page data (ads_roi table: spend, ROAS, blended ROAS, leads, bookings, cost-per-booking, revenue). Use the injected **Campaign ROI (Campaigns page - ads_roi table)** section below - it is the same data the client sees on their dashboard, with per-month history. Do NOT default to the Meta Ads tool for these questions unless the client explicitly asks for Meta-level campaign breakdown. The Campaigns page is the primary source of truth for ad ROI.
 
 **Email performance questions** - Use the injected email campaign data. Compare open rate and CTR to segment benchmarks (not cross-segment). Surface the best and worst performing subject lines. If asked "why did this email perform well/poorly" - check CTOR to separate subject line quality from content quality.
 
@@ -437,19 +454,16 @@ Use the client's own historical data first - these serve as context when the cli
 
   // PMS recent metrics summary
   let pmsMetricsSection = "";
-  if (pmsMetrics && pmsMetrics.length > 0) {
-    const byType: Record<string, number[]> = {};
-    for (const m of pmsMetrics) {
-      if (!byType[m.metric_type]) byType[m.metric_type] = [];
-      if (m.metric_value != null) byType[m.metric_type].push(m.metric_value);
-    }
-    const avg = (arr: number[]) => arr.length ? arr.reduce((a, b) => a + b, 0) / arr.length : null;
-    const occ = avg(byType["occupancy_rate"] ?? []);
-    const adr = avg(byType["adr"] ?? []);
-    const revpar = avg(byType["revpar"] ?? []);
-    const rev = (byType["total_revenue"] ?? []).reduce((a, b) => a + b, 0);
-    if (occ != null || adr != null) {
-      pmsMetricsSection = `\n\n## PMS - Last 90 Days Summary\nAvg occupancy: ${occ != null ? occ.toFixed(1) + "%" : "-"} | Avg ADR: ${adr != null ? "$" + adr.toFixed(0) : "-"} | Avg RevPAR: ${revpar != null ? "$" + revpar.toFixed(0) : "-"} | Total revenue: ${rev > 0 ? "$" + rev.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "-"}\n\nUse the get-pms-data tool with data_type "bookings", "revenue_summary", or "occupancy" for detailed breakdowns.`;
+  if (pmsDaily && pmsDaily.days.length > 0) {
+    const occupiedNights = pmsDaily.days.reduce((s, d) => s + d.occupiedUnits, 0);
+    const rev = pmsDaily.days.reduce((s, d) => s + d.revenue, 0);
+    const availableNights = pmsDaily.propertyCount * pmsDaily.days.length;
+    if (occupiedNights > 0 && availableNights > 0) {
+      const occ = occupiedNights / availableNights * 100;
+      // Weighted ADR: revenue / occupied nights, so empty days don't drag it down
+      const adr = rev / occupiedNights;
+      const revpar = rev / availableNights;
+      pmsMetricsSection = `\n\n## PMS - Last 90 Days Summary\n(Computed from bookings on this client's ${pmsDaily.propertyCount} propert${pmsDaily.propertyCount === 1 ? "y" : "ies"}; revenue pro-rated per night across each stay.)\nAvg occupancy: ${occ.toFixed(1)}% | Avg ADR: $${adr.toFixed(0)} | Avg RevPAR: $${revpar.toFixed(0)} | Total revenue: ${rev > 0 ? "$" + rev.toLocaleString("en-US", { maximumFractionDigits: 0 }) : "-"}\n\nUse the get-pms-data tool with data_type "bookings", "revenue_summary", or "occupancy" for detailed breakdowns.`;
     }
   }
 
@@ -470,6 +484,47 @@ Use the client's own historical data first - these serve as context when the cli
     monthlyPerfSection = `\n\n## Monthly Performance KPIs (from tracking sheet)\n${lines}\n\nThese are the primary STR marketing metrics. Use them for revenue analysis, direct booking split trends, lead growth, and audience growth questions.`;
   }
 
+  // Campaign ROI section - the ads_roi table (Campaigns page). Aggregate per
+  // month the same way the dashboard does: sum spend/ad-revenue/bookings
+  // across campaign-type rows; client-level figures (blended ROAS, direct
+  // booking revenue, IG leads) sit on the primary row, so take the max.
+  let adsRoiSection = "";
+  if (adsRoi && adsRoi.length > 0) {
+    type Row = (typeof adsRoi)[number];
+    const byMonth = new Map<string, Row[]>();
+    for (const r of adsRoi) {
+      const key = String(r.month ?? "").slice(0, 7);
+      if (!key) continue;
+      const list = byMonth.get(key);
+      if (list) list.push(r);
+      else byMonth.set(key, [r]);
+    }
+    const months = [...byMonth.keys()].sort().reverse().slice(0, 12); // last 12 months, newest first
+    const num = (v: unknown) => (v == null ? 0 : Number(v));
+    const lines = months.map((m) => {
+      const rows = byMonth.get(m)!;
+      const label = new Date(`${m}-01T00:00:00`).toLocaleString("default", { month: "short", year: "numeric" });
+      const spend = rows.reduce((s, r) => s + num(r.spend), 0);
+      const adRev = rows.reduce((s, r) => s + (num(r.ad_revenue) || num(r.fb_ads_revenue)), 0);
+      const bookings = rows.reduce((s, r) => s + num(r.fb_bookings), 0);
+      const directRev = Math.max(0, ...rows.map((r) => num(r.total_direct_booking_revenue)));
+      const blended = Math.max(0, ...rows.map((r) => num(r.blended_roas)));
+      const ig = Math.max(0, ...rows.map((r) => num(r.ig_bio_leads)));
+      const roas = spend > 0 && adRev > 0 ? adRev / spend : 0;
+      const parts = [
+        spend > 0 ? `$${Math.round(spend).toLocaleString()} spend` : "",
+        adRev > 0 ? `$${Math.round(adRev).toLocaleString()} ad revenue` : "",
+        roas > 0 ? `${roas.toFixed(1)}x ROAS` : "",
+        bookings > 0 ? `${bookings} FB bookings` : "",
+        directRev > 0 ? `$${Math.round(directRev).toLocaleString()} direct booking revenue` : "",
+        blended > 0 ? `${blended.toFixed(1)}x blended ROAS` : "",
+        ig > 0 ? `${ig} IG bio leads` : "",
+      ].filter(Boolean).join(" | ");
+      return `- ${label}: ${parts || "no ad activity"}`;
+    }).join("\n");
+    adsRoiSection = `\n\n## Campaign ROI (Campaigns page - ads_roi table)\n${lines}\n\nThis IS the Campaigns page data the client sees. Months from Jun 2026 onward are computed live from Meta Ads + PMS bookings + GHL leads; earlier months are from the tracking sheet. Use this for any "how are our ads doing", ROAS, blended ROAS, cost-per-booking, or ad-attributed-revenue question. For a specific past month not listed here, or for campaign-type breakdown, note the data spans ${months[months.length - 1]} to ${months[0]}.`;
+  }
+
   let summarySection = "";
   if (recentConvs && recentConvs.length > 0) {
     const summaries = recentConvs.map((c, i) => `${i + 1}. ${c.summary}`).join("\n");
@@ -482,5 +537,5 @@ Use the client's own historical data first - these serve as context when the cli
     userHistorySection = `\n\n## This User's Previous Conversations\nThe user you are currently speaking with has had the following past conversations. Use this to address them personally and build on prior context - reference what they've asked before when relevant.\n${summaries}`;
   }
 
-  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + summarySection + userHistorySection + customPrompt;
+  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + adsRoiSection + summarySection + userHistorySection + customPrompt;
 }

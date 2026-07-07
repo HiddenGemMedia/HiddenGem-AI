@@ -307,6 +307,7 @@ const PMS_PROVIDERS = [
   { value: "lodgify",    label: "Lodgify" },
   { value: "ownerrez",   label: "OwnerRez" },
   { value: "hostfully",  label: "Hostfully" },
+  { value: "hospitable", label: "Hospitable" },
   { value: "igms",       label: "iGMS" },
   { value: "smoobu",     label: "Smoobu" },
   { value: "beds24",     label: "Beds24" },
@@ -315,13 +316,17 @@ const PMS_PROVIDERS = [
   { value: "track",      label: "Track (ResortPro)" },
   { value: "custom",     label: "Custom / Other" },
 ] as const;
-type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "igms" | "smoobu" | "beds24" | "streamline" | "liverez" | "track" | "custom";
+type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "hospitable" | "igms" | "smoobu" | "beds24" | "streamline" | "liverez" | "track" | "custom";
 function credFields(p: PmsProvider): { key: string; label: string; type?: string }[] {
   switch (p) {
     case "guesty":    return [{ key: "client_id", label: "Client ID" }, { key: "client_secret", label: "Client Secret", type: "password" }];
     case "hostaway":  return [{ key: "account_id", label: "Account ID" }, { key: "client_secret", label: "API Key", type: "password" }];
-    case "ownerrez":  return [{ key: "client_id", label: "Client ID" }, { key: "client_secret", label: "Client Secret", type: "password" }];
+    // OwnerRez v2 uses Basic auth: username = account login email, password =
+    // Personal Access Token (OwnerRez Settings -> Developer/API Settings).
+    // Keys stay client_id/client_secret - that's what the adapter reads.
+    case "ownerrez":  return [{ key: "client_id", label: "OwnerRez Account Email" }, { key: "client_secret", label: "Personal Access Token", type: "password" }];
     case "hostfully": return [{ key: "api_key", label: "API Key", type: "password" }, { key: "agency_uid", label: "Agency UID" }];
+    case "hospitable": return [{ key: "token", label: "Personal Access Token", type: "password" }];
     case "beds24":    return [{ key: "entry_id", label: "Entry ID" }, { key: "api_key", label: "API Key", type: "password" }];
     case "streamline":
     case "liverez":
@@ -1249,11 +1254,14 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
         body: JSON.stringify({ tenant_id: clientId }),
       });
       const syncJ = await syncRes.json();
-      if (!syncRes.ok) throw new Error(syncJ.error ?? "Sync failed");
-      const result = syncJ.results?.[0];
-      const rows = result?.rows ?? syncJ.totalInserted ?? 0;
+      if (!syncRes.ok) throw new Error(syncJ.error?.message ?? syncJ.error ?? "Sync failed");
+      // The route wraps its payload as { data: { totalInserted, results } }
+      const payload = syncJ.data ?? syncJ;
+      const result = payload.results?.[0];
+      const rows = result?.rows ?? payload.totalInserted ?? 0;
       if (result?.error) throw new Error(result.error);
-      setSyncResult(`✓ ${rows} months synced`);
+      const warn = result?.warnings?.length ? ` (${result.warnings[0]})` : "";
+      setSyncResult(`✓ ${rows} months synced${warn}`);
       setOk2(true);
     } catch (e) { setErr(e instanceof Error ? e.message : "Failed"); }
     finally { setSaving(false); setSyncing(false); }

@@ -62,11 +62,11 @@ export async function executeSendEmail(input: Record<string, unknown>, ctx: OpsR
       note: "Draft ready - confirm by saying 'yes, send it'",
     };
   }
-  await sendOpsEmail(input.to as string, input.subject as string, input.body as string);
+  await sendOpsEmail(input.to as string, input.subject as string, input.body as string, ctx.user?.email);
   return { success: true, sent_to: input.to };
 }
 
-export async function executeSearchEmails(input: Record<string, unknown>) {
-  const emails = await searchOpsEmails(input.query as string, (input.max_results as number) ?? 10);
+export async function executeSearchEmails(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
+  const emails = await searchOpsEmails(input.query as string, (input.max_results as number) ?? 10, ctx.user?.email);
   return { emails, count: emails.length };
 }

@@ -1,6 +1,7 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
+import { ghlFetch } from "@/lib/ghl/read-only";
 
 const GHL_BASE = "https://services.leadconnectorhq.com";
 const GHL_VERSION = "2021-07-28";
@@ -49,7 +50,7 @@ export async function executeGhlConversations(input: Record<string, unknown>) {
   const url = `${GHL_BASE}/conversations/search?locationId=${conn.location_id}&limit=${limit}&status=${status}&sortBy=last_message_date&sort=desc`;
 
   try {
-    const res = await fetch(url, {
+    const res = await ghlFetch(url, {
       headers: { Authorization: `Bearer ${token}`, Version: GHL_VERSION },
       signal: AbortSignal.timeout(15000),
     });

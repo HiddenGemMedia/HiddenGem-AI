@@ -1,0 +1,105 @@
+import { NextRequest, NextResponse } from "next/server";
+import { getServiceClient } from "@/lib/supabase/service";
+import { REVENUE_STATUSES } from "@/lib/pms/statuses";
+
+function isDashboard(req: NextRequest) {
+  return req.headers.get("X-Dashboard-Session") === "1";
+}
+
+// Normalize the many raw PMS `platform` spellings into a handful of channels.
+function normalizeChannel(platform: string | null | undefined): string {
+  const p = (platform ?? "").toLowerCase();
+  if (!p) return "Unknown";
+  if (/airbnb/.test(p)) return "Airbnb";
+  if (/vrbo|homeaway/.test(p)) return "VRBO";
+  if (/booking\.?com/.test(p)) return "Booking.com";
+  if (/expedia/.test(p)) return "Expedia";
+  if (/direct|website|bookingengine|be-?api|manual/.test(p)) return "Direct";
+  if (/str-?import|import|uploaded/.test(p)) return "Imported";
+  return "Other";
+}
+
+// Real Tracking data: only the two panels that have a genuine source today.
+//  - CAPI: server-side Purchase events the platform sends (pms_bookings.capi_status).
+//  - Channels: bookings + revenue by normalized booking platform.
+// Everything else on the Tracking tab (UTM web sessions, journey, abandonment,
+// promo codes, surveys) has no data source - see DYNAMIC_DATA_GAPS.md.
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  const { id } = await params;
+  const db = getServiceClient();
+
+  const since = new Date(); since.setDate(since.getDate() - 90);
+  const sinceStr = since.toISOString();
+
+  const [capiRes, channelRes, adsRes] = await Promise.all([
+    // capi_status / capi_sent_at were added in migration 00054 but aren't in the
+    // generated DB types yet, so cast the builder (same workaround as meta-capi/sync).
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    (db.from("pms_bookings") as any)
+      .select("capi_status, capi_sent_at")
+      .eq("tenant_id", id)
+      .not("capi_status", "is", null),
+    db.from("pms_bookings")
+      .select("platform, total_revenue, status, check_in")
+      .eq("tenant_id", id)
+      .in("status", REVENUE_STATUSES)
+      .gte("check_in", since.toISOString().slice(0, 10)),
+    db.from("ads_roi")
+      .select("month, spend, ad_revenue, fb_ads_revenue, fb_bookings, email_bookings")
+      .eq("tenant_id", id),
+  ]);
+
+  // ── Ad performance summary (latest month of ads_roi) for the headline banner ──
+  const adsRows = adsRes.data ?? [];
+  const adsMonths = [...new Set(adsRows.map((r) => r.month as string))].sort().reverse();
+  const adsLatest = adsMonths[0] ?? null;
+  let adSpend = 0, adRevenue = 0, adBookings = 0;
+  for (const r of adsRows) {
+    if (r.month !== adsLatest) continue;
+    adSpend    += Number(r.spend ?? 0);
+    adRevenue  += Number(r.ad_revenue ?? r.fb_ads_revenue ?? 0);
+    adBookings += Number(r.fb_bookings ?? 0) + Number(r.email_bookings ?? 0);
+  }
+  const ads = {
+    month: adsLatest,
+    revenue: Math.round(adRevenue),
+    spend: Math.round(adSpend),
+    roas: adSpend > 0 ? Math.round((adRevenue / adSpend) * 10) / 10 : 0,
+    bookings: adBookings,
+    costPerBookingPct: adRevenue > 0 ? Math.round((adSpend / adRevenue) * 1000) / 10 : 0,
+  };
+
+  // ── CAPI: Purchase events sent + why others were skipped, plus a daily trend ──
+  const capiRows = capiRes.data ?? [];
+  const totals = { sent: 0, skipped_stale: 0, skipped_no_signal: 0 };
+  const dailyMap = new Map<string, number>();
+  for (const r of capiRows) {
+    const st = r.capi_status as keyof typeof totals;
+    if (st in totals) totals[st]++;
+    if (r.capi_status === "sent" && r.capi_sent_at && (r.capi_sent_at as string) >= sinceStr) {
+      const d = (r.capi_sent_at as string).slice(0, 10);
+      dailyMap.set(d, (dailyMap.get(d) ?? 0) + 1);
+    }
+  }
+  const daily = [...dailyMap.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([date, count]) => ({ date, count }));
+
+  // ── Channels: bookings + revenue by normalized platform ──
+  const chMap = new Map<string, { bookings: number; revenue: number }>();
+  for (const b of channelRes.data ?? []) {
+    const ch = normalizeChannel(b.platform);
+    const c = chMap.get(ch) ?? { bookings: 0, revenue: 0 };
+    c.bookings++;
+    c.revenue += Math.max(Number(b.total_revenue) || 0, 0);
+    chMap.set(ch, c);
+  }
+  const channels = [...chMap.entries()]
+    .map(([channel, v]) => ({ channel, bookings: v.bookings, revenue: Math.round(v.revenue) }))
+    .sort((a, b) => b.revenue - a.revenue);
+
+  return NextResponse.json({
+    ads,
+    capi: { totals, total: totals.sent + totals.skipped_stale + totals.skipped_no_signal, daily },
+    channels,
+  });
+}

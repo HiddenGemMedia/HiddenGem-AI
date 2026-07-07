@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams } from "./adapter";
 
 const BASE_URL = "https://beds24.com/api/v2";
@@ -20,7 +21,7 @@ export class Beds24Adapter implements PMSAdapter {
       return this.token;
     }
 
-    const res = await fetch(`${BASE_URL}/authentication/setup`, {
+    const res = await pmsFetch(`${BASE_URL}/authentication/setup`, {
       method: "GET",
       headers: { code: this.credentials.entry_id },
     });
@@ -38,7 +39,7 @@ export class Beds24Adapter implements PMSAdapter {
     const token = await this.getToken();
     const url = new URL(`${BASE_URL}${path}`);
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-    const res = await fetch(url.toString(), {
+    const res = await pmsFetch(url.toString(), {
       headers: { token, Accept: "application/json" },
     });
     if (!res.ok) {

@@ -2,7 +2,7 @@
 
 import { useState, useMemo, useEffect } from "react";
 import SyncBadge from "@/components/ui/SyncBadge";
-import { PageLoader } from "@/components/ui/PageLoader";
+import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 
 // ── TYPES ─────────────────────────────────────────────────────────────────────
 type Row = {
@@ -10,6 +10,8 @@ type Row = {
   open: number; ctr: number; ctor: number;
   seg: string; subj: string;
   send_day: string; send_time: string; notes: string;
+  /** GHL preview URL for the sent email, when the sheet has one */
+  link?: string;
 };
 type SortField = "week" | "openRate" | "ctr" | "ctor";
 
@@ -37,6 +39,12 @@ function initials(name: string) {
   return name.split(" ").slice(0, 2).map(w => w[0]).join("").toUpperCase();
 }
 function monthLabel(week: string) {
+  // week is a date-only string ("YYYY-MM-DD") that new Date() parses as UTC midnight;
+  // bucket by the raw string so the 1st of a month doesn't shift into the previous month for viewers west of UTC
+  const [y, m] = week.split("-").map(Number);
+  if (y && m >= 1 && m <= 12) {
+    return new Date(Date.UTC(y, m - 1, 1)).toLocaleString("default", { month: "long", timeZone: "UTC" }) + " " + y;
+  }
   const d = new Date(week);
   return d.toLocaleString("default", { month: "long" }) + " " + d.getFullYear();
 }
@@ -95,7 +103,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
     return () => ac.abort();
   }, [clientId, clientName, emailSheetClient]);
 
-  if (loading) return <PageLoader label="Loading email data…" />;
+  if (loading) return <DashboardSkeleton variant="metrics" />;
 
   if (fetchErr) {
     return (
@@ -251,7 +259,7 @@ function EmailDashboardClientView({
     return monthTrend.map((m) => ({
       ...m,
       height: Math.max(((m.open - minV) / range) * 56 + 16, 8),
-      short: `${m.month.slice(0, 3)} '${String(m.date.getFullYear()).slice(2)}`,
+      short: `${m.month.slice(0, 3)} '${String(m.date.getUTCFullYear()).slice(2)}`,
     }));
   }, [monthTrend]);
 
@@ -374,7 +382,8 @@ function EmailDashboardClientView({
               </div>
             </div>
 
-            <div className="mt-6">
+            {/* min-w-[44px] on both rows keeps bars and labels column-aligned when the shared wrapper scrolls */}
+            <div className="mt-6 overflow-x-auto">
               <div className="flex h-[118px] items-end gap-2">
                 {monthBars.map((month) => {
                   const active = activeMonth === month.month;
@@ -386,10 +395,10 @@ function EmailDashboardClientView({
                         setActiveMonth((prev) => (prev === month.month ? null : month.month));
                         setActiveTheme(null);
                       }}
-                      className="group flex flex-1 flex-col items-center justify-end"
+                      className="group flex min-w-[44px] flex-1 flex-col items-center justify-end"
                       title={`${month.month}: ${month.open.toFixed(1)}%`}
                     >
-                      <div className="mb-2 rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
+                      <div className="mb-2 whitespace-nowrap rounded-md bg-slate-900 px-2 py-1 text-[11px] font-semibold text-white opacity-0 transition-opacity group-hover:opacity-100">
                         {month.open.toFixed(1)}%
                       </div>
                       <div
@@ -408,7 +417,7 @@ function EmailDashboardClientView({
                       setActiveMonth((prev) => (prev === month.month ? null : month.month));
                       setActiveTheme(null);
                     }}
-                    className={`flex-1 text-center text-[12px] font-semibold ${activeMonth === month.month ? "text-slate-900" : "text-slate-400"}`}
+                    className={`min-w-[44px] flex-1 whitespace-nowrap text-center text-[12px] font-semibold ${activeMonth === month.month ? "text-slate-900" : "text-slate-400"}`}
                   >
                     {month.short}
                   </button>
@@ -492,7 +501,13 @@ function EmailDashboardClientView({
                     <div key={`${row.week}-${index}`} className="border-b border-[#eef3fb] hover:bg-[#f8fbff]">
                       {/* Mobile card */}
                       <div className="sm:hidden px-4 py-3 space-y-2">
-                        <div className="text-[13px] font-medium leading-[1.45] text-slate-900">{row.subj}</div>
+                        <div className="text-[13px] font-medium leading-[1.45] text-slate-900">
+                          {row.link ? (
+                            <a href={row.link} target="_blank" rel="noopener noreferrer" className="underline decoration-slate-300 underline-offset-2 hover:text-[var(--brand)] hover:decoration-[var(--brand)]" title="View the sent email">
+                              {row.subj}
+                            </a>
+                          ) : row.subj}
+                        </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tone}12`, color: tone }}>{theme}</span>
                           <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={segStyle}>{row.seg}</span>
@@ -519,7 +534,13 @@ function EmailDashboardClientView({
                       {/* Desktop row */}
                       <div className="hidden sm:grid items-start px-5 py-3" style={{ gridTemplateColumns: "minmax(0,1fr) 132px 150px 76px 68px 68px" }}>
                         <div className="min-w-0">
-                          <div className="text-[13px] font-medium leading-[1.45] text-slate-900">{row.subj}</div>
+                          <div className="text-[13px] font-medium leading-[1.45] text-slate-900">
+                            {row.link ? (
+                              <a href={row.link} target="_blank" rel="noopener noreferrer" className="underline decoration-slate-300 underline-offset-2 hover:text-[var(--brand)] hover:decoration-[var(--brand)]" title="View the sent email">
+                                {row.subj}
+                              </a>
+                            ) : row.subj}
+                          </div>
                           <div className="mt-1 flex flex-wrap gap-1">
                             <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: `${tone}12`, color: tone }}>{theme}</span>
                             {row.notes && <span className="inline-flex rounded-full bg-slate-100 px-2 py-0.5 text-[11px] text-slate-500">{row.notes}</span>}

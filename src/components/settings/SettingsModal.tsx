@@ -15,7 +15,7 @@ import {
   Code2,
 } from "lucide-react";
 import ApiReferencePage from "./ApiReferencePage";
-import { cn } from "@/lib/utils";
+import { cn, deaccent } from "@/lib/utils";
 import ClientSettingsPanel, { type ClientRecord } from "./ClientSettingsPanel";
 
 type Props = {
@@ -60,6 +60,7 @@ const PMS_PROVIDERS = [
   { value: "lodgify",    label: "Lodgify" },
   { value: "ownerrez",   label: "OwnerRez" },
   { value: "hostfully",  label: "Hostfully" },
+  { value: "hospitable", label: "Hospitable" },
   { value: "igms",       label: "iGMS" },
   { value: "smoobu",     label: "Smoobu" },
   { value: "beds24",     label: "Beds24" },
@@ -69,7 +70,7 @@ const PMS_PROVIDERS = [
   { value: "custom",     label: "Custom / Other" },
 ] as const;
 
-type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "igms" | "smoobu" | "beds24" | "streamline" | "liverez" | "track" | "custom";
+type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "hospitable" | "igms" | "smoobu" | "beds24" | "streamline" | "liverez" | "track" | "custom";
 
 function getCredentialFields(provider: PmsProvider): { key: string; label: string; type?: string }[] {
   switch (provider) {
@@ -92,6 +93,10 @@ function getCredentialFields(provider: PmsProvider): { key: string; label: strin
       return [
         { key: "api_key",    label: "API Key",    type: "password" },
         { key: "agency_uid", label: "Agency UID" },
+      ];
+    case "hospitable":
+      return [
+        { key: "token", label: "Personal Access Token", type: "password" },
       ];
     case "beds24":
       return [
@@ -679,7 +684,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
                 <Loader2 size={14} className="text-[var(--brand)] animate-spin" />
               </div>
             ) : (
-              clients.filter((c) => !clientSearch || c.name.toLowerCase().includes(clientSearch.toLowerCase())).map((client, idx) => {
+              clients.filter((c) => !clientSearch || deaccent(c.name).includes(deaccent(clientSearch))).map((client, idx) => {
                 const isSelected = selectedClientId === client.id && !showAddForm;
                 const swatch = SWATCH_COLORS[idx % SWATCH_COLORS.length];
                 return (

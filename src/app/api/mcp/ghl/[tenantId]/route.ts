@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { decryptToken } from "@/lib/crypto/credentials";
+import { findGhlWriteInRpcBody } from "@/lib/ghl/read-only";
 
 // Edge runtime: no function timeout, required for SSE streaming to Anthropic's MCP client
 export const runtime = "edge";
@@ -50,6 +51,23 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ ten
   const accessToken = await decryptToken(conn.access_token);
 
   const body = await req.text();
+
+  // READ-ONLY enforcement: client CRM tokens exist to pull data into reports,
+  // never to mutate a client's GHL account. Block any tools/call that is not
+  // unambiguously a read before it leaves the platform.
+  const writeAttempt = findGhlWriteInRpcBody(body);
+  if (writeAttempt) {
+    console.error(`[GHL-SAFEGUARD] BLOCKED MCP write for tenant ${tenantId}: ${writeAttempt}`);
+    return new Response(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        error: { code: -32603, message: `Blocked: GHL access from this platform is read-only (attempted: ${writeAttempt})` },
+        id: null,
+      }),
+      { status: 403, headers: { "Content-Type": "application/json" } }
+    );
+  }
+
   let ghlRes: Response;
   try {
     ghlRes = await fetch(GHL_MCP_URL, {

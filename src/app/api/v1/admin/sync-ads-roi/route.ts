@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { GENERATED_MONTHS_FROM } from "@/lib/roi/generate";
 
 // Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
@@ -152,24 +153,35 @@ function decodeHTMLEntities(s: string): string {
 
 // ── CSV parsing ────────────────────────────────────────────────────────────
 
-function parseCSVRow(line: string): string[] {
-  const fields: string[] = [];
+// Parse the WHOLE document quote-aware, never line-by-line: client-name cells
+// in the sheet contain embedded newlines, and splitting on \n first shatters
+// those records (which silently dropped every client whose name cell had one).
+function parseCSV(csv: string): string[][] {
+  const records: string[][] = [];
+  let fields: string[] = [];
   let cur = "";
   let inQuote = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
     if (ch === '"') {
-      if (inQuote && line[i + 1] === '"') { cur += '"'; i++; }
+      if (inQuote && csv[i + 1] === '"') { cur += '"'; i++; }
       else inQuote = !inQuote;
     } else if (ch === "," && !inQuote) {
       fields.push(cur.trim());
+      cur = "";
+    } else if ((ch === "\n" || ch === "\r") && !inQuote) {
+      if (ch === "\r" && csv[i + 1] === "\n") i++;
+      fields.push(cur.trim());
+      records.push(fields);
+      fields = [];
       cur = "";
     } else {
       cur += ch;
     }
   }
   fields.push(cur.trim());
-  return fields;
+  records.push(fields);
+  return records;
 }
 
 function parseMoney(s: string): number | null {
@@ -180,20 +192,32 @@ function parseMoney(s: string): number | null {
 
 function parseInt2(s: string): number | null {
   if (!s || s === "#DIV/0!" || s.toUpperCase() === "NA" || s.toUpperCase() === "N/A") return null;
-  const v = parseInt(s.replace(/[^0-9]/g, ""), 10);
-  return isNaN(v) ? null : v;
+  // Parse as float then round - stripping non-digits turned "8.00" into 800
+  const v = parseFloat(s.replace(/[$,%]/g, ""));
+  return isNaN(v) ? null : Math.round(v);
 }
 
 function normalizeName(name: string): string {
   return name
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "") // accent-insensitive
     .replace(/\n/g, " ")
-    .replace(/\s+Ad\s+Account\s*$/i, "")
-    .replace(/\s+Ads\s*$/i, "")
+    .replace(/['’]/g, "")
+    .replace(/\s+Ad\s+Account(\s+\d+(\.\d+)?)?\s*$/i, "")
+    .replace(/\s*-\s*Ad\s+Account.*$/i, "")
+    .replace(/\s+Ads?\s*$/i, "")
     .replace(/\s+bnbs?\s*$/i, "")
     .replace(/\s+/g, " ")
     .trim()
     .toLowerCase();
 }
+
+// Sheet client names that don't resemble the tenant name at all.
+const NAME_ALIASES: Record<string, string> = {
+  "roundhouse residences": "roundhouse resort & spa",
+  "starlight hotsprings": "starlight haven hot springs",
+  "starlight weiss lake": "starlight haven weiss lake",
+  "greensprings": "green springs inn",
+};
 
 // ── row type ───────────────────────────────────────────────────────────────
 
@@ -231,77 +255,134 @@ const CAMPAIGN_TYPES: Record<string, string> = {
   retarget: "retargeting",
 };
 
+// Every numeric metric on a RoiRow - used to drop placeholder rows where the
+// client/campaign-type labels exist but every metric cell is blank.
+const METRIC_FIELDS: (keyof RoiRow)[] = [
+  "spend", "impressions", "website_visits", "followers_leads", "cost_per_follower_lead",
+  "fb_bookings", "fb_ads_revenue", "fb_roas", "ig_bio_leads", "email_bookings",
+  "avg_booking_value", "cost_per_booking", "pct_booking_value_spend",
+  "ad_revenue", "roas", "blended_roas", "total_direct_booking_revenue",
+];
+
+// Ceilings for fields where sheet data-entry slips produce impossible values
+// (e.g. revenue typed into a ROAS column). Values beyond these are nulled out
+// and surfaced as sync warnings instead of being served to the dashboard.
+const SANITY_LIMITS: Partial<Record<keyof RoiRow, number>> = {
+  fb_roas: 1000,
+  roas: 1000,
+  blended_roas: 1000,
+  fb_bookings: 10000,
+  email_bookings: 10000,
+  pct_booking_value_spend: 1000,
+};
+
 // ── schema detection ───────────────────────────────────────────────────────
 
-type TabSchema = "standard" | "legacyA" | "legacyB";
+type TabSchema =
+  | { kind: "standard"; headerRow: number }
+  | { kind: "legacyA" }
+  | { kind: "legacyB" };
 
-function detectSchema(lines: string[]): TabSchema {
-  // Standard: header row (row 1) contains "Campaign Type"
-  for (let i = 0; i <= 1 && i < lines.length; i++) {
-    if (parseCSVRow(lines[i]).some(c => c.trim().toLowerCase() === "campaign type")) {
-      return "standard";
+function detectSchema(records: string[][]): TabSchema {
+  // Standard: a row near the top contains "Campaign Type". The header row index
+  // varies per tab (row 0, or row 1 below a banner row) - record where it is,
+  // since data starts on the very next row.
+  for (let i = 0; i <= 2 && i < records.length; i++) {
+    if (records[i].some(c => c.trim().toLowerCase() === "campaign type")) {
+      return { kind: "standard", headerRow: i };
     }
   }
   // Legacy: no "Campaign Type" column; client at col[0], campaign type at col[1]
   // Legacy A: col[3] = "Impressions"
   // Legacy B: col[3] = "Leads/Visitors" / "CPL" / etc.
-  const h = parseCSVRow(lines[0] ?? "");
-  if (h[3]?.trim().toLowerCase() === "impressions") return "legacyA";
-  return "legacyB";
+  const h = records[0] ?? [];
+  if (h[3]?.trim().toLowerCase() === "impressions") return { kind: "legacyA" };
+  return { kind: "legacyB" };
 }
 
 // ── parse one tab's CSV into RoiRows ───────────────────────────────────────
 
-function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, string>, syncedAt: string): RoiRow[] {
-  const lines = csv.split("\n").map(l => l.replace(/\r$/, ""));
+type ParsedTab = { rows: RoiRow[]; warnings: string[] };
+
+function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, string>, syncedAt: string): ParsedTab {
+  const records = parseCSV(csv);
   const rowMap = new Map<string, RoiRow>();
   const month = `${monthKey}-01`;
 
-  const schema = detectSchema(lines);
-
-  // Standard: detect column offset by finding "Campaign Type" in header row (row 1)
-  let colOffset = 0;
-  if (schema === "standard" && lines[1]) {
-    const headerCols = parseCSVRow(lines[1]);
-    for (let c = 0; c < headerCols.length; c++) {
-      if (headerCols[c].trim().toLowerCase() === "campaign type") {
-        colOffset = c - 3;
-        break;
-      }
-    }
-  }
-  const C = (base: number) => base + colOffset;
+  const schema = detectSchema(records);
 
   let currentTenantId: string | null = null;
+  let currentClientName: string | null = null;
+  const unmatchedClients = new Set<string>();
+  const clientNameByTenant = new Map<string, string>();
+
+  function finalize(): ParsedTab {
+    const rows = [...rowMap.values()];
+    const warnings: string[] = [];
+    if (unmatchedClients.size) {
+      warnings.push(`skipped unmatched client name(s): ${[...unmatchedClients].join(", ")}`);
+    }
+    for (const row of rows) {
+      for (const [field, limit] of Object.entries(SANITY_LIMITS) as [keyof RoiRow, number][]) {
+        const v = row[field];
+        if (typeof v === "number" && Math.abs(v) > limit) {
+          const client = clientNameByTenant.get(row.tenant_id) ?? row.tenant_id;
+          warnings.push(`${client} ${row.campaign_type}: ${field}=${v} fails sanity check (likely a sheet typo) - stored as null`);
+          (row as Record<string, unknown>)[field] = null;
+        }
+      }
+    }
+    // Skip placeholder rows where every metric cell is blank instead of
+    // upserting all-NULL noise. A recommended_action note counts as content.
+    const kept = rows.filter(
+      r => r.recommended_action != null || METRIC_FIELDS.some(f => r[f] != null)
+    );
+    if (kept.length < rows.length) {
+      warnings.push(`skipped ${rows.length - kept.length} empty row(s) where every metric cell is blank`);
+    }
+    return { rows: kept, warnings };
+  }
 
   function resolveTenant(sheetName: string): string | null {
     const norm = normalizeName(sheetName);
+    const alias = NAME_ALIASES[norm];
+    if (alias && tenantMap.has(alias)) return tenantMap.get(alias)!;
     if (tenantMap.has(norm)) return tenantMap.get(norm)!;
+    const squished = norm.replace(/\s+/g, "");
     for (const [k, v] of tenantMap) {
       if (norm.includes(k) || k.includes(norm)) return v;
+      // "stay luxe" vs "stayluxe" - spacing-insensitive exact match
+      if (squished === k.replace(/\s+/g, "")) return v;
     }
     return null;
   }
 
   // Legacy: client at col[0], campaign type at col[1], data from col[2]
   // Start at row 1 (legacyB has data immediately after header; legacyA has a blank row 1)
-  if (schema === "legacyA" || schema === "legacyB") {
-    const dataStart = schema === "legacyA" ? 2 : 1;
-    for (let i = dataStart; i < lines.length; i++) {
-      const cols = parseCSVRow(lines[i]);
+  if (schema.kind === "legacyA" || schema.kind === "legacyB") {
+    const dataStart = schema.kind === "legacyA" ? 2 : 1;
+    for (let i = dataStart; i < records.length; i++) {
+      const cols = records[i];
       const rawClient = cols[0]?.trim();
       const campaignTypeRaw = cols[1]?.trim().toLowerCase();
 
-      if (rawClient) currentTenantId = resolveTenant(rawClient);
-      if (!currentTenantId) continue;
-
+      if (rawClient) {
+        currentClientName = rawClient.replace(/\s+/g, " ");
+        currentTenantId = resolveTenant(rawClient);
+        if (currentTenantId) clientNameByTenant.set(currentTenantId, currentClientName);
+      }
       const campaignType = CAMPAIGN_TYPES[campaignTypeRaw];
+      if (!currentTenantId) {
+        // A recognizable data row under an unresolved client name = silent drop
+        if (campaignType && currentClientName) unmatchedClients.add(currentClientName);
+        continue;
+      }
       if (!campaignType) continue;
 
       const key = `${currentTenantId}|${campaignType}`;
       let row: RoiRow;
 
-      if (schema === "legacyA") {
+      if (schema.kind === "legacyA") {
         // col[2]=Spend, [3]=Impressions, [4]=Website Visits, [5]=CostPerVisit,
         // [6]=Leads/Followers, [7]=Cost/Lead, [8]=EmailBookings, [9]=FBBookings,
         // [10]=Cost/Booking, [11]=AvgBookingValue, [12]=Revenue, [13]=ROAS, [14]=Notes
@@ -356,48 +437,113 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
         rowMap.set(key, row);
       }
     }
-    return [...rowMap.values()];
+    return finalize();
   }
 
-  // Standard format
-  for (let i = 2; i < lines.length; i++) {
-    const cols = parseCSVRow(lines[i]);
+  // Standard format: column layouts drift between monthly tabs (different
+  // column orders, header at row 0 or row 1, optional unlabeled per-campaign
+  // spend sub-column), so resolve every field by header name - fixed offsets
+  // stored Impressions as spend and Cost/Booking as ig_bio_leads on old tabs.
+  const headerRow = records[schema.headerRow] ?? [];
+  const headers = headerRow.map(h =>
+    h.trim().toLowerCase().replace(/\s*\/\s*/g, "/").replace(/\s+/g, " ")
+  );
+
+  const findCol = (match: (h: string) => boolean): number => {
+    for (let c = 0; c < headers.length; c++) {
+      if (headers[c] && match(headers[c])) return c;
+    }
+    return -1;
+  };
+  const firstCol = (...names: string[]): number => findCol(h => names.includes(h));
+
+  const campaignTypeCol = firstCol("campaign type");
+  const spendCol        = firstCol("spend");
+  // Newer tabs pair "Spend" (monthly total) with an unlabeled per-campaign
+  // spend sub-column directly to its right - prefer the per-campaign value.
+  // Older tabs have a single labeled Spend column and no sub-column.
+  const spendSubCol     = spendCol >= 0 && spendCol + 1 < headerRow.length && headers[spendCol + 1] === ""
+    ? spendCol + 1
+    : -1;
+  const impressionsCol  = firstCol("impressions");
+  const visitsCol       = findCol(h => h.startsWith("profile/website visits"));
+  const followersCol    = firstCol("followers/leads", "leads/followers", "followers");
+  const costPerLeadCol  = findCol(h => h.startsWith("cost per follower") || h.startsWith("cost per lead"));
+  const fbBookingsCol   = findCol(h => h.startsWith("bookings (facebook"));
+  const fbAdsRevCol     = findCol(h => h.startsWith("ads rev"));
+  const igBioLeadsCol   = firstCol("instagram bio leads");
+  const emailBookCol    = findCol(h => h.startsWith("bookings (email"));
+  const avgBookValCol   = findCol(h => h.startsWith("avg") && h.includes("booking value"));
+  const costPerBookCol  = firstCol("cost per booking", "cost/booking");
+  const pctSpendCol     = findCol(h => h.startsWith("% of avg booking value"));
+  let adRevenueCol      = firstCol("ad revenue");
+  if (adRevenueCol < 0) adRevenueCol = firstCol("revenue");
+  // Up to three ROAS columns exist (after FB ads revenue, after ad revenue,
+  // and blended) - anchor each to the column it follows.
+  const fbRoasCol = fbAdsRevCol >= 0 && headers[fbAdsRevCol + 1] === "roas" ? fbAdsRevCol + 1 : -1;
+  let roasCol = adRevenueCol >= 0 && headers[adRevenueCol + 1] === "roas" ? adRevenueCol + 1 : -1;
+  if (roasCol < 0) {
+    for (let c = headers.length - 1; c >= 0; c--) {
+      if (headers[c] === "roas" && c !== fbRoasCol) { roasCol = c; break; }
+    }
+  }
+  const blendedRoasCol  = firstCol("blended roas");
+  const totalRevCol     = firstCol("total direct booking revenue");
+  let actionCol = -1;
+  for (const name of ["recommended action", "comments", "notes"]) {
+    actionCol = firstCol(name);
+    if (actionCol >= 0) break;
+  }
+
+  const cell = (cols: string[], c: number): string => (c >= 0 ? cols[c] ?? "" : "");
+
+  for (let i = schema.headerRow + 1; i < records.length; i++) {
+    const cols = records[i];
     if (cols.length < 4) continue;
 
     const rawClient = cols[0]?.trim();
-    const campaignTypeRaw = cols[C(3)]?.trim().toLowerCase();
+    const campaignTypeRaw = cell(cols, campaignTypeCol).trim().toLowerCase();
 
-    if (rawClient) currentTenantId = resolveTenant(rawClient);
-    if (!currentTenantId) continue;
-
+    if (rawClient) {
+      currentClientName = rawClient.replace(/\s+/g, " ");
+      currentTenantId = resolveTenant(rawClient);
+      if (currentTenantId) clientNameByTenant.set(currentTenantId, currentClientName);
+    }
     const campaignType = CAMPAIGN_TYPES[campaignTypeRaw];
+    if (!currentTenantId) {
+      // A recognizable data row under an unresolved client name = silent drop
+      if (campaignType && currentClientName) unmatchedClients.add(currentClientName);
+      continue;
+    }
     if (!campaignType) continue;
 
     const key = `${currentTenantId}|${campaignType}`;
-    const spend = parseMoney(cols[C(5)]) ?? parseMoney(cols[C(4)]);
+    const spend = spendSubCol >= 0
+      ? parseMoney(cell(cols, spendSubCol)) ?? parseMoney(cell(cols, spendCol))
+      : parseMoney(cell(cols, spendCol));
 
     const row: RoiRow = {
       tenant_id: currentTenantId,
       campaign_type: campaignType,
       month,
       spend,
-      impressions:                  parseInt2(cols[C(6)]),
-      website_visits:               parseInt2(cols[C(7)]),
-      followers_leads:              parseInt2(cols[C(8)]),
-      cost_per_follower_lead:       parseMoney(cols[C(9)]),
-      fb_bookings:                  parseInt2(cols[C(10)]),
-      fb_ads_revenue:               parseMoney(cols[C(11)]),
-      fb_roas:                      parseMoney(cols[C(12)]),
-      ig_bio_leads:                 parseInt2(cols[C(13)]),
-      email_bookings:               parseInt2(cols[C(14)]),
-      avg_booking_value:            parseMoney(cols[C(15)]),
-      cost_per_booking:             parseMoney(cols[C(16)]),
-      pct_booking_value_spend:      parseMoney(cols[C(17)]),
-      ad_revenue:                   parseMoney(cols[C(18)]),
-      roas:                         parseMoney(cols[C(19)]),
-      blended_roas:                 parseMoney(cols[C(20)]),
-      total_direct_booking_revenue: parseMoney(cols[C(21)]),
-      recommended_action:           cols[C(22)]?.trim() || null,
+      impressions:                  parseInt2(cell(cols, impressionsCol)),
+      website_visits:               parseInt2(cell(cols, visitsCol)),
+      followers_leads:              parseInt2(cell(cols, followersCol)),
+      cost_per_follower_lead:       parseMoney(cell(cols, costPerLeadCol)),
+      fb_bookings:                  parseInt2(cell(cols, fbBookingsCol)),
+      fb_ads_revenue:               parseMoney(cell(cols, fbAdsRevCol)),
+      fb_roas:                      parseMoney(cell(cols, fbRoasCol)),
+      ig_bio_leads:                 parseInt2(cell(cols, igBioLeadsCol)),
+      email_bookings:               parseInt2(cell(cols, emailBookCol)),
+      avg_booking_value:            parseMoney(cell(cols, avgBookValCol)),
+      cost_per_booking:             parseMoney(cell(cols, costPerBookCol)),
+      pct_booking_value_spend:      parseMoney(cell(cols, pctSpendCol)),
+      ad_revenue:                   parseMoney(cell(cols, adRevenueCol)),
+      roas:                         parseMoney(cell(cols, roasCol)),
+      blended_roas:                 parseMoney(cell(cols, blendedRoasCol)),
+      total_direct_booking_revenue: parseMoney(cell(cols, totalRevCol)),
+      recommended_action:           cell(cols, actionCol).trim() || null,
       synced_at: syncedAt,
     };
 
@@ -413,7 +559,7 @@ function parseTabCSV(csv: string, monthKey: string, tenantMap: Map<string, strin
     }
   }
 
-  return [...rowMap.values()];
+  return finalize();
 }
 
 // ── route handler ──────────────────────────────────────────────────────────
@@ -441,16 +587,17 @@ export async function POST(req: NextRequest) {
     console.warn("[sync-ads-roi] Tab discovery failed, falling back to current month:", e);
   }
 
-  // If discovery failed or returned nothing, fall back to the known tab
+  // No discovered tabs -> abort. The old fallback synced a hardcoded tab
+  // labeled as the CURRENT month, which fabricated a "June" that was really
+  // May's data whenever discovery hiccuped. Failing loudly beats bad data.
   if (!tabs.length) {
-    const currentMonthKey = syncedAt.slice(0, 7); // "YYYY-MM"
-    tabs = [{ gid: "199779058", title: "Current Month", monthKey: currentMonthKey }];
+    return error("INTERNAL_ERROR", "Tab discovery found no monthly tabs - aborting so data isn't mislabeled.");
   }
 
   // ── fetch and parse each tab ───────────────────────────────────────────
 
   const allRows: RoiRow[] = [];
-  const results: { tab: string; month: string; rows: number }[] = [];
+  const results: { tab: string; month: string; rows: number; skipped?: string }[] = [];
   const errors: string[] = [];
 
   await Promise.all(
@@ -460,10 +607,13 @@ export async function POST(req: NextRequest) {
         const res = await fetch(csvUrl, { cache: "no-store" });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const csv = await res.text();
-        const rows = parseTabCSV(csv, tab.monthKey, tenantMap, syncedAt);
+        const { rows, warnings } = parseTabCSV(csv, tab.monthKey, tenantMap, syncedAt);
+        for (const w of warnings) errors.push(`${tab.title}: ${w}`);
         if (rows.length > 0) {
           allRows.push(...rows);
           results.push({ tab: tab.title, month: tab.monthKey, rows: rows.length });
+        } else {
+          errors.push(`${tab.title}: parsed 0 rows`);
         }
       } catch (e) {
         errors.push(`${tab.title}: ${e instanceof Error ? e.message : String(e)}`);
@@ -475,20 +625,42 @@ export async function POST(req: NextRequest) {
     return error("INTERNAL_ERROR", `No rows parsed from any tab.${errors.length ? " Errors: " + errors.join("; ") : ""}`);
   }
 
+  // ── cede generator-owned rows ──────────────────────────────────────────
+  // Months >= GENERATED_MONTHS_FROM for tenants with LIVE connections (Meta
+  // ad account or active PMS) are computed by cron/roi-generate from real
+  // data - the manual sheet must not overwrite them. Sheet rows for tenants
+  // WITHOUT live connections still flow through for any month: the sheet is
+  // their only data source.
+  const [{ data: metaTenants }, { data: pmsTenants }] = await Promise.all([
+    db.from("meta_client_assignments").select("tenant_id").eq("is_active", true).not("ad_account_id", "is", null),
+    db.from("pms_connections").select("tenant_id").eq("is_active", true),
+  ]);
+  const liveTenants = new Set([
+    ...(metaTenants ?? []).map((t) => t.tenant_id),
+    ...(pmsTenants ?? []).map((t) => t.tenant_id),
+  ]);
+  const beforeCede = allRows.length;
+  const rowsToUpsert = allRows.filter(
+    (r) => !(String(r.month) >= GENERATED_MONTHS_FROM && liveTenants.has(r.tenant_id))
+  );
+  const ceded = beforeCede - rowsToUpsert.length;
+
   // ── upsert all rows ────────────────────────────────────────────────────
 
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const dba = db as any;
   const BATCH = 100;
-  for (let i = 0; i < allRows.length; i += BATCH) {
+  for (let i = 0; i < rowsToUpsert.length; i += BATCH) {
     const { error: upsertErr } = await dba
       .from("ads_roi")
-      .upsert(allRows.slice(i, i + BATCH), { onConflict: "tenant_id,campaign_type,month" });
+      .upsert(rowsToUpsert.slice(i, i + BATCH), { onConflict: "tenant_id,campaign_type,month" });
     if (upsertErr) return error("INTERNAL_ERROR", upsertErr.message);
   }
+  if (ceded > 0) console.log(`[sync-ads-roi] ceded ${ceded} rows in generator-owned months to cron/roi-generate`);
 
   return ok({
-    upserted: allRows.length,
+    upserted: rowsToUpsert.length,
+    ceded_to_generator: ceded,
     tabs: results,
     ...(errors.length ? { warnings: errors } : {}),
   });

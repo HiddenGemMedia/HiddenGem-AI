@@ -4,6 +4,7 @@ import { encryptCredentials } from "@/lib/crypto/credentials";
 import { createPMSAdapter } from "@/lib/pms/factory";
 import type { PMSProvider } from "@/lib/pms/adapter";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { REVENUE_STATUSES, CALENDAR_BLOCKING_STATUSES } from "@/lib/pms/statuses";
 
 export const maxDuration = 30;
 
@@ -42,6 +43,7 @@ export async function GET(
       ],
       hasLeadData: false,
       bookingCount: 0,
+      avgNights: 0,
     };
 
     try {
@@ -73,41 +75,50 @@ export async function GET(
       const [wLastYear, wLastMonth] = months12[11].key.split("-").map(Number);
       const windowEnd = new Date(Date.UTC(wLastYear, wLastMonth, 0)).toISOString().split("T")[0];
 
-      // Supabase PostgREST hard-caps at 1000 rows regardless of .limit(); use
-      // parallel range() pages to retrieve all bookings in the 12-month window.
-      const pageQuery = (start: number, end: number) => {
+      // Fire the lead-time sample NOW so it runs concurrently with the revenue
+      // paging below (the two queries are independent). Calling .then() starts
+      // the request; we await the result after the paging loop completes.
+      let leadQuery = db
+        .from("pms_bookings")
+        .select("check_in, raw_data")
+        .eq("tenant_id", id)
+        .in("status", REVENUE_STATUSES)
+        .not("raw_data", "is", null)
+        .order("check_in", { ascending: false })
+        .limit(singlePropertyId ? 500 : 150); // larger sample for single property
+      if (propertyIds) leadQuery = leadQuery.in("property_id", propertyIds);
+      const leadSamplePromise = leadQuery.then((r) => r);
+
+      // Supabase PostgREST hard-caps at 1000 rows regardless of .limit(); page
+      // in 1000-row batches until exhausted (large tenants exceed 4000 rows in
+      // a 12-month window, so a fixed page count would silently truncate).
+      const PAGE = 1000;
+      const bookings: Array<{ check_in: string | null; check_out: string | null; total_revenue: number | null; status: string | null }> = [];
+      let pageOffset = 0;
+      while (true) {
         let q = db
           .from("pms_bookings")
           .select("check_in, check_out, total_revenue, status")
           .eq("tenant_id", id)
-          .not("status", "in", "(cancelled,canceled,inquiry,declined)")
+          .in("status", REVENUE_STATUSES)
           .gte("check_in", windowStart)
           .lte("check_in", windowEnd)
           .order("check_in", { ascending: true })
-          .range(start, end);
+          .range(pageOffset, pageOffset + PAGE - 1);
         if (propertyIds) q = q.in("property_id", propertyIds);
-        return q;
-      };
-
-      const [page0, page1, page2] = await Promise.all([
-        pageQuery(0, 999),
-        pageQuery(1000, 1999),
-        pageQuery(2000, 2999),
-      ]);
-
-      const qErr = page0.error ?? page1.error ?? page2.error;
-      if (qErr) {
-        console.error("[pms/analytics] db error:", qErr.message);
-        return NextResponse.json({ ...empty, dbError: qErr.message });
+        const { data: page, error: qErr } = await q;
+        if (qErr) {
+          console.error("[pms/analytics] db error:", qErr.message);
+          return NextResponse.json({ ...empty, dbError: qErr.message });
+        }
+        bookings.push(...(page ?? []));
+        if ((page ?? []).length < PAGE) break;
+        pageOffset += PAGE;
       }
-
-      const bookings = [
-        ...(page0.data ?? []),
-        ...(page1.data ?? []),
-        ...(page2.data ?? []),
-      ];
       const monthMap = new Map<string, { revenue: number; nights: number }>();
       const stayBuckets = [0, 0, 0, 0, 0];
+      let nightsSum = 0;
+      let nightsCount = 0;
 
       for (const b of bookings) {
         if (!b.check_in || !b.check_out) continue;
@@ -121,6 +132,8 @@ export async function GET(
         existing.revenue += Number(b.total_revenue) || 0;
         existing.nights += nights;
         monthMap.set(key, existing);
+        nightsSum += nights;
+        nightsCount++;
 
         if (nights === 1)      stayBuckets[0]++;
         else if (nights === 2) stayBuckets[1]++;
@@ -150,19 +163,14 @@ export async function GET(
       ];
 
       // Lead time - extract creation date from raw_data in JS (PostgREST JSONB extraction
-      // in .select() is unreliable across versions; safer to load raw_data for a small sample)
+      // in .select() is unreliable across versions; safer to load raw_data for a small sample).
+      // The query was fired before the paging loop above so it overlaps with it.
       const leadBuckets = [0, 0, 0, 0, 0];
       let hasLeadData = false;
-      let leadQuery = db
-        .from("pms_bookings")
-        .select("check_in, raw_data")
-        .eq("tenant_id", id)
-        .not("status", "in", "(cancelled,canceled,inquiry,declined)")
-        .not("raw_data", "is", null)
-        .order("check_in", { ascending: false })
-        .limit(singlePropertyId ? 500 : 150); // larger sample for single property
-      if (propertyIds) leadQuery = leadQuery.in("property_id", propertyIds);
-      const { data: leadSample } = await leadQuery;
+      // True only when a sampled creation date actually filled a bucket - the
+      // basis for leadMode (a createdAt field merely existing is not enough).
+      let usedCreationDates = false;
+      const { data: leadSample } = await leadSamplePromise;
 
       for (const b of leadSample ?? []) {
         if (!b.check_in || !b.raw_data) continue;
@@ -179,6 +187,7 @@ export async function GET(
         );
         if (leadDays >= 0 && leadDays < 1000) {
           hasLeadData = true;
+          usedCreationDates = true;
           if (leadDays <= 7)       leadBuckets[0]++;
           else if (leadDays <= 21) leadBuckets[1]++;
           else if (leadDays <= 45) leadBuckets[2]++;
@@ -206,22 +215,20 @@ export async function GET(
         hasLeadData = leadBuckets.some(v => v > 0);
       }
 
-      const totalLead = Math.max(leadBuckets.reduce((a, b) => a + b, 0), 1);
-      const leadDistribution = [
-        { label: "0–7 days (last-minute)", pct: Math.round(leadBuckets[0] / totalLead * 100) },
-        { label: "8–21 days",              pct: Math.round(leadBuckets[1] / totalLead * 100) },
-        { label: "22–45 days",             pct: Math.round(leadBuckets[2] / totalLead * 100) },
-        { label: "46–90 days",             pct: Math.round(leadBuckets[3] / totalLead * 100) },
-        { label: "90+ days (early bird)",  pct: Math.round(leadBuckets[4] / totalLead * 100) },
-      ];
+      // leadMode: 'creation' = actual lead time from booking date, 'arrival' = days until check-in (fallback).
+      // Derived from the same flag that filled the buckets so the label always matches the data.
+      const leadMode = usedCreationDates ? "creation" : "arrival";
 
-      // leadMode: 'creation' = actual lead time from booking date, 'arrival' = days until check-in (fallback)
-      const leadMode = hasLeadData && leadBuckets.some(v => v > 0)
-        ? (leadSample?.some(b => {
-            const raw = b.raw_data as Record<string, unknown> | null;
-            return raw && (raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at);
-          }) ? "creation" : "arrival")
-        : "arrival";
+      const totalLead = Math.max(leadBuckets.reduce((a, b) => a + b, 0), 1);
+      // The booking-behaviour qualifiers only apply in creation mode; arrival
+      // mode measures days until check-in, not when guests booked.
+      const leadLabels = leadMode === "creation"
+        ? ["0-7 days (last-minute)", "8-21 days", "22-45 days", "46-90 days", "90+ days (early bird)"]
+        : ["0-7 days", "8-21 days", "22-45 days", "46-90 days", "90+ days"];
+      const leadDistribution = leadLabels.map((label, i) => ({
+        label,
+        pct: Math.round(leadBuckets[i] / totalLead * 100),
+      }));
 
       return NextResponse.json({
         revenueByMonth,
@@ -230,6 +237,8 @@ export async function GET(
         hasLeadData,
         leadMode,
         bookingCount: bookings.length,
+        // True average stay length - more accurate than reconstructing from rounded bucket pcts
+        avgNights: nightsCount > 0 ? Math.round(nightsSum / nightsCount * 10) / 10 : 0,
       });
     } catch (err) {
       console.error("[pms/analytics] unexpected error:", err instanceof Error ? err.message : String(err));
@@ -247,13 +256,21 @@ export async function GET(
       .from("pms_bookings")
       .select("check_in, check_out, status, total_revenue, platform")
       .eq("tenant_id", id)
-      // confirmed + checked_in = currently blocking dates; blocked = owner block
+      // Real stays (incl. legacy "closed") + owner blocks make dates unavailable;
       // checked_out = guest already left, don't mark as booked
-      .in("status", ["confirmed", "checked_in", "blocked"])
+      .in("status", CALENDAR_BLOCKING_STATUSES)
       .order("check_in", { ascending: true })
       .limit(2000);
 
-    if (propertyId) query = query.eq("property_id", propertyId);
+    if (propertyId) {
+      query = query.eq("property_id", propertyId);
+    } else {
+      // Scope to the tenant's own properties - tenants sharing a PMS account
+      // sync the whole account's bookings under each tenant_id, and without
+      // this the calendar shows other clients' stays.
+      const includedPropertyIds = await resolvePropertyIds(db, id);
+      if (includedPropertyIds) query = query.in("property_id", includedPropertyIds);
+    }
     if (from) query = query.gte("check_out", from);
     if (to)   query = query.lte("check_in",  to);
 

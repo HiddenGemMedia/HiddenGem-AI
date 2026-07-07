@@ -75,8 +75,14 @@ export async function runScheduledTask(
   let text = "";
   let status: "success" | "error" = "success";
 
+  // The run acts AS the task's owner: their Google connection backs every
+  // calendar/email/drive tool call (falling back to the owner account if
+  // they never connected one).
+  const ownerEmail = opts.notifyEmail || process.env.OPS_MANAGER_EMAIL || null;
+  const user = ownerEmail ? { email: ownerEmail } : undefined;
+
   try {
-    for await (const ev of runOpsAgentStream(task.prompt, null, { autonomous: true, source })) {
+    for await (const ev of runOpsAgentStream(task.prompt, null, { autonomous: true, source, user })) {
       if (ev.type === "delta") text += ev.text;
     }
     if (!text.trim()) text = "(Completed with no text output.)";
@@ -114,7 +120,8 @@ export async function runScheduledTask(
       await sendOpsEmail(
         recipient,
         `${status === "error" ? "[FAILED] " : ""}Jarvis: ${title}`,
-        `${result}${approvalNote}`
+        `${result}${approvalNote}`,
+        ownerEmail
       );
     } catch (err) {
       console.warn("[ops-scheduled] notify email failed:", err instanceof Error ? err.message : err);

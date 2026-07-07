@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsDb } from "@/lib/supabase/ops-service";
-import { isSuperPlus, OWNER_EMAIL } from "@/lib/roles";
+import { isSuperPlus, invalidateRoleCache, OWNER_EMAIL } from "@/lib/roles";
 
 async function list() {
   const { data } = await getOpsDb()
@@ -35,6 +35,7 @@ export async function POST(req: NextRequest) {
     .from("user_roles")
     .upsert({ email: e, role }, { onConflict: "email" });
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  invalidateRoleCache();
   return NextResponse.json({ roles: await list(), owner: OWNER_EMAIL });
 }
 
@@ -49,5 +50,6 @@ export async function DELETE(req: NextRequest) {
 
   const { error } = await getOpsDb().from("user_roles").delete().eq("email", email);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+  invalidateRoleCache();
   return NextResponse.json({ roles: await list(), owner: OWNER_EMAIL });
 }

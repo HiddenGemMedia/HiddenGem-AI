@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams } from "./adapter";
 
 type HostfullyCredentials = { api_key: string; agency_uid: string };
@@ -22,20 +23,32 @@ export class HostfullyAdapter implements PMSAdapter {
     const url = new URL(`${BASE_URL}${path}`);
     url.searchParams.set("agencyUid", this.credentials.agency_uid);
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
-    const res = await fetch(url.toString(), {
-      headers: { "X-HOSTFULLY-APIKEY": this.credentials.api_key, Accept: "application/json" },
-    });
-    if (!res.ok) {
+    // Hostfully's gateway intermittently 502/504s under load - retry transient
+    // 5xx (and network errors) with backoff instead of failing the whole sync.
+    let lastErr: Error | null = null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      if (attempt > 0) await new Promise((r) => setTimeout(r, 2000 * attempt));
+      let res: Response;
+      try {
+        res = await pmsFetch(url.toString(), {
+          headers: { "X-HOSTFULLY-APIKEY": this.credentials.api_key, Accept: "application/json" },
+        });
+      } catch (err) {
+        lastErr = new Error(`Hostfully network error: ${path} - ${err instanceof Error ? err.message : String(err)}`);
+        continue;
+      }
+      if (res.ok) return res.json();
       const text = await res.text().catch(() => "");
-      throw new Error(`Hostfully API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
+      lastErr = new Error(`Hostfully API error ${res.status}: ${path} - ${text.slice(0, 200)}`);
+      if (res.status < 500 && res.status !== 429) break; // 4xx (except 429) won't heal on retry
     }
-    return res.json();
+    throw lastErr ?? new Error(`Hostfully API error: ${path}`);
   }
 
   private async post<T>(path: string, body: Record<string, unknown>): Promise<T> {
     const url = new URL(`${BASE_URL}${path}`);
     url.searchParams.set("agencyUid", this.credentials.agency_uid);
-    const res = await fetch(url.toString(), {
+    const res = await pmsFetch(url.toString(), {
       method: "POST",
       headers: {
         "X-HOSTFULLY-APIKEY": this.credentials.api_key,

@@ -2,6 +2,7 @@ import { manageTasksTool, executeManageTasks } from "./manage-tasks";
 import { listCalendarEventsTool, createCalendarEventTool, executeListCalendarEvents, executeCreateCalendarEvent } from "./google-calendar";
 import { sendEmailTool, searchEmailsTool, executeSendEmail, executeSearchEmails } from "./google-mail";
 import { searchDriveTool, executeSearchDrive } from "./google-drive";
+import { listChatSpacesTool, readChatMessagesTool, sendChatMessageTool, executeListChatSpaces, executeReadChatMessages, executeSendChatMessage } from "./google-chat";
 import { saveMemoryTool, executeSaveMemory } from "./save-memory";
 import { searchWebTool, executeSearchWeb } from "./search-web";
 import { teamWorkloadTool, executeTeamWorkload } from "./team-workload";
@@ -31,13 +32,16 @@ export const OPS_TOOLS = [
   sendEmailTool,
   searchEmailsTool,
   searchDriveTool,
+  listChatSpacesTool,
+  readChatMessagesTool,
+  sendChatMessageTool,
   saveMemoryTool,
   searchWebTool,
 ];
 
 export async function executeOpsTool(name: string, input: Record<string, unknown>, ctx: OpsRunContext = {}): Promise<unknown> {
   switch (name) {
-    case "manage_tasks":           return executeManageTasks(input);
+    case "manage_tasks":           return executeManageTasks(input, ctx);
     case "manage_schedules":       return executeManageSchedules(input, ctx);
     case "team_workload":          return executeTeamWorkload();
     case "client_health":          return executeClientHealth(input);
@@ -49,11 +53,14 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "check_email_delivery":   return executeCheckEmailDelivery(input);
     case "asana_task":             return executeAsanaTask(input);
     case "meeting_actions":        return executeMeetingActions(input);
-    case "list_calendar_events":   return executeListCalendarEvents(input);
-    case "create_calendar_event":  return executeCreateCalendarEvent(input);
+    case "list_calendar_events":   return executeListCalendarEvents(input, ctx);
+    case "create_calendar_event":  return executeCreateCalendarEvent(input, ctx);
     case "send_email":             return executeSendEmail(input, ctx);
-    case "search_emails":          return executeSearchEmails(input);
-    case "search_drive":           return executeSearchDrive(input);
+    case "search_emails":          return executeSearchEmails(input, ctx);
+    case "search_drive":           return executeSearchDrive(input, ctx);
+    case "list_chat_spaces":       return executeListChatSpaces(input, ctx);
+    case "read_chat_messages":     return executeReadChatMessages(input, ctx);
+    case "send_chat_message":      return executeSendChatMessage(input, ctx);
     case "save_memory":            return executeSaveMemory(input);
     case "search_web":             return executeSearchWeb(input);
     default:                       throw new Error(`Unknown ops tool: ${name}`);

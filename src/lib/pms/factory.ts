@@ -7,6 +7,7 @@ import { OwnerRezAdapter } from "./ownerrez";
 import { SmoobuAdapter } from "./smoobu";
 import { Beds24Adapter } from "./beds24";
 import { IgmsAdapter } from "./igms";
+import { HospitableAdapter } from "./hospitable";
 import { GenericRestAdapter } from "./generic-rest";
 
 export function createPMSAdapter(
@@ -45,6 +46,12 @@ export function createPMSAdapter(
       });
     case "igms":
       return new IgmsAdapter({ api_key: credentials.api_key });
+    case "hospitable":
+      // PAT today (credentials.token); OAuth access_token slots in later
+      return new HospitableAdapter({
+        token: credentials.token,
+        access_token: credentials.access_token,
+      });
     case "streamline":
     case "liverez":
     case "track":

@@ -1,8 +1,8 @@
 import { google } from "googleapis";
 import { getValidOpsToken } from "./oauth";
 
-async function getGmail() {
-  const token = await getValidOpsToken();
+async function getGmail(asUser?: string | null) {
+  const token = await getValidOpsToken(asUser);
   const auth = new google.auth.OAuth2();
   auth.setCredentials({ access_token: token });
   return google.gmail({ version: "v1", auth });
@@ -20,15 +20,15 @@ function buildRawEmail(to: string, subject: string, body: string): string {
   return Buffer.from(email).toString("base64url");
 }
 
-export async function sendOpsEmail(to: string, subject: string, body: string) {
-  const gmail = await getGmail();
+export async function sendOpsEmail(to: string, subject: string, body: string, asUser?: string | null) {
+  const gmail = await getGmail(asUser);
   const raw = buildRawEmail(to, subject, body);
   const res = await gmail.users.messages.send({ userId: "me", requestBody: { raw } });
   return res.data;
 }
 
-export async function searchOpsEmails(query: string, maxResults = 10) {
-  const gmail = await getGmail();
+export async function searchOpsEmails(query: string, maxResults = 10, asUser?: string | null) {
+  const gmail = await getGmail(asUser);
   const list = await gmail.users.messages.list({ userId: "me", q: query, maxResults });
   const messages = list.data.messages ?? [];
   if (!messages.length) return [];

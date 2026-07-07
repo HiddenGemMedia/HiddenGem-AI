@@ -18,36 +18,35 @@ const PRIORITY_DOT: Record<OpsTask["priority"], string> = {
   low:    "bg-slate-300",
 };
 
-const NEXT: Partial<Record<OpsTask["status"], OpsTask["status"]>> = {
-  todo: "in_progress",
-  in_progress: "done",
-};
-
+// One click completes the task (a checkbox, not a status cycler). Clicking a
+// done task reopens it. "In progress" can still be set from the task detail.
 function StatusToggle({ task, onStatusChange }: { task: OpsTask; onStatusChange: (s: OpsTask["status"]) => void }) {
-  const next = NEXT[task.status];
+  const isDone = task.status === "done";
   const onClick = (e: React.MouseEvent) => {
     e.stopPropagation();
-    if (next) onStatusChange(next);
-    else onStatusChange("todo"); // reopen done tasks
+    onStatusChange(isDone ? "todo" : "done");
   };
 
-  if (task.status === "done") {
+  if (isDone) {
     return (
-      <button onClick={onClick} className="flex-shrink-0 -m-1 p-1 text-[#30d158] transition hover:scale-110" aria-label="Reopen task" title="Reopen">
+      <button onClick={onClick} className="flex-shrink-0 -m-3 p-3 text-[#30d158] transition hover:scale-110" aria-label="Reopen task" title="Reopen">
         <CheckCircle2 size={20} className="fill-[rgba(48,209,88,0.15)]" strokeWidth={2} />
       </button>
     );
   }
-  if (task.status === "in_progress") {
-    return (
-      <button onClick={onClick} className="flex-shrink-0 -m-1 p-1 text-[var(--brand)] transition hover:scale-110" aria-label="Mark done" title="Mark done">
-        <Loader size={19} strokeWidth={2} />
-      </button>
-    );
-  }
   return (
-    <button onClick={onClick} className="flex-shrink-0 -m-1 p-1 text-slate-300 transition hover:scale-110 hover:text-[var(--brand)]" aria-label="Start task" title="Start">
-      <Circle size={19} strokeWidth={2} />
+    <button
+      onClick={onClick}
+      className="group/check flex-shrink-0 -m-3 p-3 transition hover:scale-110"
+      aria-label="Mark complete"
+      title="Mark complete"
+    >
+      {task.status === "in_progress" ? (
+        <Loader size={19} strokeWidth={2} className="text-[var(--brand)] group-hover/check:hidden" />
+      ) : (
+        <Circle size={19} strokeWidth={2} className="text-slate-300 group-hover/check:hidden" />
+      )}
+      <CheckCircle2 size={19} strokeWidth={2} className="hidden text-[#30d158] group-hover/check:block" />
     </button>
   );
 }

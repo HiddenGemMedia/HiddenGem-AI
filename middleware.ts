@@ -1,12 +1,21 @@
 import { createServerClient } from "@supabase/ssr";
 import { NextRequest, NextResponse } from "next/server";
 
+// The subset of Supabase JWT claims this middleware consumes (the full payload
+// type lives in @supabase/auth-js, which is not a direct dependency).
+type SessionClaims = {
+  sub?: string;
+  email?: string;
+  user_metadata?: { full_name?: string; name?: string } & Record<string, unknown>;
+};
+
 // Routes under /api/v1/ that have their own auth and must NOT require a session.
 // Everything else under /api/v1/ is a dashboard route that requires a valid Supabase session.
 const SELF_AUTHED_PREFIXES = [
   "/api/v1/public",   // Bearer API-key auth (matches /api/v1/public and /api/v1/public/*)
   "/api/v1/cron",     // CRON_SECRET Bearer auth (called by Netlify scheduler)
   "/api/v1/webhooks", // Bearer API-key auth (called by external systems)
+  "/api/v1/agents/chat-events", // Google Chat events - verified in-route via Google-signed JWT
 ];
 
 export async function middleware(request: NextRequest) {
@@ -31,8 +40,23 @@ export async function middleware(request: NextRequest) {
     }
   );
 
-  // getUser() contacts the Supabase Auth server - safe for auth decisions.
-  const { data: { user } } = await supabase.auth.getUser();
+  // getClaims() cryptographically verifies the session JWT (signature + expiry).
+  // With asymmetric signing keys it verifies locally against the project's JWKS
+  // (cached in-process), avoiding the per-request Auth-server round-trip that
+  // getUser() makes; with legacy symmetric (HS256) keys it falls back to the
+  // same server-side check as getUser(). An expired-but-refreshable session is
+  // refreshed first, so the cookie re-apply below still works.
+  // Trade-off vs getUser(): a session revoked server-side stays valid here
+  // until its access token expires (~1h max). Role/allowlist checks in the
+  // routes and pages still hit the database on every request, so revoking a
+  // role or agent access takes effect immediately regardless.
+  let claims: SessionClaims | null = null;
+  try {
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+    claims = claimsError ? null : (claimsData?.claims ?? null);
+  } catch {
+    claims = null; // fail closed - treat any verification failure as unauthenticated
+  }
 
   const { pathname } = request.nextUrl;
 
@@ -51,7 +75,7 @@ export async function middleware(request: NextRequest) {
     pathname.startsWith("/api/v1/") &&
     !SELF_AUTHED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   ) {
-    if (!user && !isCronCaller) {
+    if (!claims && !isCronCaller) {
       return NextResponse.json(
         { error: "Unauthorized - valid session required" },
         { status: 401 }
@@ -66,10 +90,12 @@ export async function middleware(request: NextRequest) {
   requestHeaders.delete("X-Dashboard-Session");
   requestHeaders.delete("X-User-Email");
   requestHeaders.delete("X-User-Name");
-  if (user) {
+  requestHeaders.delete("X-User-Id");
+  if (claims) {
     requestHeaders.set("X-Dashboard-Session", "1");
-    if (user.email) requestHeaders.set("X-User-Email", user.email);
-    const fullName = (user.user_metadata?.full_name ?? user.user_metadata?.name ?? "") as string;
+    if (claims.email) requestHeaders.set("X-User-Email", claims.email);
+    if (claims.sub) requestHeaders.set("X-User-Id", claims.sub);
+    const fullName = (claims.user_metadata?.full_name ?? claims.user_metadata?.name ?? "") as string;
     // URI-encode: header values must be ASCII-safe and names may not be
     if (fullName) requestHeaders.set("X-User-Name", encodeURIComponent(fullName));
   } else if (isCronCaller) {
@@ -89,8 +115,11 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  // Exclude auth routes (PKCE exchange), static assets, and the MCP edge route
+  // Exclude OAuth-return routes (they own their own session-cookie handling so
+  // a token rotated mid-callback isn't dropped), static assets, and the MCP
+  // edge route. The Supabase login callback (auth/) and the ops Google connect
+  // callback both finish an OAuth round-trip and must not be double-handled.
   matcher: [
-    "/((?!_next/static|_next/image|favicon.ico|auth/|api/mcp/|.*\\.(?:svg|png|jpg|ico)).*)",
+    "/((?!_next/static|_next/image|favicon.ico|auth/|api/v1/agents/google/callback|api/mcp/|.*\\.(?:svg|png|jpg|ico)).*)",
   ],
 };

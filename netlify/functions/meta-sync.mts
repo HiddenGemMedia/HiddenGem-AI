@@ -23,7 +23,8 @@ export default async function handler() {
   const { data: assignments } = await db
     .from("meta_client_assignments")
     .select("tenant_id")
-    .eq("is_active", true);
+    .eq("is_active", true)
+    .not("ad_account_id", "is", null); // pixel-only assignments have no ads to sync
 
   if (!assignments?.length) {
     console.log("[meta-sync] No active Meta Ads assignments found");

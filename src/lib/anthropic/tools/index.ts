@@ -8,12 +8,14 @@ import { getGhlContactsTool, executeGetGhlContacts } from "./get-ghl-contacts";
 import { getEmailPerformanceTool, executeGetEmailPerformance } from "./get-email-performance";
 import { getPricingTool, executeGetPricing } from "./get-pricing";
 import { getRevenueIntelligenceTool, executeGetRevenueIntelligence } from "./get-revenue-intelligence";
+import { getCampaignRoiTool, executeGetCampaignRoi } from "./get-campaign-roi";
 
 export const ALL_TOOLS = [
   searchKnowledgeTool,
   getPmsDataTool,
   getMetaAdsTool,
   getPerformanceTool,
+  getCampaignRoiTool,
   getAudienceAssetsTool,
   getGhlContactsTool,
   getEmailPerformanceTool,
@@ -36,6 +38,8 @@ export async function executeTool(
       return executeGetMetaAds(tenantId, input as Parameters<typeof executeGetMetaAds>[1]);
     case "get_performance_metrics":
       return executeGetPerformance(tenantId, input as Parameters<typeof executeGetPerformance>[1]);
+    case "get_campaign_roi":
+      return executeGetCampaignRoi(tenantId, input as Parameters<typeof executeGetCampaignRoi>[1]);
     case "get_audience_assets":
       return executeGetAudienceAssets(tenantId, input as Parameters<typeof executeGetAudienceAssets>[1]);
     case "query_ghl_contacts":

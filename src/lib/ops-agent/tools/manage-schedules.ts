@@ -31,11 +31,15 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
   const db = getOpsDb();
   const action = input.action as string;
   const userEmail = ctx.user?.email ?? null;
+  // Per-user: schedules belong to whoever is talking to Jarvis (or the task
+  // owner on autonomous runs); fallback bucket is the platform owner.
+  const owner = (userEmail ?? "leshan@hiddengem.media").toLowerCase();
 
   if (action === "list") {
     const { data, error } = await db
       .from("ops_scheduled_tasks")
       .select("id, title, prompt, schedule, enabled, notify, notify_email, run_hour, last_run_at, last_status")
+      .eq("owner_email", owner)
       .order("created_at", { ascending: false });
     if (error) throw new Error(error.message);
     return { schedules: data ?? [], count: data?.length ?? 0 };
@@ -55,6 +59,7 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
         run_hour: validRunHour(input.run_hour),
         // Results go to whoever asked for the automation (their verified login)
         notify_email: userEmail,
+        owner_email: owner,
         created_by: userEmail ?? "Jarvis",
       })
       .select()
@@ -77,7 +82,7 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
     }
     if (input.run_hour !== undefined) patch.run_hour = validRunHour(input.run_hour);
     if (!Object.keys(patch).length) throw new Error("nothing to update");
-    const { data, error } = await db.from("ops_scheduled_tasks").update(patch).eq("id", id).select().single();
+    const { data, error } = await db.from("ops_scheduled_tasks").update(patch).eq("id", id).eq("owner_email", owner).select().single();
     if (error) throw new Error(error.message);
     return { success: true, schedule: data };
   }
@@ -87,6 +92,7 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
       .from("ops_scheduled_tasks")
       .update({ enabled: action === "enable" })
       .eq("id", id)
+      .eq("owner_email", owner)
       .select()
       .single();
     if (error) throw new Error(error.message);
@@ -94,7 +100,7 @@ export async function executeManageSchedules(input: Record<string, unknown>, ctx
   }
 
   if (action === "delete") {
-    const { error } = await db.from("ops_scheduled_tasks").delete().eq("id", id);
+    const { error } = await db.from("ops_scheduled_tasks").delete().eq("id", id).eq("owner_email", owner);
     if (error) throw new Error(error.message);
     return { success: true };
   }

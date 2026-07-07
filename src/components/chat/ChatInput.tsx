@@ -9,7 +9,7 @@ import {
 } from "react";
 import { ArrowUp, Plus, X, FileText } from "lucide-react";
 import { cn } from "@/lib/utils";
-import VoiceInput from "@/components/agents/VoiceInput";
+import VoiceInput, { type VoiceInputHandle } from "@/components/agents/VoiceInput";
 
 export type AttachedFile = {
   file: File;
@@ -22,11 +22,13 @@ const MAX_MB = 10;
 type Props = {
   onSend: (message: string, attachments: AttachedFile[]) => void;
   onVoiceStart?: () => void;
+  /** Lets the parent re-open the mic after a spoken reply (conversation mode). */
+  micRef?: React.Ref<VoiceInputHandle>;
   disabled?: boolean;
   placeholder?: string;
 };
 
-export default function ChatInput({ onSend, onVoiceStart, disabled, placeholder }: Props) {
+export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, placeholder }: Props) {
   const [value, setValue] = useState("");
   const [attachments, setAttachments] = useState<AttachedFile[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
@@ -142,7 +144,7 @@ export default function ChatInput({ onSend, onVoiceStart, disabled, placeholder 
           disabled={disabled}
           onClick={() => fileInputRef.current?.click()}
           aria-label="Attach file"
-          className="mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2 disabled:cursor-not-allowed"
+          className="mb-0.5 flex h-10 w-10 sm:h-8 sm:w-8 flex-shrink-0 items-center justify-center rounded-full text-slate-500 transition-colors hover:bg-slate-100 hover:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2 disabled:cursor-not-allowed"
         >
           <Plus size={16} strokeWidth={2} />
         </button>
@@ -164,29 +166,21 @@ export default function ChatInput({ onSend, onVoiceStart, disabled, placeholder 
           )}
         />
 
-        {/* Compact icon on mobile, pill with label on desktop */}
-        <span className="sm:hidden">
-          <VoiceInput
-            onTranscript={(text) => onSend(text, [])}
-            onVoiceStart={onVoiceStart}
-            disabled={disabled}
-            compact
-          />
-        </span>
-        <span className="hidden sm:block">
-          <VoiceInput
-            onTranscript={(text) => onSend(text, [])}
-            onVoiceStart={onVoiceStart}
-            disabled={disabled}
-          />
-        </span>
+        <VoiceInput
+          ref={micRef}
+          onTranscript={(text) => { setValue(""); onSend(text, []); }}
+          onInterim={setValue}
+          onVoiceStart={onVoiceStart}
+          disabled={disabled}
+          responsive
+        />
 
         <button
           onClick={handleSend}
           disabled={!canSend}
           aria-label="Send message"
           className={cn(
-            "mb-0.5 flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
+            "mb-0.5 flex h-10 w-10 sm:h-8 sm:w-8 flex-shrink-0 items-center justify-center rounded-full transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
             canSend
               ? "bg-[#1a1a1a] text-white hover:bg-[#333] active:scale-95"
               : "cursor-not-allowed bg-slate-100 text-slate-400"

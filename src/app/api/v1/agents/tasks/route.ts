@@ -5,16 +5,28 @@ function auth(req: Request) {
   return !!req.headers.get("X-Dashboard-Session");
 }
 
+// Tasks are per-user: scope everything to the verified login email set by
+// middleware. No email -> no task access (cron callers use other routes).
+function ownerEmail(req: Request): string | null {
+  const e = req.headers.get("X-User-Email");
+  return e ? e.toLowerCase() : null;
+}
+
+
 export async function GET(req: Request) {
   if (!auth(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   const url = new URL(req.url);
   const status = url.searchParams.get("status") ?? "active";
 
+  const owner = ownerEmail(req);
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
+
   const db = getOpsDb();
   let query = db
     .from("ops_tasks")
     .select("*")
+    .eq("owner_email", owner)
     .order("due_date", { ascending: true, nullsFirst: false })
     .order("created_at", { ascending: false });
 
@@ -28,6 +40,9 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   if (!auth(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+
+  const owner = ownerEmail(req);
+  if (!owner) return NextResponse.json({ error: "No user session" }, { status: 401 });
 
   const body = await req.json();
   const { title, description, priority, due_date, assignee, tags, status } = body;
@@ -43,7 +58,8 @@ export async function POST(req: Request) {
       assignee: assignee?.trim() || null,
       tags: tags ?? [],
       status: status ?? "todo",
-      created_by: "User",
+      created_by: owner,
+      owner_email: owner,
     })
     .select()
     .single();

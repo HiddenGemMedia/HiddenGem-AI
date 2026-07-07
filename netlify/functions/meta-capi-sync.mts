@@ -9,7 +9,7 @@ function getDb() {
   );
 }
 
-// Runs every 4 hours — after PMS sync finishes, new bookings get attributed to Meta.
+// Runs every 4 hours - after PMS sync finishes, new bookings get attributed to Meta.
 // Only fires for clients that have a Pixel ID configured.
 export default async function handler() {
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;

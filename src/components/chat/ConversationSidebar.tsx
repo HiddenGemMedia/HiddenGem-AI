@@ -18,6 +18,8 @@ import {
   Calculator,
   Building2,
   LogOut,
+  Sparkles,
+  Shield,
   Activity,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
@@ -40,6 +42,9 @@ type Props = {
   hasTracking?: boolean;
   onFilterApply?: (month: number, year: number) => void;
   userName?: string | null;
+  /** Server-verified access - the links are hidden for everyone else. */
+  canAgents?: boolean;
+  canAdmin?: boolean;
 };
 
 const NAV_ITEMS = [
@@ -69,6 +74,8 @@ export default function ConversationSidebar({
   hasTracking = false,
   onFilterApply: _onFilterApply,
   userName,
+  canAgents = false,
+  canAdmin = false,
 }: Props) {
   const [helpOpen, setHelpOpen] = useState(false);
   const helpCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -104,7 +111,7 @@ export default function ConversationSidebar({
 
   return (
     <aside
-      className="flex h-full w-[220px] flex-shrink-0 flex-col border-r border-[var(--border)] bg-white"
+      className="flex h-full w-[220px] flex-shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-white"
       aria-label="Application navigation"
     >
       {/* Logo section */}
@@ -222,6 +229,32 @@ export default function ConversationSidebar({
 
       {/* Help + Settings at bottom */}
       <div className="px-2 mb-1 space-y-0.5">
+        {/* Agents - only for users granted agent access */}
+        {canAgents && (
+          <a
+            href="/agents"
+            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
+              <Sparkles size={15} strokeWidth={1.75} className="text-current" />
+            </div>
+            <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Agents</span>
+          </a>
+        )}
+
+        {/* Admin - only for admin-and-up roles */}
+        {canAdmin && (
+          <a
+            href="/admin"
+            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+          >
+            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
+              <Shield size={15} strokeWidth={1.75} className="text-current" />
+            </div>
+            <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Admin</span>
+          </a>
+        )}
+
         {/* Help */}
         <button
           onClick={() => openHelp("ticket")}
@@ -264,7 +297,7 @@ export default function ConversationSidebar({
       {helpOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4" onClick={(e) => { if (e.target === e.currentTarget) setHelpOpen(false); }}>
           <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-[2px]" onClick={() => setHelpOpen(false)} />
-          <div className="relative bg-white rounded-2xl shadow-[0_24px_64px_rgba(15,23,42,0.18)] w-full max-w-md overflow-hidden">
+          <div className="relative bg-white rounded-2xl shadow-[0_24px_64px_rgba(15,23,42,0.18)] w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
             {/* Header */}
             <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-[rgba(211,223,244,0.92)]">
               <div className="flex items-center gap-3">

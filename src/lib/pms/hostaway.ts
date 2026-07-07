@@ -1,3 +1,4 @@
+import { pmsFetch } from "./safe-fetch";
 import type {
   PMSAdapter,
   PMSProperty,
@@ -55,7 +56,7 @@ export class HostawayAdapter implements PMSAdapter {
   private async getToken(): Promise<string> {
     if (this.accessToken && Date.now() < this.tokenExpiry) return this.accessToken;
 
-    const res = await fetch(TOKEN_URL, {
+    const res = await pmsFetch(TOKEN_URL, {
       method: "POST",
       headers: { "Content-Type": "application/x-www-form-urlencoded" },
       body: new URLSearchParams({
@@ -82,7 +83,7 @@ export class HostawayAdapter implements PMSAdapter {
     const url = new URL(`${BASE_URL}${path}`);
     Object.entries(params).forEach(([k, v]) => url.searchParams.set(k, v));
 
-    const res = await fetch(url.toString(), {
+    const res = await pmsFetch(url.toString(), {
       headers: {
         Authorization: `Bearer ${token}`,
         "Cache-Control": "no-cache",

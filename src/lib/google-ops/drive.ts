@@ -1,15 +1,15 @@
 import { google } from "googleapis";
 import { getValidOpsToken } from "./oauth";
 
-async function getDrive() {
-  const token = await getValidOpsToken();
+async function getDrive(asUser?: string | null) {
+  const token = await getValidOpsToken(asUser);
   const auth = new google.auth.OAuth2();
   auth.setCredentials({ access_token: token });
   return google.drive({ version: "v3", auth });
 }
 
-export async function searchOpsFiles(query: string, maxResults = 10) {
-  const drive = await getDrive();
+export async function searchOpsFiles(query: string, maxResults = 10, asUser?: string | null) {
+  const drive = await getDrive(asUser);
   const res = await drive.files.list({
     q: `fullText contains '${query.replace(/'/g, "\\'")}' and trashed = false`,
     pageSize: maxResults,
@@ -18,8 +18,8 @@ export async function searchOpsFiles(query: string, maxResults = 10) {
   return res.data.files ?? [];
 }
 
-export async function readOpsDriveFile(fileId: string, mimeType: string): Promise<string> {
-  const drive = await getDrive();
+export async function readOpsDriveFile(fileId: string, mimeType: string, asUser?: string | null): Promise<string> {
+  const drive = await getDrive(asUser);
 
   if (mimeType === "application/vnd.google-apps.document") {
     const docs = google.docs({ version: "v1", auth: drive.context._options.auth });

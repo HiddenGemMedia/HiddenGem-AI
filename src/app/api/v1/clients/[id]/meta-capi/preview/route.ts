@@ -1,26 +1,16 @@
-import { DIRECT_BOOKING_OR_FILTER } from "@/lib/meta/direct-booking-platforms";
+import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+// Same extraction as the sync route - the preview must always match what
+// actually gets sent (a diverging local copy previously hid Hostfully data).
+import { extractGuestData } from "@/lib/meta/guest-data";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
-}
-
-function extractGuestData(raw: Record<string, unknown>) {
-  const guest = (raw.guest ?? {}) as Record<string, unknown>;
-  const email = String(raw.email ?? raw.guestEmail ?? guest.email ?? "").trim() || null;
-  const rawPhone = String(guest.phone ?? raw.phone ?? raw.guestPhone ?? "").trim();
-  const phone = rawPhone.replace(/\D/g, "") || null;
-  const name = String(
-    guest.fullName ?? [guest.firstName, guest.lastName].filter(Boolean).join(" ") ??
-    raw.guestName ?? raw._guestName ?? ""
-  ).trim() || null;
-  const reservationDateRaw = raw.reservationDate ?? raw.createdAt ?? raw.insertedOn ?? null;
-  const reservationTs = reservationDateRaw
-    ? Math.floor(new Date(String(reservationDateRaw)).getTime() / 1000)
-    : null;
-  return { email, phone, name, reservationTs };
 }
 
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
@@ -42,13 +32,13 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     }
 
     const includedPropertyIds = await resolvePropertyIds(db, id);
-    type BookingPreviewRow = { id: string; external_id: string; check_in: string | null; check_out: string | null; total_revenue: number | null; guests: number | null; status: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
+    type BookingPreviewRow = { id: string; external_id: string; check_in: string | null; check_out: string | null; total_revenue: number | null; guests: number | null; status: string | null; platform: string | null; raw_data: Record<string, unknown> | null; property: { name?: string } | null };
 
     // Fetch first page of bookings + GHL contacts in parallel for speed
     const baseQuery = () => {
       let q = db
         .from("pms_bookings")
-        .select("id, external_id, check_in, check_out, total_revenue, guests, status, raw_data, property:pms_properties(name)")
+        .select("id, external_id, check_in, check_out, total_revenue, guests, status, platform, raw_data, property:pms_properties(name)")
         .eq("tenant_id", id)
         .in("status", ["confirmed", "checked_in", "checked_out"])
         .is("capi_sent_at", null)
@@ -89,7 +79,9 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         )
       );
     }
-    const bookings = allBookings;
+    // Authoritative direct-booking check on top of the DB pre-filter - keeps
+    // the preview consistent with what the send route will actually send.
+    const bookings = allBookings.filter((b) => isDirectPlatform(b.platform));
     const { data: ghlContacts } = ghlResult;
 
     const phoneMap = new Map<string, { email: string | null; name: string | null }>();
@@ -131,6 +123,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       if (enrichedPhone) signals.push("phone");
       if (name)          signals.push("first_name");
 
+      // Mirrors the sync route: Meta rejects events without a strong
+      // identifier (email or phone) - a lone first name is "too broad".
+      const hasStrongSignal = !!enrichedEmail || !!enrichedPhone;
+
       return {
         booking_id:    b.external_id,
         property:      propertyName,
@@ -139,8 +135,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         revenue:       b.total_revenue,
         status:        b.status,
         event_time:    new Date(eventTime * 1000).toISOString(),
-        will_send:     !isStale,
-        skip_reason:   isStale ? "outside_7_day_window" : null,
+        will_send:     !isStale && hasStrongSignal,
+        skip_reason:   isStale ? "outside_7_day_window" : !hasStrongSignal ? "no_email_or_phone" : null,
         guest: {
           name:          name ?? "Unknown",
           email_found:   !!enrichedEmail,

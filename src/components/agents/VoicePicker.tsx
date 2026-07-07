@@ -14,9 +14,11 @@ import {
 type Props = {
   value: VoicePersonaId;
   onChange: (id: VoicePersonaId) => void;
+  /** "up" when the trigger sits near the bottom of the screen/panel. */
+  direction?: "down" | "up";
 };
 
-export default function VoicePicker({ value, onChange }: Props) {
+export default function VoicePicker({ value, onChange, direction = "down" }: Props) {
   const [open, setOpen] = useState(false);
   const [voices, setVoices] = useState<SpeechSynthesisVoice[]>([]);
   const ref = useRef<HTMLDivElement>(null);
@@ -70,7 +72,10 @@ export default function VoicePicker({ value, onChange }: Props) {
       </button>
 
       {open && (
-        <div className="absolute right-0 z-50 mt-1.5 w-[268px] overflow-hidden rounded-[16px] border border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)]">
+        <div className={cn(
+          "absolute right-0 z-50 w-[min(268px,calc(100vw-24px))] overflow-hidden rounded-[16px] border border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)]",
+          direction === "up" ? "bottom-full mb-1.5" : "top-full mt-1.5"
+        )}>
           <p className="px-3 pb-1.5 pt-2.5 text-[11px] font-bold uppercase tracking-[0.1em] text-slate-400">Voice</p>
           {VOICE_PERSONAS.map((p) => {
             const selected = p.id === value;
@@ -105,7 +110,7 @@ export default function VoicePicker({ value, onChange }: Props) {
                 <button
                   type="button"
                   onClick={(e) => preview(p.id, e)}
-                  className="mt-0.5 flex h-6 w-6 flex-shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-[var(--brand)]"
+                  className="-m-2 -mt-1.5 flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-full text-slate-400 transition-colors hover:bg-slate-100 hover:text-[var(--brand)]"
                   aria-label={`Preview ${p.label}`}
                   title="Preview"
                 >

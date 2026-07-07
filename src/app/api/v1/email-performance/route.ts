@@ -5,24 +5,35 @@ const SHEET_ID = "119dqewo4ozPhqFX54SpEJxiGgbxaoSUsamY3oaJpQXY";
 const SHEET_GID = "547280617";
 const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${SHEET_GID}`;
 
-function parseCSVRow(line: string): string[] {
-  const fields: string[] = [];
+// Parse the WHOLE document quote-aware, never line-by-line: a quoted cell with
+// an embedded newline (e.g. a multi-line subject or note) shatters the record
+// when the text is split on \n first - same bug class fixed in sync-ads-roi.
+function parseCSV(csv: string): string[][] {
+  const records: string[][] = [];
+  let fields: string[] = [];
   let cur = "";
   let inQuote = false;
-  for (let i = 0; i < line.length; i++) {
-    const ch = line[i];
+  for (let i = 0; i < csv.length; i++) {
+    const ch = csv[i];
     if (ch === '"') {
-      if (inQuote && line[i + 1] === '"') { cur += '"'; i++; }
-      else { inQuote = !inQuote; }
+      if (inQuote && csv[i + 1] === '"') { cur += '"'; i++; }
+      else inQuote = !inQuote;
     } else if (ch === "," && !inQuote) {
       fields.push(cur.trim());
+      cur = "";
+    } else if ((ch === "\n" || ch === "\r") && !inQuote) {
+      if (ch === "\r" && csv[i + 1] === "\n") i++;
+      fields.push(cur.trim());
+      records.push(fields);
+      fields = [];
       cur = "";
     } else {
       cur += ch;
     }
   }
   fields.push(cur.trim());
-  return fields;
+  records.push(fields);
+  return records;
 }
 
 function parsePct(s: string): number { return parseFloat(s.replace("%", "")) || 0; }
@@ -42,7 +53,7 @@ export async function GET(req: NextRequest) {
     const db = getServiceClient();
     const { data, error } = await db
       .from("email_campaigns")
-      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, notes, synced_at")
+      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, notes, email_link, synced_at")
       .eq("tenant_id", tenantId)
       .order("date_sent", { ascending: false })
       .limit(500);
@@ -70,6 +81,7 @@ export async function GET(req: NextRequest) {
         send_day: r.send_day ?? "",
         send_time: r.send_time ?? "",
         notes: r.notes ?? "",
+        link: (r as { email_link?: string | null }).email_link ?? "",
       }));
 
     const lastSyncedAt = (data ?? []).reduce((best: string | null, r: { synced_at?: string | null }) => {
@@ -85,24 +97,25 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: `Sheet fetch failed: HTTP ${res.status}` }, { status: 502 });
   }
   const csv = await res.text();
-  const lines = csv.split("\n").map((l) => l.replace(/\r$/, ""));
+  const records = parseCSV(csv);
 
   const rows: { client: string; week: string; size: number; open: number; ctr: number; seg: string; subj: string }[] = [];
 
-  for (let i = 1; i < lines.length; i++) {
-    const cols = parseCSVRow(lines[i]);
+  for (let i = 1; i < records.length; i++) {
+    const cols = records[i];
     if (cols.length < 10) continue;
     const client = cols[1]?.trim();
     const dateSent = cols[3]?.trim();
     const subj = cols[6]?.trim();
     const seg = cols[7]?.trim();
-    const size = parseSize(cols[8]);
-    const open = parsePct(cols[9]);
-    const ctr = parsePct(cols[10]);
+    const size = parseSize(cols[8] ?? "");
+    const open = parsePct(cols[9] ?? "");
+    const ctr = parsePct(cols[10] ?? "");
 
     if (!client || !dateSent) continue;
     if (SKIP.some((s) => client.toLowerCase().includes(s))) continue;
-    if (!open && !ctr && !size) continue;
+    // No zero-metrics filter here: this path feeds the Settings client-name
+    // dropdowns, and a just-added client's rows have no metrics filled yet.
 
     rows.push({ client, week: dateSent, size, open, ctr, seg: seg || "Unknown", subj: subj || "" });
   }

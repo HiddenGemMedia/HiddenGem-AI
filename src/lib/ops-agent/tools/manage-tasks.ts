@@ -1,5 +1,11 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { getOpsDb } from "@/lib/supabase/ops-service";
+import type { OpsRunContext } from "../agent";
+
+// Tasks are per-user. The owner comes from the verified session (chat) or the
+// scheduled task's owner (autonomous runs); the platform owner is the fallback
+// bucket for legacy callers with no user context.
+const FALLBACK_OWNER = "leshan@hiddengem.media";
 
 export const manageTasksTool: Tool = {
   name: "manage_tasks",
@@ -24,9 +30,10 @@ export const manageTasksTool: Tool = {
   },
 };
 
-export async function executeManageTasks(input: Record<string, unknown>) {
+export async function executeManageTasks(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   const db = getOpsDb();
   const action = input.action as string;
+  const owner = (ctx.user?.email ?? FALLBACK_OWNER).toLowerCase();
 
   if (action === "create") {
     const { data, error } = await db.from("ops_tasks").insert({
@@ -38,6 +45,7 @@ export async function executeManageTasks(input: Record<string, unknown>) {
       assignee: (input.assignee as string) ?? null,
       tags: (input.tags as string[]) ?? [],
       created_by: "Jarvis",
+      owner_email: owner,
     }).select().single();
     if (error) throw new Error(error.message);
     return { success: true, task: data };
@@ -48,25 +56,26 @@ export async function executeManageTasks(input: Record<string, unknown>) {
     for (const key of ["title", "description", "status", "priority", "due_date", "assignee", "tags"]) {
       if (input[key] !== undefined) updates[key] = input[key];
     }
-    const { data, error } = await db.from("ops_tasks").update(updates).eq("id", input.id as string).select().single();
+    const { data, error } = await db.from("ops_tasks").update(updates).eq("id", input.id as string).eq("owner_email", owner).select().single();
     if (error) throw new Error(error.message);
     return { success: true, task: data };
   }
 
   if (action === "complete") {
-    const { data, error } = await db.from("ops_tasks").update({ status: "done" }).eq("id", input.id as string).select().single();
+    const { data, error } = await db.from("ops_tasks").update({ status: "done" }).eq("id", input.id as string).eq("owner_email", owner).select().single();
     if (error) throw new Error(error.message);
     return { success: true, task: data };
   }
 
   if (action === "delete") {
-    const { error } = await db.from("ops_tasks").delete().eq("id", input.id as string);
+    const { error } = await db.from("ops_tasks").delete().eq("id", input.id as string).eq("owner_email", owner);
     if (error) throw new Error(error.message);
     return { success: true };
   }
 
   if (action === "list") {
     let query = db.from("ops_tasks").select("*")
+      .eq("owner_email", owner)
       .order("due_date", { ascending: true, nullsFirst: false })
       .order("priority", { ascending: false });
 

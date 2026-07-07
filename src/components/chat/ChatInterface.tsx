@@ -19,6 +19,9 @@ import LeaderboardView from "@/components/leaderboard/LeaderboardView";
 import TrackingDashboardView from "@/components/tracking/TrackingDashboardView";
 import LoginModal from "@/components/auth/LoginModal";
 import VoiceOutput from "@/components/agents/VoiceOutput";
+import VoicePicker from "@/components/agents/VoicePicker";
+import { type VoiceInputHandle } from "@/components/agents/VoiceInput";
+import { type VoicePersonaId, readSavedPersona, savePersona } from "@/lib/voice-personas";
 
 export type Client = {
   id: string;
@@ -61,6 +64,9 @@ type Props = {
   authError?: string | null;
   userId?: string | null;
   userName?: string | null;
+  /** Computed server-side from the same checks that gate the pages - links hidden otherwise. */
+  canAgents?: boolean;
+  canAdmin?: boolean;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -72,7 +78,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -104,6 +110,12 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
   const [lastAssistantMessage, setLastAssistantMessage] = useState<string | null>(null);
+  const [voicePersona, setVoicePersona] = useState<VoicePersonaId>("jarvis");
+  const micRef = useRef<VoiceInputHandle>(null);
+  // Conversation mode reads the live value inside the speech-end callback
+  const voiceEnabledRef = useRef(voiceOutputEnabled);
+  useEffect(() => { voiceEnabledRef.current = voiceOutputEnabled; }, [voiceOutputEnabled]);
+  useEffect(() => { setVoicePersona(readSavedPersona()); }, []);
 
   const refreshClients = useCallback(() => {
     fetch("/api/v1/clients", { headers: { "X-Dashboard-Session": "1" } })
@@ -121,8 +133,12 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       .catch(() => {});
   }, []);
 
-  // Fetch clients on mount
-  useEffect(() => { refreshClients(); }, [refreshClients]);
+  // The server provides the full client list (same fields as /api/v1/clients),
+  // so only fall back to the API when the server-side fetch failed or was empty.
+  // refreshClients stays wired to SettingsModal so edits still refresh the list.
+  useEffect(() => {
+    if (initialClients.length === 0) refreshClients();
+  }, [initialClients, refreshClients]);
 
   useEffect(() => {
     const mq = window.matchMedia("(max-width: 767px)");
@@ -169,19 +185,22 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       .catch(() => setConversations([]));
   }, [selectedClient?.id]);
 
-  // Check if the selected client has any knowledge base documents
+  // Check if the selected client has any knowledge base documents.
+  // Probe failures (non-OK or network) are "unknown", not "no data": keep the
+  // last known gate so a transient error doesn't hide tabs or eject the user.
   useEffect(() => {
     if (!selectedClient) { setHasKnowledgeBase(false); return; }
     fetch(`/api/v1/clients/${selectedClient.id}/knowledge`, {
       headers: { "X-Dashboard-Session": "1" },
     })
-      .then((r) => r.json())
-      .then((j) => {
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
         const hasKB = Array.isArray(j.docs) && j.docs.length > 0;
         setHasKnowledgeBase(hasKB);
         if (!hasKB) setActiveView((v) => v === "knowledge" ? "chat" : v);
       })
-      .catch(() => setHasKnowledgeBase(false));
+      .catch(() => {});
   }, [selectedClient?.id]);
 
   // Check if the selected client has a Meta Ads account assigned
@@ -190,34 +209,42 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     fetch(`/api/v1/clients/${selectedClient.id}/campaigns`, {
       headers: { "X-Dashboard-Session": "1" },
     })
-      .then((r) => r.json())
-      .then((j) => {
-        // Show campaigns tab for any client with meta assignment OR ads_roi data
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
+        // Show the campaigns tab for any client with a Meta assignment OR real
+        // ads_roi data - the view renders ROI data even without an ad account.
         const has = j.assignment != null || Object.keys(j.adsRoi || {}).length > 0;
         setHasCampaigns(has);
         if (!has) setActiveView((v) => v === "campaigns" ? "chat" : v);
       })
-      .catch(() => setHasCampaigns(false));
+      .catch(() => {});
   }, [selectedClient?.id]);
 
   useEffect(() => {
     if (!selectedClient) { setHasEmailData(false); setHasPerformanceData(false); setHasPricingData(false); setHasPms(false); return; }
     const id = selectedClient.id;
     fetch(`/api/v1/email-performance?tenant_id=${id}`, { headers: { "X-Dashboard-Session": "1" } })
-      .then((r) => r.json()).then((j) => {
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
         const has = Array.isArray(j.rows) && j.rows.length > 0;
         setHasEmailData(has);
         if (!has) setActiveView((v) => v === "email" ? "chat" : v);
       }).catch(() => {});
     fetch(`/api/v1/clients/${id}/performance-data`, { headers: { "X-Dashboard-Session": "1" } })
-      .then((r) => r.json()).then((j) => {
-        const has = Array.isArray(j.rows) && j.rows.some((r: Record<string, unknown>) =>
-          r.total_booking_revenue != null || r.new_leads != null || r.ttl_followers != null);
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
+        const has = Array.isArray(j.rows) && j.rows.some((row: Record<string, unknown>) =>
+          row.total_booking_revenue != null || row.new_leads != null || row.ttl_followers != null);
         setHasPerformanceData(has);
         if (!has) setActiveView((v) => v === "performance" ? "chat" : v);
       }).catch(() => {});
     fetch(`/api/v1/clients/${id}/pricing`, { headers: { "X-Dashboard-Session": "1" } })
-      .then((r) => r.json()).then((j) => {
+      .then(async (r) => {
+        if (!r.ok) return;
+        const j = await r.json();
         const has = Array.isArray(j.properties) && j.properties.length > 0;
         setHasPricingData(has);
         setHasPms(has); // PMS tab shows when properties exist
@@ -527,6 +554,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           hasTracking={selectedClient?.slug === "flohom"}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
           userName={userName}
+          canAgents={canAgents}
+          canAdmin={canAdmin}
         />
       </div>
 
@@ -537,7 +566,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           {/* Toggle left nav */}
           <button
             onClick={() => setLeftNavOpen((v) => !v)}
-            className="flex-shrink-0 rounded-xl border border-transparent p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+            className="flex-shrink-0 rounded-xl border border-transparent p-3 sm:p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
             aria-label="Toggle navigation"
           >
           <PanelLeft size={15} />
@@ -576,7 +605,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           <button
             onClick={() => setHistoryOpen((v) => !v)}
             disabled={!showHistory}
-            className="flex-shrink-0 rounded-xl border border-transparent p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+            className="flex-shrink-0 rounded-xl border border-transparent p-3 sm:p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
             aria-label="Toggle conversation history"
           >
             <PanelRight size={15} />
@@ -601,7 +630,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           ) : activeView === "pms" ? (
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
           ) : activeView === "tracking" && selectedClient?.slug === "flohom" ? (
-            <TrackingDashboardView />
+            <TrackingDashboardView clientId={selectedClient?.id} />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (
@@ -638,22 +667,31 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         {activeView === "chat" ? (
           <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pt-4" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             {voiceOutputEnabled && (
-              <div className="mb-2 flex items-center justify-between rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
-                <div className="flex items-center gap-2">
-                  <span className="inline-flex h-2 w-2 rounded-full bg-[var(--brand)] animate-pulse" />
-                  <span className="text-[12px] font-medium text-[var(--brand)]">Voice mode - replies will be read aloud</span>
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
+                <div className="flex min-w-0 items-center gap-2">
+                  <span className="inline-flex h-2 w-2 flex-shrink-0 rounded-full bg-[var(--brand)] animate-pulse" />
+                  <span className="hidden truncate text-[12px] font-medium text-[var(--brand)] min-[480px]:inline">Conversation mode - replies are spoken, then the mic listens for yours</span>
+                  <span className="truncate text-[12px] font-medium text-[var(--brand)] min-[480px]:hidden">Conversation mode</span>
                 </div>
-                <button
-                  onClick={() => setVoiceOutputEnabled(false)}
-                  className="text-[11px] font-medium text-[rgba(47,102,229,0.6)] hover:text-[var(--brand)] transition-colors"
-                >
-                  Turn off
-                </button>
+                <div className="flex flex-shrink-0 items-center gap-2">
+                  <VoicePicker
+                    value={voicePersona}
+                    onChange={(id) => { setVoicePersona(id); savePersona(id); }}
+                    direction="up"
+                  />
+                  <button
+                    onClick={() => setVoiceOutputEnabled(false)}
+                    className="whitespace-nowrap text-[11px] font-medium text-[rgba(47,102,229,0.6)] hover:text-[var(--brand)] transition-colors"
+                  >
+                    Turn off
+                  </button>
+                </div>
               </div>
             )}
             <ChatInput
               onSend={handleSend}
               onVoiceStart={() => setVoiceOutputEnabled(true)}
+              micRef={micRef}
               disabled={isLoading || !selectedClient}
               placeholder={
                 selectedClient
@@ -663,7 +701,12 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             />
           </div>
         ) : null}
-        <VoiceOutput text={lastAssistantMessage} enabled={voiceOutputEnabled} />
+        <VoiceOutput
+          text={lastAssistantMessage}
+          enabled={voiceOutputEnabled}
+          persona={voicePersona}
+          onSpeechEnd={() => { if (voiceEnabledRef.current) micRef.current?.start(); }}
+        />
       </div>
 
       {/* Mobile overlay backdrop - right */}

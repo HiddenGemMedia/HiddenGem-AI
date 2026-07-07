@@ -1,5 +1,6 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { listCalendarEvents, createCalendarEvent } from "@/lib/google-ops/calendar";
+import type { OpsRunContext } from "../agent";
 
 export const listCalendarEventsTool: Tool = {
   name: "list_calendar_events",
@@ -33,14 +34,14 @@ export const createCalendarEventTool: Tool = {
   },
 };
 
-export async function executeListCalendarEvents(input: Record<string, unknown>) {
+export async function executeListCalendarEvents(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   const today = new Date().toISOString().split("T")[0];
   const from = (input.date_from as string) ?? today;
   const toDate = new Date(from);
   toDate.setDate(toDate.getDate() + 7);
   const to = (input.date_to as string) ?? toDate.toISOString().split("T")[0];
 
-  const items = await listCalendarEvents(`${from}T00:00:00Z`, `${to}T23:59:59Z`, (input.max_results as number) ?? 20);
+  const items = await listCalendarEvents(`${from}T00:00:00Z`, `${to}T23:59:59Z`, (input.max_results as number) ?? 20, ctx.user?.email);
   const events = items.map((e) => ({
     id: e.id,
     title: e.summary ?? "(No title)",
@@ -53,7 +54,7 @@ export async function executeListCalendarEvents(input: Record<string, unknown>) 
   return { events, count: events.length };
 }
 
-export async function executeCreateCalendarEvent(input: Record<string, unknown>) {
+export async function executeCreateCalendarEvent(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   const tz = (input.timezone as string) ?? "UTC";
   const event = await createCalendarEvent({
     summary: input.title as string,
@@ -62,6 +63,6 @@ export async function executeCreateCalendarEvent(input: Record<string, unknown>)
     start: { dateTime: input.start_datetime as string, timeZone: tz },
     end: { dateTime: input.end_datetime as string, timeZone: tz },
     attendees: (input.attendees as string[] | undefined)?.map((email) => ({ email })),
-  });
+  }, ctx.user?.email);
   return { success: true, event_id: event.id, link: event.htmlLink };
 }

@@ -1,6 +1,7 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 export const clientHealthTool: Tool = {
   name: "client_health",
@@ -61,12 +62,19 @@ export async function executeClientHealth(input: Record<string, unknown>) {
 
     if (detailed) {
       row.leads_7d = await countSince(db, "client_contacts", t.id, ago(7 * DAY));
-      const { count: upcoming } = await db
+      // Scope to the tenant's own properties - tenants sharing a PMS account
+      // sync the whole account's bookings under each tenant_id.
+      const propertyIds = await resolvePropertyIds(db, t.id);
+      let upcomingQuery = db
         .from("pms_bookings").select("id", { count: "exact", head: true })
         .eq("tenant_id", t.id).gte("check_in", today);
-      const { data: revRows } = await db
+      if (propertyIds) upcomingQuery = upcomingQuery.in("property_id", propertyIds);
+      const { count: upcoming } = await upcomingQuery;
+      let revQuery = db
         .from("pms_bookings").select("total_revenue")
         .eq("tenant_id", t.id).gte("check_in", today).gt("total_revenue", 0).limit(3000);
+      if (propertyIds) revQuery = revQuery.in("property_id", propertyIds);
+      const { data: revRows } = await revQuery;
       row.upcoming_bookings = upcoming ?? 0;
       row.upcoming_revenue = Math.round((revRows ?? []).reduce((s, r) => s + (Number(r.total_revenue) || 0), 0));
     }

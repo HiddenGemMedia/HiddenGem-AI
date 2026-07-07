@@ -55,7 +55,7 @@ export default async function handler() {
         total += body.synced?.contacts ?? 0;
         console.log(`[ghl-sync] tenant=${tenantId} page=${page} synced=${body.synced?.contacts ?? 0} partial=${body.partial}`);
 
-        // If partial=true the sync hit the deadline — call again for next batch
+        // If partial=true the sync hit the deadline - call again for next batch
         keepGoing = body.partial === true;
         page++;
 
