@@ -73,8 +73,10 @@ const OTA_SUBSTRINGS = [
   "google_vacation_rentals",
 ];
 // Labels too generic for substring matching ("google" must not be a substring
-// rule so a hypothetical direct label mentioning it isn't swallowed).
-const OTA_EXACT = new Set(["google"]);
+// rule so a hypothetical direct label mentioning it isn't swallowed, and
+// "booking" as a substring would wrongly catch direct booking-engine labels
+// like "bookingengine" - Hospitable reports Booking.com as exactly "booking").
+const OTA_EXACT = new Set(["google", "booking"]);
 
 export function isDirectPlatform(platform: string | null | undefined): boolean {
   if (!platform) return true; // no channel recorded = direct booking
