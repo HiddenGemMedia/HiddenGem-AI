@@ -114,6 +114,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     if (includedPropertyIds) sentQuery = sentQuery.in("property_id", includedPropertyIds);
     const { count: sentCount } = await sentQuery;
 
+    // Of those, how many were ACTUALLY delivered to Meta as a high-quality
+    // purchase event (capi_status = 'sent'), vs cleared without sending
+    // (skipped_stale / skipped_no_signal). Historical rows predating the
+    // capi_status column are NULL and counted as delivered for back-compat.
+    let deliveredQuery = db
+      .from("pms_bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", id)
+      .not("capi_sent_at", "is", null)
+      .or("capi_status.eq.sent,capi_status.is.null");
+    if (includedPropertyIds) deliveredQuery = deliveredQuery.in("property_id", includedPropertyIds);
+    const { count: deliveredCount } = await deliveredQuery;
+
     // Pending = bookings the send route would actually send: direct-booking only
     // (OTA bookings are never sent), confirmed/paid, not yet sent. Without the
     // OTA filter this badly overcounted (e.g. 3,191 vs 0 real for an OTA-heavy
@@ -136,7 +149,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       pixel_last_fired: pixelInfo?.last_fired_time ?? null,
       match_quality_score: null, // Meta does not expose EMQ via the Graph API
       last_sent: assignment.capi_last_sent_at,
-      our_bookings: { sent: sentCount ?? 0, pending: pendingCount ?? 0 },
+      our_bookings: { sent: sentCount ?? 0, delivered: deliveredCount ?? 0, pending: pendingCount ?? 0 },
       meta_received_30d: {
         purchase_count: purchaseCount,
         total_value: 0, // event_total_counts returns counts only, not value
