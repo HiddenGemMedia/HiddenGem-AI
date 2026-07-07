@@ -64,6 +64,7 @@ type AdsRoiRow = {
   cost_per_booking: number | null;
   pct_booking_value_spend: number | null;
   ad_revenue: number | null;
+  total_direct_booking_revenue: number | null;
   email_bookings: number | null;
   ig_bio_leads: number | null;
   recommended_action: string | null;
@@ -1141,6 +1142,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   return b.revenue > 0 ? b.revenue : null;
                 });
                 const directRevData = chartMonths.map(b => {
+                  // Prefer the live figure (total_direct_booking_revenue, computed
+                  // from PMS bookings by the ROI generator - sits on the primary
+                  // campaign-type row so summing the month's buckets yields it).
+                  // Fall back to the performance sheet for months/clients the
+                  // generator doesn't own (pre-2026-06, or no live connection).
+                  const byType = data?.adsRoiByMonth?.[b.key];
+                  if (byType) {
+                    const live = Object.values(byType).reduce((s, r) => s + Number(r.total_direct_booking_revenue ?? 0), 0);
+                    if (live > 0) return live;
+                  }
                   const match = perfMap.get(b.key);
                   return match?.direct_booking_revenue && match.direct_booking_revenue > 0
                     ? match.direct_booking_revenue

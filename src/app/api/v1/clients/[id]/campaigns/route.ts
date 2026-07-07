@@ -52,7 +52,7 @@ export async function GET(
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (db as any)
         .from("ads_roi")
-        .select("campaign_type, month, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, ad_revenue, email_bookings, ig_bio_leads, recommended_action")
+        .select("campaign_type, month, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, ad_revenue, total_direct_booking_revenue, email_bookings, ig_bio_leads, recommended_action")
         .eq("tenant_id", id),
     ]);
 
