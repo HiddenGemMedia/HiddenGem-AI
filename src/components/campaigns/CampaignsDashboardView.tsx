@@ -1264,35 +1264,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 );
               })()}
 
-              {/* ── 02 Promo Code Analysis ── */}
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">02</span>
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Promo Code Analysis</span>
-                <div className="h-px flex-1 bg-[#dbe6f3]" />
-                <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
-              </div>
-
-              {promoActions.length === 0 ? (
-                <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
-                  <div className="text-[28px]">🏷️</div>
-                  <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
-                  <div className="text-[12px] text-slate-500 max-w-xs">Promo code and recommended-action notes will appear here once added to the ROI sheet.</div>
-                </div>
-              ) : (
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {promoActions.map((item, i) => (
-                    <div key={i} className="rounded-[20px] border border-[#dbe6f3] bg-white px-6 py-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="mb-3 flex items-center gap-2">
-                        <span className="inline-flex rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[11px] font-bold text-[#2f66e5]">{item.type}</span>
-                      </div>
-                      <p className="text-[13px] leading-relaxed text-slate-700">{item.text}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-10 flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">03</span>
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Campaign Channels</span>
                 <div className="h-px flex-1 bg-[#dbe6f3]" />
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
