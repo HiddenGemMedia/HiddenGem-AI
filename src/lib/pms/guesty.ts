@@ -219,8 +219,14 @@ export class GuestyAdapter implements PMSAdapter {
         if (authRes.status === 429) {
           throw new Error("Guesty rate limit hit - please wait a minute and try again.");
         }
-        // If booking.guesty.com says "use open-api instead", surface the open-api error
-        if (text.includes("open-api.guesty.com") && openApiErr) {
+        // If booking.guesty.com says "use open-api instead", surface the
+        // open-api error. Guard on the CURRENT host being the booking host:
+        // the open-api host's own rejection also mentions "open-api.guesty.com"
+        // ("this client does not have access to https://open-api.guesty.com,
+        // please use https://booking.guesty.com instead"), and matching that
+        // here used to abort the loop before booking.guesty.com was ever
+        // tried - wrongly rejecting valid Booking Engine API credentials.
+        if (!host.auth.includes("open-api") && text.includes("open-api.guesty.com") && openApiErr) {
           throw new Error(`Invalid Guesty Open API credentials. Please use the Client ID and Client Secret from Guesty → Settings → Integrations → API. (${openApiErr})`);
         }
         if (host.auth.includes("open-api") && !openApiErr) openApiErr = lastErr;
