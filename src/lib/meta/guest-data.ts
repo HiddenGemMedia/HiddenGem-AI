@@ -20,9 +20,14 @@ export type GuestData = {
 /** Parse a PMS datetime; fields documented as UTC often lack a zone marker. */
 function toTs(v: unknown): number | null {
   if (v == null) return null;
-  let s = String(v);
+  let s = String(v).trim();
+  // "2026-01-15 02:45:44" (space-separated, no zone - Hostaway insertedOn,
+  // Cloudbeds dateCreated, Newbook placed, Streamline creation_date, iGMS/Smoobu):
+  // anchor to UTC so it isn't parsed as server-local time (a multi-hour skew).
+  const spaceDt = s.match(/^(\d{4}-\d{2}-\d{2}) (\d{2}:\d{2}(?::\d{2})?)$/);
+  if (spaceDt) s = `${spaceDt[1]}T${spaceDt[2]}Z`;
   // "2026-01-15T02:45:44" (Hostfully *UtcDateTime) - anchor to UTC explicitly
-  if (/T\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(s)) s += "Z";
+  else if (/T\d{2}:\d{2}(:\d{2})?(\.\d+)?$/.test(s)) s += "Z";
   const t = new Date(s).getTime();
   return isNaN(t) ? null : Math.floor(t / 1000);
 }
@@ -53,11 +58,18 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
     str(raw.guestName) || str(raw._guestName) || null;
 
   const reservationTs =
-    toTs(raw.reservationDate) ?? toTs(raw.createdAt) ?? toTs(raw.insertedOn) ??
+    toTs(raw.reservationDate) ?? toTs(raw.createdAt) ?? toTs(raw.created_at) ?? toTs(raw.insertedOn) ??
     toTs(raw.bookedUtcDateTime) ??
     // OwnerRez v2: booked_utc = when the booking was placed; created_utc = when
     // it was created in the system. (snake_case; not matched by the fields above)
     toTs(raw.booked_utc) ?? toTs(raw.created_utc) ??
+    // Per-PMS booking-created fields (verified against each API):
+    toTs(raw.booked_dttm) ?? toTs(raw.created_dttm) ?? // iGMS
+    toTs(raw.dateCreated) ??                            // Cloudbeds
+    toTs(raw.bookingTime) ??                            // Beds24
+    toTs(raw.placed) ??                                 // Newbook
+    toTs(raw.creation_date) ??                          // Streamline
+    toTs(raw["created-at"]) ??                          // Smoobu (hyphenated key)
     toTs((raw.metadata as Record<string, unknown> | undefined)?.createdUtcDateTime) ??
     // Last resort: rows synced before createdAt joined the Guesty projection
     // only carry lastUpdatedAt. For the fresh (<7 day) bookings CAPI sends it
