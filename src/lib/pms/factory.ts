@@ -8,6 +8,12 @@ import { SmoobuAdapter } from "./smoobu";
 import { Beds24Adapter } from "./beds24";
 import { IgmsAdapter } from "./igms";
 import { HospitableAdapter } from "./hospitable";
+import { CloudbedsAdapter } from "./cloudbeds";
+import { UplistingAdapter } from "./uplisting";
+import { NewbookAdapter } from "./newbook";
+import { StreamlineAdapter } from "./streamline";
+import { ResNexusAdapter } from "./resnexus";
+import { OpenHotelAdapter } from "./openhotel";
 import { GenericRestAdapter } from "./generic-rest";
 
 export function createPMSAdapter(
@@ -52,7 +58,30 @@ export function createPMSAdapter(
         token: credentials.token,
         access_token: credentials.access_token,
       });
+    case "cloudbeds":
+      // Self-service API key (x-api-key) or OAuth access token (Bearer).
+      return new CloudbedsAdapter({
+        api_key: credentials.api_key,
+        access_token: credentials.access_token,
+      });
+    case "uplisting":
+      return new UplistingAdapter({ api_key: credentials.api_key });
+    case "newbook":
+      return new NewbookAdapter({
+        region: credentials.region,
+        api_key: credentials.api_key,
+        username: credentials.username,
+        password: credentials.password,
+      });
     case "streamline":
+      return new StreamlineAdapter({
+        token_key: credentials.token_key,
+        token_secret: credentials.token_secret,
+      });
+    case "resnexus":
+      return new ResNexusAdapter(credentials);
+    case "openhotel":
+      return new OpenHotelAdapter(credentials);
     case "liverez":
     case "track":
     case "custom":

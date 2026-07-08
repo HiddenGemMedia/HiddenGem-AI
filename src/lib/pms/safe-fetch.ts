@@ -28,7 +28,25 @@ const ALLOWED_NON_GET: RegExp[] = [
   // Hostfully pricing quote - returns a price for dates/guests; does NOT create
   // or change a reservation. Versioned path (e.g. /api/v3.3/quotes).
   /^https:\/\/platform\.hostfully\.com\/api\/v[\d.]+\/quotes(?:\?|$)/i,
+  // Newbook's REST API is POST-based. These specific *_list/*_get/api_keys
+  // actions are READS only; path-locking them keeps write actions (e.g.
+  // bookings_create, bookings_update) blocked on the same host.
+  /^https:\/\/(api|apistaging)\.newbook\.cloud\/rest\/v2\/(bookings_list|bookings_get|categories_list|sites_list|api_keys)(?:\?|$)/i,
 ];
+
+// Streamline exposes ALL of its methods (reads AND writes) through one JSON
+// endpoint, so the URL alone can't prove a request is a read. Its read methods
+// are all named Get*/Search*/List* (writes are Insert*/Update*/Delete*), so we
+// gate on the methodName carried in the JSON body.
+const STREAMLINE_JSON = /^https:\/\/web\.streamlinevrs\.com\/api\/json(?:\?|$)/i;
+
+function isStreamlineRead(url: string, body: BodyInit | null | undefined): boolean {
+  if (!STREAMLINE_JSON.test(url)) return false;
+  const s = typeof body === "string" ? body : "";
+  const m = s.match(/"methodName"\s*:\s*"([A-Za-z0-9_]+)"/);
+  const name = m?.[1] ?? "";
+  return /^(Get|Search|List)/.test(name);
+}
 
 /** Thrown when a non-read PMS request is attempted. This should never fire. */
 export class PmsWriteBlockedError extends Error {
@@ -42,10 +60,14 @@ export class PmsWriteBlockedError extends Error {
  * Pure policy decision (no I/O) - exported for unit testing.
  * Returns true only for reads and the explicitly-allowlisted auth/quote POSTs.
  */
-export function isReadOnlyPmsRequest(method: string | undefined, url: string): boolean {
+export function isReadOnlyPmsRequest(
+  method: string | undefined,
+  url: string,
+  body?: BodyInit | null
+): boolean {
   const m = (method ?? "GET").toUpperCase();
   if (m === "GET" || m === "HEAD") return true;
-  if (m === "POST") return ALLOWED_NON_GET.some((re) => re.test(url));
+  if (m === "POST") return ALLOWED_NON_GET.some((re) => re.test(url)) || isStreamlineRead(url, body);
   return false; // PUT / PATCH / DELETE / etc. are never permitted against a PMS
 }
 
@@ -59,7 +81,7 @@ export async function pmsFetch(input: string | URL, init?: RequestInit): Promise
   const url = typeof input === "string" ? input : input.toString();
   const method = (init?.method ?? "GET").toUpperCase();
 
-  if (!isReadOnlyPmsRequest(method, url)) {
+  if (!isReadOnlyPmsRequest(method, url, init?.body)) {
     let host = "unknown-host";
     try { host = new URL(url).host; } catch { /* keep placeholder */ }
     // Loud and persistent: a blocked call means something tried to write to a

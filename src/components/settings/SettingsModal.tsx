@@ -64,13 +64,18 @@ const PMS_PROVIDERS = [
   { value: "igms",       label: "iGMS" },
   { value: "smoobu",     label: "Smoobu" },
   { value: "beds24",     label: "Beds24" },
+  { value: "cloudbeds",  label: "Cloudbeds" },
+  { value: "uplisting",  label: "Uplisting" },
+  { value: "newbook",    label: "Newbook" },
   { value: "streamline", label: "Streamline" },
+  { value: "resnexus",   label: "ResNexus" },
+  { value: "openhotel",  label: "Open Hotel" },
   { value: "liverez",    label: "LiveRez" },
   { value: "track",      label: "Track (ResortPro)" },
   { value: "custom",     label: "Custom / Other" },
 ] as const;
 
-type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "hospitable" | "igms" | "smoobu" | "beds24" | "streamline" | "liverez" | "track" | "custom";
+type PmsProvider = "guesty" | "hostaway" | "lodgify" | "ownerrez" | "hostfully" | "hospitable" | "igms" | "smoobu" | "beds24" | "cloudbeds" | "uplisting" | "newbook" | "resnexus" | "openhotel" | "streamline" | "liverez" | "track" | "custom";
 
 function getCredentialFields(provider: PmsProvider): { key: string; label: string; type?: string }[] {
   switch (provider) {
@@ -103,7 +108,32 @@ function getCredentialFields(provider: PmsProvider): { key: string; label: strin
         { key: "entry_id", label: "Entry ID" },
         { key: "api_key",  label: "API Key", type: "password" },
       ];
+    case "cloudbeds":
+      // Property-level self-service API key (Apps & Integrations -> API).
+      return [{ key: "api_key", label: "API Key", type: "password" }];
+    case "uplisting":
+      // Key generated under Connect -> API (API access is invite-only).
+      return [{ key: "api_key", label: "API Key", type: "password" }];
+    case "newbook":
+      // Newbook v2: username/password + region + apiKey all issued by Newbook Support.
+      return [
+        { key: "region",   label: "Region" },
+        { key: "api_key",  label: "API Key", type: "password" },
+        { key: "username", label: "Username" },
+        { key: "password", label: "Password", type: "password" },
+      ];
     case "streamline":
+      // token_key/token_secret issued by Streamline (request-only).
+      return [
+        { key: "token_key",    label: "Token Key" },
+        { key: "token_secret", label: "Token Secret", type: "password" },
+      ];
+    case "resnexus":
+      // Registered; requires Availability Exchange partner onboarding to connect.
+      return [{ key: "api_key", label: "Partner API Key", type: "password" }];
+    case "openhotel":
+      // Registered; requires OpenHotel to provide API spec + credentials.
+      return [{ key: "api_key", label: "API Key", type: "password" }];
     case "liverez":
     case "track":
       return [
