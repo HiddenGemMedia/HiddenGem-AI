@@ -516,7 +516,7 @@ function GhlReservationsSection() {
       <div>
         <h2 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">GoHighLevel Reservations</h2>
         <p className="text-[13px] text-slate-500 mt-1">
-          Push direct-booking reservations to each client&apos;s GoHighLevel as CRM contacts (tagged <span className="font-medium">direct booking</span>, with arrival/departure/booking dates, revenue, and property). Opt in per client; enabled clients also sync automatically every 4 hours. Bookings without a guest email are skipped (email is GHL&apos;s dedup key).
+          Push direct-booking reservations to each client&apos;s GoHighLevel as CRM contacts (tagged <span className="font-medium">direct booking</span>, with arrival/departure/booking dates, revenue, property, and booking reference). Opt in per client; enabled clients also sync automatically every 4 hours. Bookings without a guest email are skipped (email is GHL&apos;s dedup key).
         </p>
       </div>
 

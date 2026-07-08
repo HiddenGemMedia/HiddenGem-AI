@@ -136,6 +136,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           checkOut: YMD(b.check_out),
           bookingDate: tsToYmd(g.reservationTs),
           revenue: b.total_revenue ?? undefined,
+          bookingReference: b.external_id || undefined,
         },
       });
     }

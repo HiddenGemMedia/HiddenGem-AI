@@ -61,6 +61,7 @@ export interface GhlBookingContact {
   checkOut?: string; // YYYY-MM-DD -> departure_date (DATE)
   bookingDate?: string; // YYYY-MM-DD -> booking_date (DATE)
   revenue?: number; // dollars -> revenue (MONETARY)
+  bookingReference?: string; // PMS confirmation/external id -> booking_reference (TEXT)
 }
 
 // GHL custom-field keys, written by fieldKey with `field_value`. Only push keys
@@ -78,6 +79,7 @@ function customFields(p: GhlBookingContact): Array<{ key: string; field_value: s
   push("booking_date", p.bookingDate);
   if (typeof p.revenue === "number" && p.revenue > 0) push("revenue", Math.round(p.revenue * 100) / 100);
   push("property_location", p.propertyName);
+  push("booking_reference", p.bookingReference);
   return out;
 }
 
