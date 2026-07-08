@@ -49,12 +49,15 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const db = getServiceClient();
 
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const { data: conn } = await (db as any)
+    const { data: conn, error: connErr } = await (db as any)
       .from("ghl_connections")
       .select("location_id, access_token, is_active, push_reservations_enabled")
       .eq("tenant_id", id)
       .maybeSingle();
 
+    // Surface DB errors (e.g. a not-yet-applied migration = missing column) rather
+    // than swallowing them into a misleading "no connection" 404.
+    if (connErr) return NextResponse.json({ error: `GHL connection lookup failed: ${connErr.message}` }, { status: 500 });
     if (!conn) return NextResponse.json({ error: "No GoHighLevel connection for this client" }, { status: 404 });
     if (!conn.is_active) return NextResponse.json({ error: "GoHighLevel connection is inactive" }, { status: 400 });
     // Opt-in gate: never write to a CRM unless the admin explicitly enabled it.
