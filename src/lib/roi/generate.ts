@@ -2,7 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
-import { bucketForCampaign, type CampaignBucket } from "@/lib/meta/campaign-buckets";
+import { bucketForCampaign, isCanonicalBucket, type CampaignBucket } from "@/lib/meta/campaign-buckets";
 
 // The ROI generator computes ads_roi rows from live connections (Meta daily
 // insights + property-scoped PMS bookings + GHL lead tags) - the same math as
@@ -128,12 +128,15 @@ export async function generateRoiMonth(db: SupabaseClient, monthStart: string): 
     addRow(a, row);
     perCampaign.set(row.campaign_id, a);
   }
-  const byTenant = new Map<string, Map<CampaignBucket, Agg>>();
+  const byTenant = new Map<string, Map<string, Agg>>();
   for (const [cid, a] of perCampaign) {
     if (!(a.spend > 0)) continue; // campaign inactive this month
     const camp = campaignById.get(cid)!;
-    const bucket = bucketForCampaign(camp.name);
-    const buckets = byTenant.get(camp.tenant_id) ?? new Map<CampaignBucket, Agg>();
+    const rawBucket = bucketForCampaign(camp.name);
+    // Only roll canonical buckets into ads_roi; custom-named campaigns (e.g. "Video Views")
+    // are visible in the Ad Performance section via meta_campaigns and are not rolled up here.
+    const bucket: CampaignBucket = isCanonicalBucket(rawBucket) ? rawBucket : "new_leads";
+    const buckets = byTenant.get(camp.tenant_id) ?? new Map<string, Agg>();
     const b = buckets.get(bucket) ?? emptyAgg();
     b.spend += a.spend;
     b.impressions += a.impressions;

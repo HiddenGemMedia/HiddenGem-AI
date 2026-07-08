@@ -19,6 +19,22 @@ const SELF_AUTHED_PREFIXES = [
 ];
 
 export async function middleware(request: NextRequest) {
+  // Dev-only bypass: set DEV_BYPASS_EMAIL in .env.local to skip Google auth locally.
+  // This env var must NEVER be set in production (Netlify env vars).
+  const devEmail = process.env.NEXT_PUBLIC_DEV_BYPASS_EMAIL;
+  if (devEmail && process.env.NODE_ENV === "development") {
+    const requestHeaders = new Headers(request.headers);
+    requestHeaders.delete("X-Dashboard-Session");
+    requestHeaders.delete("X-User-Email");
+    requestHeaders.delete("X-User-Id");
+    requestHeaders.delete("X-User-Name");
+    requestHeaders.set("X-Dashboard-Session", "1");
+    requestHeaders.set("X-User-Email", devEmail);
+    const response = NextResponse.next({ request: { headers: requestHeaders } });
+    response.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive, nosnippet, noimageindex");
+    return response;
+  }
+
   // Capture any session-refresh cookies Supabase wants to set, so we can apply
   // them to our final response (built at the end with modified request headers).
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -52,8 +68,14 @@ export async function middleware(request: NextRequest) {
   // role or agent access takes effect immediately regardless.
   let claims: SessionClaims | null = null;
   try {
-    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
-    claims = claimsError ? null : (claimsData?.claims ?? null);
+    const { data: userData, error: userError } = await supabase.auth.getUser();
+    if (!userError && userData.user) {
+      claims = {
+        sub: userData.user.id,
+        email: userData.user.email,
+        user_metadata: userData.user.user_metadata as SessionClaims["user_metadata"],
+      };
+    }
   } catch {
     claims = null; // fail closed - treat any verification failure as unauthenticated
   }

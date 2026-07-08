@@ -28,6 +28,7 @@ type Campaign = {
     clicks: number;
     conversions: number;
     revenue: number;
+    purchases: number;
     avg_roas: number;
     avg_ctr: number;
     avg_cpm: number;
@@ -79,6 +80,10 @@ type TypeMetrics = {
   spend: number;
   revenue: number;
   impressions: number;
+  clicks: number;
+  cpm: number;
+  cpc: number;
+  ctr: number;
   visits: number;
   leads: number;
   followers: number;
@@ -164,6 +169,10 @@ function emptyTypeMetrics(): TypeMetrics {
     spend: 0,
     revenue: 0,
     impressions: 0,
+    clicks: 0,
+    cpm: 0,
+    cpc: 0,
+    ctr: 0,
     visits: 0,
     leads: 0,
     followers: 0,
@@ -258,6 +267,7 @@ function filterByRange(campaigns: Campaign[], range: DateRange): Campaign[] {
     const clicks = rows.reduce((a, r) => a + r.clicks, 0);
     const conversions = rows.reduce((a, r) => a + r.conversions, 0);
     const revenue = rows.reduce((a, r) => a + r.revenue, 0);
+    const purchases = rows.reduce((a, r) => a + (r.purchases ?? 0), 0);
     return {
       ...c,
       insights: {
@@ -269,6 +279,7 @@ function filterByRange(campaigns: Campaign[], range: DateRange): Campaign[] {
         clicks,
         conversions,
         revenue,
+        purchases,
         avg_roas: spend > 0 ? revenue / spend : 0,
         avg_ctr: impressions > 0 ? (clicks / impressions) * 100 : 0,
         avg_cpm: impressions > 0 ? (spend / impressions) * 1000 : 0,
@@ -573,6 +584,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [breakdown, setBreakdown] = useState<"Month over Month" | "3 Months Comparison">("3 Months Comparison");
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
   const [perfMetrics, setPerfMetrics] = useState<PerfMetricSlim[]>([]);
+  const [headerTip, setHeaderTip] = useState<{ text: string; x: number; y: number } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -655,16 +667,11 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   const monthlyBuckets = useMemo<MonthlyBucket[]>(() => {
     const monthMap = new Map<string, MonthlyBucket>();
-    // Exclude the partial current month from monthly buckets/charts - the API
-    // still ships its rows so the rolling 30/60/90-day windows stay complete
-    const now = new Date();
-    const currentMonthKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
 
     for (const campaign of allCampaigns) {
       const type = detectCampaignType(campaign);
       for (const row of campaign.insights.daily) {
         const key = monthKeyFromDate(row.date);
-        if (key === currentMonthKey) continue;
         const visits = row.linkClicks ?? 0; // true link clicks, not Clicks (All)
         const leads = row.leads ?? 0; // real Meta lead actions, not pixel conversions
         const followers = row.likes ?? 0; // real Meta page-like / follow actions
@@ -721,6 +728,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         typeBucket.spend += row.spend;
         typeBucket.revenue += row.revenue;
         typeBucket.impressions += row.impressions;
+        typeBucket.clicks += row.clicks ?? 0;
         typeBucket.visits += visits;
         typeBucket.leads += leads;
         typeBucket.followers += followers;
@@ -764,6 +772,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           typeBucket.roas = typeBucket.spend > 0 ? typeBucket.revenue / typeBucket.spend : 0;
           typeBucket.avgBookingValue = typeBucket.bookings > 0 ? typeBucket.revenue / typeBucket.bookings : 0;
           typeBucket.costPerBooking = typeBucket.bookings > 0 ? typeBucket.spend / typeBucket.bookings : null;
+          typeBucket.cpm = typeBucket.impressions > 0 ? (typeBucket.spend / typeBucket.impressions) * 1000 : 0;
+          typeBucket.cpc = typeBucket.clicks > 0 ? typeBucket.spend / typeBucket.clicks : 0;
+          typeBucket.ctr = typeBucket.impressions > 0 ? (typeBucket.clicks / typeBucket.impressions) * 100 : 0;
         });
 
         return bucket;
@@ -983,11 +994,20 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   // Which campaign types have any ads_roi data across ALL months
   const presentChannels = useMemo(() => {
     const types = new Set<string>();
-    for (const monthData of Object.values(data?.adsRoiByMonth ?? {})) {
-      for (const key of Object.keys(monthData)) types.add(key);
+    // Check viewMonths for table sections
+    for (const bucket of viewMonths) {
+      const monthData = data?.adsRoiByMonth?.[bucket.key] ?? {};
+      for (const [key, row] of Object.entries(monthData)) {
+        if (row && Number(row.spend ?? 0) > 0) types.add(key);
+      }
+    }
+    // Only keep channels that also have spend in activeRoi (what the summary card displays)
+    for (const key of Array.from(types)) {
+      const row = activeRoi?.[key];
+      if (!row || Number(row.spend ?? 0) <= 0) types.delete(key);
     }
     return types;
-  }, [data]);
+  }, [data, viewMonths, activeRoi]);
 
   // Recommended actions / promo notes - pulled live from the ROI sheet (ads_roi.recommended_action)
   const promoActions = useMemo(() => {
@@ -1020,6 +1040,12 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   const assignment = data?.assignment ?? null;
 
+  const targetKey = selectedMonth !== "All"
+    ? selectedMonth
+    : (viewMonths[viewMonths.length - 1]?.key ?? "");
+  const targetBucket = viewMonths.find((m) => m.key === targetKey) ?? viewMonths[viewMonths.length - 1];
+  const periodLabel = targetBucket?.monthLong ?? "";
+
   return (
     <div
       className="relative min-h-full overflow-y-auto text-slate-900"
@@ -1031,6 +1057,14 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         `,
       }}
     >
+      {headerTip && (
+        <div
+          className="pointer-events-none fixed z-[9999] -translate-x-1/2 -translate-y-full rounded-[8px] border border-[#dbe6f3] bg-white px-2.5 py-1.5 text-[10px] font-medium text-slate-600 shadow-md"
+          style={{ left: headerTip.x, top: headerTip.y - 6 }}
+        >
+          {headerTip.text}
+        </div>
+      )}
       <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-[38px] lg:px-[72px] xl:px-[88px]">
 
         {/* Header */}
@@ -1088,7 +1122,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     ["Cost Per Booking", displayCostPerBooking ? $n(displayCostPerBooking) : "-",       displayCpbPct > 0 ? `${Math.round(displayCpbPct)}% avg BV` : kpiMonthLabel],
                     ["Leads",            n(displayLeads),                                               momLeadsDelta  ?? kpiMonthLabel],
                     ["Followers (est.)", n(displayFollowers),                                           kpiMonthLabel],
-                    ["Link Clicks",      n(displayVisits),                                              momVisitsDelta ?? kpiMonthLabel],
+                    ["Website Visits",      n(displayVisits),                                              momVisitsDelta ?? kpiMonthLabel],
                   ].map(([label, value, note], index) => {
                     const isMomDelta = isMom && (note as string).includes("vs ");
                     const isUp = isMomDelta && (note as string).startsWith("+");
@@ -1165,80 +1199,96 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
                 return (
                   <>
+              <style>{`
+                .pf-table tr.midx-0 td.dc:hover { background-color: rgba(34,197,94,0.13); transform: scale(1.07); z-index: 1; position: relative; }
+                .pf-table tr.midx-1 td.dc:hover { background-color: rgba(245,158,11,0.13); transform: scale(1.07); z-index: 1; position: relative; }
+                .pf-table tr.midx-2 td.dc:hover { background-color: rgba(47,102,229,0.12); transform: scale(1.07); z-index: 1; position: relative; }
+                .pf-table td.dc { transition: background-color 0.15s ease, transform 0.15s ease; cursor: default; }
+              `}</style>
               <div className="mt-5 overflow-hidden rounded-[28px] border border-[#dbe6f3] bg-white shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                 <div className="overflow-x-auto">
-                  <table className="min-w-full border-collapse">
+                  <table className="pf-table min-w-full border-collapse">
                     <thead>
                       <tr className="border-b-2 border-[#dbe6f3] bg-[rgba(239,246,255,0.55)]">
-                        {["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Reach", "Link Clicks", "Conversions", "CPM", "CPC", "CTR", "Visits", "New Leads", "Followers", "IG Bio Leads", "Bookings Email", "Bookings FB", "Cost/Booking"].map((heading) => (
-                          <th key={heading} className="whitespace-nowrap px-5 py-4 text-left text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400">
-                            {heading}
-                          </th>
-                        ))}
+                        {(["Month", "Campaign", "Spend", "Revenue", "ROAS", "Impressions", "Website Visits", "Cost/Booking", "Avg Booking Value", "Bookings Email", "Bookings FB", "Followers", "IG Bio Leads", "CPM", "CPC", "CTR"] as const).map((heading) => {
+                          const formula: Record<string, string> = {
+                            "CPM": "spend ÷ impressions × 1000",
+                            "CPC": "spend ÷ clicks",
+                            "CTR": "clicks ÷ impressions × 100",
+                          };
+                          const tip = formula[heading];
+                          const stickyClass =
+                            heading === "Month" ? "sticky left-0 z-10 bg-[rgba(239,246,255,0.98)] min-w-[96px]" :
+                            heading === "Campaign" ? "sticky left-[96px] z-10 bg-[rgba(239,246,255,0.98)] min-w-[140px] shadow-[2px_0_6px_rgba(15,23,42,0.06)]" : "";
+                          return (
+                            <th
+                              key={heading}
+                              className={`whitespace-nowrap px-5 py-4 text-left text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 ${stickyClass} ${tip ? "cursor-default underline decoration-dotted underline-offset-2" : ""}`}
+                              onMouseEnter={tip ? (e) => { const r = e.currentTarget.getBoundingClientRect(); setHeaderTip({ text: tip, x: r.left + r.width / 2, y: r.top }); } : undefined}
+                              onMouseLeave={tip ? () => setHeaderTip(null) : undefined}
+                            >
+                              {heading}
+                            </th>
+                          );
+                        })}
                       </tr>
                     </thead>
                     <tbody>
                       {portfolioRows.flatMap((bucket, index) => {
                         const roiMonth = data?.adsRoiByMonth?.[bucket.key] ?? {};
                         const campaignOrder: Array<{ key: string; label: string }> = [
+                          { key: "followers",   label: "Followers"   },
                           { key: "new_leads",   label: "New Leads"   },
                           { key: "retargeting", label: "Retargeting" },
-                          { key: "followers",   label: "Followers"   },
                         ];
                         const presentTypes = campaignOrder.filter((c) => roiMonth[c.key] != null);
                         const dash = <span className="text-slate-300">—</span>;
                         if (presentTypes.length === 0) {
                           return [(
-                            <tr key={bucket.key} className="border-b border-[#eef4fb] last:border-b-0 hover:bg-[rgba(239,246,255,0.35)] transition-colors">
-                              <td className="px-5 py-4"><span className={`inline-flex rounded-full px-3 py-1.5 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span></td>
-                              <td className="px-5 py-4 text-[13px] text-slate-300">—</td>
-                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{$n(bucket.spend)}</td>
-                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{bucket.revenue > 0 ? $n(bucket.revenue) : "-"}</td>
-                              <td className="px-5 py-4 text-[13px] font-semibold text-slate-700">{bucket.revenue > 0 ? roas(bucket.roas) : "-"}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.impressions)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.reach)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.clicks)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.conversions)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{bucket.cpm > 0 ? $n(bucket.cpm) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{bucket.cpc > 0 ? $n(bucket.cpc) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{bucket.ctr > 0 ? pct(bucket.ctr) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.visits)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.leads)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{n(bucket.followers)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-300">—</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-300">—</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-300">—</td>
-                              <td className="px-5 py-4 text-[13px] font-semibold text-slate-900">{bucket.costPerBooking ? $n(bucket.costPerBooking) : dash}</td>
+                            <tr key={bucket.key} className={`border-b border-[#eef4fb] last:border-b-0 midx-${Math.min(index, 2)}`}>
+                              <td className="sticky left-0 z-10 min-w-[96px] bg-white px-5 py-4"><span className={`inline-flex rounded-full px-3 py-1.5 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span></td>
+                              <td className="sticky left-[96px] z-10 min-w-[140px] bg-white px-5 py-4 text-[13px] text-slate-300 shadow-[2px_0_6px_rgba(15,23,42,0.06)]">—</td>
+                              <td className="dc px-5 py-4 text-[13px] font-bold text-slate-900">{$n(bucket.spend)}</td>
+                              <td className="dc px-5 py-4 text-[13px] font-bold text-slate-900">{bucket.revenue > 0 ? $n(bucket.revenue) : "-"}</td>
+                              <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-700">{bucket.revenue > 0 ? roas(bucket.roas) : "-"}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{n(bucket.impressions)}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{n(bucket.clicks)}</td>
+                              <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-900">{bucket.costPerBooking ? $n(bucket.costPerBooking) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-300">—</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-300">—</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-300">—</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{n(bucket.followers)}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-300">—</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{bucket.cpm > 0 ? $n(bucket.cpm) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{bucket.cpc > 0 ? $n(bucket.cpc) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{bucket.ctr > 0 ? pct(bucket.ctr) : dash}</td>
                             </tr>
                           )];
                         }
                         return presentTypes.map(({ key: ctKey, label }, ctIndex) => {
                           const r = roiMonth[ctKey];
-                          const metaType = ctKey === "new_leads" ? bucket.byType.Discovery : ctKey === "retargeting" ? bucket.byType.Retargeting : null;
+                          const metaType = ctKey === "retargeting" ? bucket.byType.Retargeting : bucket.byType.Discovery;
                           const isLastInGroup = ctIndex === presentTypes.length - 1;
                           return (
-                            <tr key={`${bucket.key}-${ctKey}`} className={`${isLastInGroup ? "border-b border-[#dbe6f3]" : "border-b border-[#eef4fb]"} hover:bg-[rgba(239,246,255,0.35)] transition-colors`}>
-                              <td className="px-5 py-4">
+                            <tr key={`${bucket.key}-${ctKey}`} className={`${isLastInGroup ? "border-b border-[#dbe6f3]" : "border-b border-[#eef4fb]"} midx-${Math.min(index, 2)}`}>
+                              <td className="sticky left-0 z-10 min-w-[96px] bg-white px-5 py-4">
                                 <span className={`inline-flex rounded-full px-3 py-1.5 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
                               </td>
-                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{label}</td>
-                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{r?.spend != null ? $n(Number(r.spend)) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] font-bold text-slate-900">{r?.ad_revenue != null ? $n(Number(r.ad_revenue)) : (metaType && metaType.revenue > 0 ? $n(metaType.revenue) : dash)}</td>
-                              <td className="px-5 py-4 text-[13px] font-semibold text-slate-700">{r?.roas != null ? `${Number(r.roas).toFixed(2)}x` : (metaType ? roas(metaType.roas) : dash)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.impressions != null ? n(Number(r.impressions)) : (metaType ? n(metaType.impressions) : dash)}</td>
-                              <td className="px-5 py-4 text-slate-300 text-[13px]">—</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : (metaType ? n(metaType.visits) : dash)}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{metaType ? n(metaType.bookings) : dash}</td>
-                              <td className="px-5 py-4 text-slate-300 text-[13px]">—</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{metaType && metaType.costPerBooking != null ? $n(metaType.costPerBooking) : dash}</td>
-                              <td className="px-5 py-4 text-slate-300 text-[13px]">—</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.ig_bio_leads != null ? n(Number(r.ig_bio_leads)) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.ig_bio_leads != null ? n(Number(r.ig_bio_leads)) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.email_bookings != null ? n(Number(r.email_bookings)) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : dash}</td>
-                              <td className="px-5 py-4 text-[13px] font-semibold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : dash}</td>
+                              <td className="sticky left-[96px] z-10 min-w-[140px] bg-white px-5 py-4 text-[13px] font-bold text-slate-900 shadow-[2px_0_6px_rgba(15,23,42,0.06)]">{label}</td>
+                              <td className="dc px-5 py-4 text-[13px] font-bold text-slate-900">{r?.spend != null ? $n(Number(r.spend)) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] font-bold text-slate-900">{r?.ad_revenue != null ? $n(Number(r.ad_revenue)) : (metaType && metaType.revenue > 0 ? $n(metaType.revenue) : dash)}</td>
+                              <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-700">{r?.roas != null ? `${Number(r.roas).toFixed(2)}x` : (metaType ? roas(metaType.roas) : dash)}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.impressions != null ? n(Number(r.impressions)) : (metaType ? n(metaType.impressions) : dash)}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : (metaType ? n(metaType.visits) : dash)}</td>
+                              <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{ctKey === "retargeting" ? (() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : dash; })() : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.email_bookings != null ? n(Number(r.email_bookings)) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.ig_bio_leads != null ? n(Number(r.ig_bio_leads)) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{metaType && metaType.cpm > 0 ? $n(metaType.cpm) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{metaType && metaType.cpc > 0 ? $n(metaType.cpc) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{metaType && metaType.ctr > 0 ? pct(metaType.ctr) : dash}</td>
                             </tr>
                           );
                         });
@@ -1285,42 +1335,49 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 );
               })()}
 
-              {/* ── 02 Promo Code Analysis ── */}
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">02</span>
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Promo Code Analysis</span>
-                <div className="h-px flex-1 bg-[#dbe6f3]" />
-                <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
-              </div>
-
-              {promoActions.length === 0 ? (
-                <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 py-10 shadow-[0_10px_26px_rgba(15,23,42,0.04)] flex flex-col items-center justify-center text-center gap-2">
-                  <div className="text-[28px]">🏷️</div>
-                  <div className="text-[14px] font-semibold text-slate-700">No promo code data available</div>
-                  <div className="text-[12px] text-slate-500 max-w-xs">Promo code and recommended-action notes will appear here once added to the ROI sheet.</div>
-                </div>
-              ) : (
-                <div className="mt-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-                  {promoActions.map((item, i) => (
-                    <div key={i} className="rounded-[20px] border border-[#dbe6f3] bg-white px-6 py-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="mb-3 flex items-center gap-2">
-                        <span className="inline-flex rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[11px] font-bold text-[#2f66e5]">{item.type}</span>
-                      </div>
-                      <p className="text-[13px] leading-relaxed text-slate-700">{item.text}</p>
-                    </div>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-10 flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">03</span>
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Campaign Channels</span>
                 <div className="h-px flex-1 bg-[#dbe6f3]" />
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              {/* Channel summary cards - New Leads, Retargeting, Followers */}
+              {/* Channel summary cards - Followers, New Leads, Retargeting */}
               <div className="mt-5 grid gap-5 xl:grid-cols-3">
+                {/* Followers card */}
+                {presentChannels.has("followers") && (() => {
+                  const f = activeRoi?.["followers"];
+                  return (
+                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-7 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                      <div className="flex items-start justify-between gap-4">
+                        <div>
+                          <div className="text-[20px] font-bold tracking-[-0.04em] text-slate-900">Followers</div>
+                          <div className="mt-1 text-[13px] text-slate-500">New follower acquisition campaign</div>
+                        </div>
+                        <button
+                          onClick={() => setHiddenChannels((prev) => { const next = new Set(prev); next.has("followers") ? next.delete("followers") : next.add("followers"); return next; })}
+                          className="shrink-0 rounded-full bg-[#4f6ef7] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_2px_8px_rgba(79,110,247,0.35)] hover:bg-[#3d5ce5] transition-colors"
+                        >
+                          {hiddenChannels.has("followers") ? "Show" : "Hide"}
+                        </button>
+                      </div>
+                      <div className="mt-6 overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
+                        {([
+                          ["Spend", f?.spend != null ? $n(Number(f.spend)) : "-", "Ad spend"],
+                          ["Followers", f?.followers_leads != null ? n(Number(f.followers_leads)) : "-", f?.cost_per_follower_lead != null ? `$${Number(f.cost_per_follower_lead).toFixed(2)} / lead` : ""],
+                          ["ROAS", f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : "-", f?.blended_roas != null ? `${Number(f.blended_roas).toFixed(2)}x blended` : ""],
+                        ] as [string, string, string][]).map(([label, value, note], i) => (
+                          <div key={`followers-stat-${i}`} className={`px-4 py-5 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 whitespace-pre-line leading-tight">{label}</div>
+                            <div className="mt-3 text-[15px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
+                            {note ? <div className="mt-1.5 text-[11px] font-medium text-slate-500">{note}</div> : null}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  );
+                })()}
+
                 {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
                   const roiKey = type === "Discovery" ? "new_leads" : "retargeting";
                   if (!presentChannels.has(roiKey)) return null;
@@ -1339,73 +1396,107 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         </div>
                         <button
                           onClick={() => setHiddenChannels((prev) => { const next = new Set(prev); next.has(type) ? next.delete(type) : next.add(type); return next; })}
-                          className="shrink-0 rounded-full bg-[#4f6ef7] px-6 py-2.5 text-[12px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_4px_14px_rgba(79,110,247,0.4)] hover:bg-[#3d5ce5] transition-colors"
+                          className="shrink-0 rounded-full bg-[#4f6ef7] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_2px_8px_rgba(79,110,247,0.35)] hover:bg-[#3d5ce5] transition-colors"
                         >
                           {hiddenChannels.has(type) ? "Show" : "Hide"}
                         </button>
                       </div>
-                      {!hiddenChannels.has(type) && (
-                        <div className="mt-6 overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
-                          {([
-                            ["Total\nSpend", spendVal, spendNote],
-                            ["Revenue", revVal, "Attributed"],
-                            ["ROAS", roasVal, roasNote],
-                          ] as [string, string, string][]).map(([label, value, note], i) => (
-                            <div key={`${type}-${i}`} className={`px-4 py-5 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 whitespace-pre-line leading-tight">{label}</div>
-                              <div className="mt-3 text-[15px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
-                              {note ? <div className="mt-1.5 text-[11px] font-medium text-slate-500">{note}</div> : null}
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      <div className="mt-6 overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
+                        {([
+                          ["Spend", spendVal, spendNote],
+                          ["Revenue", revVal, "Attributed"],
+                          ["ROAS", roasVal, roasNote],
+                        ] as [string, string, string][]).map(([label, value, note], i) => (
+                          <div key={`${type}-${i}`} className={`px-4 py-5 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 whitespace-pre-line leading-tight">{label}</div>
+                            <div className="mt-3 text-[15px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
+                            {note ? <div className="mt-1.5 text-[11px] font-medium text-slate-500">{note}</div> : null}
+                          </div>
+                        ))}
+                      </div>
                     </div>
                   );
                 })}
-
-                {/* Followers card */}
-                {presentChannels.has("followers") && (() => {
-                  const f = activeRoi?.["followers"];
-                  return (
-                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-7 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-                      <div className="flex items-start justify-between gap-4">
-                        <div>
-                          <div className="text-[20px] font-bold tracking-[-0.04em] text-slate-900">Followers</div>
-                          <div className="mt-1 text-[13px] text-slate-500">New follower acquisition campaign</div>
-                        </div>
-                        <button
-                          onClick={() => setHiddenChannels((prev) => { const next = new Set(prev); next.has("followers") ? next.delete("followers") : next.add("followers"); return next; })}
-                          className="shrink-0 rounded-full bg-[#4f6ef7] px-6 py-2.5 text-[12px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_4px_14px_rgba(79,110,247,0.4)] hover:bg-[#3d5ce5] transition-colors"
-                        >
-                          {hiddenChannels.has("followers") ? "Show" : "Hide"}
-                        </button>
-                      </div>
-                      {!hiddenChannels.has("followers") && (
-                        <div className="mt-6 overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
-                          {([
-                            ["Total\nSpend", f?.spend != null ? $n(Number(f.spend)) : "-", "Ad spend"],
-                            ["Followers\n/ Leads", f?.followers_leads != null ? n(Number(f.followers_leads)) : "-", f?.cost_per_follower_lead != null ? `$${Number(f.cost_per_follower_lead).toFixed(2)} / lead` : ""],
-                            ["ROAS", f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : "-", f?.blended_roas != null ? `${Number(f.blended_roas).toFixed(2)}x blended` : ""],
-                          ] as [string, string, string][]).map(([label, value, note], i) => (
-                            <div key={`followers-stat-${i}`} className={`px-4 py-5 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                              <div className="text-[10px] font-bold uppercase tracking-[0.14em] text-slate-400 whitespace-pre-line leading-tight">{label}</div>
-                              <div className="mt-3 text-[15px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
-                              {note ? <div className="mt-1.5 text-[11px] font-medium text-slate-500">{note}</div> : null}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })()}
               </div>
 
-              {/* Channel tables - outside the cards, above impressions */}
+              {/* Followers table - first per requested order */}
+              {presentChannels.has("followers") && !hiddenChannels.has("followers") && (() => {
+                const followerRows = viewMonths.map((bucket) => ({
+                  bucket,
+                  f: data?.adsRoiByMonth?.[bucket.key]?.["followers"] ?? null,
+                })).reverse();
+                const hasAny = followerRows.some((r) => r.f != null);
+                if (!hasAny) return null;
+                return (<>
+                  <div className="mt-8 flex items-center gap-3">
+                    <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Followers</span>
+                    <div className="h-px flex-1 bg-[#dbe6f3]" />
+                    <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
+                  </div>
+                  <div className="mt-4 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                    <div className="overflow-x-auto">
+                      <table className="w-full min-w-[980px] border-collapse">
+                        <thead>
+                          <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
+                            {["Month", "Spend", "Revenue", "ROAS", "Cost/Booking", "% Avg Booking", "Followers", "Impressions", "Email Bookings"].map((heading) => (
+                              <th key={`followers-tbl-${heading}`} className="whitespace-nowrap px-6 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                                {heading}
+                              </th>
+                            ))}
+                          </tr>
+                        </thead>
+                        <tbody>
+                          {followerRows.map(({ bucket, f }, index) => (
+                            <tr key={`followers-${bucket.key}`} className="border-b border-[#eef2f7] last:border-b-0">
+                              <td className="whitespace-nowrap px-6 py-4">
+                                <span className={`inline-flex rounded-full px-4 py-2 text-[12px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
+                              </td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.spend != null ? $n(Number(f.spend)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.ad_revenue != null ? $n(Number(f.ad_revenue)) : (f?.fb_ads_revenue != null ? $n(Number(f.fb_ads_revenue)) : "-")}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : (f?.fb_roas != null ? `${Number(f.fb_roas).toFixed(2)}x` : "-")}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.cost_per_booking != null ? $n(Number(f.cost_per_booking)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.pct_booking_value_spend != null ? `${Number(f.pct_booking_value_spend).toFixed(1)}%` : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.followers_leads != null ? n(Number(f.followers_leads)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.impressions != null ? n(Number(f.impressions)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.email_bookings != null ? n(Number(f.email_bookings)) : "-"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                </>);
+              })()}
+              {!hiddenChannels.has("followers") && (() => {
+                const chartMonths = [...viewMonths];
+                const cats = chartMonths.map((b) => monthAxisLabel(b.key));
+                const spendData = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.["followers"]?.spend ?? 0));
+                const revData   = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.["followers"]?.fb_ads_revenue ?? data?.adsRoiByMonth?.[b.key]?.["followers"]?.ad_revenue ?? 0));
+                const roasData  = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.["followers"]?.roas ?? 0));
+                if (!spendData.some((v) => v > 0) && !revData.some((v) => v > 0)) return null;
+                return (
+                  <div className="mt-5 grid gap-5 sm:grid-cols-2">
+                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                      <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">Spend vs attributed revenue · Followers</div>
+                      <div className="mt-0.5 text-[12px] text-slate-500">Monthly spend alongside total revenue generated</div>
+                      <Chart type="bar" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar" }, colors: ["#4f6ef7", "#f5a623"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 6 } }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "11px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={[{ name: "Spend", data: spendData }, { name: "Attributed revenue", data: revData }]} />
+                    </div>
+                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                      <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">ROAS · Followers</div>
+                      <div className="mt-0.5 text-[12px] text-slate-500">How efficiently spend turned into revenue each month</div>
+                      <Chart type="line" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "line" }, colors: ["#f5a623"], stroke: { curve: "smooth" as const, width: 3 }, markers: { size: 5, colors: ["#f5a623"], strokeColors: "#fff", strokeWidth: 2 }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => v.toFixed(0) + "x" } }, tooltip: { theme: "light", y: { formatter: (v: number) => v.toFixed(2) + "x" } } }} series={[{ name: "ROAS", data: roasData }]} />
+                    </div>
+                  </div>
+                );
+              })()}
+
+              {/* Channel tables - New Leads then Retargeting */}
               {(["Discovery", "Retargeting"] as CampaignTypeKey[]).map((type) => {
                 const roiKey2 = type === "Discovery" ? "new_leads" : "retargeting";
                 if (!presentChannels.has(roiKey2)) return null;
+                if (hiddenChannels.has(type)) return null;
                 const channelRows = viewMonths.map((bucket) => ({ bucket, metrics: bucket.byType[type], roiRow: data?.adsRoiByMonth?.[bucket.key]?.[roiKey2] ?? null })).reverse();
-                const chartMonths = [...viewMonths].reverse();
+                const chartMonths = [...viewMonths];
                 const cats = chartMonths.map((b) => monthAxisLabel(b.key));
                 const spendData = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.[roiKey2]?.spend ?? 0));
                 const revData   = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.[roiKey2]?.ad_revenue ?? 0));
@@ -1413,15 +1504,22 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 const hasChartData = spendData.some((v) => v > 0) || revData.some((v) => v > 0);
                 return (
                   <React.Fragment key={`block-${type}`}>
-                    <div className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
-                        <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{type === "Discovery" ? "New Leads" : type}</span>
-                      </div>
+                    <div className="mt-8 flex items-center gap-3">
+                      <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">{type === "Discovery" ? "New Leads" : type}</span>
+                      <div className="h-px flex-1 bg-[#dbe6f3]" />
+                      <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
+                    </div>
+                    <div className="mt-4 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
                       <div className="overflow-x-auto">
                         <table className="w-full min-w-[980px] border-collapse">
                           <thead>
                             <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                              {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers / Leads", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
+                              {[
+                                "Month", "Spend", "Revenue", "ROAS", "Cost/Booking", "% Avg Booking",
+                                ...(type === "Discovery"
+                                  ? ["Leads", "Website Visits", "Cost per Lead"]
+                                  : ["Bookings FB", "Avg Booking Value"]),
+                              ].map((heading) => (
                                 <th key={`${type}-${heading}`} className="whitespace-nowrap px-6 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
                                   {heading}
                                 </th>
@@ -1431,7 +1529,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           <tbody>
                             {channelRows.map(({ bucket, roiRow }, index) => {
                               const r = roiRow;
-                              const bookingLabel = r?.fb_bookings != null ? `${n(Number(r.fb_bookings))} FB` : (r?.email_bookings != null ? `${n(Number(r.email_bookings))} email` : "-");
+                              const costPerLead = r?.spend != null && r?.followers_leads != null && Number(r.followers_leads) > 0
+                                ? $n(Number(r.spend) / Number(r.followers_leads))
+                                : "-";
                               return (
                                 <tr key={`${type}-${bucket.key}`} className="border-b border-[#eef2f7] last:border-b-0">
                                   <td className="whitespace-nowrap px-6 py-4">
@@ -1440,12 +1540,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                                   <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{r?.spend != null ? $n(Number(r.spend)) : "-"}</td>
                                   <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{r?.ad_revenue != null ? $n(Number(r.ad_revenue)) : "-"}</td>
                                   <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.roas != null ? `${Number(r.roas).toFixed(2)}x` : "-"}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.impressions != null ? n(Number(r.impressions)) : "-"}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : (r?.ig_bio_leads != null ? n(Number(r.ig_bio_leads)) : "-")}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : "-"}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{bookingLabel}</td>
                                   <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : "-"}</td>
                                   <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.pct_booking_value_spend != null ? `${Number(r.pct_booking_value_spend).toFixed(1)}%` : "-"}</td>
+                                  {type === "Discovery" ? (<>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : "-"}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : "-"}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{costPerLead}</td>
+                                  </>) : (<>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : "-"}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : "-"; })()}</td>
+                                  </>)}
                                 </tr>
                               );
                             })}
@@ -1471,76 +1575,6 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 );
               })}
 
-              {/* Followers table - 3 monthly rows from adsRoiByMonth */}
-              {presentChannels.has("followers") && (() => {
-                const followerRows = viewMonths.map((bucket) => ({
-                  bucket,
-                  f: data?.adsRoiByMonth?.[bucket.key]?.["followers"] ?? null,
-                })).reverse();
-                const hasAny = followerRows.some((r) => r.f != null);
-                if (!hasAny) return null;
-                return (<>
-                  <div className="mt-6 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                    <div className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.5)] px-5 py-3">
-                      <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">Followers</span>
-                    </div>
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[980px] border-collapse">
-                        <thead>
-                          <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
-                            {["Month", "Spend", "Revenue", "ROAS", "Impressions", "Followers", "Link Clicks", "Bookings", "Cost/Booking", "Cost/Booking %"].map((heading) => (
-                              <th key={`followers-tbl-${heading}`} className="whitespace-nowrap px-6 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
-                                {heading}
-                              </th>
-                            ))}
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {followerRows.map(({ bucket, f }, index) => (
-                            <tr key={`followers-${bucket.key}`} className="border-b border-[#eef2f7] last:border-b-0">
-                              <td className="whitespace-nowrap px-6 py-4">
-                                <span className={`inline-flex rounded-full px-4 py-2 text-[12px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
-                              </td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.spend != null ? $n(Number(f.spend)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.fb_ads_revenue != null ? $n(Number(f.fb_ads_revenue)) : (f?.ad_revenue != null ? $n(Number(f.ad_revenue)) : "-")}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.fb_roas != null ? `${Number(f.fb_roas).toFixed(2)}x` : (f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : "-")}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.impressions != null ? n(Number(f.impressions)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.followers_leads != null ? n(Number(f.followers_leads)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.website_visits != null ? n(Number(f.website_visits)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.fb_bookings != null ? `${n(Number(f.fb_bookings))} FB` : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.cost_per_booking != null ? $n(Number(f.cost_per_booking)) : (f?.cost_per_follower_lead != null ? $n(Number(f.cost_per_follower_lead)) : "-")}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.pct_booking_value_spend != null ? `${Number(f.pct_booking_value_spend).toFixed(1)}%` : "-"}</td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
-                  </div>
-                </>);
-              })()}
-              {(() => {
-                const chartMonths = [...viewMonths].reverse();
-                const cats = chartMonths.map((b) => monthAxisLabel(b.key));
-                const spendData = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.["followers"]?.spend ?? 0));
-                const revData   = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.["followers"]?.fb_ads_revenue ?? data?.adsRoiByMonth?.[b.key]?.["followers"]?.ad_revenue ?? 0));
-                const roasData  = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.["followers"]?.roas ?? 0));
-                if (!spendData.some((v) => v > 0) && !revData.some((v) => v > 0)) return null;
-                return (
-                  <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">Spend vs attributed revenue · Followers</div>
-                      <div className="mt-0.5 text-[12px] text-slate-500">Monthly spend alongside total revenue generated</div>
-                      <Chart type="bar" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar" }, colors: ["#4f6ef7", "#f5a623"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 6 } }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "11px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={[{ name: "Spend", data: spendData }, { name: "Attributed revenue", data: revData }]} />
-                    </div>
-                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">ROAS · Followers</div>
-                      <div className="mt-0.5 text-[12px] text-slate-500">How efficiently spend turned into revenue each month</div>
-                      <Chart type="line" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "line" }, colors: ["#f5a623"], stroke: { curve: "smooth" as const, width: 3 }, markers: { size: 5, colors: ["#f5a623"], strokeColors: "#fff", strokeWidth: 2 }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => v.toFixed(0) + "x" } }, tooltip: { theme: "light", y: { formatter: (v: number) => v.toFixed(2) + "x" } } }} series={[{ name: "ROAS", data: roasData }]} />
-                    </div>
-                  </div>
-                );
-              })()}
-
               {/* ── 04 Checkout & Purchase Funnel ── */}
               <div className="mt-10 flex items-center gap-3">
                 <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">04</span>
@@ -1556,14 +1590,15 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 {/* Summary KPI row */}
                 <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
                   {[
-                    { label: "Total Checkouts", value: n(viewMonths.reduce((s, m) => s + m.checkout, 0)), color: "#2f66e5" },
-                    { label: "Total Purchases", value: n(viewMonths.reduce((s, m) => s + m.purchases, 0)), color: "#10b981" },
-                    { label: "Conversion Rate", value: (() => { const co = viewMonths.reduce((s, m) => s + m.checkout, 0); const pu = viewMonths.reduce((s, m) => s + m.purchases, 0); return co > 0 ? (pu / co * 100).toFixed(1) + "%" : "-"; })(), color: "#f59e0b" },
-                    { label: "Cost Per Purchase", value: (() => { const sp = viewMonths.reduce((s, m) => s + m.spend, 0); const pu = viewMonths.reduce((s, m) => s + m.purchases, 0); return pu > 0 ? $n(sp / pu) : "-"; })(), color: "#7c4df3" },
-                  ].map(({ label, value, color }) => (
+                    { label: "Total Checkouts",  value: n(targetBucket?.checkout ?? 0) },
+                    { label: "Total Purchases",  value: n(targetBucket?.purchases ?? 0) },
+                    { label: "Conversion Rate",  value: (() => { const co = targetBucket?.checkout ?? 0; const pu = targetBucket?.purchases ?? 0; return co > 0 ? (pu / co * 100).toFixed(1) + "%" : "-"; })() },
+                    { label: "Cost Per Purchase", value: (() => { const sp = targetBucket?.spend ?? 0; const pu = targetBucket?.purchases ?? 0; return pu > 0 ? $n(sp / pu) : "-"; })() },
+                  ].map(({ label, value }) => (
                     <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-5 py-4">
                       <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
-                      <div className="mt-2 text-[22px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
+                      <div className="mt-2 text-[20px] font-bold tracking-[-0.04em] text-slate-900">{value}</div>
+                      <div className="mt-1 text-[10px] text-slate-400">({periodLabel})</div>
                     </div>
                   ))}
                 </div>
@@ -1605,12 +1640,20 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
                 {/* 6 KPI summary cards */}
                 {(() => {
-                  const totalImpressions = viewMonths.reduce((s, m) => s + m.impressions, 0);
-                  const totalReach       = viewMonths.reduce((s, m) => s + m.reach, 0);
-                  const totalClicks      = viewMonths.reduce((s, m) => s + m.clicks, 0);
-                  const totalLinkClicks  = viewMonths.reduce((s, m) => s + m.visits, 0);
-                  const totalSpend       = viewMonths.reduce((s, m) => s + m.spend, 0);
-                  // CPM/CPC/CTR use Clicks (All) to match Meta's definitions and the synced rates
+                  // Primary: monthly bucket from daily insights. Secondary: adsRoiByMonth fallback.
+                  const bucketHasData = (targetBucket?.spend ?? 0) > 0;
+                  const roiRows = bucketHasData ? [] : Object.values(data?.adsRoiByMonth?.[targetKey] ?? {});
+                  const totalImpressions = bucketHasData
+                    ? (targetBucket?.impressions ?? 0)
+                    : roiRows.reduce((s, r) => s + Number(r.impressions ?? 0), 0);
+                  const totalLinkClicks  = bucketHasData
+                    ? (targetBucket?.visits ?? 0)
+                    : roiRows.reduce((s, r) => s + Number(r.website_visits ?? 0), 0);
+                  const totalSpend       = bucketHasData
+                    ? (targetBucket?.spend ?? 0)
+                    : roiRows.reduce((s, r) => s + Number(r.spend ?? 0), 0);
+                  const totalReach       = targetBucket?.reach ?? 0;
+                  const totalClicks      = targetBucket?.clicks ?? 0;
                   const avgCpm = totalImpressions > 0 ? (totalSpend / totalImpressions) * 1000 : 0;
                   const avgCpc = totalClicks > 0 ? totalSpend / totalClicks : 0;
                   const avgCtr = totalImpressions > 0 ? (totalClicks / totalImpressions) * 100 : 0;
@@ -1619,16 +1662,17 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                     <>
                       <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-6">
                         {[
-                          { label: "CPM",          value: avgCpm > 0 ? "$" + avgCpm.toFixed(2) : "-",       color: "#2f66e5" },
-                          { label: "CPC",          value: avgCpc > 0 ? "$" + avgCpc.toFixed(2) : "-",       color: "#7c4df3" },
-                          { label: "CTR",          value: avgCtr > 0 ? avgCtr.toFixed(2) + "%" : "-",       color: "#f59e0b" },
-                          { label: "Link Clicks",  value: n(totalLinkClicks),                                color: "#10b981" },
-                          { label: "Impressions",  value: totalImpressions >= 1000 ? (totalImpressions / 1000).toFixed(1) + "K" : n(totalImpressions), color: "#0ea5e9" },
-                          { label: "Reach",        value: totalReach >= 1000 ? (totalReach / 1000).toFixed(1) + "K" : n(totalReach), color: "#f43f5e" },
-                        ].map(({ label, value, color }) => (
+                          { label: "Website Visits", value: n(totalLinkClicks) },
+                          { label: "Impressions",    value: totalImpressions >= 1000 ? (totalImpressions / 1000).toFixed(1) + "K" : n(totalImpressions) },
+                          { label: "Reach",          value: totalReach >= 1000 ? (totalReach / 1000).toFixed(1) + "K" : n(totalReach) },
+                          { label: "CPM",            value: avgCpm > 0 ? "$" + avgCpm.toFixed(2) : "-" },
+                          { label: "CPC",            value: avgCpc > 0 ? "$" + avgCpc.toFixed(2) : "-" },
+                          { label: "CTR",            value: avgCtr > 0 ? avgCtr.toFixed(2) + "%" : "-" },
+                        ].map(({ label, value }) => (
                           <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-4 py-4">
                             <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
-                            <div className="mt-2 text-[20px] font-bold tracking-[-0.04em]" style={{ color }}>{value}</div>
+                            <div className="mt-2 text-[20px] font-bold tracking-[-0.04em] text-slate-900">{value}</div>
+                            <div className="mt-1 text-[10px] text-slate-400">({periodLabel})</div>
                           </div>
                         ))}
                       </div>
@@ -1636,9 +1680,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       {/* Two charts side by side */}
                       <div className="mt-6 grid gap-5 xl:grid-cols-2">
 
-                        {/* Left: Volume - Impressions, Reach, Link Clicks */}
+                        {/* Left: Volume - Impressions, Reach, Website Visits */}
                         <div>
-                          <div className="mb-2 text-[12px] font-semibold text-slate-500">Impressions · Reach · Link Clicks</div>
+                          <div className="mb-2 text-[12px] font-semibold text-slate-500">Impressions · Website Visits</div>
                           <Chart
                             type="bar"
                             height={240}
@@ -1646,17 +1690,46 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                             options={{
                               ...chartBase,
                               chart: { ...chartBase.chart, type: "bar", stacked: false },
-                              colors: ["#0ea5e9", "#f43f5e", "#10b981"],
+                              colors: ["#2f66e5", "#10b981"],
                               plotOptions: { bar: { columnWidth: "55%", borderRadius: 5, borderRadiusApplication: "end" } },
                               xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
                               yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v >= 1000 ? Math.round(v / 1000) + "K" : String(Math.round(v)) } },
                               legend: { position: "bottom", fontSize: "11px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
-                              tooltip: { theme: "light", y: { formatter: (v) => n(v) } },
+                              tooltip: {
+                                custom: ({ seriesIndex, dataPointIndex }: { seriesIndex: number; dataPointIndex: number }) => {
+                                  const m = viewMonths[dataPointIndex];
+                                  const roi = data?.adsRoiByMonth?.[m?.key ?? ""] ?? {};
+                                  const isVisits = seriesIndex === 1;
+                                  const field = isVisits ? "website_visits" : "impressions";
+                                  const title = isVisits ? "Website Visits" : "Impressions";
+                                  const followers = Number((roi["followers"] as Record<string,unknown>)?.[field]   ?? 0);
+                                  const newLeads  = Number((roi["new_leads"] as Record<string,unknown>)?.[field]   ?? 0);
+                                  const retarget  = Number((roi["retargeting"] as Record<string,unknown>)?.[field] ?? 0);
+                                  const total     = isVisits ? (m?.visits ?? followers + newLeads + retarget) : (m?.impressions ?? followers + newLeads + retarget);
+                                  const fmt = (v: number) => v >= 1000 ? (v / 1000).toFixed(1) + "K" : v.toLocaleString();
+                                  const row = (dot: string, label: string, val: number) =>
+                                    `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
+                                       <span style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0"></span>
+                                       <span style="font-size:11px;color:#64748b;flex:1">${label}</span>
+                                       <span style="font-size:11px;font-weight:700;color:#0f172a">${fmt(val)}</span>
+                                     </div>`;
+                                  return `<div style="padding:10px 14px;font-family:inherit;min-width:190px">
+                                    <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:8px">${m?.monthLong ?? ""} — ${title}</div>
+                                    ${row("#14b8a6", "Followers",  followers)}
+                                    ${row("#8b5cf6", "New Leads",  newLeads)}
+                                    ${row("#f59e0b", "Retargeting",retarget)}
+                                    <div style="border-top:1px solid #e2e8f0;margin:6px 0"></div>
+                                    <div style="display:flex;justify-content:space-between">
+                                      <span style="font-size:11px;font-weight:600;color:#334155">Total</span>
+                                      <span style="font-size:11px;font-weight:700;color:#0f172a">${fmt(total)}</span>
+                                    </div>
+                                  </div>`;
+                                },
+                              },
                             }}
                             series={[
                               { name: "Impressions", data: viewMonths.map((b) => b.impressions) },
-                              { name: "Reach",       data: viewMonths.map((b) => b.reach) },
-                              { name: "Link Clicks", data: viewMonths.map((b) => b.visits) },
+                              { name: "Website Visits", data: viewMonths.map((b) => b.visits) },
                             ]}
                           />
                         </div>
@@ -1784,12 +1857,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
             {/* ── Desktop table (md+) ── */}
             <div className="hidden lg:block">
-              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">
+              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_80px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">
                 <span>Campaign</span>
                 <span className="text-center">Spend</span>
                 <span className="text-center">Impressions</span>
                 <span className="text-center">Clicks</span>
                 <span className="text-center">CTR</span>
+                <span className="text-center">Purchases</span>
                 <span className="text-center">ROAS</span>
                 <span />
               </div>
@@ -1803,7 +1877,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       <button
                         type="button"
                         onClick={() => setOpenId(isOpen ? null : campaign.id)}
-                        className={`grid w-full grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_72px_40px] items-center px-5 py-3.5 text-left transition-colors ${
+                        className={`grid w-full grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_80px_72px_40px] items-center px-5 py-3.5 text-left transition-colors ${
                           isOpen ? "bg-[rgba(47,102,229,0.04)]" : "hover:bg-[#f8fbff]"
                         }`}
                       >
@@ -1820,6 +1894,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.impressions)}</span>
                         <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.clicks)}</span>
                         <span className="text-center text-[13px] text-slate-600">{pct(campaign.insights.avg_ctr)}</span>
+                        <span className="text-center text-[13px] text-slate-600">{campaign.insights.purchases > 0 ? n(campaign.insights.purchases) : "-"}</span>
                         {/* Zero revenue across the window = purchase values untracked - neutral "-", not a red failing ROAS */}
                         <span className={`text-center text-[13px] font-bold ${campaign.insights.revenue > 0 ? (campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]") : "text-slate-400"}`}>
                           {campaign.insights.revenue > 0 ? roas(campaign.insights.avg_roas) : "-"}

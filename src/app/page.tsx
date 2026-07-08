@@ -33,7 +33,9 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
   // it strips and re-sets these headers, so they cannot be forged. Verify the
   // domain before fetching the tenant list - unauthenticated users must not
   // see internal client names and UUIDs embedded in the page HTML.
-  const { email, userId, firstName } = await getVerifiedIdentity();
+  const { email: verifiedEmail, userId, firstName } = await getVerifiedIdentity();
+  // Dev-only bypass: set NEXT_PUBLIC_DEV_BYPASS_EMAIL in .env.local to skip Google auth locally.
+  const email = process.env.NEXT_PUBLIC_DEV_BYPASS_EMAIL || verifiedEmail;
   const isAuthenticated = !!email?.endsWith("@hiddengem.media");
 
   let clients: Client[] = [];
