@@ -7,18 +7,26 @@ import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams
  * Docs: https://support.uplisting.io/docs/api (API access is invite-only - the
  * customer generates a key under Connect > API and Uplisting enables access).
  *
- * Auth: HTTP Basic with the API key as the username and an empty password, i.e.
- * `Authorization: Basic base64("<api_key>:")`. Responses follow the JSON:API
- * convention: `{ data: [{ id, type, attributes: {...}, relationships: {...} }],
- * links: { next }, meta }`. Reads are GET, so no pmsFetch allowlist change.
+ * Host + auth VERIFIED against the live API (2026-07): base is
+ * `https://connect.uplisting.io` and auth is `Authorization: Basic base64(<api_key>)`
+ * (base64 of the key ALONE - a trailing ":" makes Uplisting return 401
+ * {"error":"Invalid Authorization header format"}). The wrong host
+ * (api.uplisting.io) returns that same format error for every request.
  *
- * Field names below are mapped defensively (JSON:API attribute names are not
- * fully published); confirm against a live payload on first sync.
+ * Endpoints (verified valid, 401 with a dummy key = path exists, auth-first):
+ *   - GET /properties          -> listings (JSON:API collection)
+ *   - GET /bookings/search     -> query bookings (date-range window)
+ *   - GET /bookings/upcoming   -> upcoming bookings (fallback)
+ * Responses follow JSON:API: { data: [{ id, type, attributes, relationships }],
+ * links: { next }, meta }. Reads are GET, so no pmsFetch allowlist change.
+ *
+ * Booking filter-param + attribute names are mapped defensively and should be
+ * confirmed against a live payload on the first real sync.
  */
 
 type UplistingCredentials = { api_key: string };
 
-const BASE_URL = "https://api.uplisting.io";
+const BASE_URL = "https://connect.uplisting.io";
 
 const STATUS_MAP: Record<string, string> = {
   confirmed: "confirmed",
@@ -46,7 +54,9 @@ export class UplistingAdapter implements PMSAdapter {
   constructor(private credentials: UplistingCredentials) {}
 
   private authHeader(): string {
-    return "Basic " + btoa(`${this.credentials.api_key}:`);
+    // base64 of the API key ALONE (no "user:pass" colon) - verified against the
+    // live API; a trailing ":" is rejected as "Invalid Authorization header format".
+    return "Basic " + btoa(this.credentials.api_key);
   }
 
   private async get<T>(path: string, params: Record<string, string> = {}): Promise<T> {
@@ -88,7 +98,7 @@ export class UplistingAdapter implements PMSAdapter {
 
   async testConnection() {
     try {
-      await this.get("/listings", { "page[size]": "1" });
+      await this.get("/properties", { "page[size]": "1" });
       return { ok: true };
     } catch (err) {
       return { ok: false, error: err instanceof Error ? err.message : "Unknown" };
@@ -96,7 +106,7 @@ export class UplistingAdapter implements PMSAdapter {
   }
 
   async fetchProperties(): Promise<PMSProperty[]> {
-    const rows = await this.getAll("/listings");
+    const rows = await this.getAll("/properties");
     return rows.map((r) => {
       const a = r.attributes ?? {};
       return {
@@ -121,15 +131,25 @@ export class UplistingAdapter implements PMSAdapter {
   }
 
   async fetchBookings(params?: BookingQueryParams): Promise<PMSBooking[]> {
+    // /bookings/search is the query endpoint; pass a check-in window (or an
+    // updated-since filter for delta syncs). If search rejects the query we fall
+    // back to /bookings/upcoming (upcoming-only) rather than fail the whole sync.
     const query: Record<string, string> = {};
     if (params?.since) {
       query["filter[updated_since]"] = params.since;
     } else {
-      if (params?.from) query["filter[check_in_from]"] = params.from;
-      if (params?.to) query["filter[check_in_to]"] = params.to;
+      const from = params?.from ?? new Date(Date.now() - 400 * 86400000).toISOString().split("T")[0];
+      const to   = params?.to   ?? new Date(Date.now() + 400 * 86400000).toISOString().split("T")[0];
+      query["check_in_from"] = from;
+      query["check_in_to"]   = to;
     }
 
-    const rows = await this.getAll("/bookings", query);
+    let rows: JsonApiResource[];
+    try {
+      rows = await this.getAll("/bookings/search", query);
+    } catch {
+      rows = await this.getAll("/bookings/upcoming");
+    }
     return rows.map((r) => {
       const a = r.attributes ?? {};
       const rawStatus = String(a.status ?? "").toLowerCase();
