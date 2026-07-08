@@ -38,6 +38,10 @@ export async function GET(req: NextRequest) {
   // Every dataset below is independent, so fetch them in ONE parallel round-trip
   // (Promise.all) instead of six sequential awaits stacked end-to-end.
   const since90 = new Date(); since90.setDate(since90.getDate() - 90);
+  // ads_roi reports through the last COMPLETE month; exclude the current, partial
+  // month so rankings aren't skewed by an incomplete (or stale) current month.
+  const nowLb = new Date();
+  const currentMonthStart = `${nowLb.getUTCFullYear()}-${String(nowLb.getUTCMonth() + 1).padStart(2, "0")}-01`;
   const [
     { data: tenants, error: tErr },
     { data: roiRows, error: rErr },
@@ -49,7 +53,8 @@ export async function GET(req: NextRequest) {
     db.from("tenants")
       .select("id, name, slug").eq("is_active", true).order("name"),
     db.from("ads_roi")
-      .select("tenant_id, month, campaign_type, spend, ad_revenue, fb_ads_revenue, ig_bio_leads, followers_leads, website_visits, fb_bookings, email_bookings"),
+      .select("tenant_id, month, campaign_type, spend, ad_revenue, fb_ads_revenue, ig_bio_leads, followers_leads, website_visits, fb_bookings, email_bookings")
+      .lt("month", currentMonthStart),
     db.from("email_campaigns")
       .select("tenant_id, subject_line, open_rate, ctr"),
     db.from("performance_metrics")

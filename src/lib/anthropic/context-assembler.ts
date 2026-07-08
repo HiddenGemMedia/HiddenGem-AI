@@ -126,14 +126,18 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .order("month_date", { ascending: false })
     .limit(6);
 
-  // Campaign ROI (ads_roi) - the exact table behind the Campaigns page. Live
-  // for months >= 2026-06 (computed from Meta + PMS + GHL by the ROI
-  // generator), historical months from the tracking sheet. This is the
-  // authoritative ad-ROI source the client sees on their dashboard.
+  // Campaign ROI (ads_roi) - the exact table behind the Campaigns page. All
+  // months come from the manually-maintained ROI tracking sheet. This is the
+  // authoritative ad-ROI source the client sees on their dashboard. Like the
+  // Campaigns page, it reports through the last COMPLETE month - the current,
+  // partial month is excluded.
+  const nowRoi = new Date();
+  const currentMonthStart = `${nowRoi.getUTCFullYear()}-${String(nowRoi.getUTCMonth() + 1).padStart(2, "0")}-01`;
   const { data: adsRoi } = await db
     .from("ads_roi")
     .select("month, campaign_type, spend, ad_revenue, fb_ads_revenue, roas, blended_roas, fb_bookings, ig_bio_leads, followers_leads, cost_per_booking, total_direct_booking_revenue, recommended_action")
     .eq("tenant_id", tenantId)
+    .lt("month", currentMonthStart)
     .order("month", { ascending: false });
 
   // GHL: contact count
@@ -522,7 +526,7 @@ Use the client's own historical data first - these serve as context when the cli
       ].filter(Boolean).join(" | ");
       return `- ${label}: ${parts || "no ad activity"}`;
     }).join("\n");
-    adsRoiSection = `\n\n## Campaign ROI (Campaigns page - ads_roi table)\n${lines}\n\nThis IS the Campaigns page data the client sees. Months from Jun 2026 onward are computed live from Meta Ads + PMS bookings + GHL leads; earlier months are from the tracking sheet. Use this for any "how are our ads doing", ROAS, blended ROAS, cost-per-booking, or ad-attributed-revenue question. For a specific past month not listed here, or for campaign-type breakdown, note the data spans ${months[months.length - 1]} to ${months[0]}.`;
+    adsRoiSection = `\n\n## Campaign ROI (Campaigns page - ads_roi table)\n${lines}\n\nThis IS the Campaigns page data the client sees. All months come from the manually-maintained ROI tracking sheet (the ROI workbook), reported through the last complete month (the current, partial month is not shown). Use this for any "how are our ads doing", ROAS, blended ROAS, cost-per-booking, or ad-attributed-revenue question. For a specific past month not listed here, or for campaign-type breakdown, note the data spans ${months[months.length - 1]} to ${months[0]}.`;
   }
 
   let summarySection = "";

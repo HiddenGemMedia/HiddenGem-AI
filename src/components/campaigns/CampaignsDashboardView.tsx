@@ -753,7 +753,17 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
       }
     }
 
+    // Report through the last COMPLETE month only - the current, partial month
+    // is never shown (its numbers are incomplete and, for ads_roi, not yet in
+    // the sheet). Uses UTC to match the month cutoff the server routes apply to
+    // ads_roi (campaigns/tracking/leaderboard/Jarvis all use getUTC*), so client
+    // and server always agree on "current month" - otherwise they diverge by a
+    // month across a local/UTC boundary and a complete month's ROI renders blank.
+    const now = new Date();
+    const currentMonthKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+
     return Array.from(monthMap.values())
+      .filter((bucket) => bucket.key < currentMonthKey)
       .sort((a, b) => a.key.localeCompare(b.key))
       .map((bucket) => {
         bucket.roas = bucket.spend > 0 ? bucket.revenue / bucket.spend : 0;

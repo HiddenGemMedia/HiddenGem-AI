@@ -32,6 +32,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const since = new Date(); since.setDate(since.getDate() - 90);
   const sinceStr = since.toISOString();
 
+  // ads_roi reports through the last COMPLETE month; exclude the current,
+  // partial month so the headline banner shows last month, not a stale/partial one.
+  const nowT = new Date();
+  const currentMonthStart = `${nowT.getUTCFullYear()}-${String(nowT.getUTCMonth() + 1).padStart(2, "0")}-01`;
+
   const [capiRes, channelRes, adsRes] = await Promise.all([
     // capi_status / capi_sent_at were added in migration 00054 but aren't in the
     // generated DB types yet, so cast the builder (same workaround as meta-capi/sync).
@@ -47,7 +52,8 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .gte("check_in", since.toISOString().slice(0, 10)),
     db.from("ads_roi")
       .select("month, spend, ad_revenue, fb_ads_revenue, fb_bookings, email_bookings")
-      .eq("tenant_id", id),
+      .eq("tenant_id", id)
+      .lt("month", currentMonthStart),
   ]);
 
   // ── Ad performance summary (latest month of ads_roi) for the headline banner ──

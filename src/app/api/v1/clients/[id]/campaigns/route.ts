@@ -19,6 +19,11 @@ export async function GET(
   const { id } = await params;
   const db = getServiceClient();
 
+  // Campaign ROI reports through the last COMPLETE month: the current, partial
+  // month is excluded (its numbers are incomplete and not yet in the ROI sheet).
+  const now = new Date();
+  const currentMonthStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
+
   const [{ data: assignment }, { data: campaigns, error: campaignsErr }, { data: insights }, { data: adsRoi }] =
     await Promise.all([
       db
@@ -53,7 +58,8 @@ export async function GET(
       (db as any)
         .from("ads_roi")
         .select("campaign_type, month, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, fb_roas, roas, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, ad_revenue, total_direct_booking_revenue, email_bookings, ig_bio_leads, recommended_action")
-        .eq("tenant_id", id),
+        .eq("tenant_id", id)
+        .lt("month", currentMonthStart),
     ]);
 
   if (campaignsErr) return NextResponse.json({ error: campaignsErr.message }, { status: 500 });

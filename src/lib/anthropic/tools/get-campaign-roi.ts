@@ -7,7 +7,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 export const getCampaignRoiTool = {
   name: "get_campaign_roi",
   description:
-    "Retrieve the client's Campaign ROI data (the Campaigns page): monthly spend, ad revenue, ROAS, blended ROAS, FB bookings, cost per booking, direct booking revenue, and Instagram bio leads, broken down by campaign type (new_leads, retargeting, followers). Months from Jun 2026 onward are computed live from Meta Ads + PMS bookings + GHL leads; earlier months are from the tracking sheet. Use this for any ad-performance, ROAS, blended-ROAS, or ad-attributed-revenue question, especially about a specific past month or a multi-month trend.",
+    "Retrieve the client's Campaign ROI data (the Campaigns page): monthly spend, ad revenue, ROAS, blended ROAS, FB bookings, cost per booking, direct booking revenue, and Instagram bio leads, broken down by campaign type (new_leads, retargeting, followers). All months come from the manually-maintained ROI tracking sheet (the ROI workbook); the Campaigns page reports through the last complete month (the current, partial month is not shown). Use this for any ad-performance, ROAS, blended-ROAS, or ad-attributed-revenue question, especially about a specific past month or a multi-month trend.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -27,11 +27,16 @@ export async function executeGetCampaignRoi(
   const db = getServiceClient();
   // ads_roi is small per tenant (a few rows per month), so fetch all and
   // filter months in JS - avoids fragile date-prefix OR filters in PostgREST.
+  // Reports through the last COMPLETE month (matches the Campaigns page); the
+  // current, partial month is excluded.
+  const now = new Date();
+  const currentMonthStart = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const { data, error } = await (db as any)
     .from("ads_roi")
     .select("month, campaign_type, spend, impressions, website_visits, followers_leads, cost_per_follower_lead, fb_bookings, fb_ads_revenue, roas, ad_revenue, blended_roas, avg_booking_value, cost_per_booking, pct_booking_value_spend, total_direct_booking_revenue, ig_bio_leads, recommended_action")
     .eq("tenant_id", tenantId)
+    .lt("month", currentMonthStart)
     .order("month", { ascending: false })
     .order("campaign_type", { ascending: true });
   if (error) throw new Error(error.message);
@@ -47,7 +52,7 @@ export async function executeGetCampaignRoi(
   const months = [...new Set(rows.map((r) => String(r.month).slice(0, 7)))].sort().reverse();
   return {
     source: "ads_roi (Campaigns page)",
-    note: "Months >= 2026-06 are computed live from Meta + PMS + GHL; earlier months are from the tracking sheet. Client-level metrics (blended_roas, total_direct_booking_revenue, avg_booking_value, ig_bio_leads) appear on one campaign-type row per month.",
+    note: "All months come from the manually-maintained ROI tracking sheet (the ROI workbook); the Campaigns page reports through the last complete month. Client-level metrics (blended_roas, total_direct_booking_revenue, avg_booking_value, ig_bio_leads) appear on one campaign-type row per month.",
     months_available: months,
     rows,
   };
