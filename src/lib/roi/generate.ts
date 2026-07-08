@@ -6,10 +6,17 @@ import { bucketForCampaign, isCanonicalBucket, type CampaignBucket } from "@/lib
 
 // The ROI generator computes ads_roi rows from live connections (Meta daily
 // insights + property-scoped PMS bookings + GHL lead tags) - the same math as
-// the verified monthly ROI workbook. It OWNS months >= GENERATED_MONTHS_FROM;
-// the legacy sheet scrape (sync-ads-roi) owns older months and must not write
-// into generator-owned months, and vice versa.
+// the verified monthly ROI workbook. When enabled it OWNS months >=
+// GENERATED_MONTHS_FROM; the sheet scrape (sync-ads-roi) owns older months.
 export const GENERATED_MONTHS_FROM = "2026-06-01";
+
+// 2026-07: the team asked for ALL months on the Campaigns page to come from the
+// manual ROI sheet, not the live generator. Setting this false makes the sheet
+// scrape own every month (it cedes nothing) and turns the roi-generate cron into
+// a no-op. Flip back to true to restore the live generator for recent months.
+// Typed as boolean (not the literal `false`) so the guarded code below doesn't
+// read as statically unreachable.
+export const GENERATOR_ENABLED: boolean = false;
 
 type ActionRow = { action_type: string; value: string };
 
@@ -46,6 +53,9 @@ function monthBounds(monthStart: string): { from: string; to: string; toExclusiv
 export type GenerateResult = { month: string; tenants: number; rows_upserted: number; rows_pruned: number };
 
 export async function generateRoiMonth(db: SupabaseClient, monthStart: string): Promise<GenerateResult> {
+  if (!GENERATOR_ENABLED) {
+    throw new Error("ROI generator is disabled - all months are sourced from the manual ROI sheet (see GENERATOR_ENABLED)");
+  }
   if (monthStart < GENERATED_MONTHS_FROM) {
     throw new Error(`Month ${monthStart} is owned by the legacy sheet scrape (generator starts ${GENERATED_MONTHS_FROM})`);
   }
@@ -262,6 +272,9 @@ export async function generateRoiMonth(db: SupabaseClient, monthStart: string): 
 
 /** First days of the current month and the previous `back` months (UTC). */
 export function recentMonthStarts(back: number): string[] {
+  // Generator disabled -> no months to generate (the roi-generate cron becomes a
+  // no-op and the sheet scrape owns every month).
+  if (!GENERATOR_ENABLED) return [];
   const now = new Date();
   const out: string[] = [];
   for (let i = 0; i <= back; i++) {

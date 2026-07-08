@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
-import { GENERATED_MONTHS_FROM } from "@/lib/roi/generate";
+import { GENERATED_MONTHS_FROM, GENERATOR_ENABLED } from "@/lib/roi/generate";
 
 // Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
@@ -641,7 +641,8 @@ export async function POST(req: NextRequest) {
   ]);
   const beforeCede = allRows.length;
   const rowsToUpsert = allRows.filter(
-    (r) => !(String(r.month) >= GENERATED_MONTHS_FROM && liveTenants.has(r.tenant_id))
+    // When the generator is disabled the sheet owns every month, so cede nothing.
+    (r) => !(GENERATOR_ENABLED && String(r.month) >= GENERATED_MONTHS_FROM && liveTenants.has(r.tenant_id))
   );
   const ceded = beforeCede - rowsToUpsert.length;
 
