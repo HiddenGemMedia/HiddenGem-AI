@@ -522,7 +522,7 @@ function GhlReservationsSection() {
 
       <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
         {[
-          { label: "GHL-connected clients", value: String(clients.length), color: "text-slate-800" },
+          { label: "GHL + PMS clients", value: String(clients.length), color: "text-slate-800" },
           { label: "Push enabled", value: String(enabledCount), color: "text-[#2f66e5]" },
           { label: "Contacts pushed (total)", value: fmtNum(clients.reduce((a, c) => a + c.pushed_count, 0)), color: "text-[#30d158]" },
         ].map(s => (
@@ -541,7 +541,7 @@ function GhlReservationsSection() {
         {loading ? (
           <div className="px-5 py-8 flex items-center gap-2 text-slate-500 text-[13px]"><Loader2 size={15} className="animate-spin" /> Loading…</div>
         ) : clients.length === 0 ? (
-          <div className="px-5 py-8 text-slate-500 text-[13px]">No clients have a GoHighLevel connection yet. Connect one under a client&apos;s Settings → GoHighLevel first.</div>
+          <div className="px-5 py-8 text-slate-500 text-[13px]">No clients have both a GoHighLevel connection and a PMS connected. Connect both under a client&apos;s Settings first (a PMS is required — that&apos;s where the reservations come from).</div>
         ) : clients.map(c => (
           <div key={c.tenant_id} className="border-b border-[rgba(211,223,244,0.4)] last:border-0 px-5 py-4 hover:bg-slate-50/50 transition-colors">
             <div className="flex flex-col md:grid md:grid-cols-[1fr_130px_150px_auto] md:items-center gap-3">

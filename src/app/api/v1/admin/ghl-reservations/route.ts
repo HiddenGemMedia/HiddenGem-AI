@@ -28,8 +28,16 @@ export async function GET(req: NextRequest) {
     .select("tenant_id, location_id, is_active, push_reservations_enabled, last_push_at, last_push_error, tenant:tenants(name)");
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
-  const conns = (data ?? []) as ConnRow[];
-  // Per-tenant count of bookings already pushed (small set of GHL-connected tenants).
+  // Only clients that ALSO have an active PMS connection can be listed — with no
+  // PMS there are no reservations to push, so a GHL-only client is just noise.
+  const { data: pmsRows } = await db
+    .from("pms_connections")
+    .select("tenant_id")
+    .eq("is_active", true);
+  const pmsConnected = new Set((pmsRows ?? []).map((r) => r.tenant_id));
+
+  const conns = ((data ?? []) as ConnRow[]).filter((c) => pmsConnected.has(c.tenant_id));
+  // Per-tenant count of bookings already pushed (small set of GHL+PMS tenants).
   const clients = await Promise.all(
     conns.map(async (c) => {
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
