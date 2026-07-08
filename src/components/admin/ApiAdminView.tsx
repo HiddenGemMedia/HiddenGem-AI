@@ -4,7 +4,7 @@ import { useState, useEffect, useCallback } from "react";
 import {
   Key, Plus, Trash2, Eye, EyeOff, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
-  Target, RefreshCw, ChevronRight, RotateCcw, LogOut, Users, Home,
+  Target, RefreshCw, ChevronRight, RotateCcw, LogOut, Users, Home, Zap,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -447,6 +447,149 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
   );
 }
 
+// ── GHL Reservations (push direct bookings to GoHighLevel) ──────────────────────
+type GhlResClient = {
+  tenant_id: string;
+  name: string;
+  location_id: string;
+  is_active: boolean;
+  enabled: boolean;
+  last_push_at: string | null;
+  last_push_error: string | null;
+  pushed_count: number;
+};
+
+function GhlReservationsSection() {
+  const [clients, setClients] = useState<GhlResClient[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [toggling, setToggling] = useState<string | null>(null);
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const [results, setResults] = useState<Record<string, string>>({});
+
+  const H = { "X-Dashboard-Session": "1" };
+
+  const load = useCallback(async () => {
+    // `loading` defaults to true; don't setState synchronously inside the effect.
+    try {
+      const j = await (await fetch("/api/v1/admin/ghl-reservations", { headers: H })).json();
+      setClients(j.clients ?? []);
+    } catch {
+      setClients([]);
+    } finally {
+      setLoading(false);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // load() only setStates after an await (loading defaults true), so this is not
+  // a synchronous-setState cascade; the rule can't see through the async call.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
+  useEffect(() => { load(); }, [load]);
+
+  async function toggle(tenantId: string, enabled: boolean) {
+    setToggling(tenantId);
+    const r = await fetch("/api/v1/admin/ghl-reservations", {
+      method: "PATCH",
+      headers: { ...H, "Content-Type": "application/json" },
+      body: JSON.stringify({ tenant_id: tenantId, enabled }),
+    });
+    setToggling(null);
+    if (r.ok) setClients(cs => cs.map(c => c.tenant_id === tenantId ? { ...c, enabled } : c));
+    else {
+      const j = await r.json().catch(() => ({}));
+      setResults(prev => ({ ...prev, [tenantId]: `Error: ${errMsg(j)}` }));
+    }
+  }
+
+  async function syncNow(tenantId: string) {
+    setSyncing(tenantId);
+    const r = await fetch(`/api/v1/clients/${tenantId}/ghl/push-reservations`, { method: "POST", headers: H });
+    const j = await r.json().catch(() => ({}));
+    setSyncing(null);
+    setResults(prev => ({ ...prev, [tenantId]: r.ok ? `✓ ${j.message ?? `${j.sent ?? 0} sent`}` : `Error: ${errMsg(j)}` }));
+    if (r.ok) load(); // refresh counts / last-push
+  }
+
+  const enabledCount = clients.filter(c => c.enabled).length;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">GoHighLevel Reservations</h2>
+        <p className="text-[13px] text-slate-500 mt-1">
+          Push direct-booking reservations to each client&apos;s GoHighLevel as CRM contacts (tagged <span className="font-medium">direct booking</span>, with arrival/departure/booking dates, revenue, and property). Opt in per client; enabled clients also sync automatically every 4 hours. Bookings without a guest email are skipped (email is GHL&apos;s dedup key).
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+        {[
+          { label: "GHL-connected clients", value: String(clients.length), color: "text-slate-800" },
+          { label: "Push enabled", value: String(enabledCount), color: "text-[#2f66e5]" },
+          { label: "Contacts pushed (total)", value: fmtNum(clients.reduce((a, c) => a + c.pushed_count, 0)), color: "text-[#30d158]" },
+        ].map(s => (
+          <div key={s.label} className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white px-5 py-4 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
+            <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{s.label}</p>
+            <p className={cn("text-[28px] font-bold tracking-[-0.04em] mt-1", s.color)}>{s.value}</p>
+          </div>
+        ))}
+      </div>
+
+      <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
+        <div className="hidden md:grid grid-cols-[1fr_130px_150px_auto] px-5 py-3 border-b border-[rgba(211,223,244,0.6)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+          <span>Client</span><span>Auto-push</span><span>Last push</span><span>Actions</span>
+        </div>
+
+        {loading ? (
+          <div className="px-5 py-8 flex items-center gap-2 text-slate-500 text-[13px]"><Loader2 size={15} className="animate-spin" /> Loading…</div>
+        ) : clients.length === 0 ? (
+          <div className="px-5 py-8 text-slate-500 text-[13px]">No clients have a GoHighLevel connection yet. Connect one under a client&apos;s Settings → GoHighLevel first.</div>
+        ) : clients.map(c => (
+          <div key={c.tenant_id} className="border-b border-[rgba(211,223,244,0.4)] last:border-0 px-5 py-4 hover:bg-slate-50/50 transition-colors">
+            <div className="flex flex-col md:grid md:grid-cols-[1fr_130px_150px_auto] md:items-center gap-3">
+              <div className="flex items-center gap-3 min-w-0">
+                <div className={cn("h-2 w-2 rounded-full flex-shrink-0", c.enabled ? "bg-[#30d158]" : "bg-slate-300")} />
+                <div className="min-w-0">
+                  <p className="text-[14px] font-semibold text-slate-900 truncate">{c.name}</p>
+                  <p className="text-[11px] text-slate-400 truncate">{c.pushed_count} pushed · loc {c.location_id}</p>
+                </div>
+              </div>
+
+              <button
+                onClick={() => toggle(c.tenant_id, !c.enabled)}
+                disabled={toggling === c.tenant_id || !c.is_active}
+                className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-600 disabled:opacity-50"
+                title={c.is_active ? "" : "GHL connection inactive"}
+              >
+                {c.enabled ? <ToggleRight size={22} className="text-[#30d158]" /> : <ToggleLeft size={22} className="text-slate-300" />}
+                {c.enabled ? "On" : "Off"}
+              </button>
+
+              <span className="text-[12px] text-slate-500">{fmtDate(c.last_push_at)}</span>
+
+              <div className="flex items-center gap-2">
+                <button
+                  onClick={() => syncNow(c.tenant_id)}
+                  disabled={syncing === c.tenant_id || !c.enabled}
+                  className="flex items-center gap-1.5 rounded-xl border border-[rgba(47,102,229,0.2)] bg-white px-3 py-1.5 text-[12px] font-semibold text-[#2f66e5] transition-all hover:bg-[#2f66e5] hover:text-white disabled:opacity-40 disabled:hover:bg-white disabled:hover:text-[#2f66e5]"
+                  title={c.enabled ? "" : "Turn on auto-push first"}
+                >
+                  {syncing === c.tenant_id ? <Loader2 size={13} className="animate-spin" /> : <RefreshCw size={13} />}
+                  {syncing === c.tenant_id ? "Pushing…" : "Sync now"}
+                </button>
+              </div>
+            </div>
+
+            {(results[c.tenant_id] || c.last_push_error) && (
+              <p className={cn("mt-2 text-[12px]", results[c.tenant_id]?.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>
+                {results[c.tenant_id] ?? `Last error: ${c.last_push_error}`}
+              </p>
+            )}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 // ── Agent access ────────────────────────────────────────────────────────────────
 type AgentAccessRow = { email: string; allowed: boolean; updated_at: string };
 
@@ -553,7 +696,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const [showCreate, setShowCreate] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "agents" | "perms">("keys");
+  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "ghlres" | "agents" | "perms">("keys");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -616,6 +759,8 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
     { id: "keys" as const, label: "API Keys", icon: Key },
     { id: "capi" as const, label: "Meta CAPI", icon: Target },
     ...(isSuper ? [
+      // Writes to a client's CRM — kept to super-admin+ like the other privileged tabs.
+      { id: "ghlres" as const, label: "GHL Reservations", icon: Zap },
       { id: "agents" as const, label: "Agent Access", icon: Shield },
       { id: "perms" as const, label: "Permissions", icon: Users },
     ] : []),
@@ -779,6 +924,8 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
         )}
 
         {activeTab === "capi" && <CapiSection tenants={capiTenants} />}
+
+        {isSuper && activeTab === "ghlres" && <GhlReservationsSection />}
 
         {isSuper && activeTab === "agents" && <AgentAccessSection />}
 

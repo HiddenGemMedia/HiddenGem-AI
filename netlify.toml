@@ -35,6 +35,11 @@
 [functions."ghl-sync"]
   schedule = "0 */4 * * *"
 
+# GHL reservation push (WRITE): upserts direct bookings to each opted-in client's
+# GoHighLevel as CRM contacts. :35 past, after the PMS sync (:00).
+[functions."ghl-reservations-sync"]
+  schedule = "35 */4 * * *"
+
 # Live ROI generator - computes ads_roi rows for current+previous month from
 # Meta insights + PMS bookings + GHL leads. Runs at :45, after the meta/pms
 # (:00) and capi (:30) syncs, so each cycle reflects fresh data.
