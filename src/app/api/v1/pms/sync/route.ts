@@ -3,6 +3,7 @@ import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 import { invalidatePropertyCache } from "@/lib/pms/property-filter";
+import { displayPropertyName } from "@/lib/pms/property-name";
 
 export async function POST(req: NextRequest) {
   const isDashboard = req.headers.get("X-Dashboard-Session") === "1";
@@ -112,7 +113,7 @@ export async function POST(req: NextRequest) {
             const propSyncedAt = new Date().toISOString();
             const propRows = properties.map((p) => ({
               tenant_id: tenantId, connection_id: conn.id, external_id: p.externalId,
-              name: p.name, address: p.address as unknown as import("@/types/database").Json, bedrooms: p.bedrooms, bathrooms: p.bathrooms,
+              name: displayPropertyName(p.name, p.address), address: p.address as unknown as import("@/types/database").Json, bedrooms: p.bedrooms, bathrooms: p.bathrooms,
               amenities: p.amenities, base_price: p.basePrice, currency: p.currency,
               is_active: p.isActive ?? true,
               raw_data: p.rawData as unknown as import("@/types/database").Json,

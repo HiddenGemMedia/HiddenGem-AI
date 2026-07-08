@@ -55,6 +55,9 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
   const reservationTs =
     toTs(raw.reservationDate) ?? toTs(raw.createdAt) ?? toTs(raw.insertedOn) ??
     toTs(raw.bookedUtcDateTime) ??
+    // OwnerRez v2: booked_utc = when the booking was placed; created_utc = when
+    // it was created in the system. (snake_case; not matched by the fields above)
+    toTs(raw.booked_utc) ?? toTs(raw.created_utc) ??
     toTs((raw.metadata as Record<string, unknown> | undefined)?.createdUtcDateTime) ??
     // Last resort: rows synced before createdAt joined the Guesty projection
     // only carry lastUpdatedAt. For the fresh (<7 day) bookings CAPI sends it

@@ -2,6 +2,7 @@ import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { createPMSAdapter } from "../../src/lib/pms/factory";
 import { cleanupRelocatedBookings, prunePmsBookings, retentionWindow } from "../../src/lib/pms/sync";
+import { displayPropertyName } from "../../src/lib/pms/property-name";
 import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
 import { sanitizeSyncError } from "../../src/lib/pms/sanitize-error";
@@ -56,7 +57,7 @@ export default async function handler(req: Request) {
           tenant_id: tenantId,
           connection_id: conn.id,
           external_id: p.externalId,
-          name: p.name,
+          name: displayPropertyName(p.name, p.address),
           address: p.address as unknown as import("../../src/types/database").Json,
           bedrooms: p.bedrooms,
           bathrooms: p.bathrooms,
