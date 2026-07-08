@@ -21,6 +21,8 @@ import {
   Sparkles,
   Shield,
   Activity,
+  MoreHorizontal,
+  ChevronUp,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
@@ -77,6 +79,7 @@ export default function ConversationSidebar({
   canAgents = false,
   canAdmin = false,
 }: Props) {
+  const [moreOpen, setMoreOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
   const helpCloseTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [helpType, setHelpType] = useState<"ticket" | "feedback">("ticket");
@@ -144,20 +147,30 @@ export default function ConversationSidebar({
           selected={selectedClient}
           onSelect={onClientChange}
         />
-        {/* Account contact pills */}
+        {/* Account contacts — compact side-by-side */}
         {selectedClient && (selectedClient.account_manager || selectedClient.marketing_assistant) && (
-          <div className="mt-2 flex flex-col gap-1.5 px-1">
+          <div className="mt-2 flex items-center gap-1 px-1">
             {selectedClient.account_manager && (
-              <span className="inline-flex items-center rounded-full border border-[rgba(47,102,229,0.14)] bg-[rgba(47,102,229,0.06)] px-3 py-1 text-[13px] font-medium text-slate-600">
-                <span className="mr-1 font-semibold text-slate-700">AM:</span>
-                {selectedClient.account_manager}
-              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-[rgba(47,102,229,0.05)] px-2 py-1.5">
+                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[rgba(47,102,229,0.15)] text-[10px] font-bold text-[#2f66e5]">
+                  {selectedClient.account_manager[0]}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[11px] font-semibold text-slate-700">{selectedClient.account_manager}</div>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">AM</div>
+                </div>
+              </div>
             )}
             {selectedClient.marketing_assistant && (
-              <span className="inline-flex items-center rounded-full border border-[rgba(47,102,229,0.14)] bg-[rgba(47,102,229,0.06)] px-3 py-1 text-[13px] font-medium text-slate-600">
-                <span className="mr-1 font-semibold text-slate-700">MA:</span>
-                {selectedClient.marketing_assistant}
-              </span>
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-[rgba(16,185,129,0.05)] px-2 py-1.5">
+                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[rgba(16,185,129,0.15)] text-[10px] font-bold text-emerald-600">
+                  {selectedClient.marketing_assistant[0]}
+                </div>
+                <div className="min-w-0">
+                  <div className="truncate text-[11px] font-semibold text-slate-700">{selectedClient.marketing_assistant}</div>
+                  <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">MA</div>
+                </div>
+              </div>
             )}
           </div>
         )}
@@ -168,12 +181,11 @@ export default function ConversationSidebar({
 
       {/* Navigation */}
       <nav className="px-2" aria-label="Main navigation">
-        <p className="mb-2 px-2 text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+        <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">
           Modules
         </p>
-        <div className="space-y-1">
+        <div className="space-y-0.5">
           {NAV_ITEMS.filter((item) => {
-            // Only show a module when the selected client actually has it connected.
             if (item.view === "knowledge" && !hasKnowledgeBase) return false;
             if (item.view === "campaigns" && !hasCampaigns) return false;
             if (item.view === "email" && !hasEmailData) return false;
@@ -183,41 +195,28 @@ export default function ConversationSidebar({
             if (item.view === "tracking" && !hasTracking) return false;
             return true;
           }).map((item) => {
-            const isInteractive = "view" in item;
-            const isActive = isInteractive && activeView === item.view;
+            const isActive = activeView === item.view;
             const Icon = item.icon;
-
             return (
               <button
                 key={item.label}
                 type="button"
                 aria-current={isActive ? "page" : undefined}
-                onClick={() => {
-                  if (isInteractive && item.view) onNavigate(item.view);
-                }}
+                onClick={() => onNavigate(item.view)}
                 className={cn(
-                  "flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left transition-all duration-150",
-                  isInteractive && "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
+                  "flex w-full items-center gap-2.5 rounded-lg px-2 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
                   isActive
-                    ? "bg-[#2f66e5] text-white shadow-[0_8px_20px_rgba(47,102,229,0.34)]"
-                    : isInteractive
-                      ? "text-slate-500 hover:bg-white/70 hover:text-slate-800"
-                      : "cursor-default text-slate-400 pointer-events-none"
+                    ? "bg-[#2f66e5] text-white shadow-[0_6px_16px_rgba(47,102,229,0.3)]"
+                    : "text-slate-500 hover:bg-white/70 hover:text-slate-800"
                 )}
               >
                 <div className={cn(
-                  "flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors",
-                  isActive ? "bg-white/20" : isInteractive ? "bg-[rgba(15,23,42,0.06)]" : "bg-[rgba(15,23,42,0.04)]"
+                  "flex h-6 w-6 shrink-0 items-center justify-center rounded-md transition-colors",
+                  isActive ? "bg-white/20" : "bg-[rgba(15,23,42,0.06)]"
                 )}>
-                  <Icon
-                    size={15}
-                    strokeWidth={isActive ? 2 : 1.75}
-                    className={isActive ? "text-white" : "text-current"}
-                  />
+                  <Icon size={13} strokeWidth={isActive ? 2 : 1.75} className={isActive ? "text-white" : "text-current"} />
                 </div>
-                <span className="text-[12px] font-bold uppercase tracking-[0.08em]">
-                  {item.label}
-                </span>
+                <span className="text-[12px] font-bold uppercase tracking-[0.07em]">{item.label}</span>
               </button>
             );
           })}
@@ -227,69 +226,64 @@ export default function ConversationSidebar({
       {/* Spacer */}
       <div className="flex-1" />
 
-      {/* Help + Settings at bottom */}
-      <div className="px-2 mb-1 space-y-0.5">
-        {/* Agents - only for users granted agent access */}
-        {canAgents && (
-          <a
-            href="/agents"
-            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
-              <Sparkles size={15} strokeWidth={1.75} className="text-current" />
-            </div>
-            <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Agents</span>
-          </a>
+      {/* More menu */}
+      <div className="px-2 mb-2">
+        {/* Expanded options — slide up when open */}
+        {moreOpen && (
+          <div className="mb-1 space-y-0.5 border-t border-[var(--border)] pt-1.5">
+            {canAgents && (
+              <a href="/agents" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
+                  <Sparkles size={13} strokeWidth={1.75} />
+                </div>
+                <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Agents</span>
+              </a>
+            )}
+            {canAdmin && (
+              <a href="/admin" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+                <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
+                  <Shield size={13} strokeWidth={1.75} />
+                </div>
+                <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Admin</span>
+              </a>
+            )}
+            <button onClick={() => { openHelp("ticket"); setMoreOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
+                <HelpCircle size={13} strokeWidth={1.75} />
+              </div>
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Help</span>
+            </button>
+            <button onClick={() => { onSettingsOpen(); setMoreOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
+                <Settings size={13} strokeWidth={1.75} />
+              </div>
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Settings</span>
+            </button>
+            <button
+              onClick={async () => {
+                const { getSupabaseBrowserClient } = await import("@/lib/supabase/browser");
+                await getSupabaseBrowserClient().auth.signOut();
+                window.location.reload();
+              }}
+              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-red-500 transition-all"
+            >
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
+                <LogOut size={13} strokeWidth={1.75} />
+              </div>
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Log Out</span>
+            </button>
+          </div>
         )}
 
-        {/* Admin - only for admin-and-up roles */}
-        {canAdmin && (
-          <a
-            href="/admin"
-            className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
-          >
-            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
-              <Shield size={15} strokeWidth={1.75} className="text-current" />
-            </div>
-            <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Admin</span>
-          </a>
-        )}
-
-        {/* Help */}
+        {/* More toggle button */}
         <button
-          onClick={() => openHelp("ticket")}
-          className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+          onClick={() => setMoreOpen((o) => !o)}
+          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all"
         >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
-            <HelpCircle size={15} strokeWidth={1.75} className="text-current" />
+          <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
+            {moreOpen ? <ChevronUp size={13} strokeWidth={1.75} /> : <MoreHorizontal size={13} strokeWidth={1.75} />}
           </div>
-          <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Help</span>
-        </button>
-
-        {/* Settings */}
-        <button
-          onClick={onSettingsOpen}
-          className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
-        >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
-            <Settings size={15} strokeWidth={1.75} className="text-current" />
-          </div>
-          <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Settings</span>
-        </button>
-
-        {/* Log out */}
-        <button
-          onClick={async () => {
-            const { getSupabaseBrowserClient } = await import("@/lib/supabase/browser");
-            await getSupabaseBrowserClient().auth.signOut();
-            window.location.reload();
-          }}
-          className="flex w-full items-center gap-3 rounded-xl px-2.5 py-2 text-left text-slate-500 transition-all hover:bg-white/70 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
-        >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[rgba(15,23,42,0.06)]">
-            <LogOut size={15} strokeWidth={1.75} className="text-current" />
-          </div>
-          <span className="text-[12px] font-bold uppercase tracking-[0.08em]">Log Out</span>
+          <span className="text-[11px] font-bold uppercase tracking-[0.07em]">More</span>
         </button>
       </div>
 

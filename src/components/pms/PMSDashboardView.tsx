@@ -59,13 +59,12 @@ const sectionLabelStyle: React.CSSProperties = {
 };
 
 /* ─────────────────────────── ADR APEX CHART ─────────────────────────── */
-function AdrChart({ adrValues, priceValues, labels, sym = "$" }: { adrValues: number[]; priceValues: number[]; labels: string[]; sym?: string }) {
+function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }: { adrValues: number[]; priceValues: number[]; labels: string[]; sym?: string; currentIdx?: number }) {
   if (adrValues.length === 0) return null;
   const allVals = [...adrValues, ...priceValues].filter(v => v > 0);
   const maxV = allVals.length > 0 ? Math.ceil(Math.max(...allVals) * 1.15 / 100) * 100 : 500;
 
-  // Current month is always index 5 in the rolling 12-month window (-5 → +6)
-  const currentMonthLabel = labels[5] ?? "";
+  const currentMonthLabel = labels[currentIdx] ?? "";
 
   const options: ApexCharts.ApexOptions = {
     chart: {
@@ -360,6 +359,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [pageLoading, setPageLoading] = useState(true);
   const [fetchError, setFetchError] = useState(false);
   const [reloadKey, setReloadKey] = useState(0);
+  const [adrWindow, setAdrWindow] = useState<12 | 6 | 3>(12);
 
   // Reset state when client changes so stale data from previous client doesn't persist
   useEffect(() => {
@@ -552,6 +552,26 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const liveAdrValues = useMemo(() => analytics?.revenueByMonth.map(m => m.adr) ?? null, [analytics]);
   const livePriceValues = useMemo(() => liveAdrValues?.map(v => Math.round(v * 1.08)) ?? null, [liveAdrValues]);
   const liveAdrLabels = useMemo(() => analytics?.revenueByMonth.map(m => m.monthShort) ?? null, [analytics]);
+
+  // Sliced ADR chart data based on selected window
+  // Full array: current month at index 12 (window -12 → +12, 25 data points)
+  // 12 months → full (0–24), currentIdx=12
+  // 6 months  → indices 6–18 (6 past + current + 6 future), currentIdx=6
+  // 3 months  → indices 9–15 (3 past + current + 3 future), currentIdx=3
+  const { slicedAdrValues, slicedPriceValues, slicedAdrLabels, adrCurrentIdx } = useMemo(() => {
+    const pastCount = adrWindow; // same as future count (symmetric)
+    const start = 12 - pastCount;
+    const end = 12 + adrWindow + 1;
+    const raw = liveAdrValues ?? [];
+    const rawPrice = livePriceValues ?? raw.map(v => Math.round(v * 1.08));
+    const rawLabels = liveAdrLabels ?? [];
+    return {
+      slicedAdrValues: raw.slice(start, end),
+      slicedPriceValues: rawPrice.slice(start, end),
+      slicedAdrLabels: rawLabels.slice(start, end),
+      adrCurrentIdx: pastCount,
+    };
+  }, [adrWindow, liveAdrValues, livePriceValues, liveAdrLabels]);
   const maxRevPotential = liveRevData ? Math.max(...liveRevData.map(d => d.potential), 1) : 1;
 
   // Upcoming bookings drive the lead-time KPI; the label must branch on the
@@ -677,18 +697,27 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · rolling 12 months</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · {adrWindow} months before &amp; after</div>
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
-                <span style={{ fontSize: 10, color: "#94a3b8" }}>← 6 months past</span>
+                <span style={{ fontSize: 10, color: "#94a3b8" }}>← {adrWindow} months past</span>
                 <span style={{ fontSize: 10, fontWeight: 700, color: C.brand, background: "rgba(47,102,229,0.08)", border: `1px solid rgba(47,102,229,0.2)`, borderRadius: 5, padding: "1px 7px" }}>current month</span>
-                <span style={{ fontSize: 10, color: "#94a3b8" }}>6 months ahead →</span>
+                <span style={{ fontSize: 10, color: "#94a3b8" }}>{adrWindow} months ahead →</span>
                 <span style={{ fontSize: 10, color: "#94a3b8", marginLeft: 4 }}>· Future months show already-made bookings only</span>
               </div>
             </div>
+            <select
+              value={adrWindow}
+              onChange={e => setAdrWindow(Number(e.target.value) as 12 | 6 | 3)}
+              style={{ fontSize: 12, fontWeight: 600, fontFamily: "inherit", color: C.ink, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, padding: "5px 10px", cursor: "pointer", outline: "none", flexShrink: 0 }}
+            >
+              <option value={12}>12 months</option>
+              <option value={6}>6 months</option>
+              <option value={3}>3 months</option>
+            </select>
           </div>
           {liveAdrValues && liveAdrLabels && analytics ? (
             <>
-              <AdrChart adrValues={liveAdrValues} priceValues={livePriceValues ?? liveAdrValues.map(v => Math.round(v * 1.08))} labels={liveAdrLabels} sym={sym}/>
+              <AdrChart adrValues={slicedAdrValues} priceValues={slicedPriceValues} labels={slicedAdrLabels} sym={sym} currentIdx={adrCurrentIdx}/>
               <div style={{ display: "flex", gap: 20, marginTop: 4, fontSize: 11, fontWeight: 600, color: C.sub, justifyContent: "center" }}>
                 <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
                   <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR

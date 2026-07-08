@@ -47,14 +47,16 @@ export async function GET(
     };
 
     try {
-      // Rolling 12-month window: 6 months back → 6 months forward so upcoming bookings show
-      const months12: Array<{ key: string; monthShort: string }> = Array.from({ length: 12 }, (_, i) => {
+      // Rolling 25-month window: 12 months back → 12 months forward, current month at index 12
+      const months12: Array<{ key: string; monthShort: string }> = Array.from({ length: 25 }, (_, i) => {
         const d = new Date();
         d.setDate(1);
-        d.setMonth(d.getMonth() - 5 + i); // -5 to +6 relative to current month
+        d.setMonth(d.getMonth() - 12 + i); // -12 to +12 relative to current month
+        const monthName = d.toLocaleDateString("en-US", { month: "short" });
+        const yr = String(d.getFullYear()).slice(2);
         return {
           key: `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`,
-          monthShort: d.toLocaleDateString("en-US", { month: "short" }),
+          monthShort: `${monthName} '${yr}`,
         };
       });
 
@@ -70,9 +72,9 @@ export async function GET(
         if (propertyIds?.length === 0) return NextResponse.json({ ...empty, bookingCount: 0 });
       }
 
-      // Date bounds for the rolling 12-month window (months12 already built above)
+      // Date bounds for the rolling 25-month window (months12 already built above)
       const windowStart = months12[0].key + "-01";
-      const [wLastYear, wLastMonth] = months12[11].key.split("-").map(Number);
+      const [wLastYear, wLastMonth] = months12[24].key.split("-").map(Number);
       const windowEnd = new Date(Date.UTC(wLastYear, wLastMonth, 0)).toISOString().split("T")[0];
 
       // Fire the lead-time sample NOW so it runs concurrently with the revenue
