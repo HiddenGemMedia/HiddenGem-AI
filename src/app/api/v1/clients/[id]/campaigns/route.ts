@@ -183,6 +183,12 @@ export async function GET(
       // The window the sheet rows actually cover - the UI labels "Total" rows with it
       month_from: a.month_from, month_to: a.month_to,
       roas: a.spend_with_revenue > 0 ? a.ad_revenue / a.spend_with_revenue : null,
+      // Auto-calculated from the formulas (the sheet doesn't store these):
+      // CPM = spend / impressions × 1000; CTR = clicks / impressions × 100;
+      // CPC = spend / clicks. website_visits is the click proxy the sheet provides.
+      cpm: a.impressions > 0 ? (a.spend / a.impressions) * 1000 : null,
+      ctr: a.impressions > 0 ? (a.website_visits / a.impressions) * 100 : null,
+      cpc: a.website_visits > 0 ? a.spend / a.website_visits : null,
       cost_per_booking: bookings > 0 && a.spend_with_bookings > 0 ? a.spend_with_bookings / bookings : null,
       cost_per_follower_lead: a.followers_leads > 0 && a.spend_with_followers > 0 ? a.spend_with_followers / a.followers_leads : null,
       blended_roas: latest.blended_roas ?? null,
@@ -201,7 +207,16 @@ export async function GET(
   for (const row of (adsRoi as any[]) ?? []) {
     if (!row.month || !row.campaign_type) continue;
     const key = String(row.month).slice(0, 7); // YYYY-MM
-    (adsRoiByMonth[key] ??= {})[row.campaign_type] = row;
+    const imp = Number(row.impressions) || 0;
+    const clicks = Number(row.website_visits) || 0;
+    const spend = Number(row.spend) || 0;
+    // Derive CPM/CTR/CPC per row from the formulas (sheet doesn't store them).
+    (adsRoiByMonth[key] ??= {})[row.campaign_type] = {
+      ...row,
+      cpm: imp > 0 ? (spend / imp) * 1000 : null,
+      ctr: imp > 0 ? (clicks / imp) * 100 : null,
+      cpc: clicks > 0 ? spend / clicks : null,
+    };
   }
 
   return NextResponse.json({
