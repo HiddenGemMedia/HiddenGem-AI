@@ -237,13 +237,21 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
     });
     setSaving(null);
     const j = await r.json().catch(() => ({}));
-    setResults(prev => ({ ...prev, [tenantId]: r.ok ? "✓ Pixel saved" : `Error: ${errMsg(j)}` }));
     if (r.ok) {
-      setSavedPixelMap(prev => {
-        const n = { ...prev };
-        if (pixelMap[tenantId]) n[tenantId] = pixelMap[tenantId]; else delete n[tenantId];
+      // Reconcile against what actually persisted (the POST returns the saved
+      // row) rather than optimistic local state - so a save that didn't land
+      // can't masquerade as success, and the input reflects the stored value.
+      const persisted: string | null = j?.data?.assignment?.pixel_id ?? null;
+      const apply = (m: Record<string, string>) => {
+        const n = { ...m };
+        if (persisted) n[tenantId] = persisted; else delete n[tenantId];
         return n;
-      });
+      };
+      setPixelMap(apply);
+      setSavedPixelMap(apply);
+      setResults(prev => ({ ...prev, [tenantId]: "✓ Pixel saved" }));
+    } else {
+      setResults(prev => ({ ...prev, [tenantId]: `Error: ${errMsg(j)}` }));
     }
     setTimeout(() => setResults(prev => { const n = { ...prev }; delete n[tenantId]; return n; }), 3000);
   }
@@ -701,10 +709,12 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const load = useCallback(async () => {
     setLoading(true);
     const H = { "X-Dashboard-Session": "1" };
+    // no-store: this list is edited in place (pixel IDs), so a reload must
+    // always reflect what was just saved - never a browser/CDN-cached copy.
     const [keysRes, tenantsRes, capiTenantsRes] = await Promise.all([
-      fetch("/api/v1/admin/keys", { headers: H }),
-      fetch("/api/v1/clients", { headers: H }),
-      fetch("/api/v1/admin/capi-pixels", { headers: H }),
+      fetch("/api/v1/admin/keys", { headers: H, cache: "no-store" }),
+      fetch("/api/v1/clients", { headers: H, cache: "no-store" }),
+      fetch("/api/v1/admin/capi-pixels", { headers: H, cache: "no-store" }),
     ]);
     const keysJson = await keysRes.json();
     const tenantsJson = await tenantsRes.json();

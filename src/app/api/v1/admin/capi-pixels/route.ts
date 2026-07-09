@@ -37,5 +37,7 @@ export async function GET(req: NextRequest) {
   );
   const clients = assignments.map((a, i) => ({ ...a, capi_last_sent_count: counts[i] }));
 
-  return NextResponse.json({ clients, pms_tenant_ids });
+  // Pixel IDs are edited in place in the admin UI; never let a browser/CDN
+  // serve a stale copy that reverts a just-saved value on reload.
+  return NextResponse.json({ clients, pms_tenant_ids }, { headers: { "Cache-Control": "no-store" } });
 }
