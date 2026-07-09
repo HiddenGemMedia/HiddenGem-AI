@@ -127,21 +127,39 @@ export class UplistingAdapter implements PMSAdapter {
       .map((r) => String(r.id ?? ""))
       .filter(Boolean);
 
+    // /bookings/search returns an EMPTY page when only property_id is sent (it
+    // still reports meta.total) - a check_in date range is REQUIRED to get rows.
+    // Use a wide window (past stays + far-future bookings) so nothing is missed.
+    const now = new Date();
+    const checkInFrom = `${now.getUTCFullYear() - 10}-01-01`;
+    const checkInTo = `${now.getUTCFullYear() + 3}-12-31`;
+    const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
     const out: PMSBooking[] = [];
     for (const pid of propertyIds) {
       let page = 1;
       while (true) {
-        const body = await this.get<{ bookings?: Record<string, unknown>[]; meta?: { total_pages?: number } }>(
+        const query = { property_id: pid, page: String(page), check_in_from: checkInFrom, check_in_to: checkInTo };
+        let body = await this.get<{ bookings?: Record<string, unknown>[]; meta?: { total_pages?: number; total?: number } }>(
           "/bookings/search",
-          { property_id: pid, page: String(page) }
+          query
         );
-        const bs = Array.isArray(body.bookings) ? body.bookings : [];
+        let bs = Array.isArray(body.bookings) ? body.bookings : [];
+        // Soft-throttle guard: under load Uplisting can return 200 with an empty
+        // page while meta.total > 0. Retrying (with backoff) prevents silently
+        // recording 0 bookings for a property that actually has some.
+        for (let attempt = 0; bs.length === 0 && Number(body.meta?.total ?? 0) > 0 && attempt < 3; attempt++) {
+          await sleep(500 * (attempt + 1));
+          body = await this.get("/bookings/search", query);
+          bs = Array.isArray(body.bookings) ? body.bookings : [];
+        }
         for (const b of bs) out.push(this.mapBooking(b));
         const totalPages = Number(body.meta?.total_pages ?? 1);
         if (bs.length === 0 || page >= totalPages) break;
         page++;
-        await new Promise((r) => setTimeout(r, 150));
+        await sleep(150);
       }
+      await sleep(200); // gap between properties so a burst doesn't trip the throttle
     }
     return out;
   }
