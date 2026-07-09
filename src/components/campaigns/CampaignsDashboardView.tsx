@@ -69,6 +69,10 @@ type AdsRoiRow = {
   email_bookings: number | null;
   ig_bio_leads: number | null;
   recommended_action: string | null;
+  // Derived by the campaigns route from spend/impressions/website_visits.
+  cpm: number | null;
+  ctr: number | null;
+  cpc: number | null;
 };
 type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary; adsRoi?: Record<string, AdsRoiRow>; adsRoiByMonth?: Record<string, Record<string, AdsRoiRow>> };
 
@@ -1296,9 +1300,9 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : dash}</td>
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : dash}</td>
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.ig_bio_leads != null ? n(Number(r.ig_bio_leads)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{metaType && metaType.cpm > 0 ? $n(metaType.cpm) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{metaType && metaType.cpc > 0 ? $n(metaType.cpc) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{metaType && metaType.ctr > 0 ? pct(metaType.ctr) : dash}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.cpm != null ? $n(Number(r.cpm)) : (metaType && metaType.cpm > 0 ? $n(metaType.cpm) : dash)}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.cpc != null ? $n(Number(r.cpc)) : (metaType && metaType.cpc > 0 ? $n(metaType.cpc) : dash)}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.ctr != null ? pct(Number(r.ctr)) : (metaType && metaType.ctr > 0 ? pct(metaType.ctr) : dash)}</td>
                             </tr>
                           );
                         });
