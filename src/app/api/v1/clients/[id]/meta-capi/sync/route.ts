@@ -76,15 +76,26 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     const { id } = await params;
     const db = getServiceClient();
 
-    const { data: assignment } = await db
-      .from("meta_client_assignments")
-      .select("pixel_id, capi_last_sent_at, ad_account_id")
-      .eq("tenant_id", id)
-      .eq("is_active", true)
-      .maybeSingle();
+    // capi_enabled (migration 00065) may not exist yet in prod - migrations
+    // are applied by hand. Fall back to the legacy select so a not-yet-run
+    // migration can never break sends (missing column = enabled, i.e. exactly
+    // today's behavior).
+    type Assignment = { pixel_id: string | null; capi_last_sent_at: string | null; ad_account_id: string | null; capi_enabled?: boolean };
+    const assignmentQuery = (cols: string) =>
+      db.from("meta_client_assignments").select(cols).eq("tenant_id", id).eq("is_active", true).maybeSingle();
+    let { data: assignment } = (await assignmentQuery("pixel_id, capi_last_sent_at, ad_account_id, capi_enabled")) as unknown as { data: Assignment | null };
+    const legacy = await (assignment ? null : assignmentQuery("pixel_id, capi_last_sent_at, ad_account_id"));
+    if (!assignment && legacy?.data) assignment = legacy.data as unknown as Assignment;
 
     if (!assignment) return NextResponse.json({ error: "No active Meta Ads connection" }, { status: 404 });
     if (!assignment.pixel_id) return NextResponse.json({ error: "No Pixel ID - add it in Settings → Meta Ads" }, { status: 400 });
+    // Per-client CAPI kill switch. THE authoritative gate: both the cron
+    // scheduler and the admin "Send to Meta" button POST this route, so a
+    // paused client is skipped on every path before any event is built.
+    // sent: 0 keeps the admin UI's "Last sent" untouched.
+    if (assignment.capi_enabled === false) {
+      return NextResponse.json({ sent: 0, capi_disabled: true, message: "CAPI is turned off for this client - no events sent" });
+    }
 
     const { data: metaConn } = await db
       .from("meta_agency_tokens")

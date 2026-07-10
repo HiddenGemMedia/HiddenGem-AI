@@ -3,6 +3,7 @@ import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { runAgentStream } from "@/lib/anthropic/agent";
 import { dispatchWebhook } from "@/lib/webhooks/dispatcher";
+import { canUseChat } from "@/lib/chat-access";
 
 // Edge runtime: no timeout limit, full streaming support on Netlify
 export const runtime = "edge";
@@ -34,7 +35,13 @@ export async function POST(req: NextRequest) {
   let auth = apiKeyAuth;
 
   if (!auth && req.headers.get("X-Dashboard-Session") === "1") {
-    // Trust the dashboard session header - auth will be added in a later phase.
+    // Dashboard sessions are gated by the admin-managed chat allowlist. The
+    // email header is set (and forgery-stripped) by the middleware after JWT
+    // verification. API-key callers above are NOT subject to this - they are
+    // tenant-scoped integrations with no user email.
+    if (!(await canUseChat(req.headers.get("X-User-Email")))) {
+      return error("FORBIDDEN", "Chat access is turned off for your account");
+    }
     // tenant_id must be present in the body to scope the request.
     if (body.tenant_id) {
       auth = { tenantId: body.tenant_id, scopes: ["chat", "read"], keyId: "" };

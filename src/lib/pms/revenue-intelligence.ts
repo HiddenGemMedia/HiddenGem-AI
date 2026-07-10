@@ -82,14 +82,18 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   // handle large portfolios without sequential round-trips.
   // Filter by includedIds when set - critical for portfolios like Paradise Pointe
   // (253 total properties, 46 included) so pages aren't wasted on excluded properties.
-  const bookingSelect = "property_id, check_in, check_out, total_revenue, status, guests, platform";
+  const bookingSelect = "id, property_id, check_in, check_out, total_revenue, status, guests, platform";
   const bookingFilter = (start: number, end: number) => {
     let q = db.from("pms_bookings")
       .select(bookingSelect)
       .eq("tenant_id", tenantId)
       .gte("check_out", todayStr)
       .lte("check_in", twelveMonthsOutStr)
+      // Secondary sort on id makes the ordering total - without it, rows
+      // sharing a check_in have no stable position and .range() pages can
+      // skip or duplicate them at page boundaries.
       .order("check_in", { ascending: true })
+      .order("id", { ascending: true })
       .range(start, end);
     if (includedIds) q = q.in("property_id", includedIds);
     return q;
@@ -128,12 +132,15 @@ export async function getRevenueIntelligence(tenantId: string): Promise<RevenueI
   const properties = propsRes.data ?? [];
   const propIds = new Set(properties.map((p: { id: string }) => p.id));
 
-  // Merge pages, dedupe by (property_id, check_in) since check_in boundaries can overlap
+  // Merge pages, dedupe by the unique booking id. The old (property_id,
+  // check_in) composite key silently evicted REAL bookings: a cancelled or
+  // inquiry row sharing a property+check-in could win the first-seen race and
+  // knock out the valid booking before the status filter below ever saw it,
+  // nondeterministically undercounting occupancy and direct revenue.
   const seen = new Set<string>();
   const allBookings = bookingPages.flat().filter(b => {
-    const key = `${b.property_id}:${b.check_in}`;
-    if (seen.has(key)) return false;
-    seen.add(key);
+    if (seen.has(b.id)) return false;
+    seen.add(b.id);
     return true;
   });
 

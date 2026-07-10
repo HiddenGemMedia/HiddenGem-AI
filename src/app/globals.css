@@ -46,6 +46,19 @@ button, [role="button"] {
   cursor: pointer;
 }
 
+/* Selects: replace the inconsistent OS arrow with one on-brand chevron
+   everywhere. Excludes multi/listbox selects, which have no dropdown arrow. */
+select:not([multiple]):not([size]) {
+  -webkit-appearance: none;
+  appearance: none;
+  background-image: url("data:image/svg+xml;charset=utf-8,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%232f66e5' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-repeat: no-repeat;
+  background-position: right 0.6rem center;
+  background-size: 14px 14px;
+  padding-right: 2rem;
+  cursor: pointer;
+}
+
 ::selection {
   background: rgba(47, 102, 229, 0.18);
 }

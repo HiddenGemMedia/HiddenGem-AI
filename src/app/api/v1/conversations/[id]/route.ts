@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { canUseChat } from "@/lib/chat-access";
 
 export async function DELETE(
   req: NextRequest,
@@ -11,6 +12,10 @@ export async function DELETE(
   let tenantId: string;
 
   if (isDashboard) {
+    // Admin-managed chat allowlist; email is the middleware-verified header
+    if (!(await canUseChat(req.headers.get("X-User-Email")))) {
+      return error("FORBIDDEN", "Chat access is turned off for your account");
+    }
     const t = req.nextUrl.searchParams.get("tenant_id");
     if (!t) return error("UNAUTHORIZED", "tenant_id required for dashboard session");
     tenantId = t;

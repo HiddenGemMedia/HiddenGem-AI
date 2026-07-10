@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, type ReactNode } from "react";
+import Link from "next/link";
 import {
-  Key, Plus, Trash2, Eye, EyeOff, Check, Copy, Loader2,
+  Key, Plus, Trash2, Eye, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
-  Target, RefreshCw, ChevronRight, RotateCcw, LogOut, Users, Home, Zap,
+  Target, RefreshCw, RotateCcw, LogOut, Users, Home, Zap,
+  MessageSquare,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
@@ -35,7 +37,7 @@ type ApiKey = {
   scopes: string[]; rate_limit: number; is_active: boolean;
   last_used_at: string | null; expires_at: string | null; created_at: string; requests_count: number;
 };
-type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null; capi_last_sent_at?: string | null; capi_last_sent_count?: number | null };
+type Tenant = { id: string; name: string; pixel_id?: string | null; ad_account_id?: string | null; capi_last_sent_at?: string | null; capi_last_sent_count?: number | null; capi_enabled?: boolean | null };
 
 type CapiPreview = {
   pending_count: number;
@@ -122,45 +124,47 @@ function PermissionsSection() {
     (a.email === owner ? -1 : b.email === owner ? 1 : a.email.localeCompare(b.email)));
 
   return (
-    <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
-      <h2 className="text-[15px] font-bold tracking-[-0.01em] text-slate-900">Permissions</h2>
-      <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
-        Who can open <span className="font-mono text-[12px]">/admin</span> and what they can do.{" "}
-        <span className="font-medium">Super admins</span> have full access (including Agent Access and this tab);{" "}
-        <span className="font-medium">Admins</span> can manage API Keys and Meta CAPI.
-      </p>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">Permissions</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+          Who can open <span className="font-mono text-[12px]">/admin</span> and what they can do.{" "}
+          <span className="font-medium">Super admins</span> have full access (including Agent Access and this tab);{" "}
+          <span className="font-medium">Admins</span> can manage API Keys and Meta CAPI.
+        </p>
+      </div>
 
       {/* Add */}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           type="email" value={email} onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="name@hiddengem.media"
-          className="min-w-[220px] flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-900 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
+          className="min-w-[220px] flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all placeholder:text-slate-400"
         />
         <select
           value={newRole} onChange={(e) => setNewRole(e.target.value as "admin" | "super_admin")}
-          className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-700 outline-none focus:border-[rgba(41,151,255,0.4)]"
+          className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all"
         >
           <option value="admin">Admin</option>
           <option value="super_admin">Super Admin</option>
         </select>
         <button onClick={add} disabled={busy || !email.includes("@")}
-          className="rounded-xl bg-[#2f66e5] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#1f54cf] disabled:opacity-50">
+          className="rounded-xl bg-[#2f66e5] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#1f54cf] disabled:opacity-40">
           Grant
         </button>
       </div>
 
-      {err && <p className="mt-3 text-[12.5px] font-medium text-red-500">{err}</p>}
+      {err && <p className="text-[12px] font-medium text-red-500">{err}</p>}
 
       {/* List */}
-      <div className="mt-4 divide-y divide-[rgba(211,223,244,0.7)] rounded-xl border border-[rgba(211,223,244,0.92)]">
+      <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
         {loading ? (
-          <p className="px-4 py-6 text-center text-[13px] text-slate-500">Loading…</p>
+          <div className="flex justify-center py-12"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
         ) : sorted.map((r) => {
           const isOwner = r.email === owner;
           return (
-            <div key={r.email} className="flex flex-wrap items-center gap-3 px-4 py-2.5">
+            <div key={r.email} className="flex flex-wrap items-center gap-3 border-b border-[rgba(211,223,244,0.4)] px-5 py-4 last:border-0 hover:bg-slate-50/50 transition-colors">
               <span className="min-w-[140px] flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
               {isOwner ? (
                 <span className="rounded-full bg-[rgba(47,102,229,0.1)] px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em] text-[#2f66e5]">
@@ -172,12 +176,12 @@ function PermissionsSection() {
                     value={r.role}
                     onChange={(e) => upsert(r.email, e.target.value as "admin" | "super_admin")}
                     disabled={busy}
-                    className="rounded-lg border border-[rgba(211,223,244,0.92)] bg-white px-2 py-1 text-[12px] font-medium text-slate-700 outline-none"
+                    className="rounded-lg border border-[rgba(211,223,244,0.92)] bg-white px-2 py-1 text-[12px] font-medium text-slate-700 outline-none focus:border-[#2f66e5] transition-colors disabled:opacity-40"
                   >
                     <option value="admin">Admin</option>
                     <option value="super_admin">Super Admin</option>
                   </select>
-                  <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
+                  <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
                     <Trash2 size={14} />
                   </button>
                 </>
@@ -207,21 +211,48 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
   const [sending, setSending] = useState<string | null>(null);
   const [lastSentMap, setLastSentMap] = useState<Record<string, string>>({});
   const [sentCountMap, setSentCountMap] = useState<Record<string, number>>({});
+  // Per-client CAPI on/off (capi_enabled). Off = the sync route skips the
+  // client on both the 4-hour cron and the manual Send button.
+  const [enabledMap, setEnabledMap] = useState<Record<string, boolean>>({});
+  const [togglingCapi, setTogglingCapi] = useState<string | null>(null);
 
   useEffect(() => {
     const pMap: Record<string, string> = {};
     const lMap: Record<string, string> = {};
     const cMap: Record<string, number> = {};
+    const eMap: Record<string, boolean> = {};
     tenants.forEach(t => {
       if (t.pixel_id) pMap[t.id] = t.pixel_id;
       if (t.capi_last_sent_at) lMap[t.id] = t.capi_last_sent_at;
       if (t.capi_last_sent_count != null) cMap[t.id] = t.capi_last_sent_count;
+      eMap[t.id] = t.capi_enabled !== false;
     });
+    // Prop→state reseed when the tenant list refreshes - deliberate sync.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setPixelMap(pMap);
     setSavedPixelMap(pMap);
     setLastSentMap(lMap);
     setSentCountMap(cMap);
+    setEnabledMap(eMap);
   }, [tenants]);
+
+  async function toggleCapi(tenantId: string, enabled: boolean) {
+    setTogglingCapi(tenantId);
+    const r = await fetch("/api/v1/admin/capi-pixels", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+      body: JSON.stringify({ tenant_id: tenantId, capi_enabled: enabled }),
+    });
+    const j = await r.json().catch(() => ({}));
+    setTogglingCapi(null);
+    if (r.ok) {
+      setEnabledMap(m => ({ ...m, [tenantId]: enabled }));
+      setResults(prev => ({ ...prev, [tenantId]: enabled ? "✓ CAPI on - included in the 4-hour auto-send" : "✓ CAPI off - this client is skipped until turned back on" }));
+    } else {
+      setResults(prev => ({ ...prev, [tenantId]: `Error: ${errMsg(j)}` }));
+    }
+    setTimeout(() => setResults(prev => { const n = { ...prev }; delete n[tenantId]; return n; }), 4000);
+  }
 
   async function savePixel(tenantId: string) {
     const tenant = tenants.find(t => t.id === tenantId);
@@ -320,6 +351,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
 
         {tenants.map(t => {
           const hasPixel = !!savedPixelMap[t.id];
+          const capiOn = enabledMap[t.id] !== false;
           const pData = previewData[t.id];
           const isExpanded = expandedId === t.id;
 
@@ -329,7 +361,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
               <div className="px-5 py-4 hover:bg-slate-50/50 transition-colors">
                 <div className="flex flex-col md:grid md:grid-cols-[1fr_220px_auto] md:items-center gap-3">
                   <div className="flex items-center gap-3">
-                    <div className={cn("h-2 w-2 rounded-full flex-shrink-0", hasPixel ? "bg-[#30d158]" : "bg-amber-400")} />
+                    <div className={cn("h-2 w-2 rounded-full flex-shrink-0", !hasPixel ? "bg-amber-400" : capiOn ? "bg-[#30d158]" : "bg-slate-300")} />
                     <div>
                       <span className="text-[13px] font-semibold text-slate-800">{t.name}</span>
                       <p className="text-[11px] text-slate-500 mt-0.5">
@@ -337,6 +369,7 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                         {lastSentMap[t.id] && sentCountMap[t.id] != null && (
                           <span className="font-semibold text-[#1c8a3c]"> · {sentCountMap[t.id]} purchase event{sentCountMap[t.id] === 1 ? "" : "s"}</span>
                         )}
+                        {hasPixel && !capiOn && <span className="font-semibold text-slate-500"> · CAPI off</span>}
                       </p>
                     </div>
                   </div>
@@ -347,6 +380,15 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                     className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[12px] font-mono text-slate-800 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.1)] transition-all placeholder:text-slate-400"
                   />
                   <div className="flex items-center gap-2 flex-wrap">
+                    {hasPixel && (
+                      <button
+                        role="switch" aria-checked={capiOn} onClick={() => toggleCapi(t.id, !capiOn)} disabled={togglingCapi === t.id}
+                        className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-40", capiOn ? "bg-[#2f66e5]" : "bg-slate-200")}
+                        title={capiOn ? "CAPI on - this client sends automatically every 4 hours" : "CAPI off - this client is skipped"}
+                      >
+                        <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", capiOn ? "translate-x-[18px]" : "translate-x-0.5")} />
+                      </button>
+                    )}
                     <button onClick={() => savePixel(t.id)} disabled={saving === t.id}
                       className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[rgba(47,102,229,0.08)] text-[#2f66e5] text-[11px] font-semibold hover:bg-[rgba(47,102,229,0.14)] transition-colors disabled:opacity-40">
                       {saving === t.id ? <Loader2 size={10} className="animate-spin" /> : <Check size={10} strokeWidth={2.5} />}
@@ -358,16 +400,18 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
                         {previewingId === t.id ? <Loader2 size={10} className="animate-spin" /> : <Eye size={10} strokeWidth={2} />}
                         {isExpanded ? "Hide" : "Preview"}
                       </button>
-                      <button onClick={() => { setConfirmId(t.id); setConfirmText(""); }} disabled={sending === t.id || previewingId === t.id}
-                        className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2f66e5] text-white text-[11px] font-semibold hover:bg-[#1f54cf] transition-colors disabled:opacity-40">
-                        {sending === t.id ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} strokeWidth={2.5} />}
-                        {sending === t.id ? "Sending…" : "Send to Meta"}
-                      </button>
+                      {capiOn && (
+                        <button onClick={() => { setConfirmId(t.id); setConfirmText(""); }} disabled={sending === t.id || previewingId === t.id}
+                          className="flex items-center gap-1 px-3 py-1.5 rounded-lg bg-[#2f66e5] text-white text-[11px] font-semibold hover:bg-[#1f54cf] transition-colors disabled:opacity-40">
+                          {sending === t.id ? <Loader2 size={10} className="animate-spin" /> : <RefreshCw size={10} strokeWidth={2.5} />}
+                          {sending === t.id ? "Sending…" : "Send to Meta"}
+                        </button>
+                      )}
                     </>}
                   </div>
                 </div>
                 {results[t.id] && (
-                  <p className={cn("mt-1.5 text-[11px] font-medium", results[t.id].startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{results[t.id]}</p>
+                  <p className={cn("mt-2 text-[12px] font-medium", results[t.id].startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{results[t.id]}</p>
                 )}
               </div>
 
@@ -425,8 +469,8 @@ function CapiSection({ tenants }: { tenants: Tenant[] }) {
       {/* Send confirmation modal */}
       {confirmId && (
         <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-16 sm:items-center sm:pt-4">
-          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={() => { setConfirmId(null); setConfirmText(""); }} />
-          <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)] p-6 space-y-4">
+          <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm animate-fade-in" onClick={() => { setConfirmId(null); setConfirmText(""); }} />
+          <div className="relative w-full max-w-sm bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)] p-6 space-y-4 animate-slide-up">
             <div>
               <p className="text-[15px] font-semibold text-slate-900">Send bookings to Meta?</p>
               <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Sending confirmed PMS bookings for <strong className="text-slate-700">{tenants.find(t => t.id === confirmId)?.name}</strong> as Purchase events. Cannot be undone.</p>
@@ -547,9 +591,9 @@ function GhlReservationsSection() {
         </div>
 
         {loading ? (
-          <div className="px-5 py-8 flex items-center gap-2 text-slate-500 text-[13px]"><Loader2 size={15} className="animate-spin" /> Loading…</div>
+          <div className="flex justify-center py-12"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
         ) : clients.length === 0 ? (
-          <div className="px-5 py-8 text-slate-500 text-[13px]">No clients have both a GoHighLevel connection and a PMS connected. Connect both under a client&apos;s Settings first (a PMS is required — that&apos;s where the reservations come from).</div>
+          <div className="px-5 py-12 text-center text-slate-500 text-[13px]">No clients have both a GoHighLevel connection and a PMS connected. Connect both under a client&apos;s Settings first (a PMS is required — that&apos;s where the reservations come from).</div>
         ) : clients.map(c => (
           <div key={c.tenant_id} className="border-b border-[rgba(211,223,244,0.4)] last:border-0 px-5 py-4 hover:bg-slate-50/50 transition-colors">
             <div className="flex flex-col md:grid md:grid-cols-[1fr_130px_150px_auto] md:items-center gap-3">
@@ -561,15 +605,18 @@ function GhlReservationsSection() {
                 </div>
               </div>
 
-              <button
-                onClick={() => toggle(c.tenant_id, !c.enabled)}
-                disabled={toggling === c.tenant_id || !c.is_active}
-                className="flex items-center gap-1.5 text-[12px] font-semibold text-slate-600 disabled:opacity-50"
-                title={c.is_active ? "" : "GHL connection inactive"}
-              >
-                {c.enabled ? <ToggleRight size={22} className="text-[#30d158]" /> : <ToggleLeft size={22} className="text-slate-300" />}
-                {c.enabled ? "On" : "Off"}
-              </button>
+              <div className="flex items-center gap-2">
+                <button
+                  role="switch" aria-checked={c.enabled}
+                  onClick={() => toggle(c.tenant_id, !c.enabled)}
+                  disabled={toggling === c.tenant_id || !c.is_active}
+                  className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-40", c.enabled ? "bg-[#2f66e5]" : "bg-slate-200")}
+                  title={c.is_active ? (c.enabled ? "Auto-push on" : "Auto-push off") : "GHL connection inactive"}
+                >
+                  <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", c.enabled ? "translate-x-[18px]" : "translate-x-0.5")} />
+                </button>
+                <span className="text-[12px] font-semibold text-slate-600">{c.enabled ? "On" : "Off"}</span>
+              </div>
 
               <span className="text-[12px] text-slate-500">{fmtDate(c.last_push_at)}</span>
 
@@ -587,7 +634,7 @@ function GhlReservationsSection() {
             </div>
 
             {(results[c.tenant_id] || c.last_push_error) && (
-              <p className={cn("mt-2 text-[12px]", results[c.tenant_id]?.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>
+              <p className={cn("mt-2 text-[12px] font-medium", results[c.tenant_id]?.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>
                 {results[c.tenant_id] ?? `Last error: ${c.last_push_error}`}
               </p>
             )}
@@ -598,11 +645,13 @@ function GhlReservationsSection() {
   );
 }
 
-// ── Agent access ────────────────────────────────────────────────────────────────
-type AgentAccessRow = { email: string; allowed: boolean; updated_at: string };
+// ── Access lists (Jarvis + client chat) ─────────────────────────────────────────
+// One list component, two products: each is an email allowlist with the same
+// semantics (empty list = every @hiddengem.media user; any rows = strict).
+type AccessRow = { email: string; allowed: boolean; updated_at: string };
 
-function AgentAccessSection() {
-  const [rows, setRows] = useState<AgentAccessRow[]>([]);
+function AccessListSection({ title, endpoint, blurb }: { title: string; endpoint: "agent-access" | "chat-access"; blurb: ReactNode }) {
+  const [rows, setRows] = useState<AccessRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
@@ -611,18 +660,18 @@ function AgentAccessSection() {
 
   const load = useCallback(async () => {
     try {
-      const j = await (await fetch("/api/v1/admin/agent-access", { headers: H })).json();
+      const j = await (await fetch(`/api/v1/admin/${endpoint}`, { headers: H, cache: "no-store" })).json();
       if (Array.isArray(j.access)) setRows(j.access);
     } finally { setLoading(false); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, [endpoint]);
 
   useEffect(() => { load(); }, [load]);
 
   async function upsert(e: string, allowed: boolean) {
     setBusy(true);
     try {
-      const j = await (await fetch("/api/v1/admin/agent-access", {
+      const j = await (await fetch(`/api/v1/admin/${endpoint}`, {
         method: "POST", headers: { ...H, "Content-Type": "application/json" },
         body: JSON.stringify({ email: e, allowed }),
       })).json();
@@ -631,7 +680,7 @@ function AgentAccessSection() {
   }
 
   async function remove(e: string) {
-    const j = await (await fetch(`/api/v1/admin/agent-access?email=${encodeURIComponent(e)}`, { method: "DELETE", headers: H })).json();
+    const j = await (await fetch(`/api/v1/admin/${endpoint}?email=${encodeURIComponent(e)}`, { method: "DELETE", headers: H })).json();
     if (Array.isArray(j.access)) setRows(j.access);
   }
 
@@ -643,52 +692,79 @@ function AgentAccessSection() {
   }
 
   return (
-    <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white p-6 shadow-[0_2px_8px_rgba(15,23,42,0.04)]">
-      <h2 className="text-[15px] font-bold tracking-[-0.01em] text-slate-900">Agent access</h2>
-      <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
-        Choose who can use the Operations Agent (Jarvis) at <span className="font-mono text-[12px]">/agents</span>.
-        While this list is empty, any <span className="font-medium">@hiddengem.media</span> user has access; once you add anyone,
-        only people listed as <span className="font-medium">Allowed</span> can use it.
-      </p>
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">{title}</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-slate-500">{blurb}</p>
+      </div>
 
       {/* Add */}
-      <div className="mt-4 flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2">
         <input
           type="email" value={email} onChange={(e) => setEmail(e.target.value)}
           onKeyDown={(e) => e.key === "Enter" && add()}
           placeholder="name@hiddengem.media"
-          className="min-w-[220px] flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2 text-[13px] text-slate-900 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
+          className="min-w-[220px] flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all placeholder:text-slate-400"
         />
         <button onClick={add} disabled={busy || !email.includes("@")}
-          className="rounded-xl bg-[#2f66e5] px-4 py-2 text-[13px] font-semibold text-white transition hover:bg-[#1579d6] disabled:opacity-50">
+          className="rounded-xl bg-[#2f66e5] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#1f54cf] disabled:opacity-40">
           Grant access
         </button>
       </div>
 
       {/* List */}
-      <div className="mt-4 divide-y divide-[rgba(211,223,244,0.7)] rounded-xl border border-[rgba(211,223,244,0.92)]">
+      <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
         {loading ? (
-          <p className="px-4 py-6 text-center text-[13px] text-slate-500">Loading…</p>
+          <div className="flex justify-center py-12"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
         ) : rows.length === 0 ? (
-          <p className="px-4 py-6 text-center text-[13px] text-slate-500">No one added yet - all @hiddengem.media users currently have access.</p>
+          <p className="py-12 px-5 text-center text-[13px] text-slate-500">No one added yet - all @hiddengem.media users currently have access.</p>
         ) : rows.map((r) => (
-          <div key={r.email} className="flex items-center gap-3 px-4 py-2.5">
+          <div key={r.email} className="flex items-center gap-3 border-b border-[rgba(211,223,244,0.4)] px-5 py-4 last:border-0 hover:bg-slate-50/50 transition-colors">
             <span className="min-w-0 flex-1 truncate text-[13px] font-medium text-slate-800">{r.email}</span>
             <button
               role="switch" aria-checked={r.allowed} onClick={() => upsert(r.email, !r.allowed)} disabled={busy}
-              className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors", r.allowed ? "bg-[#2f66e5]" : "bg-slate-200")}
+              className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-40", r.allowed ? "bg-[#2f66e5]" : "bg-slate-200")}
               title={r.allowed ? "Allowed" : "Blocked"}
             >
               <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", r.allowed ? "translate-x-[18px]" : "translate-x-0.5")} />
             </button>
             <span className={cn("hidden w-16 text-[12px] font-semibold sm:block", r.allowed ? "text-[#1c8a3c]" : "text-slate-500")}>{r.allowed ? "Allowed" : "Blocked"}</span>
-            <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-500 transition hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
+            <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
               <Trash2 size={14} />
             </button>
           </div>
         ))}
       </div>
     </div>
+  );
+}
+
+function AgentAccessSection() {
+  return (
+    <AccessListSection
+      title="Agent access"
+      endpoint="agent-access"
+      blurb={<>
+        Choose who can use the Operations Agent (Jarvis) at <span className="font-mono text-[12px]">/agents</span>.
+        While this list is empty, any <span className="font-medium">@hiddengem.media</span> user has access; once you add anyone,
+        only people listed as <span className="font-medium">Allowed</span> can use it.
+      </>}
+    />
+  );
+}
+
+function ChatAccessSection() {
+  return (
+    <AccessListSection
+      title="Chat access"
+      endpoint="chat-access"
+      blurb={<>
+        Choose who can use the client chat on the dashboard home page.
+        While this list is empty, any <span className="font-medium">@hiddengem.media</span> user has access; once you add anyone,
+        only people listed as <span className="font-medium">Allowed</span> can use it. Blocked users are stopped on the page and
+        on every chat API call.
+      </>}
+    />
   );
 }
 
@@ -704,7 +780,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const [showCreate, setShowCreate] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "ghlres" | "agents" | "perms">("keys");
+  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "ghlres" | "chat" | "agents" | "perms">("keys");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -721,7 +797,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
     const capiJson = capiTenantsRes.ok ? await capiTenantsRes.json() : { clients: [], pms_tenant_ids: [] };
     setKeys(keysJson.keys ?? []);
     // Build map keyed by tenant_id (the field the capi-pixels endpoint returns)
-    type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null; capi_last_sent_at: string | null; capi_last_sent_count: number | null };
+    type CapiClient = { tenant_id: string; pixel_id: string | null; ad_account_id: string | null; capi_last_sent_at: string | null; capi_last_sent_count: number | null; capi_enabled?: boolean | null };
     const capiMap = Object.fromEntries((capiJson.clients ?? []).map((c: CapiClient) => [c.tenant_id, c]));
     const pmsIds = new Set<string>(capiJson.pms_tenant_ids ?? []);
     const allTenants: Tenant[] = (tenantsJson.clients ?? []).map((c: Tenant) => ({
@@ -730,12 +806,17 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
       ad_account_id: capiMap[c.id]?.ad_account_id ?? null,
       capi_last_sent_at: capiMap[c.id]?.capi_last_sent_at ?? null,
       capi_last_sent_count: capiMap[c.id]?.capi_last_sent_count ?? null,
+      // Missing column (pre-migration) or missing row = enabled, matching send behavior
+      capi_enabled: capiMap[c.id]?.capi_enabled ?? true,
     }));
     setTenants(allTenants);
     setCapiTenants(allTenants.filter(t => pmsIds.has(t.id)));
     setLoading(false);
   }, []);
 
+  // load() flips `loading` before its first await; same async-fetch pattern
+  // (and same justification) as GhlReservationsSection's effect above.
+  // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { load(); }, [load]);
 
   async function toggleActive(keyId: string, current: boolean) {
@@ -771,6 +852,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
     ...(isSuper ? [
       // Writes to a client's CRM — kept to super-admin+ like the other privileged tabs.
       { id: "ghlres" as const, label: "GHL Reservations", icon: Zap },
+      { id: "chat" as const, label: "Chat Access", icon: MessageSquare },
       { id: "agents" as const, label: "Agent Access", icon: Shield },
       { id: "perms" as const, label: "Permissions", icon: Users },
     ] : []),
@@ -782,10 +864,10 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
       {/* Header */}
       <header className="sticky top-0 z-10 border-b border-[rgba(211,223,244,0.6)] bg-white/80 backdrop-blur-xl">
         <div className="mx-auto flex h-16 max-w-[1200px] items-center justify-between gap-2 px-4 sm:px-6">
-          <a
+          <Link
             href="/"
             title="Back to dashboard"
-            className="flex min-w-0 items-center gap-3 rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            className="flex min-w-0 items-center gap-3 rounded-xl transition-opacity hover:opacity-80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2"
           >
             <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl border border-[rgba(193,209,236,0.8)] bg-white shadow-[0_2px_8px_rgba(47,102,229,0.12)]">
               <Gem size={16} className="text-[#2f66e5]" strokeWidth={1.75} />
@@ -794,16 +876,16 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
               <span className="text-[15px] font-bold tracking-[-0.02em] text-slate-900">HiddenGem AI</span>
               <span className="ml-2 hidden text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 sm:inline">Admin</span>
             </div>
-          </a>
+          </Link>
           <div className="flex flex-shrink-0 items-center gap-2 sm:gap-3">
-            <a
+            <Link
               href="/"
               aria-label="Back to dashboard"
-              className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+              className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2"
             >
               <Home size={13} strokeWidth={2} />
               <span className="hidden sm:inline">Dashboard</span>
-            </a>
+            </Link>
             <div className="hidden items-center gap-2 text-[12px] font-medium text-slate-500 md:flex">
               <span className="h-2 w-2 rounded-full bg-[#30d158]" />
               Authenticated
@@ -815,7 +897,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                 window.location.href = "/";
               }}
               aria-label="Log out"
-              className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-red-200 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+              className="flex flex-shrink-0 items-center gap-1.5 whitespace-nowrap rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-500 transition-all hover:border-red-200 hover:text-red-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2"
             >
               <LogOut size={13} strokeWidth={2} />
               <span className="hidden sm:inline">Log Out</span>
@@ -841,7 +923,12 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
         </div>
 
         {activeTab === "keys" && (
-          <div className="space-y-4">
+          <div className="space-y-6">
+            <div>
+              <h2 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">API Keys</h2>
+              <p className="text-[13px] text-slate-500 mt-1">Create and manage per-client API keys for external integrations.</p>
+            </div>
+
             {/* Key stats - live under this tab */}
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-2">
               {[
@@ -853,7 +940,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                     <Icon size={13} className="text-slate-500" strokeWidth={1.75} />
                     <span className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">{label}</span>
                   </div>
-                  <span className="text-[26px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
+                  <span className="text-[28px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
                 </div>
               ))}
             </div>
@@ -871,13 +958,13 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
             {/* The fixed grid columns need ~880px - below lg the card layout is
                 used instead so Uses/Expiry/Actions are never clipped */}
             <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
-              <div className="hidden lg:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.5)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+              <div className="hidden lg:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] px-5 py-3 border-b border-[rgba(211,223,244,0.6)] bg-[#f8faff] text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                 <span>Key</span><span>Client</span><span>Prefix</span><span>Scopes</span><span>Last Used</span><span className="text-right">Uses</span><span className="text-right">Expiry</span><span className="text-right">Actions</span>
               </div>
               {loading ? (
-                <div className="flex justify-center py-16"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
+                <div className="flex justify-center py-12"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
               ) : filtered.length === 0 ? (
-                <div className="py-16 text-center text-[13px] text-slate-500">{filter ? "No keys match." : "No API keys yet."}</div>
+                <div className="py-12 text-center text-[13px] text-slate-500">{filter ? "No keys match." : "No API keys yet."}</div>
               ) : filtered.map((key) => (
                 <div key={key.id} className={cn("border-b border-[rgba(211,223,244,0.4)] last:border-0 hover:bg-slate-50/60 transition-colors", !key.is_active && "opacity-50")}>
                   <div className="hidden lg:grid grid-cols-[1fr_160px_120px_90px_100px_80px_90px_100px] items-center px-5 py-4">
@@ -905,7 +992,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                       <button onClick={() => toggleActive(key.id, key.is_active)} title={key.is_active ? "Disable" : "Enable"} className="p-1.5 rounded-lg text-slate-500 hover:text-[#2f66e5] transition-colors">
                         {key.is_active ? <ToggleRight size={16} className="text-[#2f66e5]" /> : <ToggleLeft size={16} />}
                       </button>
-                      <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 rounded-lg text-slate-500 hover:text-red-500 transition-colors">
+                      <button onClick={() => revokeKey(key.id, key.name)} className="p-1.5 rounded-lg text-slate-500 hover:bg-red-50 hover:text-red-500 transition-colors">
                         <Trash2 size={14} />
                       </button>
                     </div>
@@ -936,6 +1023,8 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
         {activeTab === "capi" && <CapiSection tenants={capiTenants} />}
 
         {isSuper && activeTab === "ghlres" && <GhlReservationsSection />}
+
+        {isSuper && activeTab === "chat" && <ChatAccessSection />}
 
         {isSuper && activeTab === "agents" && <AgentAccessSection />}
 
@@ -970,8 +1059,8 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-16 sm:items-center sm:pt-4">
-      <div className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm" />
-      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.22)] border border-[rgba(211,223,244,0.92)] overflow-hidden">
+      <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm animate-fade-in" />
+      <div className="relative w-full max-w-lg bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)] overflow-hidden animate-slide-up">
         {/* Green header */}
         <div className="bg-[#30d158] px-6 py-5">
           <div className="flex items-center gap-3">
@@ -980,7 +1069,7 @@ function KeyRevealModal({ rawKey, onClose }: { rawKey: string; onClose: () => vo
             </div>
             <div>
               <p className="text-[16px] font-bold text-white">API Key Created</p>
-              <p className="text-[13px] text-white/80">Copy it now - this is the only time you'll see the full key</p>
+              <p className="text-[13px] text-white/80">Copy it now - this is the only time you&apos;ll see the full key</p>
             </div>
           </div>
         </div>
@@ -1064,8 +1153,8 @@ function CreateKeyModal({ tenants, onCreated, onClose }: {
 
   return (
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-16 sm:items-center sm:pt-4" onClick={e => e.target === e.currentTarget && onClose()}>
-      <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm" onClick={onClose} />
-      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)]">
+      <div className="fixed inset-0 bg-slate-900/40 backdrop-blur-sm animate-fade-in" onClick={onClose} />
+      <div className="relative w-full max-w-md bg-white rounded-2xl shadow-[0_32px_80px_rgba(15,23,42,0.18)] border border-[rgba(211,223,244,0.92)] animate-slide-up">
         <div className="flex items-center justify-between px-6 pt-5 pb-4 border-b border-[rgba(211,223,244,0.6)]">
           <h3 className="text-[16px] font-semibold text-slate-900">Create API Key</h3>
           <button onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-600"><X size={16} /></button>
@@ -1079,7 +1168,7 @@ function CreateKeyModal({ tenants, onCreated, onClose }: {
           <div>
             <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 block mb-1.5">Client</label>
             <select value={tenantId} onChange={e => setTenantId(e.target.value)}
-              className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] transition-all appearance-none bg-white">
+              className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all bg-white">
               {tenants.map(t => <option key={t.id} value={t.id}>{t.name}</option>)}
             </select>
           </div>
@@ -1098,7 +1187,7 @@ function CreateKeyModal({ tenants, onCreated, onClose }: {
           <div>
             <label className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 block mb-1.5">Rate limit (req/min)</label>
             <input type="number" value={rateLimit} onChange={e => setRateLimit(Number(e.target.value))} min={1} max={600}
-              className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] transition-all" />
+              className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all" />
           </div>
           {err && <p className="text-[12px] text-red-500">{err}</p>}
         </div>
