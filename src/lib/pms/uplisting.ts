@@ -122,44 +122,38 @@ export class UplistingAdapter implements PMSAdapter {
 
   /** Bookings — flat `{ bookings, meta }`, per property, paginated with ?page=n. */
   async fetchBookings(_params?: BookingQueryParams): Promise<PMSBooking[]> {
-    // property_id is required on /bookings/search, so iterate the account's properties.
-    const propertyIds = (await this.fetchPropertyResources())
+    // Bookings are fetched per listing. Documented endpoint (verified against the
+    // live API + Uplisting's Postman docs):
+    //   GET /bookings/{listing_id}?from=YYYY-MM-DD&to=YYYY-MM-DD&page=N&per_page=50
+    // - listing_id is a PATH segment (NOT a ?property_id= query).
+    // - from/to bound the stay dates; both set => paginated results in range.
+    // - `page` is 0-BASED; meta.total_pages drives pagination; default 50/page.
+    const listingIds = (await this.fetchPropertyResources())
       .map((r) => String(r.id ?? ""))
       .filter(Boolean);
 
-    // /bookings/search returns an EMPTY page when only property_id is sent (it
-    // still reports meta.total) - a check_in date range is REQUIRED to get rows.
-    // Use a wide window (past stays + far-future bookings) so nothing is missed.
+    // Wide stay-date window: past completed stays + upcoming bookings.
     const now = new Date();
-    const checkInFrom = `${now.getUTCFullYear() - 10}-01-01`;
-    const checkInTo = `${now.getUTCFullYear() + 3}-12-31`;
+    const from = `${now.getUTCFullYear() - 3}-01-01`;
+    const to = `${now.getUTCFullYear() + 2}-12-31`;
     const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
     const out: PMSBooking[] = [];
-    for (const pid of propertyIds) {
-      let page = 1;
+    for (const listingId of listingIds) {
+      let page = 0; // 0-based per the API
       while (true) {
-        const query = { property_id: pid, page: String(page), check_in_from: checkInFrom, check_in_to: checkInTo };
-        let body = await this.get<{ bookings?: Record<string, unknown>[]; meta?: { total_pages?: number; total?: number } }>(
-          "/bookings/search",
-          query
+        const body = await this.get<{ bookings?: Record<string, unknown>[]; meta?: { total_pages?: number; total?: number } }>(
+          `/bookings/${encodeURIComponent(listingId)}`,
+          { from, to, page: String(page), per_page: "50" }
         );
-        let bs = Array.isArray(body.bookings) ? body.bookings : [];
-        // Soft-throttle guard: under load Uplisting can return 200 with an empty
-        // page while meta.total > 0. Retrying (with backoff) prevents silently
-        // recording 0 bookings for a property that actually has some.
-        for (let attempt = 0; bs.length === 0 && Number(body.meta?.total ?? 0) > 0 && attempt < 3; attempt++) {
-          await sleep(500 * (attempt + 1));
-          body = await this.get("/bookings/search", query);
-          bs = Array.isArray(body.bookings) ? body.bookings : [];
-        }
+        const bs = Array.isArray(body.bookings) ? body.bookings : [];
         for (const b of bs) out.push(this.mapBooking(b));
         const totalPages = Number(body.meta?.total_pages ?? 1);
-        if (bs.length === 0 || page >= totalPages) break;
+        if (bs.length === 0 || page >= totalPages - 1) break; // pages are 0..total_pages-1
         page++;
         await sleep(150);
       }
-      await sleep(200); // gap between properties so a burst doesn't trip the throttle
+      await sleep(200); // stagger per-listing calls to stay under the rate limit
     }
     return out;
   }
@@ -174,7 +168,9 @@ export class UplistingAdapter implements PMSAdapter {
       checkIn: String(b.check_in ?? "").slice(0, 10),
       checkOut: String(b.check_out ?? "").slice(0, 10),
       guests: Number(b.number_of_guests ?? 0),
-      totalRevenue: Number(b.gross_revenue ?? b.subtotal ?? b.accommodation_total ?? b.total_payout ?? 0),
+      // Uplisting fields: total_payout (host total) and accomodation_total (their
+      // spelling). gross_revenue/subtotal are older/aliased names kept as fallback.
+      totalRevenue: Number(b.total_payout ?? b.accomodation_total ?? b.gross_revenue ?? b.subtotal ?? 0),
       // Uplisting gives an explicit `direct` boolean; trust it so direct bookings
       // classify as direct regardless of the channel label (isDirectPlatform then
       // maps OTA channels like "airbnb_official"/"booking_com" correctly).
