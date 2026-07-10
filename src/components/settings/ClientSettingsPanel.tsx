@@ -38,17 +38,17 @@ const TABS: { id: Tab; label: string; icon: React.ElementType }[] = [
   { id: "audiences",          label: "Audiences",         icon: Users },
 ];
 
-const field = "w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
-const lbl   = "text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-1.5";
-const btn   = "flex items-center gap-1.5 text-[12px] bg-[var(--brand)] hover:bg-[#1579d6] disabled:opacity-50 text-white font-semibold px-4 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2";
+const field = "w-full rounded-xl border border-[var(--border)] bg-white px-4 py-2 text-[16px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
+const lbl   = "text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-2";
+const btn   = "flex items-center gap-2 text-[16px] bg-[var(--brand)] hover:bg-[#1579d6] disabled:opacity-50 text-white font-semibold px-4 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2";
 
 type KDoc = { id: string; name: string; google_doc_url: string; mime_type: string | null; status: "pending"|"processing"|"ready"|"error"; error_msg?: string | null; last_modified_at: string | null; created_at: string };
 type PmsCon = { id: string; provider: string; last_sync_at: string | null; sync_status: string; is_active: boolean; last_error?: string | null };
 
 function StatusBadge({ status }: { status: string }) {
-  if (status === "ready")  return <span className="text-[12px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">ready</span>;
-  if (status === "error")  return <span className="text-[12px] px-2 py-0.5 rounded-full bg-red-50 text-red-500 border border-red-200">error</span>;
-  return <span className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)]"><Loader2 size={10} className="animate-spin" />{status}</span>;
+  if (status === "ready")  return <span className="text-[16px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">ready</span>;
+  if (status === "error")  return <span className="text-[16px] px-2 py-0.5 rounded-full bg-red-50 text-red-500 border border-red-200">error</span>;
+  return <span className="inline-flex items-center gap-2 text-[16px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)]"><Loader2 size={10} className="animate-spin" />{status}</span>;
 }
 
 function SheetSyncSection({ clientName, accountManager, marketingAssistant }: { clientName: string; accountManager?: string | null; marketingAssistant?: string | null }) {
@@ -70,30 +70,30 @@ function SheetSyncSection({ clientName, accountManager, marketingAssistant }: { 
   const thisClientMatched = result?.matched.some((n) => n.toLowerCase() === clientName.toLowerCase());
 
   return (
-    <div className="pt-4 mt-2 border-t border-[var(--border)] space-y-3">
+    <div className="pt-4 mt-2 border-t border-[var(--border)] space-y-4">
       <div>
-        <p className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600 mb-2">Staff Assignment</p>
+        <p className="text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600 mb-2">Staff Assignment</p>
         <div className="flex flex-wrap gap-2">
           {accountManager
-            ? <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(47,102,229,0.18)] bg-[rgba(47,102,229,0.07)] px-3 py-1 text-[12px] font-medium text-slate-700"><span className="font-semibold text-slate-500">AM</span>{accountManager}</span>
-            : <span className="text-[12px] text-slate-400 italic">No AM assigned</span>}
+            ? <span className="inline-flex items-center gap-2 rounded-full border border-[rgba(47,102,229,0.18)] bg-[rgba(47,102,229,0.07)] px-4 py-2 text-[16px] font-medium text-slate-700"><span className="font-semibold text-slate-500">AM</span>{accountManager}</span>
+            : <span className="text-[16px] text-slate-400 italic">No AM assigned</span>}
           {marketingAssistant && (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(47,102,229,0.18)] bg-[rgba(47,102,229,0.07)] px-3 py-1 text-[12px] font-medium text-slate-700"><span className="font-semibold text-slate-500">MA</span>{marketingAssistant}</span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-[rgba(47,102,229,0.18)] bg-[rgba(47,102,229,0.07)] px-4 py-2 text-[16px] font-medium text-slate-700"><span className="font-semibold text-slate-500">MA</span>{marketingAssistant}</span>
           )}
         </div>
       </div>
-      <div className="flex items-center gap-3 flex-wrap">
-        <button onClick={syncSheet} disabled={syncing} className={cn(btn, "text-[12px]")}>
+      <div className="flex items-center gap-4 flex-wrap">
+        <button onClick={syncSheet} disabled={syncing} className={cn(btn, "text-[16px]")}>
           {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
           {syncing ? "Syncing…" : "Sync from Google Sheet"}
         </button>
         {result && (
-          <p className={cn("text-[12px] font-medium", thisClientMatched ? "text-[#30d158]" : "text-amber-700")}>
+          <p className={cn("text-[16px] font-medium", thisClientMatched ? "text-[#30d158]" : "text-amber-700")}>
             {thisClientMatched ? "Updated." : "Not matched in sheet."} ({result.matched.length} clients updated)
           </p>
         )}
       </div>
-      {err && <p className="text-[12px] text-red-500">{err}</p>}
+      {err && <p className="text-[16px] text-red-500">{err}</p>}
     </div>
   );
 }
@@ -139,20 +139,20 @@ function GeneralTab({ client, onUpdate, onDelete }: { client: ClientRecord; onUp
   return (
     <div className="space-y-4">
       <div><label className={lbl}>Client name</label><input value={name} onChange={(e) => { setName(e.target.value); setSlug(toSlug(e.target.value)); }} className={field} /></div>
-      <div className="flex items-center gap-3">
+      <div className="flex items-center gap-4">
         <button type="button" aria-label={active ? "Deactivate client" : "Activate client"} onClick={() => setActive((v) => !v)} className="focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded">
           {active ? <ToggleRight size={22} className="text-[var(--brand)]" /> : <ToggleLeft size={22} className="text-slate-300" />}
         </button>
-        <span className="text-[13px] text-slate-700">Active</span>
+        <span className="text-[16px] text-slate-700">Active</span>
       </div>
-      {err && <p className="text-[12px] text-red-500">{err}</p>}
-      <div className="flex items-center gap-3">
+      {err && <p className="text-[16px] text-red-500">{err}</p>}
+      <div className="flex items-center gap-4">
         <button onClick={save} disabled={saving || !isDirty} className={btn}>
           {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
           {saving ? "Saving…" : ok ? "Saved!" : "Save changes"}
         </button>
         {isDirty && !saving && (
-          <span className="text-[12px] text-amber-700 font-medium">Unsaved changes</span>
+          <span className="text-[16px] text-amber-700 font-medium">Unsaved changes</span>
         )}
       </div>
 
@@ -161,34 +161,34 @@ function GeneralTab({ client, onUpdate, onDelete }: { client: ClientRecord; onUp
 
       {/* Danger zone */}
       <div className="pt-4 mt-2 border-t border-[var(--border)]">
-        <p className="text-[12px] font-semibold text-slate-500 uppercase tracking-[0.1em] mb-3">Danger zone</p>
+        <p className="text-[16px] font-semibold text-slate-500 uppercase tracking-[0.1em] mb-4">Danger zone</p>
         {!confirmDelete ? (
           <button
             onClick={() => setConfirmDelete(true)}
-            className="flex items-center gap-2 px-3 py-2 rounded-xl border border-red-200 bg-red-50 text-[12px] font-medium text-red-600 hover:bg-red-100 hover:border-red-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2"
+            className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-200 bg-red-50 text-[16px] font-medium text-red-600 hover:bg-red-100 hover:border-red-300 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2"
           >
             <Trash2 size={13} strokeWidth={2} /> Delete client
           </button>
         ) : (
-          <div className="rounded-xl border border-red-200 bg-red-50 p-3.5 space-y-3">
-            <p className="text-[13px] font-semibold text-red-700">Delete "{client.name}"?</p>
-            <p className="text-[12px] text-red-600 leading-relaxed">This permanently deletes all conversations, PMS data, knowledge docs, and connections. This cannot be undone.</p>
-            <div className="space-y-1.5">
-              <label className="text-[12px] text-red-600">Type <strong>Delete {client.name}</strong> to confirm:</label>
+          <div className="rounded-xl border border-red-200 bg-red-50 p-4 space-y-4">
+            <p className="text-[16px] font-semibold text-red-700">Delete "{client.name}"?</p>
+            <p className="text-[16px] text-red-600 leading-relaxed">This permanently deletes all conversations, PMS data, knowledge docs, and connections. This cannot be undone.</p>
+            <div className="space-y-2">
+              <label className="text-[16px] text-red-600">Type <strong>Delete {client.name}</strong> to confirm:</label>
               <input
                 value={deleteConfirmName}
                 onChange={(e) => setDeleteConfirmName(e.target.value)}
                 placeholder={`Delete ${client.name}`}
-                className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-all"
+                className="w-full rounded-xl border border-red-200 bg-white px-4 py-2 text-[16px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-all"
                 disabled={deleting}
               />
             </div>
-            {deleteErr && <p className="text-[12px] text-red-700 font-medium">{deleteErr}</p>}
+            {deleteErr && <p className="text-[16px] text-red-700 font-medium">{deleteErr}</p>}
             <div className="flex items-center gap-2">
               <button
                 onClick={handleDelete}
                 disabled={deleting || deleteConfirmName !== `Delete ${client.name}`}
-                className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-[12px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
+                className="flex items-center gap-2 px-4 py-2 rounded-lg bg-red-600 hover:bg-red-700 disabled:opacity-50 text-white text-[16px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-500 focus-visible:ring-offset-2"
               >
                 {deleting ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} strokeWidth={2.5} />}
                 {deleting ? "Deleting…" : "Yes, delete permanently"}
@@ -196,7 +196,7 @@ function GeneralTab({ client, onUpdate, onDelete }: { client: ClientRecord; onUp
               <button
                 onClick={() => { setConfirmDelete(false); setDeleteErr(null); setDeleteConfirmName(""); }}
                 disabled={deleting}
-                className="px-3 py-1.5 rounded-lg border border-red-200 text-[12px] text-red-600 hover:bg-red-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2"
+                className="px-4 py-2 rounded-lg border border-red-200 text-[16px] text-red-600 hover:bg-red-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2"
               >
                 Cancel
               </button>
@@ -265,27 +265,27 @@ function KnowledgeTab({ clientId }: { clientId: string }) {
   }
 
   return (
-    <div className="space-y-5">
-      <div><h3 className="text-[14px] font-semibold text-slate-900">Knowledge Documents</h3><p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Add Google Drive links. The AI uses these as its knowledge base for this client.</p></div>
+    <div className="space-y-6">
+      <div><h3 className="text-[16px] font-semibold text-slate-900">Knowledge Documents</h3><p className="text-[16px] text-slate-500 mt-2 leading-relaxed">Add Google Drive links. The AI uses these as its knowledge base for this client.</p></div>
       {loading ? <div className="flex justify-center py-10"><Loader2 size={18} className="text-[var(--brand)] animate-spin" /></div>
-       : err ? <p className="text-[12px] text-red-500">{err}</p>
+       : err ? <p className="text-[16px] text-red-500">{err}</p>
        : <div className="space-y-2">
-           {docs.length === 0 && <p className="text-[12px] text-slate-500 py-3">No documents yet.</p>}
+           {docs.length === 0 && <p className="text-[16px] text-slate-500 py-4">No documents yet.</p>}
            {docs.map((doc) => (
              <div key={doc.id} className="rounded-xl bg-[rgba(41,151,255,0.04)] border border-[var(--border)]">
-               <div className="flex items-center gap-3 px-3 py-2.5">
+               <div className="flex items-center gap-4 px-4 py-2">
                  <FileText size={14} className="text-[var(--brand)] flex-shrink-0" />
-                 <div className="flex-1 min-w-0"><p className="text-[12px] text-slate-800 truncate font-medium">{doc.name}</p>{doc.last_modified_at && <p className="text-[12px] text-slate-500 mt-0.5">Modified {formatDate(doc.last_modified_at)}</p>}</div>
+                 <div className="flex-1 min-w-0"><p className="text-[16px] text-slate-800 truncate font-medium">{doc.name}</p>{doc.last_modified_at && <p className="text-[16px] text-slate-500 mt-0.5">Modified {formatDate(doc.last_modified_at)}</p>}</div>
                  <StatusBadge status={doc.status} />
-                 <button onClick={() => del(doc.id)} aria-label={`Delete ${doc.name}`} className="p-1.5 rounded-lg text-slate-500 hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"><Trash2 size={13} /></button>
+                 <button onClick={() => del(doc.id)} aria-label={`Delete ${doc.name}`} className="p-2 rounded-lg text-slate-500 hover:text-red-500 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"><Trash2 size={13} /></button>
                </div>
                {doc.status === "error" && doc.error_msg && (
-                 <p className="px-3 pb-2.5 text-[12px] text-red-500 leading-relaxed">{doc.error_msg}</p>
+                 <p className="px-4 pb-2 text-[16px] text-red-500 leading-relaxed">{doc.error_msg}</p>
                )}
              </div>
            ))}
          </div>}
-      <div className="pt-3 border-t border-[var(--border)] space-y-3">
+      <div className="pt-4 border-t border-[var(--border)] space-y-4">
         <div>
           <label className={lbl}>Document name</label>
           <select value={dname} onChange={(e) => setDname(e.target.value)} className={cn(field, "appearance-none cursor-pointer")}>
@@ -294,7 +294,7 @@ function KnowledgeTab({ clientId }: { clientId: string }) {
           </select>
         </div>
         <div><label className={lbl}>Google Drive URL</label><input value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://docs.google.com/..." className={field} /></div>
-        {addErr && <p className="text-[12px] text-red-500">{addErr}</p>}
+        {addErr && <p className="text-[16px] text-red-500">{addErr}</p>}
         <button onClick={add} disabled={adding} className={btn}>{adding ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} strokeWidth={2.5} />}{adding ? "Adding…" : "Add document"}</button>
       </div>
     </div>
@@ -411,48 +411,48 @@ function PropertyFilterField({ clientId, savedPropertyIds }: { clientId: string;
   }
 
   if (!initialised) return (
-    <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-2">
+    <div className="pt-4 mt-2 border-t border-[var(--border)] space-y-2">
       <label className={lbl}>Included Properties</label>
-      <div className="flex items-center gap-2 text-[12px] text-slate-400">
+      <div className="flex items-center gap-2 text-[16px] text-slate-400">
         <Loader2 size={12} className="animate-spin text-[var(--brand)]" /> Loading properties…
       </div>
     </div>
   );
 
   return (
-    <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-3">
+    <div className="pt-4 mt-2 border-t border-[var(--border)] space-y-4">
       <div className="flex items-start justify-between gap-2">
         <div>
           <label className={lbl}>Included Properties</label>
-          <p className="text-[11px] text-slate-400 leading-relaxed mt-0.5">
+          <p className="text-[16px] text-slate-400 leading-relaxed mt-0.5">
             Select which properties show across all dashboard sections. Leave all checked to show everything.
           </p>
         </div>
-        <button onClick={save} disabled={saving} className={cn(btn, "text-[12px] flex-shrink-0 mt-0.5")}>
+        <button onClick={save} disabled={saving} className={cn(btn, "text-[16px] flex-shrink-0 mt-0.5")}>
           {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
           {ok ? "Saved!" : "Save"}
         </button>
       </div>
 
       {allProps.length === 0 ? (
-        <p className="text-[12px] text-slate-400">No properties found. Connect your PMS first.</p>
+        <p className="text-[16px] text-slate-400">No properties found. Connect your PMS first.</p>
       ) : (
         <>
-          <div className="flex gap-3 text-[11px] font-semibold">
+          <div className="flex gap-4 text-[16px] font-semibold">
             <button onClick={selectAll} className="text-[var(--brand)] hover:underline">Select all</button>
             <button onClick={selectNone} className="text-slate-400 hover:underline">Deselect all</button>
             <span className="text-slate-400 ml-auto">{selected.size} of {allProps.length} selected</span>
           </div>
-          <div className="max-h-[240px] overflow-y-auto space-y-1 rounded-xl border border-[var(--border)] p-2 bg-white">
+          <div className="max-h-[240px] overflow-y-auto space-y-2 rounded-xl border border-[var(--border)] p-2 bg-white">
             {allProps.map(p => (
-              <label key={p.id} className="flex items-center gap-2.5 px-2 py-1.5 rounded-lg cursor-pointer hover:bg-slate-50 transition-colors">
+              <label key={p.id} className="flex items-center gap-2 px-2 py-2 rounded-lg cursor-pointer hover:bg-slate-50 transition-colors">
                 <input
                   type="checkbox"
                   checked={selected.has(p.id)}
                   onChange={() => toggle(p.id)}
                   className="h-3.5 w-3.5 rounded border-slate-300 text-[var(--brand)] accent-[var(--brand)]"
                 />
-                <span className="text-[12px] text-slate-800 truncate">{p.name}</span>
+                <span className="text-[16px] text-slate-800 truncate">{p.name}</span>
               </label>
             ))}
           </div>
@@ -559,50 +559,50 @@ function PmsTab({ clientId, savedPropertyIds }: { clientId: string; savedPropert
   const provLabel = con ? PMS_PROVIDERS.find((p) => p.value === con.provider)?.label ?? con.provider : "";
 
   return (
-    <div className="space-y-5">
-      <div><h3 className="text-[14px] font-semibold text-slate-900">Property Management System</h3><p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Connect your PMS to give the AI access to bookings, occupancy, and revenue data. Syncs automatically every 4 hours.</p></div>
+    <div className="space-y-6">
+      <div><h3 className="text-[16px] font-semibold text-slate-900">Property Management System</h3><p className="text-[16px] text-slate-500 mt-2 leading-relaxed">Connect your PMS to give the AI access to bookings, occupancy, and revenue data. Syncs automatically every 4 hours.</p></div>
       {loading ? <div className="flex justify-center py-10"><Loader2 size={18} className="text-[var(--brand)] animate-spin" /></div>
-       : err ? <p className="text-[12px] text-red-500">{err}</p>
+       : err ? <p className="text-[16px] text-red-500">{err}</p>
        : con && !form ? (
-        <div className="space-y-3">
-          <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+        <div className="space-y-4">
+          <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-[12px] font-semibold text-[var(--brand)] px-2 py-0.5 rounded-lg bg-[rgba(41,151,255,0.1)] border border-[rgba(41,151,255,0.2)]">{provLabel}</span>
-                {con.is_active ? <span className="text-[12px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">active</span> : <span className="text-[12px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">inactive</span>}
+                <span className="text-[16px] font-semibold text-[var(--brand)] px-2 py-0.5 rounded-lg bg-[rgba(41,151,255,0.1)] border border-[rgba(41,151,255,0.2)]">{provLabel}</span>
+                {con.is_active ? <span className="text-[16px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">active</span> : <span className="text-[16px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">inactive</span>}
               </div>
-              <span className="text-[12px] text-slate-500">{con.sync_status === "running" || syncing ? <span className="flex items-center gap-1 text-[var(--brand)]"><Loader2 size={10} className="animate-spin" />syncing</span> : con.sync_status === "error" ? <span className="text-red-500">sync error</span> : "idle"}</span>
+              <span className="text-[16px] text-slate-500">{con.sync_status === "running" || syncing ? <span className="flex items-center gap-2 text-[var(--brand)]"><Loader2 size={10} className="animate-spin" />syncing</span> : con.sync_status === "error" ? <span className="text-red-500">sync error</span> : "idle"}</span>
             </div>
-            <p className="text-[12px] text-slate-600">Last synced: <span className="text-slate-700">{con.last_sync_at ? formatDateTime(con.last_sync_at) : "Never"}</span></p>
+            <p className="text-[16px] text-slate-600">Last synced: <span className="text-slate-700">{con.last_sync_at ? formatDateTime(con.last_sync_at) : "Never"}</span></p>
           </div>
-          <div className="flex items-center gap-3">
-            <button onClick={syncNow} disabled={syncing} className={cn(btn, "text-[12px]")}>
+          <div className="flex items-center gap-4">
+            <button onClick={syncNow} disabled={syncing} className={cn(btn, "text-[16px]")}>
               {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
               {syncing ? "Syncing in background…" : "Sync now"}
             </button>
-            <button onClick={() => setForm(true)} className="text-[12px] text-slate-500 hover:text-slate-600 underline underline-offset-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded">Update credentials</button>
+            <button onClick={() => setForm(true)} className="text-[16px] text-slate-500 hover:text-slate-600 underline underline-offset-2 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded">Update credentials</button>
           </div>
-          {syncOk && <p className="text-[12px] text-[#30d158] font-medium">Sync completed successfully.</p>}
+          {syncOk && <p className="text-[16px] text-[#30d158] font-medium">Sync completed successfully.</p>}
           <PropertyFilterField clientId={clientId} savedPropertyIds={savedPropertyIds} />
           {syncErr && (
-            <div className="space-y-1">
-              <p className="text-[12px] text-red-500">{syncErr}</p>
-              {con?.last_error && <p className="text-[11px] text-red-400 font-mono break-all">{con.last_error}</p>}
+            <div className="space-y-2">
+              <p className="text-[16px] text-red-500">{syncErr}</p>
+              {con?.last_error && <p className="text-[16px] text-red-400 font-mono break-all">{con.last_error}</p>}
             </div>
           )}
           {syncStalled && (
-            <div className="rounded-xl bg-amber-50 border border-amber-200 px-3 py-2.5 space-y-1.5">
-              <p className="text-[12px] text-amber-700 font-medium">Sync is running in the background - this can take several minutes for large accounts.</p>
-              <button onClick={resetSync} className="text-[12px] text-amber-700 underline underline-offset-2 hover:text-amber-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 rounded">Reset sync status</button>
+            <div className="rounded-xl bg-amber-50 border border-amber-200 px-4 py-2 space-y-2">
+              <p className="text-[16px] text-amber-700 font-medium">Sync is running in the background - this can take several minutes for large accounts.</p>
+              <button onClick={resetSync} className="text-[16px] text-amber-700 underline underline-offset-2 hover:text-amber-900 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 rounded">Reset sync status</button>
             </div>
           )}
         </div>
        ) : (
         <div className="space-y-4">
-          {con && <button onClick={() => setForm(false)} className="flex items-center gap-1.5 text-[12px] text-slate-500 hover:text-slate-600 transition-colors"><X size={12} />Cancel</button>}
+          {con && <button onClick={() => setForm(false)} className="flex items-center gap-2 text-[16px] text-slate-500 hover:text-slate-600 transition-colors"><X size={12} />Cancel</button>}
           <div><label className={lbl}>Provider</label><select value={prov} onChange={(e) => { setProv(e.target.value as PmsProvider); setCreds({}); }} className={cn(field, "appearance-none cursor-pointer")}>{PMS_PROVIDERS.map((p) => <option key={p.value} value={p.value}>{p.label}</option>)}</select></div>
           {credFields(prov).map((f) => (<div key={f.key}><label className={lbl}>{f.label}</label><input type={f.type ?? "text"} value={creds[f.key] ?? ""} onChange={(e) => setCreds((prev) => ({ ...prev, [f.key]: e.target.value }))} placeholder={`Enter ${f.label}`} className={field} /></div>))}
-          {saveErr && <p className="text-[12px] text-red-500">{saveErr}</p>}
+          {saveErr && <p className="text-[16px] text-red-500">{saveErr}</p>}
           <button onClick={save} disabled={saving} className={btn}>{saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}{saving ? "Saving…" : "Save connection"}</button>
         </div>
        )}
@@ -728,10 +728,10 @@ function MetaTab({ clientId }: { clientId: string }) {
 
   return (
     <>
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">Meta Advertising Account</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+        <h3 className="text-[16px] font-semibold text-slate-900">Meta Advertising Account</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">
           One agency-level connection manages all clients. Connect once, then assign each client to their ad account.
         </p>
       </div>
@@ -742,20 +742,20 @@ function MetaTab({ clientId }: { clientId: string }) {
         <>
           {/* ── Connected status banner ───────────────────────────── */}
           {status.connected && !showTokenInput && (
-            <div className="rounded-2xl border bg-[rgba(48,209,88,0.06)] border-[rgba(48,209,88,0.22)] p-4 flex flex-col sm:flex-row sm:items-center gap-3">
+            <div className="rounded-2xl border bg-[rgba(48,209,88,0.06)] border-[rgba(48,209,88,0.22)] p-4 flex flex-col sm:flex-row sm:items-center gap-4">
               <div className="flex items-center justify-center w-9 h-9 rounded-xl flex-shrink-0 bg-[rgba(48,209,88,0.15)]">
                 <Infinity size={16} className="text-[#30d158]" strokeWidth={2} />
               </div>
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
-                  <span className="text-[12px] font-semibold text-slate-800">System User Token</span>
-                  <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full border bg-[rgba(48,209,88,0.12)] text-[#15803d] border-[rgba(48,209,88,0.2)]">connected</span>
+                  <span className="text-[16px] font-semibold text-slate-800">System User Token</span>
+                  <span className="text-[16px] font-semibold px-2 py-0.5 rounded-full border bg-[rgba(48,209,88,0.12)] text-[#15803d] border-[rgba(48,209,88,0.2)]">connected</span>
                 </div>
-                <p className="text-[12px] text-slate-500 mt-0.5">Permanent · never expires · covers all assigned ad accounts</p>
+                <p className="text-[16px] text-slate-500 mt-0.5">Permanent · never expires · covers all assigned ad accounts</p>
               </div>
               <button
                 onClick={() => setShowTokenInput(true)}
-                className="text-[12px] text-slate-500 hover:text-slate-700 transition-colors whitespace-nowrap flex-shrink-0 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded"
+                className="text-[16px] text-slate-500 hover:text-slate-700 transition-colors whitespace-nowrap flex-shrink-0 underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded"
               >
                 Change
               </button>
@@ -764,12 +764,12 @@ function MetaTab({ clientId }: { clientId: string }) {
 
           {/* ── System token form (not connected, or changing) ── */}
           {(!status.connected || showTokenInput) && (
-            <div className="space-y-3">
+            <div className="space-y-4">
               {showTokenInput && status.connected && (
                 <div className="flex items-center justify-end">
                   <button
                     onClick={() => { setShowTokenInput(false); setSystemToken(""); setErr(null); }}
-                    className="flex items-center gap-1 text-[12px] text-slate-500 hover:text-slate-600 transition-colors"
+                    className="flex items-center gap-2 text-[16px] text-slate-500 hover:text-slate-600 transition-colors"
                   >
                     <X size={12} /> Cancel
                   </button>
@@ -777,23 +777,23 @@ function MetaTab({ clientId }: { clientId: string }) {
               )}
 
               <div className="bg-white border-2 border-[rgba(41,151,255,0.25)] rounded-2xl p-4 space-y-4 shadow-[0_4px_20px_rgba(41,151,255,0.08)]">
-                <div className="flex items-center gap-3">
+                <div className="flex items-center gap-4">
                   <div className="w-9 h-9 rounded-xl bg-[rgba(41,151,255,0.1)] flex items-center justify-center flex-shrink-0">
                     <Key size={16} className="text-[var(--brand)]" strokeWidth={2} />
                   </div>
                   <div>
-                    <p className="text-[13px] font-semibold text-slate-800">System User Token</p>
-                    <p className="text-[12px] text-slate-500">Permanent · covers all assigned ad accounts</p>
+                    <p className="text-[16px] font-semibold text-slate-800">System User Token</p>
+                    <p className="text-[16px] text-slate-500">Permanent · covers all assigned ad accounts</p>
                   </div>
                 </div>
 
-                <div className="bg-[rgba(41,151,255,0.04)] border border-[rgba(41,151,255,0.14)] rounded-xl px-3 py-2.5">
-                  <p className="text-[12px] text-slate-600 leading-relaxed">
+                <div className="bg-[rgba(41,151,255,0.04)] border border-[rgba(41,151,255,0.14)] rounded-xl px-4 py-2">
+                  <p className="text-[16px] text-slate-600 leading-relaxed">
                     Generate this token in <strong className="text-slate-700">Meta Business Manager → System Users → Generate Token</strong>. Assign the system user to each client's ad account first.
                   </p>
                 </div>
 
-                <div className="space-y-1.5">
+                <div className="space-y-2">
                   <label className={lbl}>Access token</label>
                   <div className="relative">
                     <input
@@ -801,7 +801,7 @@ function MetaTab({ clientId }: { clientId: string }) {
                       value={systemToken}
                       onChange={(e) => setSystemToken(e.target.value)}
                       placeholder="EAABwzL..."
-                      className={cn(field, "pr-10 font-mono text-[12px]")}
+                      className={cn(field, "pr-10 font-mono text-[16px]")}
                       autoComplete="off"
                     />
                     <button
@@ -830,13 +830,13 @@ function MetaTab({ clientId }: { clientId: string }) {
 
           {/* ── Ad account assignment ─────────────────────────────── */}
           {status.connected && !showTokenInput && (
-            <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+            <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
               <div className="flex items-center justify-between">
-                <span className="text-[12px] font-semibold text-slate-700">Client Ad Account</span>
+                <span className="text-[16px] font-semibold text-slate-700">Client Ad Account</span>
                 {assignment && (
                   <button
                     onClick={() => setAssignment(null)}
-                    className="text-[12px] text-slate-500 hover:text-slate-600 transition-colors underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded"
+                    className="text-[16px] text-slate-500 hover:text-slate-600 transition-colors underline underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 rounded"
                   >
                     Change
                   </button>
@@ -844,31 +844,31 @@ function MetaTab({ clientId }: { clientId: string }) {
               </div>
 
               {assignment ? (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="text-[12px] font-semibold text-[var(--brand)] px-2.5 py-1 rounded-lg bg-[rgba(41,151,255,0.08)] border border-[rgba(41,151,255,0.2)]">
+                    <span className="text-[16px] font-semibold text-[var(--brand)] px-2 py-2 rounded-lg bg-[rgba(41,151,255,0.08)] border border-[rgba(41,151,255,0.2)]">
                       {assignment.account_name ?? `act_${assignment.ad_account_id}`}
                     </span>
-                    <span className="text-[12px] text-slate-500 font-mono">act_{assignment.ad_account_id}</span>
+                    <span className="text-[16px] text-slate-500 font-mono">act_{assignment.ad_account_id}</span>
                   </div>
                   {assignment.last_sync_at && (
-                    <p className="text-[12px] text-slate-500">Last synced: {formatDateTime(assignment.last_sync_at)}</p>
+                    <p className="text-[16px] text-slate-500">Last synced: {formatDateTime(assignment.last_sync_at)}</p>
                   )}
                   <button onClick={syncNow} disabled={syncing} className={cn(btn, "w-full sm:w-auto justify-center sm:justify-start")}>
                     {syncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
                     {syncing ? "Syncing…" : "Sync now"}
                   </button>
                   {syncOk && (
-                    <div className="flex items-center gap-1.5 text-[12px] text-[#30d158] font-medium">
+                    <div className="flex items-center gap-2 text-[16px] text-[#30d158] font-medium">
                       <Check size={13} strokeWidth={2.5} /> Sync completed successfully.
                     </div>
                   )}
 
                   {/* Conversions API */}
-                  <div className="pt-3 mt-2 border-t border-[var(--border)] space-y-3">
+                  <div className="pt-4 mt-2 border-t border-[var(--border)] space-y-4">
                     <div>
-                      <p className="text-[12px] font-semibold text-slate-700">Meta Conversions API (CAPI)</p>
-                      <p className="text-[11px] text-slate-500 mt-0.5 leading-relaxed">Send confirmed bookings from the PMS directly to your Meta Pixel to improve ad attribution and ROAS accuracy.</p>
+                      <p className="text-[16px] font-semibold text-slate-700">Meta Conversions API (CAPI)</p>
+                      <p className="text-[16px] text-slate-500 mt-0.5 leading-relaxed">Send confirmed bookings from the PMS directly to your Meta Pixel to improve ad attribution and ROAS accuracy.</p>
                     </div>
                     <div>
                       <label className={lbl}>Pixel ID</label>
@@ -893,7 +893,7 @@ function MetaTab({ clientId }: { clientId: string }) {
                             setSavingPixel(false);
                           }}
                           disabled={savingPixel}
-                          className={cn(btn, "text-[12px] flex-shrink-0")}
+                          className={cn(btn, "text-[16px] flex-shrink-0")}
                         >
                           {savingPixel ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
                           {pixelOk ? "Saved!" : "Save"}
@@ -901,12 +901,12 @@ function MetaTab({ clientId }: { clientId: string }) {
                       </div>
                     </div>
                     {(assignment.pixel_id || pixelId) && (
-                      <div className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-[#f8faff] px-4 py-3 flex items-start gap-3">
+                      <div className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-[#f8faff] px-4 py-4 flex items-start gap-4">
                         <span className="text-[16px] mt-0.5">🛡️</span>
                         <div>
-                          <p className="text-[12px] font-semibold text-slate-700">Preview &amp; Send managed in Admin</p>
-                          <p className="text-[11px] text-slate-500 mt-0.5">Use the <strong>Admin panel → Meta CAPI</strong> tab to preview bookings and send to Meta. Attribution results are still visible below.</p>
-                          {assignment.capi_last_sent_at && <p className="text-[11px] text-slate-400 mt-1">Last sent: {formatDateTime(assignment.capi_last_sent_at)}</p>}
+                          <p className="text-[16px] font-semibold text-slate-700">Preview &amp; Send managed in Admin</p>
+                          <p className="text-[16px] text-slate-500 mt-0.5">Use the <strong>Admin panel → Meta CAPI</strong> tab to preview bookings and send to Meta. Attribution results are still visible below.</p>
+                          {assignment.capi_last_sent_at && <p className="text-[16px] text-slate-400 mt-2">Last sent: {formatDateTime(assignment.capi_last_sent_at)}</p>}
                         </div>
                       </div>
                     )}
@@ -925,7 +925,7 @@ function MetaTab({ clientId }: { clientId: string }) {
                           setCapiResultsLoading(false);
                         }}
                         disabled={capiResultsLoading}
-                        className="text-[12px] text-[var(--brand)] hover:underline font-medium flex items-center gap-1.5 disabled:opacity-50"
+                        className="text-[16px] text-[var(--brand)] hover:underline font-medium flex items-center gap-2 disabled:opacity-50"
                       >
                         {capiResultsLoading ? <Loader2 size={11} className="animate-spin" /> : <BarChart2 size={11} strokeWidth={2} />}
                         {capiResultsLoading ? "Loading results…" : "View attribution results from Meta"}
@@ -948,10 +948,10 @@ function MetaTab({ clientId }: { clientId: string }) {
                             },
                             { label: "Pixel", value: capiResults.pixel_name ?? "-", sub: "connected" },
                           ].map((s) => (
-                            <div key={s.label} className="px-4 py-3 border-r border-[var(--border)] last:border-r-0">
-                              <p className="text-[10px] font-semibold uppercase tracking-[0.1em] text-slate-400">{s.label}</p>
-                              <p className="text-[16px] font-semibold text-slate-900 mt-1 truncate">{s.value}</p>
-                              <p className="text-[11px] text-slate-400 mt-0.5">{s.sub}</p>
+                            <div key={s.label} className="px-4 py-4 border-r border-[var(--border)] last:border-r-0">
+                              <p className="text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-400">{s.label}</p>
+                              <p className="text-[16px] font-semibold text-slate-900 mt-2 truncate">{s.value}</p>
+                              <p className="text-[16px] text-slate-400 mt-0.5">{s.sub}</p>
                             </div>
                           ))}
                         </div>
@@ -959,13 +959,13 @@ function MetaTab({ clientId }: { clientId: string }) {
                         {/* Campaign breakdown */}
                         {capiResults.campaigns.length > 0 ? (
                           <div>
-                            <p className="px-4 pt-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Campaigns, last 30 days</p>
+                            <p className="px-4 pt-4 pb-2 text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-400">Campaigns, last 30 days</p>
                             <div className="divide-y divide-[var(--border)]">
                               {capiResults.campaigns.map((c) => (
-                                <div key={c.campaign_name} className="grid grid-cols-[1fr_64px_64px_72px] items-center px-4 py-2.5 text-[12px]">
-                                  <span className="text-slate-800 font-medium truncate pr-3">{c.campaign_name}</span>
-                                  <span className="text-slate-500 text-right">${c.spend.toFixed(0)}<span className="text-[10px] text-slate-400 ml-0.5">spend</span></span>
-                                  <span className="text-slate-500 text-right">{c.attributed_purchases}<span className="text-[10px] text-slate-400 ml-0.5">conv</span></span>
+                                <div key={c.campaign_name} className="grid grid-cols-[1fr_64px_64px_72px] items-center px-4 py-2 text-[16px]">
+                                  <span className="text-slate-800 font-medium truncate pr-4">{c.campaign_name}</span>
+                                  <span className="text-slate-500 text-right">${c.spend.toFixed(0)}<span className="text-[16px] text-slate-400 ml-0.5">spend</span></span>
+                                  <span className="text-slate-500 text-right">{c.attributed_purchases}<span className="text-[16px] text-slate-400 ml-0.5">conv</span></span>
                                   <span className={cn("text-right font-semibold", c.roas >= 3 ? "text-[#30d158]" : c.roas >= 1.5 ? "text-amber-500" : "text-red-600")}>
                                     {c.roas.toFixed(2)}x
                                   </span>
@@ -974,17 +974,17 @@ function MetaTab({ clientId }: { clientId: string }) {
                             </div>
                           </div>
                         ) : (
-                          <p className="px-4 py-4 text-[12px] text-slate-400">No campaign data found for the last 30 days.</p>
+                          <p className="px-4 py-4 text-[16px] text-slate-400">No campaign data found for the last 30 days.</p>
                         )}
                       </div>
                     )}
                   </div>
                 </div>
               ) : (
-                <div className="space-y-3">
+                <div className="space-y-4">
                   {status.accounts.length > 0 ? (
                     <>
-                      <p className="text-[12px] text-slate-500">Select which ad account belongs to this client:</p>
+                      <p className="text-[16px] text-slate-500">Select which ad account belongs to this client:</p>
                       <select
                         value={selectedId}
                         onChange={(e) => setSelectedId(e.target.value)}
@@ -1001,8 +1001,8 @@ function MetaTab({ clientId }: { clientId: string }) {
                       </button>
                     </>
                   ) : (
-                    <div className="rounded-xl bg-slate-50 border border-[var(--border)] px-3 py-3">
-                      <p className="text-[12px] text-slate-500 leading-relaxed">
+                    <div className="rounded-xl bg-slate-50 border border-[var(--border)] px-4 py-4">
+                      <p className="text-[16px] text-slate-500 leading-relaxed">
                         No ad accounts found. Make sure the system user has been assigned ad accounts in Meta Business Manager, then reconnect.
                       </p>
                     </div>
@@ -1013,9 +1013,9 @@ function MetaTab({ clientId }: { clientId: string }) {
           )}
 
           {err && (
-            <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-3 py-2.5">
+            <div className="flex items-start gap-2 rounded-xl bg-red-50 border border-red-200 px-4 py-2">
               <X size={13} className="text-red-400 flex-shrink-0 mt-0.5" />
-              <p className="text-[12px] text-red-600">{err}</p>
+              <p className="text-[16px] text-red-600">{err}</p>
             </div>
           )}
         </>
@@ -1084,10 +1084,10 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">GoHighLevel CRM</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+        <h3 className="text-[16px] font-semibold text-slate-900">GoHighLevel CRM</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">
           Connect a GoHighLevel sub-account so the AI can look up contacts, conversations, opportunities, appointments, and more via the GoHighLevel MCP server.
         </p>
       </div>
@@ -1096,18 +1096,18 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
         <div className="flex justify-center py-10"><Loader2 size={18} className="text-[var(--brand)] animate-spin" /></div>
       ) : conn ? (
         <div className="space-y-4">
-          <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+          <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
             <div className="flex items-center justify-between">
-              <span className="text-[12px] font-semibold text-slate-600">GoHighLevel Sub-Account</span>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">connected</span>
+              <span className="text-[16px] font-semibold text-slate-600">GoHighLevel Sub-Account</span>
+              <span className="text-[16px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">connected</span>
             </div>
             {conn.location_name && (
-              <p className="text-[13px] font-medium text-slate-800">{conn.location_name}</p>
+              <p className="text-[16px] font-medium text-slate-800">{conn.location_name}</p>
             )}
-            <p className="text-[12px] text-slate-500">Location ID: <span className="font-mono text-slate-700">{conn.location_id}</span></p>
-            <p className="text-[11px] text-slate-400">Connected: {formatDateTime(conn.updated_at)} · Token does not expire</p>
+            <p className="text-[16px] text-slate-500">Location ID: <span className="font-mono text-slate-700">{conn.location_id}</span></p>
+            <p className="text-[16px] text-slate-400">Connected: {formatDateTime(conn.updated_at)} · Token does not expire</p>
 
-            <div className="pt-1 flex items-center gap-4 flex-wrap">
+            <div className="pt-2 flex items-center gap-4 flex-wrap">
               <button
                 onClick={async () => {
                   setGhlSyncing(true); setGhlSyncResult(null);
@@ -1122,7 +1122,7 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
                   finally { setGhlSyncing(false); }
                 }}
                 disabled={ghlSyncing}
-                className={cn(btn, "text-[12px]")}
+                className={cn(btn, "text-[16px]")}
               >
                 {ghlSyncing ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} strokeWidth={2.5} />}
                 {ghlSyncing ? "Syncing…" : "Sync GHL data"}
@@ -1130,19 +1130,19 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
               <button
                 onClick={disconnect}
                 disabled={disconnecting}
-                className="flex items-center gap-1.5 text-[12px] text-red-500 hover:text-red-700 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 rounded"
+                className="flex items-center gap-2 text-[16px] text-red-500 hover:text-red-700 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-red-400 focus-visible:ring-offset-2 rounded"
               >
                 {disconnecting ? <Loader2 size={12} className="animate-spin" /> : <Unlink size={12} />}
                 {disconnecting ? "Disconnecting…" : "Disconnect"}
               </button>
             </div>
             {ghlSyncResult && (
-              <p className={cn("text-[12px] font-medium", ghlSyncResult.startsWith("✓") ? "text-[#30d158]" : "text-red-600")}>{ghlSyncResult}</p>
+              <p className={cn("text-[16px] font-medium", ghlSyncResult.startsWith("✓") ? "text-[#30d158]" : "text-red-600")}>{ghlSyncResult}</p>
             )}
           </div>
 
           <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-2 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
-            <p className="text-[12px] font-semibold text-slate-600 mb-1">Available via AI</p>
+            <p className="text-[16px] font-semibold text-slate-600 mb-2">Available via AI</p>
             {[
               "Contacts - create, search, update, tag",
               "Conversations - search and send messages",
@@ -1152,7 +1152,7 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
             ].map((cap) => (
               <div key={cap} className="flex items-start gap-2">
                 <Check size={13} className="text-[#30d158] flex-shrink-0 mt-0.5" strokeWidth={2.5} />
-                <span className="text-[12px] text-slate-700">{cap}</span>
+                <span className="text-[16px] text-slate-700">{cap}</span>
               </div>
             ))}
           </div>
@@ -1160,15 +1160,15 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
       ) : (
         <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
           <div>
-            <p className="text-[12px] font-semibold text-slate-600 mb-1">How to connect</p>
-            <ol className="space-y-1 text-[12px] text-slate-500 list-decimal list-inside leading-relaxed">
+            <p className="text-[16px] font-semibold text-slate-600 mb-2">How to connect</p>
+            <ol className="space-y-2 text-[16px] text-slate-500 list-decimal list-inside leading-relaxed">
               <li>In GoHighLevel → Settings → Private Integrations → create a new integration</li>
               <li>Select scopes: contacts, conversations, opportunities, calendars, payments</li>
               <li>Copy the token and your sub-account Location ID below</li>
             </ol>
           </div>
 
-          <div className="space-y-3">
+          <div className="space-y-4">
             <div>
               <label className={lbl}>Location name <span className="font-normal normal-case text-slate-400">(optional)</span></label>
               <input
@@ -1212,8 +1212,8 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
             </div>
           </div>
 
-          {err && <p className="text-[12px] text-red-600">{err}</p>}
-          {ok  && <p className="text-[12px] text-[#30d158] font-medium">Connected successfully.</p>}
+          {err && <p className="text-[16px] text-red-600">{err}</p>}
+          {ok  && <p className="text-[16px] text-[#30d158] font-medium">Connected successfully.</p>}
 
           <button
             onClick={save}
@@ -1284,18 +1284,18 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">Performance Data</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+        <h3 className="text-[16px] font-semibold text-slate-900">Performance Data</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">
           Select which tab in the HiddenGem performance spreadsheet belongs to this client. Data syncs automatically every 4 hours.
         </p>
       </div>
 
-      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
         <label className={lbl}>Client sheet</label>
         {loadingOptions ? (
-          <div className="flex items-center gap-2 text-[12px] text-slate-400"><Loader2 size={12} className="animate-spin" />Loading sheet clients…</div>
+          <div className="flex items-center gap-2 text-[16px] text-slate-400"><Loader2 size={12} className="animate-spin" />Loading sheet clients…</div>
         ) : (
           <select value={sheetName} onChange={(e) => setSheetName(e.target.value)} className={cn(field, "appearance-none cursor-pointer")}>
             <option value="">- select a sheet tab -</option>
@@ -1304,9 +1304,9 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
             ))}
           </select>
         )}
-        {err && <p className="text-[12px] text-red-500">{err}</p>}
-        {syncResult && <p className="text-[12px] font-medium text-[#30d158]">{syncResult}</p>}
-        <button onClick={save} disabled={saving || syncing || !sheetName.trim() || loadingOptions} className={cn(btn, "text-[12px]")}>
+        {err && <p className="text-[16px] text-red-500">{err}</p>}
+        {syncResult && <p className="text-[16px] font-medium text-[#30d158]">{syncResult}</p>}
+        <button onClick={save} disabled={saving || syncing || !sheetName.trim() || loadingOptions} className={cn(btn, "text-[16px]")}>
           {(saving || syncing) ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
           {saving ? "Saving…" : syncing ? "Syncing data…" : ok2 ? "Saved!" : "Save & sync"}
         </button>
@@ -1342,18 +1342,18 @@ function _PerformanceTabLegacy({ clientId }: { clientId: string }) {
   ];
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">Performance Data</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Metrics are automatically calculated from connected PMS and Meta Ads data.</p>
+        <h3 className="text-[16px] font-semibold text-slate-900">Performance Data</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">Metrics are automatically calculated from connected PMS and Meta Ads data.</p>
       </div>
 
       {loading ? (
         <div className="flex justify-center py-10"><Loader2 size={18} className="text-[var(--brand)] animate-spin" /></div>
       ) : (
-        <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+        <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
           {metrics.map(({ label, desc, available, pending, hint }) => (
-            <div key={label} className="flex items-start gap-2.5">
+            <div key={label} className="flex items-start gap-2">
               {available ? (
                 <Check size={14} className="text-[#30d158] flex-shrink-0 mt-0.5" strokeWidth={2.5} />
               ) : pending ? (
@@ -1362,13 +1362,13 @@ function _PerformanceTabLegacy({ clientId }: { clientId: string }) {
                 <AlertCircle size={14} className="text-slate-300 flex-shrink-0 mt-0.5" strokeWidth={2} />
               )}
               <div>
-                <span className={cn("text-[12px] font-medium", available ? "text-slate-800" : "text-slate-400")}>{label}</span>
-                <span className={cn("text-[12px]", available ? "text-slate-500" : "text-slate-400")}> - {desc}</span>
+                <span className={cn("text-[16px] font-medium", available ? "text-slate-800" : "text-slate-400")}>{label}</span>
+                <span className={cn("text-[16px]", available ? "text-slate-500" : "text-slate-400")}> - {desc}</span>
                 {!available && !pending && (
-                  <span className="ml-2 text-[11px] px-1.5 py-0.5 rounded-md bg-slate-100 text-slate-400 border border-slate-200">{hint}</span>
+                  <span className="ml-2 text-[16px] px-2 py-0.5 rounded-md bg-slate-100 text-slate-400 border border-slate-200">{hint}</span>
                 )}
                 {pending && (
-                  <span className="ml-2 text-[11px] text-[var(--brand)]">syncing…</span>
+                  <span className="ml-2 text-[16px] text-[var(--brand)]">syncing…</span>
                 )}
               </div>
             </div>
@@ -1377,15 +1377,15 @@ function _PerformanceTabLegacy({ clientId }: { clientId: string }) {
       )}
 
       {status && (
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           {status.pms.connected && status.pms.last_sync_at && (
-            <p className="text-[11px] text-slate-400">PMS last synced: {formatDateTime(status.pms.last_sync_at)}</p>
+            <p className="text-[16px] text-slate-400">PMS last synced: {formatDateTime(status.pms.last_sync_at)}</p>
           )}
           {status.meta.connected && status.meta.last_sync_at && (
-            <p className="text-[11px] text-slate-400">Meta last synced: {formatDateTime(status.meta.last_sync_at)}</p>
+            <p className="text-[16px] text-slate-400">Meta last synced: {formatDateTime(status.meta.last_sync_at)}</p>
           )}
           {(!status.pms.connected || !status.meta.connected) && (
-            <p className="text-[12px] text-slate-500 leading-relaxed">Data refreshes every 2–4 hours once PMS and Meta Ads are connected.</p>
+            <p className="text-[16px] text-slate-500 leading-relaxed">Data refreshes every 2–4 hours once PMS and Meta Ads are connected.</p>
           )}
         </div>
       )}
@@ -1439,29 +1439,29 @@ function AccountManagerTab({ clientId }: { clientId: string }) {
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">Account Manager</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Team contacts and key people for this client. These appear as quick-reference pills in the sidebar.</p>
+        <h3 className="text-[16px] font-semibold text-slate-900">Account Manager</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">Team contacts and key people for this client. These appear as quick-reference pills in the sidebar.</p>
       </div>
 
       {/* Add / Edit form */}
       {showForm && (
-        <div className="bg-white border border-[rgba(41,151,255,0.25)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(41,151,255,0.08)] space-y-3">
+        <div className="bg-white border border-[rgba(41,151,255,0.25)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(41,151,255,0.08)] space-y-4">
           <div className="flex items-center justify-between">
-            <span className="text-[12px] font-semibold text-slate-900">{editId ? "Edit contact" : "New contact"}</span>
+            <span className="text-[16px] font-semibold text-slate-900">{editId ? "Edit contact" : "New contact"}</span>
             <button onClick={closeForm} className="text-slate-400 hover:text-slate-600 transition-colors"><X size={14} /></button>
           </div>
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-2 sm:grid-cols-2">
             <div><label className={lbl}>Name *</label><input className={field} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Jane Smith" /></div>
             <div><label className={lbl}>Role</label><input className={field} value={form.role} onChange={(e) => setForm((f) => ({ ...f, role: e.target.value }))} placeholder="Account Manager, Owner…" /></div>
             <div><label className={lbl}>Email</label><input type="email" className={field} value={form.email} onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))} placeholder="jane@example.com" /></div>
             <div><label className={lbl}>Phone</label><input type="tel" className={field} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+1 555 000 0000" /></div>
           </div>
-          {err && <p className="text-[12px] text-red-500">{err}</p>}
-          <div className="flex items-center gap-3 pt-1">
-            <button onClick={save} disabled={saving} className={cn(btn, "text-[12px]")}>{saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}{saving ? "Saving…" : editId ? "Save changes" : "Add contact"}</button>
-            <button onClick={closeForm} className="text-[12px] text-slate-400 hover:text-slate-600 transition-colors underline underline-offset-2">Cancel</button>
+          {err && <p className="text-[16px] text-red-500">{err}</p>}
+          <div className="flex items-center gap-4 pt-2">
+            <button onClick={save} disabled={saving} className={cn(btn, "text-[16px]")}>{saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}{saving ? "Saving…" : editId ? "Save changes" : "Add contact"}</button>
+            <button onClick={closeForm} className="text-[16px] text-slate-400 hover:text-slate-600 transition-colors underline underline-offset-2">Cancel</button>
           </div>
         </div>
       )}
@@ -1472,23 +1472,23 @@ function AccountManagerTab({ clientId }: { clientId: string }) {
       ) : contacts.length === 0 && !showForm ? (
         <div className="bg-white border border-[var(--border)] rounded-2xl p-6 shadow-[0_4px_16px_rgba(15,23,42,0.04)] text-center">
           <User size={22} className="text-slate-300 mx-auto mb-2" strokeWidth={1.5} />
-          <p className="text-[12px] text-slate-500">No contacts yet. Add the first one.</p>
+          <p className="text-[16px] text-slate-500">No contacts yet. Add the first one.</p>
         </div>
       ) : (
         <div className="bg-white border border-[var(--border)] rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.04)] divide-y divide-[var(--border)]">
           {contacts.map((c) => (
-            <div key={c.id} className="flex items-start gap-3 p-3.5">
+            <div key={c.id} className="flex items-start gap-4 p-4">
               <div className="flex-1 min-w-0">
-                <div className="flex flex-wrap items-center gap-1.5 mb-0.5">
-                  <span className="text-[13px] font-semibold text-slate-900">{c.name}</span>
-                  {c.role && <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)] font-medium">{c.role}</span>}
+                <div className="flex flex-wrap items-center gap-2 mb-0.5">
+                  <span className="text-[16px] font-semibold text-slate-900">{c.name}</span>
+                  {c.role && <span className="text-[16px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)] font-medium">{c.role}</span>}
                 </div>
-                <div className="flex flex-wrap gap-x-3 gap-y-0.5">
-                  {c.email && <a href={`mailto:${c.email}`} className="flex items-center gap-1 text-[12px] text-slate-500 hover:text-[var(--brand)] transition-colors"><Mail size={10} strokeWidth={2} />{c.email}</a>}
-                  {c.phone && <a href={`tel:${c.phone}`} className="flex items-center gap-1 text-[12px] text-slate-500 hover:text-[var(--brand)] transition-colors"><Phone size={10} strokeWidth={2} />{c.phone}</a>}
+                <div className="flex flex-wrap gap-x-4 gap-y-0.5">
+                  {c.email && <a href={`mailto:${c.email}`} className="flex items-center gap-2 text-[16px] text-slate-500 hover:text-[var(--brand)] transition-colors"><Mail size={10} strokeWidth={2} />{c.email}</a>}
+                  {c.phone && <a href={`tel:${c.phone}`} className="flex items-center gap-2 text-[16px] text-slate-500 hover:text-[var(--brand)] transition-colors"><Phone size={10} strokeWidth={2} />{c.phone}</a>}
                 </div>
               </div>
-              <div className="flex items-center gap-1 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-shrink-0">
                 <button onClick={() => openEdit(c)} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-100 hover:text-slate-600 transition-colors"><Pencil size={12} strokeWidth={2} /></button>
                 <button onClick={() => del(c.id)} disabled={deletingId === c.id} className="flex h-7 w-7 items-center justify-center rounded-lg text-slate-400 hover:bg-red-50 hover:text-red-500 transition-colors disabled:opacity-50">{deletingId === c.id ? <Loader2 size={12} className="animate-spin" /> : <Trash2 size={12} strokeWidth={2} />}</button>
               </div>
@@ -1498,7 +1498,7 @@ function AccountManagerTab({ clientId }: { clientId: string }) {
       )}
 
       {!showForm && (
-        <button onClick={openAdd} className={cn(btn, "text-[12px]")}><Plus size={12} strokeWidth={2.5} />Add contact</button>
+        <button onClick={openAdd} className={cn(btn, "text-[16px]")}><Plus size={12} strokeWidth={2.5} />Add contact</button>
       )}
     </div>
   );
@@ -1549,24 +1549,24 @@ function AccountAssistanceTab({ clientId }: { clientId: string }) {
   const done = notes.filter((n) => n.is_done);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">Account Assistance</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Notes, tasks, and follow-ups for this client account.</p>
+        <h3 className="text-[16px] font-semibold text-slate-900">Account Assistance</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">Notes, tasks, and follow-ups for this client account.</p>
       </div>
 
       {/* Add note */}
-      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)] space-y-3">
+      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)] space-y-4">
         <textarea
           value={draft}
           onChange={(e) => setDraft(e.target.value)}
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); } }}
           placeholder="Add a note or task…"
           rows={2}
-          className="w-full resize-none bg-transparent text-[13px] text-slate-900 placeholder:text-slate-500 outline-none leading-relaxed"
+          className="w-full resize-none bg-transparent text-[16px] text-slate-900 placeholder:text-slate-500 outline-none leading-relaxed"
           aria-label="New note"
         />
-        <button onClick={add} disabled={adding || !draft.trim()} className={cn(btn, "text-[12px]")}>
+        <button onClick={add} disabled={adding || !draft.trim()} className={cn(btn, "text-[16px]")}>
           {adding ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} strokeWidth={2.5} />}
           {adding ? "Adding…" : "Add note"}
         </button>
@@ -1578,16 +1578,16 @@ function AccountAssistanceTab({ clientId }: { clientId: string }) {
       ) : notes.length === 0 ? (
         <div className="bg-white border border-[var(--border)] rounded-2xl p-6 shadow-[0_4px_16px_rgba(15,23,42,0.04)] text-center">
           <ClipboardList size={22} className="text-slate-300 mx-auto mb-2" strokeWidth={1.5} />
-          <p className="text-[12px] text-slate-500">No notes yet.</p>
+          <p className="text-[16px] text-slate-500">No notes yet.</p>
         </div>
       ) : (
         <div className="space-y-4">
           {[{ label: "Open", items: pending }, { label: "Completed", items: done }].filter((g) => g.items.length > 0).map((group) => (
             <div key={group.label}>
-              <p className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400 mb-2">{group.label} · {group.items.length}</p>
+              <p className="text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-400 mb-2">{group.label} · {group.items.length}</p>
               <div className={cn("bg-white border border-[var(--border)] rounded-2xl shadow-[0_4px_16px_rgba(15,23,42,0.04)] divide-y divide-[var(--border)]", group.label === "Completed" && "opacity-60")}>
                 {group.items.map((note) => (
-                  <div key={note.id} className="flex items-start gap-3 p-3.5">
+                  <div key={note.id} className="flex items-start gap-4 p-4">
                     <button
                       onClick={() => toggle(note)}
                       disabled={togglingId === note.id}
@@ -1596,7 +1596,7 @@ function AccountAssistanceTab({ clientId }: { clientId: string }) {
                     >
                       {togglingId === note.id ? <Loader2 size={9} className="animate-spin text-white" /> : note.is_done ? <Check size={9} strokeWidth={3} className="text-white" /> : null}
                     </button>
-                    <p className={cn("flex-1 text-[13px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words", note.is_done && "line-through text-slate-400")}>{note.content}</p>
+                    <p className={cn("flex-1 text-[16px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words", note.is_done && "line-through text-slate-400")}>{note.content}</p>
                     <button onClick={() => del(note.id)} disabled={deletingId === note.id} className="flex-shrink-0 h-6 w-6 flex items-center justify-center rounded-lg text-slate-300 hover:bg-red-50 hover:text-red-400 transition-colors disabled:opacity-50">
                       {deletingId === note.id ? <Loader2 size={11} className="animate-spin" /> : <Trash2 size={11} strokeWidth={2} />}
                     </button>
@@ -1662,18 +1662,18 @@ function EmailTab({ clientId, currentSheetClient, onSave }: { clientId: string; 
   }
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">Email Performance</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+        <h3 className="text-[16px] font-semibold text-slate-900">Email Performance</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">
           Select which name this client appears under in the email performance sheet. Data syncs automatically every 4 hours.
         </p>
       </div>
 
-      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+      <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
         <label className={lbl}>Sheet client name</label>
         {loading ? (
-          <div className="flex items-center gap-2 text-[12px] text-slate-400"><Loader2 size={12} className="animate-spin" />Loading sheet clients…</div>
+          <div className="flex items-center gap-2 text-[16px] text-slate-400"><Loader2 size={12} className="animate-spin" />Loading sheet clients…</div>
         ) : (
           <select
             value={selected}
@@ -1686,9 +1686,9 @@ function EmailTab({ clientId, currentSheetClient, onSave }: { clientId: string; 
             ))}
           </select>
         )}
-        {err && <p className="text-[12px] text-red-500">{err}</p>}
-        {syncResult && <p className="text-[12px] font-medium text-[#15803d]">{syncResult}</p>}
-        <button onClick={save} disabled={saving || syncing || loading || !selected} className={cn(btn, "text-[12px]")}>
+        {err && <p className="text-[16px] text-red-500">{err}</p>}
+        {syncResult && <p className="text-[16px] font-medium text-[#15803d]">{syncResult}</p>}
+        <button onClick={save} disabled={saving || syncing || loading || !selected} className={cn(btn, "text-[16px]")}>
           {(saving || syncing) ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
           {saving ? "Saving…" : syncing ? "Syncing data…" : ok ? "Saved!" : "Save"}
         </button>
@@ -1712,10 +1712,10 @@ function ApiKeysTab({ clientId }: { clientId: string }) {
   }, [clientId]);
 
   return (
-    <div className="space-y-5">
+    <div className="space-y-6">
       <div>
-        <h3 className="text-[14px] font-semibold text-slate-900">API Keys</h3>
-        <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
+        <h3 className="text-[16px] font-semibold text-slate-900">API Keys</h3>
+        <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">
           Keys assigned to this client. To create or revoke keys, go to the{" "}
           <a href="/admin" target="_blank" rel="noreferrer" className="text-[var(--brand)] hover:underline font-medium">
             API Admin page
@@ -1727,26 +1727,26 @@ function ApiKeysTab({ clientId }: { clientId: string }) {
         {loading ? (
           <div className="flex justify-center py-8"><Loader2 size={16} className="text-[var(--brand)] animate-spin" /></div>
         ) : keys.length === 0 ? (
-          <div className="px-5 py-8 text-center text-[12px] text-slate-400">No API keys for this client yet.</div>
+          <div className="px-6 py-8 text-center text-[16px] text-slate-400">No API keys for this client yet.</div>
         ) : (
           keys.map((k, i) => (
-            <div key={k.id} className={cn("flex items-center gap-3 px-4 py-3", i < keys.length - 1 && "border-b border-[var(--border)]")}>
+            <div key={k.id} className={cn("flex items-center gap-4 px-4 py-4", i < keys.length - 1 && "border-b border-[var(--border)]")}>
               <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-[rgba(47,102,229,0.08)] flex-shrink-0">
                 <Key size={13} className="text-[var(--brand)]" strokeWidth={1.75} />
               </div>
               <div className="flex-1 min-w-0">
-                <p className="text-[13px] font-semibold text-slate-800 truncate">{k.name}</p>
+                <p className="text-[16px] font-semibold text-slate-800 truncate">{k.name}</p>
                 <div className="flex items-center gap-2 mt-0.5 flex-wrap">
-                  <code className="text-[11px] font-mono text-slate-400">{k.key_prefix}•••••••••••••••••</code>
-                  <span className="text-[11px] text-slate-400">·</span>
-                  <span className="text-[11px] text-slate-400">{k.last_used_at ? `Last used ${new Date(k.last_used_at).toLocaleDateString()}` : "Never used"}</span>
+                  <code className="text-[16px] font-mono text-slate-400">{k.key_prefix}•••••••••••••••••</code>
+                  <span className="text-[16px] text-slate-400">·</span>
+                  <span className="text-[16px] text-slate-400">{k.last_used_at ? `Last used ${new Date(k.last_used_at).toLocaleDateString()}` : "Never used"}</span>
                 </div>
               </div>
-              <div className="flex items-center gap-1.5 flex-shrink-0">
+              <div className="flex items-center gap-2 flex-shrink-0">
                 {k.scopes?.map((s) => (
-                  <span key={s} className="text-[11px] font-mono px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[var(--brand)]">{s}</span>
+                  <span key={s} className="text-[16px] font-mono px-2 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[var(--brand)]">{s}</span>
                 ))}
-                <span className={cn("text-[11px] px-2 py-0.5 rounded-full border font-medium",
+                <span className={cn("text-[16px] px-2 py-0.5 rounded-full border font-medium",
                   k.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#15803d] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-400 border-slate-200")}>
                   {k.is_active ? "active" : "disabled"}
                 </span>
@@ -1757,7 +1757,7 @@ function ApiKeysTab({ clientId }: { clientId: string }) {
       </div>
 
       <a href="/admin" target="_blank" rel="noreferrer"
-        className={cn(btn, "text-[12px] inline-flex no-underline")}>
+        className={cn(btn, "text-[16px] inline-flex no-underline")}>
         <Key size={12} strokeWidth={2.5} /> Manage keys in Admin
       </a>
     </div>
@@ -1766,12 +1766,12 @@ function ApiKeysTab({ clientId }: { clientId: string }) {
 
 function AudiencesTab() {
   return (
-    <div className="space-y-5">
-      <div><h3 className="text-[14px] font-semibold text-slate-900">Audience Assets & Campaign History</h3><p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Synced from your connected Meta Ads account.</p></div>
+    <div className="space-y-6">
+      <div><h3 className="text-[16px] font-semibold text-slate-900">Audience Assets & Campaign History</h3><p className="text-[16px] text-slate-500 mt-2 leading-relaxed">Synced from your connected Meta Ads account.</p></div>
       {[["Custom Audiences", "Once connected, custom, lookalike, and saved audiences will appear here."], ["Campaign History", "Campaign history is imported from Meta Ads. The AI uses this to analyse past performance."]].map(([t, b]) => (
         <div key={t}>
-          <h4 className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600 mb-2">{t}</h4>
-          <div className="bg-white border border-[var(--border)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]"><p className="text-[12px] text-slate-500 leading-relaxed">{b}</p><p className="text-[12px] text-slate-500 mt-2">Connect Meta Ads to enable this.</p></div>
+          <h4 className="text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600 mb-2">{t}</h4>
+          <div className="bg-white border border-[var(--border)] rounded-2xl p-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]"><p className="text-[16px] text-slate-500 leading-relaxed">{b}</p><p className="text-[16px] text-slate-500 mt-2">Connect Meta Ads to enable this.</p></div>
         </div>
       ))}
     </div>
@@ -1784,19 +1784,19 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
 
   return (
     <div className="flex flex-col h-full">
-      <div className="flex items-center gap-3 mb-5 flex-shrink-0">
-        <div className={cn("w-10 h-10 rounded-2xl border flex items-center justify-center flex-shrink-0 text-[13px] font-semibold", swatch)}>{getInitials(client.name)}</div>
+      <div className="flex items-center gap-4 mb-6 flex-shrink-0">
+        <div className={cn("w-10 h-10 rounded-2xl border flex items-center justify-center flex-shrink-0 text-[16px] font-semibold", swatch)}>{getInitials(client.name)}</div>
         <div className="flex-1 min-w-0">
           <p className="text-[16px] font-semibold text-slate-900 truncate leading-tight">{client.name}</p>
         </div>
-        <span className={cn("text-[12px] px-2.5 py-0.5 rounded-full border flex-shrink-0 font-medium", client.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#15803d] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-500 border-slate-200")}>
+        <span className={cn("text-[16px] px-2 py-0.5 rounded-full border flex-shrink-0 font-medium", client.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#15803d] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-500 border-slate-200")}>
           {client.is_active ? "active" : "inactive"}
         </span>
       </div>
 
       <div className="flex flex-col sm:flex-row flex-1 gap-0 overflow-hidden">
         {/* Tab nav - horizontal scroll on mobile, vertical sidebar on sm+ */}
-        <nav className="flex sm:flex-col w-full sm:w-[152px] flex-shrink-0 gap-0.5 border-b sm:border-b-0 sm:border-r border-[var(--border)] overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto pb-1 sm:pb-0 sm:pr-2 sm:pt-1">
+        <nav className="flex sm:flex-col w-full sm:w-[152px] flex-shrink-0 gap-0.5 border-b sm:border-b-0 sm:border-r border-[var(--border)] overflow-x-auto sm:overflow-x-visible sm:overflow-y-auto pb-2 sm:pb-0 sm:pr-2 sm:pt-2">
           {TABS.map((tab) => {
             const Icon = tab.icon;
             const isActive = activeTab === tab.id;
@@ -1805,7 +1805,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
                 key={tab.id}
                 onClick={() => setActiveTab(tab.id)}
                 className={cn(
-                  "flex flex-shrink-0 sm:w-full items-center gap-2 sm:gap-2.5 rounded-xl px-2.5 py-1.5 sm:py-2 text-left text-[12px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] whitespace-nowrap sm:whitespace-normal",
+                  "flex flex-shrink-0 sm:w-full items-center gap-2 sm:gap-2 rounded-xl px-2 py-2 sm:py-2 text-left text-[16px] font-medium transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] whitespace-nowrap sm:whitespace-normal",
                   isActive
                     ? "bg-[rgba(47,102,229,0.08)] text-[var(--brand)] font-semibold"
                     : "text-slate-500 hover:bg-slate-50 hover:text-slate-800"
@@ -1819,7 +1819,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
         </nav>
 
         {/* Content */}
-        <div className="flex-1 overflow-y-auto pl-0 pt-3 sm:pt-0 sm:pl-4">
+        <div className="flex-1 overflow-y-auto pl-0 pt-4 sm:pt-0 sm:pl-4">
           {activeTab === "general"              && <GeneralTab client={client} onUpdate={onUpdate} onDelete={onDelete} />}
           {activeTab === "knowledge"            && <KnowledgeTab clientId={client.id} />}
           {activeTab === "pms"                  && <PmsTab clientId={client.id} savedPropertyIds={(client as { pms_included_property_ids?: string[] | null }).pms_included_property_ids ?? null} />}

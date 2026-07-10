@@ -59,35 +59,35 @@ export default function OpsApprovals() {
 
   return (
     <section
-      className="mb-6 overflow-hidden rounded-[22px] border border-[rgba(255,159,10,0.3)] bg-[rgba(255,159,10,0.05)] shadow-[0_8px_22px_rgba(15,23,42,0.05)]"
+      className="mb-6 overflow-hidden rounded-[24px] border border-[rgba(255,159,10,0.3)] bg-[rgba(255,159,10,0.05)] shadow-[0_8px_22px_rgba(15,23,42,0.05)]"
       aria-label="Actions awaiting approval"
     >
-      <div className="flex items-center gap-2 border-b border-[rgba(255,159,10,0.2)] px-4 py-2.5">
+      <div className="flex items-center gap-2 border-b border-[rgba(255,159,10,0.2)] px-4 py-2">
         <ShieldCheck size={15} className="text-[#c98a2e]" strokeWidth={2} />
-        <span className="text-[12.5px] font-bold uppercase tracking-[0.08em] text-[#b8740a]">
+        <span className="text-[16px] font-bold uppercase tracking-[0.08em] text-[#b8740a]">
           Awaiting your approval
         </span>
-        <span className="rounded-full bg-[rgba(255,159,10,0.18)] px-2 py-0.5 text-[11px] font-bold tabular-nums text-[#b8740a]">
+        <span className="rounded-full bg-[rgba(255,159,10,0.18)] px-2 py-0.5 text-[16px] font-bold tabular-nums text-[#b8740a]">
           {pending.length}
         </span>
       </div>
 
       {failure && (
-        <p className="border-b border-[rgba(255,159,10,0.2)] bg-[rgba(220,38,38,0.06)] px-4 py-2 text-[12px] font-medium text-[#dc2626]">
+        <p className="border-b border-[rgba(255,159,10,0.2)] bg-[rgba(220,38,38,0.06)] px-4 py-2 text-[16px] font-medium text-[#dc2626]">
           {failure}
         </p>
       )}
 
       <div className="divide-y divide-[rgba(255,159,10,0.15)]">
         {pending.map((a) => (
-          <div key={a.id} className="px-4 py-3">
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+          <div key={a.id} className="px-4 py-4">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <Mail size={14} className="flex-shrink-0 text-[#c98a2e]" />
-              <div className="min-w-0 flex-1 basis-[180px]">
-                <p className="truncate text-[13px] font-semibold text-slate-800">{a.summary}</p>
-                <p className="mt-0.5 text-[11.5px] text-slate-500">
+              <div className="min-w-0 flex-1 basis-[184px]">
+                <p className="truncate text-[16px] font-semibold text-slate-800">{a.summary}</p>
+                <p className="mt-0.5 text-[16px] text-slate-500">
                   {a.source?.replace("scheduled:", "from ") ?? "Jarvis"} · {new Date(a.created_at).toLocaleString()}
-                  {a.error && <span className="ml-1.5 font-medium text-[#dc2626]">last attempt failed: {a.error}</span>}
+                  {a.error && <span className="ml-2 font-medium text-[#dc2626]">last attempt failed: {a.error}</span>}
                 </p>
               </div>
               <button
@@ -100,14 +100,14 @@ export default function OpsApprovals() {
               <button
                 onClick={() => decide(a.id, "reject")}
                 disabled={busy === a.id}
-                className="flex h-8 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-xl border border-[var(--border)] bg-white px-2.5 text-[12px] font-semibold text-slate-600 transition hover:border-[rgba(220,38,38,0.4)] hover:text-[#dc2626] disabled:opacity-50"
+                className="flex h-8 flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-xl border border-[var(--border)] bg-white px-2 text-[16px] font-semibold text-slate-600 transition hover:border-[rgba(220,38,38,0.4)] hover:text-[#dc2626] disabled:opacity-50"
               >
                 <X size={12} strokeWidth={2.5} /> Reject
               </button>
               <button
                 onClick={() => decide(a.id, "approve")}
                 disabled={busy === a.id}
-                className="flex h-8 flex-shrink-0 items-center gap-1 whitespace-nowrap rounded-xl bg-[#1c8a3c] px-2.5 text-[12px] font-semibold text-white transition hover:bg-[#157031] disabled:opacity-50"
+                className="flex h-8 flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-xl bg-[#1c8a3c] px-2 text-[16px] font-semibold text-white transition hover:bg-[#157031] disabled:opacity-50"
               >
                 {busy === a.id ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
                 Approve & send
@@ -115,7 +115,7 @@ export default function OpsApprovals() {
             </div>
 
             {expanded === a.id && a.action_type === "send_email" && (
-              <div className="mt-3 rounded-xl border border-[var(--border)] bg-white p-3.5 text-[12.5px] leading-relaxed text-slate-700">
+              <div className="mt-4 rounded-xl border border-[var(--border)] bg-white p-4 text-[16px] leading-relaxed text-slate-700">
                 <p><span className="font-semibold text-slate-500">To:</span> {a.payload.to}</p>
                 <p className="mt-0.5"><span className="font-semibold text-slate-500">Subject:</span> {a.payload.subject}</p>
                 <p className="mt-2 whitespace-pre-wrap border-t border-[var(--border)] pt-2">{a.payload.body}</p>

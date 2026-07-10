@@ -25,12 +25,12 @@ function MiniRow({ task, onSelect }: { task: OpsTask; onSelect: () => void }) {
   return (
     <button
       onClick={onSelect}
-      className="group flex w-full items-center gap-2.5 rounded-xl px-2.5 py-2 text-left transition-colors hover:bg-[rgba(15,23,42,0.03)]"
+      className="group flex w-full items-center gap-2 rounded-xl px-2 py-2 text-left transition-colors hover:bg-[rgba(15,23,42,0.03)]"
     >
       <span className={cn("h-1.5 w-1.5 flex-shrink-0 rounded-full", PRIORITY_DOT[task.priority])} />
-      <span className="min-w-0 flex-1 truncate text-[12.5px] font-medium text-slate-700">{task.title}</span>
+      <span className="min-w-0 flex-1 truncate text-[16px] font-medium text-slate-700">{task.title}</span>
       {dateInfo && (
-        <span className={cn("flex-shrink-0 text-[11px] font-medium", dateInfo.overdue ? "text-[#dc2626]" : "text-slate-500")}>
+        <span className={cn("flex-shrink-0 text-[16px] font-medium", dateInfo.overdue ? "text-[#dc2626]" : "text-slate-500")}>
           {dateInfo.label}
         </span>
       )}
@@ -48,10 +48,10 @@ function RailCard({
   children: React.ReactNode;
 }) {
   return (
-    <section className="rounded-[20px] border border-[var(--border)] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
-      <div className="flex items-center gap-2 border-b border-[var(--border)] px-3.5 py-2.5">
+    <section className="rounded-[24px] border border-[var(--border)] bg-white shadow-[0_2px_10px_rgba(15,23,42,0.04)]">
+      <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-2">
         <Icon size={14} className={accent} strokeWidth={2} />
-        <span className="text-[12px] font-bold uppercase tracking-[0.08em] text-slate-700">{title}</span>
+        <span className="text-[16px] font-bold uppercase tracking-[0.08em] text-slate-700">{title}</span>
       </div>
       <div className="p-2">{children}</div>
     </section>
@@ -77,7 +77,7 @@ export default function OpsContextRail({ tasks, onSelect, onAsk }: Props) {
             {dueToday.map((t) => <MiniRow key={t.id} task={t} onSelect={() => onSelect(t)} />)}
           </div>
         ) : (
-          <p className="flex items-center gap-2 px-2.5 py-2 text-[12.5px] text-slate-500">
+          <p className="flex items-center gap-2 px-2 py-2 text-[16px] text-slate-500">
             <CheckCircle2 size={13} className="text-[#30d158]" />
             Nothing due today
           </p>
@@ -91,24 +91,24 @@ export default function OpsContextRail({ tasks, onSelect, onAsk }: Props) {
             {attention.map((t) => <MiniRow key={t.id} task={t} onSelect={() => onSelect(t)} />)}
           </div>
         ) : (
-          <p className="px-2.5 py-2 text-[12.5px] text-slate-500">Nothing urgent right now</p>
+          <p className="px-2 py-2 text-[16px] text-slate-500">Nothing urgent right now</p>
         )}
       </RailCard>
 
       {/* Jarvis nudge */}
-      <section className="overflow-hidden rounded-[20px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.08)_0%,rgba(191,90,242,0.06)_100%)] p-4">
+      <section className="overflow-hidden rounded-[24px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.08)_0%,rgba(191,90,242,0.06)_100%)] p-4">
         <div className="flex items-center gap-2">
           <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_4px_12px_rgba(47,102,229,0.3)]">
             <Sparkles size={13} className="text-white" />
           </div>
-          <span className="text-[13px] font-semibold text-slate-800">Start your day</span>
+          <span className="text-[16px] font-semibold text-slate-800">Start your day</span>
         </div>
-        <p className="mt-2 text-[12.5px] leading-relaxed text-slate-500">
+        <p className="mt-2 text-[16px] leading-relaxed text-slate-500">
           Let Jarvis scan your tasks, calendar, and inbox and tell you what matters most today.
         </p>
         <button
           onClick={() => onAsk("Give me a daily briefing - what's overdue, what's due today, and what's most urgent?")}
-          className="mt-3 w-full rounded-xl bg-[var(--brand)] py-2 text-[12.5px] font-semibold text-white shadow-[0_6px_16px_rgba(47,102,229,0.25)] transition-all hover:bg-[#1579d6] active:scale-[0.98]"
+          className="mt-4 w-full rounded-xl bg-[var(--brand)] py-2 text-[16px] font-semibold text-white shadow-[0_6px_16px_rgba(47,102,229,0.25)] transition-all hover:bg-[#1579d6] active:scale-[0.98]"
         >
           Get my daily brief
         </button>

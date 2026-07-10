@@ -212,7 +212,7 @@ const chartBase: ApexCharts.ApexOptions = {
   dataLabels: { enabled: false },
   grid: { borderColor: "rgba(219,230,243,0.6)", strokeDashArray: 4, xaxis: { lines: { show: false } } },
   tooltip: { theme: "light" },
-  xaxis: { axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" } } },
+  xaxis: { axisBorder: { show: false }, axisTicks: { show: false }, labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" } } },
 };
 
 // ── status badge ───────────────────────────────────────────────────────────
@@ -225,7 +225,7 @@ function StatusBadge({ status }: { status: string }) {
     s === "ARCHIVED" ? "bg-slate-100 border-slate-200 text-slate-500" :
                        "bg-slate-50 border-slate-200 text-slate-500";
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.08em] ${styles}`}>
+    <span className={`inline-flex items-center gap-2 rounded-full border px-2 py-0.5 text-[16px] font-bold uppercase tracking-[0.08em] ${styles}`}>
       {s === "ACTIVE" && <span className="h-1 w-1 rounded-full bg-[#16a34a]" />}
       {s === "PAUSED" && <span className="h-1 w-1 rounded-full bg-[#ca8a04]" />}
       {status}
@@ -237,20 +237,20 @@ function StatusBadge({ status }: { status: string }) {
 
 function KpiCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="flex flex-col gap-1 rounded-[16px] border border-[#dbe6f3] bg-white px-5 py-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-      <span className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</span>
+    <div className="flex flex-col gap-2 rounded-[16px] border border-[#dbe6f3] bg-white px-6 py-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+      <span className="text-[16px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</span>
       <span className="text-[24px] font-bold tracking-[-0.04em] text-slate-900">{value}</span>
-      {sub && <span className="text-[11px] text-slate-500">{sub}</span>}
+      {sub && <span className="text-[16px] text-slate-500">{sub}</span>}
     </div>
   );
 }
 
 function MetaSummaryCard({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-8 py-7 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
-      <div className="text-[11px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</div>
-      <div className="mt-4 text-[20px] font-bold leading-none tracking-[-0.04em] text-slate-900">{value}</div>
-      {sub ? <div className="mt-4 text-[14px] font-medium text-slate-500">{sub}</div> : null}
+    <div className="rounded-[32px] border border-[#dbe6f3] bg-white px-8 py-8 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+      <div className="text-[16px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</div>
+      <div className="mt-4 text-[24px] font-bold leading-none tracking-[-0.04em] text-slate-900">{value}</div>
+      {sub ? <div className="mt-4 text-[16px] font-medium text-slate-500">{sub}</div> : null}
     </div>
   );
 }
@@ -330,8 +330,8 @@ function SpendTrendChart({ campaigns }: { campaigns: Campaign[] }) {
       },
     },
     yaxis: [
-      { labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
-      { opposite: true, labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => v.toFixed(1) + "x" } },
+      { labels: { style: { fontSize: "16px", colors: "#94a3b8" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } },
+      { opposite: true, labels: { style: { fontSize: "16px", colors: "#94a3b8" }, formatter: (v) => v.toFixed(1) + "x" } },
     ],
     legend: { show: false },
     tooltip: {
@@ -361,14 +361,14 @@ function SpendTrendChart({ campaigns }: { campaigns: Campaign[] }) {
 
 function CampaignDetailChart({ daily }: { daily: DailyInsight[] }) {
   if (daily.length === 0) {
-    return <p className="py-4 text-[12px] text-slate-500">No daily data available.</p>;
+    return <p className="py-4 text-[16px] text-slate-500">No daily data available.</p>;
   }
   const labels = daily.map((d) => shortDate(d.date));
   const tickAmount = Math.min(10, Math.ceil(daily.length / 7));
   const options: ApexCharts.ApexOptions = {
     ...chartBase,
     chart: { ...chartBase.chart, type: "bar" },
-    plotOptions: { bar: { borderRadius: 4, borderRadiusApplication: "end", columnWidth: "55%" } },
+    plotOptions: { bar: { borderRadius: 8, borderRadiusApplication: "end", columnWidth: "55%" } },
     colors: ["#2f66e5"],
     xaxis: {
       ...chartBase.xaxis,
@@ -380,7 +380,7 @@ function CampaignDetailChart({ daily }: { daily: DailyInsight[] }) {
         rotateAlways: daily.length > 30,
       },
     },
-    yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8" }, formatter: (v) => "$" + Math.round(v) } },
+    yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8" }, formatter: (v) => "$" + Math.round(v) } },
     legend: { show: false },
     tooltip: { theme: "light", y: { formatter: (v) => $n(v) } },
   };
@@ -400,12 +400,12 @@ function CampaignDetailChart({ daily }: { daily: DailyInsight[] }) {
 function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: boolean }) {
   if (!isOpen) return null;
   return (
-    <div className="border-t border-[rgba(47,102,229,0.1)] bg-[rgba(47,102,229,0.02)] px-4 pb-4 pt-4 sm:px-5 sm:pb-5">
+    <div className="border-t border-[rgba(47,102,229,0.1)] bg-[rgba(47,102,229,0.02)] px-4 pb-4 pt-4 sm:px-6 sm:pb-6">
       <div className="grid gap-4 lg:grid-cols-[280px_minmax(0,1fr)]">
         {/* Metrics */}
-        <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-          <p className="mb-3 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Period Metrics</p>
-          <div className="space-y-2.5">
+        <div className="rounded-[16px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+          <p className="mb-4 text-[16px] font-bold uppercase tracking-[0.12em] text-slate-500">Period Metrics</p>
+          <div className="space-y-2">
             {[
               ["Total Spend", $n(campaign.insights.spend)],
               ["Impressions", n(campaign.insights.impressions)],
@@ -416,14 +416,14 @@ function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: bool
               ["Conversions", n(campaign.insights.conversions)],
             ].map(([label, value]) => (
               <div key={label} className="flex items-center justify-between border-b border-[#f1f5f9] pb-2 last:border-0 last:pb-0">
-                <span className="text-[12px] text-slate-500">{label}</span>
-                <span className="text-[13px] font-semibold text-slate-800">{value}</span>
+                <span className="text-[16px] text-slate-500">{label}</span>
+                <span className="text-[16px] font-semibold text-slate-800">{value}</span>
               </div>
             ))}
           </div>
           {(campaign.daily_budget != null || campaign.lifetime_budget != null) && (
-            <div className="mt-3 rounded-lg border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.06)] px-3 py-2">
-              <p className="text-[10px] font-bold uppercase tracking-[0.1em] text-[#2f66e5]">
+            <div className="mt-4 rounded-lg border border-[rgba(47,102,229,0.15)] bg-[rgba(47,102,229,0.06)] px-4 py-2">
+              <p className="text-[16px] font-bold uppercase tracking-[0.1em] text-[#2f66e5]">
                 {campaign.budget_type === "LIFETIME" ? "Lifetime Budget" : "Daily Budget"}
               </p>
               <p className="mt-0.5 text-[16px] font-bold text-slate-900">
@@ -433,8 +433,8 @@ function ExpandedDetail({ campaign, isOpen }: { campaign: Campaign; isOpen: bool
           )}
         </div>
         {/* Daily chart */}
-        <div className="rounded-[12px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
-          <p className="mb-2 text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">Daily Spend</p>
+        <div className="rounded-[16px] border border-[#dbe6f3] bg-white p-4 shadow-[0_4px_12px_rgba(15,23,42,0.04)]">
+          <p className="mb-2 text-[16px] font-bold uppercase tracking-[0.12em] text-slate-500">Daily Spend</p>
           <CampaignDetailChart daily={campaign.insights.daily} />
         </div>
       </div>
@@ -500,7 +500,7 @@ function MonthPickerDropdown({
       {/* Trigger */}
       <button
         onClick={() => setOpen((o) => !o)}
-        className="flex items-center gap-2 rounded-full border border-[rgba(47,102,229,0.18)] bg-white px-5 py-2.5 text-[13px] font-semibold text-slate-700 shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition hover:border-[#2f66e5] hover:text-[#2f66e5]"
+        className="flex items-center gap-2 rounded-full border border-[rgba(47,102,229,0.18)] bg-white px-6 py-2 text-[16px] font-semibold text-slate-700 shadow-[0_2px_8px_rgba(15,23,42,0.06)] transition hover:border-[#2f66e5] hover:text-[#2f66e5]"
       >
         {displayLabel}
         <ChevronDown className="h-3.5 w-3.5 text-slate-500" />
@@ -509,14 +509,14 @@ function MonthPickerDropdown({
       {/* Dropdown panel */}
       {open && (
         <div
-          className="absolute right-0 top-full z-50 mt-2 w-[300px] max-w-[calc(100vw-2rem)] rounded-[20px] border border-[#dbe6f3] bg-white p-5 shadow-[0_16px_48px_rgba(15,23,42,0.14)]"
+          className="absolute right-0 top-full z-50 mt-2 w-[304px] max-w-[calc(100vw-2rem)] rounded-[24px] border border-[#dbe6f3] bg-white p-6 shadow-[0_16px_48px_rgba(15,23,42,0.14)]"
           onClick={(e) => e.stopPropagation()}
         >
           {/* Year tabs */}
-          <div className="mb-5 flex items-center gap-2">
+          <div className="mb-6 flex items-center gap-2">
             <button
               onClick={() => { onChange("All"); setOpen(false); }}
-              className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${
+              className={`rounded-full px-4 py-2 text-[16px] font-semibold transition ${
                 value === "All"
                   ? "bg-[#2f66e5] text-white shadow-sm"
                   : "bg-[#f1f5f9] text-slate-500 hover:bg-[#e2e8f0]"
@@ -528,7 +528,7 @@ function MonthPickerDropdown({
               <button
                 key={yr}
                 onClick={() => setYearTab(yr)}
-                className={`rounded-full px-4 py-1.5 text-[13px] font-semibold transition ${
+                className={`rounded-full px-4 py-2 text-[16px] font-semibold transition ${
                   yearTab === yr
                     ? "bg-[#2f66e5] text-white shadow-sm"
                     : "bg-[#f1f5f9] text-slate-600 hover:bg-[#e2e8f0]"
@@ -552,7 +552,7 @@ function MonthPickerDropdown({
                   key={label}
                   disabled={!isAvailable}
                   onClick={() => { if (isAvailable) { onChange(key); setOpen(false); } }}
-                  className={`rounded-[12px] py-2.5 text-[13px] font-semibold transition ${
+                  className={`rounded-[16px] py-2 text-[16px] font-semibold transition ${
                     isSelected
                       ? "bg-[#2f66e5] text-white shadow-sm"
                       : isAvailable
@@ -1043,8 +1043,8 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           <Link2Off size={22} className="text-slate-500" strokeWidth={1.5} />
         </div>
         <div>
-          <p className="text-[15px] font-semibold text-slate-800">Meta Ads not connected</p>
-          <p className="mt-1 text-[14px] text-slate-500">
+          <p className="text-[16px] font-semibold text-slate-800">Meta Ads not connected</p>
+          <p className="mt-2 text-[16px] text-slate-500">
             Connect a Meta ad account in <span className="font-medium text-slate-700">Settings → Meta</span> to see {clientName}&apos;s campaign data.
           </p>
         </div>
@@ -1073,46 +1073,46 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     >
       {headerTip && (
         <div
-          className="pointer-events-none fixed z-[9999] -translate-x-1/2 -translate-y-full rounded-[8px] border border-[#dbe6f3] bg-white px-2.5 py-1.5 text-[10px] font-medium text-slate-600 shadow-md"
+          className="pointer-events-none fixed z-[9999] -translate-x-1/2 -translate-y-full rounded-[8px] border border-[#dbe6f3] bg-white px-2 py-2 text-[16px] font-medium text-slate-600 shadow-md"
           style={{ left: headerTip.x, top: headerTip.y - 6 }}
         >
           {headerTip.text}
         </div>
       )}
-      <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-[38px] lg:px-[72px] xl:px-[88px]">
+      <div className="mx-auto max-w-[1424px] px-4 pb-24 pt-6 sm:px-[40px] lg:px-[72px] xl:px-[88px]">
 
         {/* Header */}
         <header className="mb-8 pt-6">
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
             <div className="min-w-0">
-              <div className="flex items-center gap-3 flex-wrap">
-                <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+              <div className="flex items-center gap-4 flex-wrap">
+                <h1 className="text-[32px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[32px]">
                   {clientName} · Meta Ads
                 </h1>
                 {assignment && <SyncBadge lastSyncedAt={assignment.last_sync_at} />}
               </div>
               <div className="mt-2">
-                <span className="inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-3 py-1 text-[13px] font-semibold tracking-[-0.01em] text-[var(--brand)]">
+                <span className="inline-flex items-center rounded-full bg-[rgba(47,102,229,0.1)] px-4 py-2 text-[16px] font-semibold tracking-[-0.01em] text-[var(--brand)]">
                   {displaySummary.label}
                 </span>
               </div>
             </div>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
-              <div className="flex flex-col items-start gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Breakdown</span>
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-end">
+              <div className="flex flex-col items-start gap-2">
+                <span className="text-[16px] font-semibold uppercase tracking-[0.12em] text-slate-500">Breakdown</span>
                 <select
                   value={breakdown}
                   onChange={(event) => setBreakdown(event.target.value as "Month over Month" | "3 Months Comparison")}
-                  className="w-full min-w-0 sm:min-w-[180px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2.5 text-center text-[13px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
+                  className="w-full min-w-0 sm:min-w-[184px] rounded-full border border-[rgba(47,102,229,0.16)] bg-white px-4 py-2 text-center text-[16px] font-semibold text-slate-700 outline-none transition focus:border-[var(--brand)]"
                 >
                   <option>Month over Month</option>
                   <option>3 Months Comparison</option>
                 </select>
               </div>
 
-              <div className="flex flex-col items-start gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Month</span>
+              <div className="flex flex-col items-start gap-2">
+                <span className="text-[16px] font-semibold uppercase tracking-[0.12em] text-slate-500">Month</span>
                 <MonthPickerDropdown
                   value={selectedMonth}
                   buckets={monthlyBuckets}
@@ -1147,19 +1147,19 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           : (isUp ? "text-[#30d158]" : isDown ? "text-amber-500" : "text-slate-500")) // revenue/leads up = good
                       : "text-slate-500";
                     return (
-                    <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
-                      <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</div>
+                    <div key={String(label)} className={`flex min-h-[136px] flex-col justify-center px-6 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t lg:[&:nth-child(n+5)]:border-t" : ""}`}>
+                      <div className="text-[16px] font-bold uppercase tracking-[0.16em] text-slate-500">{label}</div>
                       <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{value}</div>
-                      <div className={`mt-4 text-[12px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note as string}</div>
+                      <div className={`mt-4 text-[16px] font-semibold tracking-[-0.01em] ${noteColor}`}>{note as string}</div>
                     </div>
                     );
                   })}
                 </div>
               </div>
 
-              <div className="mt-10 flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">01</span>
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Portfolio Snapshot</span>
+              <div className="mt-10 flex items-center gap-4">
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">01</span>
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">Portfolio Snapshot</span>
                 <div className="h-px flex-1 bg-[#dbe6f3]" />
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
@@ -1219,7 +1219,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 .pf-table tr.midx-2 td.dc:hover { background-color: rgba(47,102,229,0.12); transform: scale(1.07); z-index: 1; position: relative; }
                 .pf-table td.dc { transition: background-color 0.15s ease, transform 0.15s ease; cursor: default; }
               `}</style>
-              <div className="mt-5 overflow-hidden rounded-[28px] border border-[#dbe6f3] bg-white shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+              <div className="mt-6 overflow-hidden rounded-[32px] border border-[#dbe6f3] bg-white shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                 <div className="overflow-x-auto">
                   <table className="pf-table min-w-full border-collapse">
                     <thead>
@@ -1233,11 +1233,11 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           const tip = formula[heading];
                           const stickyClass =
                             heading === "Month" ? "sticky left-0 z-10 bg-[rgba(239,246,255,0.98)] min-w-[96px]" :
-                            heading === "Campaign" ? "sticky left-[96px] z-10 bg-[rgba(239,246,255,0.98)] min-w-[140px] shadow-[2px_0_6px_rgba(15,23,42,0.06)]" : "";
+                            heading === "Campaign" ? "sticky left-[96px] z-10 bg-[rgba(239,246,255,0.98)] min-w-[144px] shadow-[2px_0_6px_rgba(15,23,42,0.06)]" : "";
                           return (
                             <th
                               key={heading}
-                              className={`whitespace-nowrap px-5 py-4 text-left text-[12px] font-bold uppercase tracking-[0.14em] text-slate-500 ${stickyClass} ${tip ? "cursor-default underline decoration-dotted underline-offset-2" : ""}`}
+                              className={`whitespace-nowrap px-6 py-4 text-left text-[16px] font-bold uppercase tracking-[0.14em] text-slate-500 ${stickyClass} ${tip ? "cursor-default underline decoration-dotted underline-offset-2" : ""}`}
                               onMouseEnter={tip ? (e) => { const r = e.currentTarget.getBoundingClientRect(); setHeaderTip({ text: tip, x: r.left + r.width / 2, y: r.top }); } : undefined}
                               onMouseLeave={tip ? () => setHeaderTip(null) : undefined}
                             >
@@ -1260,22 +1260,22 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         if (presentTypes.length === 0) {
                           return [(
                             <tr key={bucket.key} className={`border-b border-[#eef4fb] last:border-b-0 midx-${Math.min(index, 2)}`}>
-                              <td className="sticky left-0 z-10 min-w-[96px] bg-white px-5 py-4"><span className={`inline-flex rounded-full px-3 py-1.5 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span></td>
-                              <td className="sticky left-[96px] z-10 min-w-[140px] bg-white px-5 py-4 text-[13px] text-slate-400 shadow-[2px_0_6px_rgba(15,23,42,0.06)]">—</td>
-                              <td className="dc px-5 py-4 text-[14px] font-bold text-slate-900">{$n(bucket.spend)}</td>
-                              <td className="dc px-5 py-4 text-[14px] font-bold text-slate-900">{bucket.revenue > 0 ? $n(bucket.revenue) : "-"}</td>
-                              <td className="dc px-5 py-4 text-[14px] font-semibold text-slate-700">{bucket.revenue > 0 ? roas(bucket.roas) : "-"}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{n(bucket.impressions)}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{n(bucket.clicks)}</td>
-                              <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-900">{bucket.costPerBooking ? $n(bucket.costPerBooking) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-400">—</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-400">—</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-400">—</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{n(bucket.followers)}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-400">—</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{bucket.cpm > 0 ? $n(bucket.cpm) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{bucket.cpc > 0 ? $n(bucket.cpc) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{bucket.ctr > 0 ? pct(bucket.ctr) : dash}</td>
+                              <td className="sticky left-0 z-10 min-w-[96px] bg-white px-6 py-4"><span className={`inline-flex rounded-full px-4 py-2 text-[16px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span></td>
+                              <td className="sticky left-[96px] z-10 min-w-[144px] bg-white px-6 py-4 text-[16px] text-slate-400 shadow-[2px_0_6px_rgba(15,23,42,0.06)]">—</td>
+                              <td className="dc px-6 py-4 text-[16px] font-bold text-slate-900">{$n(bucket.spend)}</td>
+                              <td className="dc px-6 py-4 text-[16px] font-bold text-slate-900">{bucket.revenue > 0 ? $n(bucket.revenue) : "-"}</td>
+                              <td className="dc px-6 py-4 text-[16px] font-semibold text-slate-700">{bucket.revenue > 0 ? roas(bucket.roas) : "-"}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{n(bucket.impressions)}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{n(bucket.clicks)}</td>
+                              <td className="dc px-6 py-4 text-[16px] font-semibold text-slate-900">{bucket.costPerBooking ? $n(bucket.costPerBooking) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-400">—</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-400">—</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-400">—</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{n(bucket.followers)}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-400">—</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{bucket.cpm > 0 ? $n(bucket.cpm) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{bucket.cpc > 0 ? $n(bucket.cpc) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{bucket.ctr > 0 ? pct(bucket.ctr) : dash}</td>
                             </tr>
                           )];
                         }
@@ -1285,24 +1285,24 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           const isLastInGroup = ctIndex === presentTypes.length - 1;
                           return (
                             <tr key={`${bucket.key}-${ctKey}`} className={`${isLastInGroup ? "border-b border-[#dbe6f3]" : "border-b border-[#eef4fb]"} midx-${Math.min(index, 2)}`}>
-                              <td className="sticky left-0 z-10 min-w-[96px] bg-white px-5 py-4">
-                                <span className={`inline-flex rounded-full px-3 py-1.5 text-[11px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
+                              <td className="sticky left-0 z-10 min-w-[96px] bg-white px-6 py-4">
+                                <span className={`inline-flex rounded-full px-4 py-2 text-[16px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
                               </td>
-                              <td className="sticky left-[96px] z-10 min-w-[140px] bg-white px-5 py-4 text-[13px] font-bold text-slate-900 shadow-[2px_0_6px_rgba(15,23,42,0.06)]">{label}</td>
-                              <td className="dc px-5 py-4 text-[13px] font-bold text-slate-900">{r?.spend != null ? $n(Number(r.spend)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] font-bold text-slate-900">{r?.ad_revenue != null ? $n(Number(r.ad_revenue)) : (metaType && metaType.revenue > 0 ? $n(metaType.revenue) : dash)}</td>
-                              <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-700">{r?.roas != null ? `${Number(r.roas).toFixed(2)}x` : (metaType ? roas(metaType.roas) : dash)}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.impressions != null ? n(Number(r.impressions)) : (metaType ? n(metaType.impressions) : dash)}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : (metaType ? n(metaType.visits) : dash)}</td>
-                              <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : dash; })()}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.email_bookings != null ? n(Number(r.email_bookings)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.ig_bio_leads != null ? n(Number(r.ig_bio_leads)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.cpm != null ? $n(Number(r.cpm)) : (metaType && metaType.cpm > 0 ? $n(metaType.cpm) : dash)}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.cpc != null ? $n(Number(r.cpc)) : (metaType && metaType.cpc > 0 ? $n(metaType.cpc) : dash)}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.ctr != null ? pct(Number(r.ctr)) : (metaType && metaType.ctr > 0 ? pct(metaType.ctr) : dash)}</td>
+                              <td className="sticky left-[96px] z-10 min-w-[144px] bg-white px-6 py-4 text-[16px] font-bold text-slate-900 shadow-[2px_0_6px_rgba(15,23,42,0.06)]">{label}</td>
+                              <td className="dc px-6 py-4 text-[16px] font-bold text-slate-900">{r?.spend != null ? $n(Number(r.spend)) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] font-bold text-slate-900">{r?.ad_revenue != null ? $n(Number(r.ad_revenue)) : (metaType && metaType.revenue > 0 ? $n(metaType.revenue) : dash)}</td>
+                              <td className="dc px-6 py-4 text-[16px] font-semibold text-slate-700">{r?.roas != null ? `${Number(r.roas).toFixed(2)}x` : (metaType ? roas(metaType.roas) : dash)}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.impressions != null ? n(Number(r.impressions)) : (metaType ? n(metaType.impressions) : dash)}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : (metaType ? n(metaType.visits) : dash)}</td>
+                              <td className="dc px-6 py-4 text-[16px] font-semibold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : dash; })()}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.email_bookings != null ? n(Number(r.email_bookings)) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.ig_bio_leads != null ? n(Number(r.ig_bio_leads)) : dash}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.cpm != null ? $n(Number(r.cpm)) : (metaType && metaType.cpm > 0 ? $n(metaType.cpm) : dash)}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.cpc != null ? $n(Number(r.cpc)) : (metaType && metaType.cpc > 0 ? $n(metaType.cpc) : dash)}</td>
+                              <td className="dc px-6 py-4 text-[16px] text-slate-700">{r?.ctr != null ? pct(Number(r.ctr)) : (metaType && metaType.ctr > 0 ? pct(metaType.ctr) : dash)}</td>
                             </tr>
                           );
                         });
@@ -1312,19 +1312,19 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 </div>
               </div>
 
-              <div className="mt-5 grid gap-5 xl:grid-cols-2">
+              <div className="mt-6 grid gap-6 xl:grid-cols-2">
                 {/* Left: Spend vs Revenue */}
-                <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                <div className="rounded-[32px] border border-[#dbe6f3] bg-white px-8 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                   <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Spend vs Revenue</div>
-                  <div className="mt-1 text-[12px] font-medium text-slate-500">
+                  <div className="mt-2 text-[16px] font-medium text-slate-500">
                     {breakdown === "Month over Month"
                       ? "Month-over-month comparison · ad spend & Meta-attributed revenue"
                       : "Ad spend & Meta-attributed revenue · direct booking rev = total portfolio (not attributed)"}
                   </div>
                   {breakdown === "Month over Month" ? (
-                    <Chart type="bar" height={260} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar", stacked: false }, stroke: { show: false }, colors: ["#2f66e5", "#7c4df3"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 6 } }, xaxis: { ...chartBase.xaxis, categories: labels }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, tooltip: { theme: "light", y: { formatter: (v) => $n(v) } } }} series={[{ name: "Ad Spend", data: seriesSpend }, { name: "Attributed Revenue", data: seriesAttr }]} />
+                    <Chart type="bar" height={260} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar", stacked: false }, stroke: { show: false }, colors: ["#2f66e5", "#7c4df3"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 8 } }, xaxis: { ...chartBase.xaxis, categories: labels }, yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, tooltip: { theme: "light", y: { formatter: (v) => $n(v) } } }} series={[{ name: "Ad Spend", data: seriesSpend }, { name: "Attributed Revenue", data: seriesAttr }]} />
                   ) : (
-                    <Chart type="bar" height={260} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar", stacked: false }, stroke: { show: false }, colors: ["#2f66e5", "#7c4df3", "#f3b34c"], plotOptions: { bar: { columnWidth: "55%", borderRadius: 6, borderRadiusApplication: "end" } }, xaxis: { ...chartBase.xaxis, categories: labels }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } }, tooltip: { theme: "light", y: { formatter: (v) => $n(v) } } }} series={[{ name: "Ad Spend", data: seriesSpend }, { name: "Attributed Revenue", data: seriesAttr }, { name: "Direct Rev (portfolio total)", data: seriesDirect }]} />
+                    <Chart type="bar" height={260} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar", stacked: false }, stroke: { show: false }, colors: ["#2f66e5", "#7c4df3", "#f3b34c"], plotOptions: { bar: { columnWidth: "55%", borderRadius: 8, borderRadiusApplication: "end" } }, xaxis: { ...chartBase.xaxis, categories: labels }, yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { position: "bottom", fontSize: "16px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } }, tooltip: { theme: "light", y: { formatter: (v) => $n(v) } } }} series={[{ name: "Ad Spend", data: seriesSpend }, { name: "Attributed Revenue", data: seriesAttr }, { name: "Direct Rev (portfolio total)", data: seriesDirect }]} />
                   )}
                 </div>
                 {/* Right: Monthly Revenue by Campaign Type */}
@@ -1337,10 +1337,10 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   ];
                   const activeSeries2 = allSeries2.filter((s) => presentChannels.has(s.roiKey)).map((s) => ({ name: s.name, color: s.color, data: viewMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.[s.roiKey]?.ad_revenue ?? data?.adsRoiByMonth?.[b.key]?.[s.roiKey]?.fb_ads_revenue ?? 0)) }));
                   return (
-                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                    <div className="rounded-[32px] border border-[#dbe6f3] bg-white px-8 pb-6 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                       <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Monthly Revenue by Campaign Type</div>
-                      <div className="mt-1 text-[12px] font-medium text-slate-500">How each campaign type contributed each month</div>
-                      <Chart type="bar" height={260} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar", stacked: true }, colors: activeSeries2.map((s) => s.color), plotOptions: { bar: { columnWidth: "44%", borderRadius: 8 } }, xaxis: { ...chartBase.xaxis, categories: cats2 }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "11px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={activeSeries2.map((s) => ({ name: s.name, data: s.data }))} />
+                      <div className="mt-2 text-[16px] font-medium text-slate-500">How each campaign type contributed each month</div>
+                      <Chart type="bar" height={260} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar", stacked: true }, colors: activeSeries2.map((s) => s.color), plotOptions: { bar: { columnWidth: "44%", borderRadius: 8 } }, xaxis: { ...chartBase.xaxis, categories: cats2 }, yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "16px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={activeSeries2.map((s) => ({ name: s.name, data: s.data }))} />
                     </div>
                   );
                 })()}
@@ -1349,42 +1349,42 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 );
               })()}
 
-              <div className="mt-10 flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">02</span>
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Campaign Channels</span>
+              <div className="mt-10 flex items-center gap-4">
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">02</span>
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">Campaign Channels</span>
                 <div className="h-px flex-1 bg-[#dbe6f3]" />
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
               {/* Channel summary cards - Followers, New Leads, Retargeting */}
-              <div className="mt-5 grid gap-5 xl:grid-cols-3">
+              <div className="mt-6 grid gap-6 xl:grid-cols-3">
                 {/* Followers card */}
                 {presentChannels.has("followers") && (() => {
                   const f = activeRoi?.["followers"];
                   return (
-                    <div className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-7 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                    <div className="rounded-[32px] border border-[#dbe6f3] bg-white px-8 pb-8 pt-8 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <div className="text-[20px] font-bold tracking-[-0.04em] text-slate-900">Followers</div>
-                          <div className="mt-1 text-[13px] text-slate-500">New follower acquisition campaign</div>
+                          <div className="text-[24px] font-bold tracking-[-0.04em] text-slate-900">Followers</div>
+                          <div className="mt-2 text-[16px] text-slate-500">New follower acquisition campaign</div>
                         </div>
                         <button
                           onClick={() => setHiddenChannels((prev) => { const next = new Set(prev); next.has("followers") ? next.delete("followers") : next.add("followers"); return next; })}
-                          className="shrink-0 rounded-full bg-[#4f6ef7] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_2px_8px_rgba(79,110,247,0.35)] hover:bg-[#3d5ce5] transition-colors"
+                          className="shrink-0 rounded-full bg-[#4f6ef7] px-4 py-2 text-[16px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_2px_8px_rgba(79,110,247,0.35)] hover:bg-[#3d5ce5] transition-colors"
                         >
                           {hiddenChannels.has("followers") ? "Show" : "Hide"}
                         </button>
                       </div>
-                      <div className="mt-6 overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
+                      <div className="mt-6 overflow-hidden rounded-[16px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
                         {([
                           ["Spend", f?.spend != null ? $n(Number(f.spend)) : "-", "Ad spend"],
                           ["Followers", f?.followers_leads != null ? n(Number(f.followers_leads)) : "-", f?.cost_per_follower_lead != null ? `$${Number(f.cost_per_follower_lead).toFixed(2)} / lead` : ""],
                           ["ROAS", f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : "-", f?.blended_roas != null ? `${Number(f.blended_roas).toFixed(2)}x blended` : ""],
                         ] as [string, string, string][]).map(([label, value, note], i) => (
-                          <div key={`followers-stat-${i}`} className={`px-4 py-5 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                            <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-slate-500 whitespace-pre-line leading-tight">{label}</div>
-                            <div className="mt-3 text-[15px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
-                            {note ? <div className="mt-1.5 text-[11px] font-medium text-slate-500">{note}</div> : null}
+                          <div key={`followers-stat-${i}`} className={`px-4 py-6 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[16px] font-bold uppercase tracking-[0.14em] text-slate-500 whitespace-pre-line leading-tight">{label}</div>
+                            <div className="mt-4 text-[16px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
+                            {note ? <div className="mt-2 text-[16px] font-medium text-slate-500">{note}</div> : null}
                           </div>
                         ))}
                       </div>
@@ -1402,29 +1402,29 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                   const roasNote = roi?.blended_roas != null ? `${Number(roi.blended_roas).toFixed(2)}x blended` : "";
                   const spendNote = viewMonths.length === 1 ? viewMonths[0].monthLong : `${viewMonths.length}-month total`;
                   return (
-                    <div key={type} className="rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-7 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+                    <div key={type} className="rounded-[32px] border border-[#dbe6f3] bg-white px-8 pb-8 pt-8 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                       <div className="flex items-start justify-between gap-4">
                         <div>
-                          <div className="text-[20px] font-bold tracking-[-0.04em] text-slate-900">{type === "Discovery" ? "New Leads" : type}</div>
-                          <div className="mt-1 text-[13px] text-slate-500">{type === "Discovery" ? "New lead generation campaign" : "High-intent conversion campaign"}</div>
+                          <div className="text-[24px] font-bold tracking-[-0.04em] text-slate-900">{type === "Discovery" ? "New Leads" : type}</div>
+                          <div className="mt-2 text-[16px] text-slate-500">{type === "Discovery" ? "New lead generation campaign" : "High-intent conversion campaign"}</div>
                         </div>
                         <button
                           onClick={() => setHiddenChannels((prev) => { const next = new Set(prev); next.has(type) ? next.delete(type) : next.add(type); return next; })}
-                          className="shrink-0 rounded-full bg-[#4f6ef7] px-4 py-1.5 text-[10px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_2px_8px_rgba(79,110,247,0.35)] hover:bg-[#3d5ce5] transition-colors"
+                          className="shrink-0 rounded-full bg-[#4f6ef7] px-4 py-2 text-[16px] font-bold uppercase tracking-[0.1em] text-white shadow-[0_2px_8px_rgba(79,110,247,0.35)] hover:bg-[#3d5ce5] transition-colors"
                         >
                           {hiddenChannels.has(type) ? "Show" : "Hide"}
                         </button>
                       </div>
-                      <div className="mt-6 overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
+                      <div className="mt-6 overflow-hidden rounded-[16px] border border-[#dbe6f3] bg-[rgba(239,246,255,0.3)] grid grid-cols-3">
                         {([
                           ["Spend", spendVal, spendNote],
                           ["Revenue", revVal, "Attributed"],
                           ["ROAS", roasVal, roasNote],
                         ] as [string, string, string][]).map(([label, value, note], i) => (
-                          <div key={`${type}-${i}`} className={`px-4 py-5 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
-                            <div className="text-[12px] font-bold uppercase tracking-[0.14em] text-slate-500 whitespace-pre-line leading-tight">{label}</div>
-                            <div className="mt-3 text-[15px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
-                            {note ? <div className="mt-1.5 text-[11px] font-medium text-slate-500">{note}</div> : null}
+                          <div key={`${type}-${i}`} className={`px-4 py-6 text-center ${i !== 0 ? "border-l border-[#dbe6f3]" : ""}`}>
+                            <div className="text-[16px] font-bold uppercase tracking-[0.14em] text-slate-500 whitespace-pre-line leading-tight">{label}</div>
+                            <div className="mt-4 text-[16px] font-bold tracking-[-0.03em] text-slate-900 leading-none">{value}</div>
+                            {note ? <div className="mt-2 text-[16px] font-medium text-slate-500">{note}</div> : null}
                           </div>
                         ))}
                       </div>
@@ -1442,18 +1442,18 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 const hasAny = followerRows.some((r) => r.f != null);
                 if (!hasAny) return null;
                 return (<>
-                  <div className="mt-8 flex items-center gap-3">
-                    <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Followers</span>
+                  <div className="mt-8 flex items-center gap-4">
+                    <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">Followers</span>
                     <div className="h-px flex-1 bg-[#dbe6f3]" />
                     <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
                   </div>
                   <div className="mt-4 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
                     <div className="overflow-x-auto">
-                      <table className="w-full min-w-[980px] border-collapse">
+                      <table className="w-full min-w-[984px] border-collapse">
                         <thead>
                           <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
                             {["Month", "Spend", "Revenue", "ROAS", "Cost/Booking", "% Avg Booking", "Followers", "Impressions", "Email Bookings"].map((heading) => (
-                              <th key={`followers-tbl-${heading}`} className="whitespace-nowrap px-6 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                              <th key={`followers-tbl-${heading}`} className="whitespace-nowrap px-6 py-4 text-left text-[16px] font-bold uppercase tracking-[0.12em] text-slate-500">
                                 {heading}
                               </th>
                             ))}
@@ -1463,16 +1463,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           {followerRows.map(({ bucket, f }, index) => (
                             <tr key={`followers-${bucket.key}`} className="border-b border-[#eef2f7] last:border-b-0">
                               <td className="whitespace-nowrap px-6 py-4">
-                                <span className={`inline-flex rounded-full px-4 py-2 text-[12px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
+                                <span className={`inline-flex rounded-full px-4 py-2 text-[16px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
                               </td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.spend != null ? $n(Number(f.spend)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.ad_revenue != null ? $n(Number(f.ad_revenue)) : (f?.fb_ads_revenue != null ? $n(Number(f.fb_ads_revenue)) : "-")}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : (f?.fb_roas != null ? `${Number(f.fb_roas).toFixed(2)}x` : "-")}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{f?.cost_per_booking != null ? $n(Number(f.cost_per_booking)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.pct_booking_value_spend != null ? `${Number(f.pct_booking_value_spend).toFixed(1)}%` : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.followers_leads != null ? n(Number(f.followers_leads)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.impressions != null ? n(Number(f.impressions)) : "-"}</td>
-                              <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{f?.email_bookings != null ? n(Number(f.email_bookings)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] font-bold text-slate-900">{f?.spend != null ? $n(Number(f.spend)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] font-bold text-slate-900">{f?.ad_revenue != null ? $n(Number(f.ad_revenue)) : (f?.fb_ads_revenue != null ? $n(Number(f.fb_ads_revenue)) : "-")}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{f?.roas != null ? `${Number(f.roas).toFixed(2)}x` : (f?.fb_roas != null ? `${Number(f.fb_roas).toFixed(2)}x` : "-")}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] font-bold text-slate-900">{f?.cost_per_booking != null ? $n(Number(f.cost_per_booking)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{f?.pct_booking_value_spend != null ? `${Number(f.pct_booking_value_spend).toFixed(1)}%` : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{f?.followers_leads != null ? n(Number(f.followers_leads)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{f?.impressions != null ? n(Number(f.impressions)) : "-"}</td>
+                              <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{f?.email_bookings != null ? n(Number(f.email_bookings)) : "-"}</td>
                             </tr>
                           ))}
                         </tbody>
@@ -1489,16 +1489,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 const roasData  = chartMonths.map((b) => Number(data?.adsRoiByMonth?.[b.key]?.["followers"]?.roas ?? 0));
                 if (!spendData.some((v) => v > 0) && !revData.some((v) => v > 0)) return null;
                 return (
-                  <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">Spend vs attributed revenue · Followers</div>
-                      <div className="mt-0.5 text-[12px] text-slate-500">Monthly spend alongside total revenue generated</div>
-                      <Chart type="bar" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar" }, colors: ["#4f6ef7", "#f5a623"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 6 } }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "11px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={[{ name: "Spend", data: spendData }, { name: "Attributed revenue", data: revData }]} />
+                  <div className="mt-6 grid gap-6 sm:grid-cols-2">
+                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-6 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                      <div className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">Spend vs attributed revenue · Followers</div>
+                      <div className="mt-0.5 text-[16px] text-slate-500">Monthly spend alongside total revenue generated</div>
+                      <Chart type="bar" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar" }, colors: ["#4f6ef7", "#f5a623"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 8 } }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "16px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={[{ name: "Spend", data: spendData }, { name: "Attributed revenue", data: revData }]} />
                     </div>
-                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                      <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">ROAS · Followers</div>
-                      <div className="mt-0.5 text-[12px] text-slate-500">How efficiently spend turned into revenue each month</div>
-                      <Chart type="line" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "line" }, colors: ["#f5a623"], stroke: { curve: "smooth" as const, width: 3 }, markers: { size: 5, colors: ["#f5a623"], strokeColors: "#fff", strokeWidth: 2 }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => v.toFixed(0) + "x" } }, tooltip: { theme: "light", y: { formatter: (v: number) => v.toFixed(2) + "x" } } }} series={[{ name: "ROAS", data: roasData }]} />
+                    <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-6 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                      <div className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">ROAS · Followers</div>
+                      <div className="mt-0.5 text-[16px] text-slate-500">How efficiently spend turned into revenue each month</div>
+                      <Chart type="line" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "line" }, colors: ["#f5a623"], stroke: { curve: "smooth" as const, width: 8 }, markers: { size: 5, colors: ["#f5a623"], strokeColors: "#fff", strokeWidth: 2 }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => v.toFixed(0) + "x" } }, tooltip: { theme: "light", y: { formatter: (v: number) => v.toFixed(2) + "x" } } }} series={[{ name: "ROAS", data: roasData }]} />
                     </div>
                   </div>
                 );
@@ -1518,14 +1518,14 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 const hasChartData = spendData.some((v) => v > 0) || revData.some((v) => v > 0);
                 return (
                   <React.Fragment key={`block-${type}`}>
-                    <div className="mt-8 flex items-center gap-3">
-                      <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">{type === "Discovery" ? "New Leads" : type}</span>
+                    <div className="mt-8 flex items-center gap-4">
+                      <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">{type === "Discovery" ? "New Leads" : type}</span>
                       <div className="h-px flex-1 bg-[#dbe6f3]" />
                       <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
                     </div>
                     <div className="mt-4 overflow-hidden rounded-[24px] border border-[#dbe6f3] bg-white shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
                       <div className="overflow-x-auto">
-                        <table className="w-full min-w-[980px] border-collapse">
+                        <table className="w-full min-w-[984px] border-collapse">
                           <thead>
                             <tr className="border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.6)]">
                               {[
@@ -1534,7 +1534,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                                   ? ["Leads", "Website Visits", "Cost per Lead"]
                                   : ["Bookings FB", "Avg Booking Value"]),
                               ].map((heading) => (
-                                <th key={`${type}-${heading}`} className="whitespace-nowrap px-6 py-3.5 text-left text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">
+                                <th key={`${type}-${heading}`} className="whitespace-nowrap px-6 py-4 text-left text-[16px] font-bold uppercase tracking-[0.12em] text-slate-500">
                                   {heading}
                                 </th>
                               ))}
@@ -1549,20 +1549,20 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               return (
                                 <tr key={`${type}-${bucket.key}`} className="border-b border-[#eef2f7] last:border-b-0">
                                   <td className="whitespace-nowrap px-6 py-4">
-                                    <span className={`inline-flex rounded-full px-4 py-2 text-[12px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
+                                    <span className={`inline-flex rounded-full px-4 py-2 text-[16px] font-bold ${monthPillClass(index)}`}>{bucket.monthShort}</span>
                                   </td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{r?.spend != null ? $n(Number(r.spend)) : "-"}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{r?.ad_revenue != null ? $n(Number(r.ad_revenue)) : "-"}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.roas != null ? `${Number(r.roas).toFixed(2)}x` : "-"}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : "-"}</td>
-                                  <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.pct_booking_value_spend != null ? `${Number(r.pct_booking_value_spend).toFixed(1)}%` : "-"}</td>
+                                  <td className="whitespace-nowrap px-6 py-4 text-[16px] font-bold text-slate-900">{r?.spend != null ? $n(Number(r.spend)) : "-"}</td>
+                                  <td className="whitespace-nowrap px-6 py-4 text-[16px] font-bold text-slate-900">{r?.ad_revenue != null ? $n(Number(r.ad_revenue)) : "-"}</td>
+                                  <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{r?.roas != null ? `${Number(r.roas).toFixed(2)}x` : "-"}</td>
+                                  <td className="whitespace-nowrap px-6 py-4 text-[16px] font-bold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : "-"}</td>
+                                  <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{r?.pct_booking_value_spend != null ? `${Number(r.pct_booking_value_spend).toFixed(1)}%` : "-"}</td>
                                   {type === "Discovery" ? (<>
-                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : "-"}</td>
-                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : "-"}</td>
-                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{costPerLead}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : "-"}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : "-"}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[16px] font-bold text-slate-900">{costPerLead}</td>
                                   </>) : (<>
-                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : "-"}</td>
-                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : "-"; })()}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : "-"}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[16px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : "-"; })()}</td>
                                   </>)}
                                 </tr>
                               );
@@ -1572,16 +1572,16 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       </div>
                     </div>
                     {hasChartData && (
-                      <div className="mt-5 grid gap-5 sm:grid-cols-2">
-                        <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                          <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">Spend vs attributed revenue</div>
-                          <div className="mt-0.5 text-[12px] text-slate-500">Monthly spend alongside total revenue generated</div>
-                          <Chart type="bar" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar" }, colors: ["#4f6ef7", "#f5a623"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 6 } }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "11px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={[{ name: "Spend", data: spendData }, { name: "Attributed revenue", data: revData }]} />
+                      <div className="mt-6 grid gap-6 sm:grid-cols-2">
+                        <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-6 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                          <div className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">Spend vs attributed revenue</div>
+                          <div className="mt-0.5 text-[16px] text-slate-500">Monthly spend alongside total revenue generated</div>
+                          <Chart type="bar" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "bar" }, colors: ["#4f6ef7", "#f5a623"], plotOptions: { bar: { columnWidth: "50%", borderRadius: 8 } }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => "$" + (v >= 1000 ? Math.round(v / 1000) + "K" : Math.round(v)) } }, legend: { show: true, position: "bottom" as const, fontSize: "16px", labels: { colors: "#64748b" } }, tooltip: { theme: "light", y: { formatter: (v: number) => $n(v) } } }} series={[{ name: "Spend", data: spendData }, { name: "Attributed revenue", data: revData }]} />
                         </div>
-                        <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-5 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
-                          <div className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">ROAS</div>
-                          <div className="mt-0.5 text-[12px] text-slate-500">How efficiently spend turned into revenue each month</div>
-                          <Chart type="line" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "line" }, colors: ["#f5a623"], stroke: { curve: "smooth" as const, width: 3 }, markers: { size: 5, colors: ["#f5a623"], strokeColors: "#fff", strokeWidth: 2 }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => v.toFixed(0) + "x" } }, tooltip: { theme: "light", y: { formatter: (v: number) => v.toFixed(2) + "x" } } }} series={[{ name: "ROAS", data: roasData }]} />
+                        <div className="rounded-[24px] border border-[#dbe6f3] bg-white px-6 pb-4 pt-6 shadow-[0_6px_18px_rgba(15,23,42,0.04)]">
+                          <div className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">ROAS</div>
+                          <div className="mt-0.5 text-[16px] text-slate-500">How efficiently spend turned into revenue each month</div>
+                          <Chart type="line" height={220} width="100%" options={{ ...chartBase, chart: { ...chartBase.chart, type: "line" }, colors: ["#f5a623"], stroke: { curve: "smooth" as const, width: 8 }, markers: { size: 5, colors: ["#f5a623"], strokeColors: "#fff", strokeWidth: 2 }, xaxis: { ...chartBase.xaxis, categories: cats }, yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v: number) => v.toFixed(0) + "x" } }, tooltip: { theme: "light", y: { formatter: (v: number) => v.toFixed(2) + "x" } } }} series={[{ name: "ROAS", data: roasData }]} />
                         </div>
                       </div>
                     )}
@@ -1590,29 +1590,29 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               })}
 
               {/* ── 04 Checkout & Purchase Funnel ── */}
-              <div className="mt-10 flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">04</span>
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Checkout &amp; Purchase Funnel</span>
+              <div className="mt-10 flex items-center gap-4">
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">04</span>
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">Checkout &amp; Purchase Funnel</span>
                 <div className="h-px flex-1 bg-[#dbe6f3]" />
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+              <div className="mt-6 rounded-[32px] border border-[#dbe6f3] bg-white px-8 pb-8 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
                 <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Initiate Checkout vs Purchases</div>
-                <div className="mt-1 text-[12px] font-medium text-slate-500">Real action data from Meta Ads · checkout intent vs confirmed purchases by month</div>
+                <div className="mt-2 text-[16px] font-medium text-slate-500">Real action data from Meta Ads · checkout intent vs confirmed purchases by month</div>
 
                 {/* Summary KPI row */}
-                <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
+                <div className="mt-6 grid grid-cols-2 gap-4 sm:grid-cols-4">
                   {[
                     { label: "Total Checkouts",  value: n(targetBucket?.checkout ?? 0) },
                     { label: "Total Purchases",  value: n(targetBucket?.purchases ?? 0) },
                     { label: "Conversion Rate",  value: (() => { const co = targetBucket?.checkout ?? 0; const pu = targetBucket?.purchases ?? 0; return co > 0 ? (pu / co * 100).toFixed(1) + "%" : "-"; })() },
                     { label: "Cost Per Purchase", value: (() => { const sp = targetBucket?.spend ?? 0; const pu = targetBucket?.purchases ?? 0; return pu > 0 ? $n(sp / pu) : "-"; })() },
                   ].map(({ label, value }) => (
-                    <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-5 py-4">
-                      <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
-                      <div className="mt-2 text-[20px] font-bold tracking-[-0.04em] text-slate-900">{value}</div>
-                      <div className="mt-1 text-[10px] text-slate-500">({periodLabel})</div>
+                    <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-6 py-4">
+                      <div className="text-[16px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
+                      <div className="mt-2 text-[24px] font-bold tracking-[-0.04em] text-slate-900">{value}</div>
+                      <div className="mt-2 text-[16px] text-slate-500">({periodLabel})</div>
                     </div>
                   ))}
                 </div>
@@ -1628,10 +1628,10 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       chart: { ...chartBase.chart, type: "bar", stacked: false },
                       stroke: { show: false },
                       colors: ["#2f66e5", "#10b981"],
-                      plotOptions: { bar: { columnWidth: "50%", borderRadius: 6, borderRadiusApplication: "end" } },
+                      plotOptions: { bar: { columnWidth: "50%", borderRadius: 8, borderRadiusApplication: "end" } },
                       xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
-                      yaxis: { labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => Math.round(v).toString() } },
-                      legend: { position: "bottom", fontSize: "12px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
+                      yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => Math.round(v).toString() } },
+                      legend: { position: "bottom", fontSize: "16px", fontWeight: 600, markers: { size: 6 }, itemMargin: { horizontal: 12 } },
                       tooltip: { theme: "light", y: { formatter: (v) => Math.round(v).toLocaleString() } },
                     }}
                     series={[
@@ -1643,14 +1643,14 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
               </div>
 
               {/* ── 05 Ad Performance Metrics ── */}
-              <div className="mt-10 flex items-center gap-3">
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">05</span>
-                <span className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500">Ad Performance Metrics</span>
+              <div className="mt-10 flex items-center gap-4">
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">05</span>
+                <span className="text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-500">Ad Performance Metrics</span>
                 <div className="h-px flex-1 bg-[#dbe6f3]" />
                 <div className="h-1.5 w-10 rounded-full bg-[#2f66e5]" />
               </div>
 
-              <div className="mt-5 rounded-[28px] border border-[#dbe6f3] bg-white px-7 pb-7 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
+              <div className="mt-6 rounded-[32px] border border-[#dbe6f3] bg-white px-8 pb-8 pt-6 shadow-[0_10px_26px_rgba(15,23,42,0.04)]">
 
                 {/* 6 KPI summary cards */}
                 {(() => {
@@ -1684,19 +1684,19 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           { label: "CTR",            value: avgCtr > 0 ? avgCtr.toFixed(2) + "%" : "-" },
                         ].map(({ label, value }) => (
                           <div key={label} className="rounded-[16px] border border-[#dbe6f3] bg-[#f8fafc] px-4 py-4">
-                            <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
-                            <div className="mt-2 text-[20px] font-bold tracking-[-0.04em] text-slate-900">{value}</div>
-                            <div className="mt-1 text-[10px] text-slate-500">({periodLabel})</div>
+                            <div className="text-[16px] font-bold uppercase tracking-[0.12em] text-slate-500">{label}</div>
+                            <div className="mt-2 text-[24px] font-bold tracking-[-0.04em] text-slate-900">{value}</div>
+                            <div className="mt-2 text-[16px] text-slate-500">({periodLabel})</div>
                           </div>
                         ))}
                       </div>
 
                       {/* Two charts side by side */}
-                      <div className="mt-6 grid gap-5 xl:grid-cols-2">
+                      <div className="mt-6 grid gap-6 xl:grid-cols-2">
 
                         {/* Left: Volume - Impressions, Reach, Website Visits */}
                         <div>
-                          <div className="mb-2 text-[12px] font-semibold text-slate-500">Impressions · Website Visits</div>
+                          <div className="mb-2 text-[16px] font-semibold text-slate-500">Impressions · Website Visits</div>
                           <Chart
                             type="bar"
                             height={240}
@@ -1705,10 +1705,10 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               ...chartBase,
                               chart: { ...chartBase.chart, type: "bar", stacked: false },
                               colors: ["#2f66e5", "#10b981"],
-                              plotOptions: { bar: { columnWidth: "55%", borderRadius: 5, borderRadiusApplication: "end" } },
+                              plotOptions: { bar: { columnWidth: "55%", borderRadius: 8, borderRadiusApplication: "end" } },
                               xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
-                              yaxis: { labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v >= 1000 ? Math.round(v / 1000) + "K" : String(Math.round(v)) } },
-                              legend: { position: "bottom", fontSize: "11px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
+                              yaxis: { labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v >= 1000 ? Math.round(v / 1000) + "K" : String(Math.round(v)) } },
+                              legend: { position: "bottom", fontSize: "16px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
                               tooltip: {
                                 custom: ({ seriesIndex, dataPointIndex }: { seriesIndex: number; dataPointIndex: number }) => {
                                   const m = viewMonths[dataPointIndex];
@@ -1722,17 +1722,17 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                                   const total     = isVisits ? (m?.visits ?? followers + newLeads + retarget) : (m?.impressions ?? followers + newLeads + retarget);
                                   const fmt = (v: number) => v >= 1000 ? (v / 1000).toFixed(1) + "K" : v.toLocaleString();
                                   const row = (dot: string, label: string, val: number) =>
-                                    `<div style="display:flex;align-items:center;gap:6px;margin-bottom:4px">
-                                       <span style="width:7px;height:7px;border-radius:50%;background:${dot};flex-shrink:0"></span>
+                                    `<div style="display:flex;align-items:center;gap: 8px;margin-bottom:4px">
+                                       <span style="width: 8px;height: 8px;border-radius:50%;background:${dot};flex-shrink:0"></span>
                                        <span style="font-size:11px;color:#64748b;flex:1">${label}</span>
                                        <span style="font-size:11px;font-weight:700;color:#0f172a">${fmt(val)}</span>
                                      </div>`;
-                                  return `<div style="padding:10px 14px;font-family:inherit;min-width:190px">
+                                  return `<div style="padding: 8px 14px;font-family:inherit;min-width:190px">
                                     <div style="font-size:11px;font-weight:600;color:#64748b;margin-bottom:8px">${m?.monthLong ?? ""} — ${title}</div>
                                     ${row("#14b8a6", "Followers",  followers)}
                                     ${row("#8b5cf6", "New Leads",  newLeads)}
                                     ${row("#f59e0b", "Retargeting",retarget)}
-                                    <div style="border-top:1px solid #e2e8f0;margin:6px 0"></div>
+                                    <div style="border-top:1px solid #e2e8f0;margin: 8px 0"></div>
                                     <div style="display:flex;justify-content:space-between">
                                       <span style="font-size:11px;font-weight:600;color:#334155">Total</span>
                                       <span style="font-size:11px;font-weight:700;color:#0f172a">${fmt(total)}</span>
@@ -1750,7 +1750,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
                         {/* Right: Efficiency - CPM, CPC ($/left axis), CTR (right axis %) */}
                         <div>
-                          <div className="mb-2 text-[12px] font-semibold text-slate-500">CPM · CPC · CTR</div>
+                          <div className="mb-2 text-[16px] font-semibold text-slate-500">CPM · CPC · CTR</div>
                           <Chart
                             type="line"
                             height={240}
@@ -1763,11 +1763,11 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               colors: ["#2f66e5", "#7c4df3", "#f59e0b"],
                               xaxis: { ...chartBase.xaxis, categories: viewMonths.map((b) => monthAxisLabel(b.key)) },
                               yaxis: [
-                                { seriesName: "CPM", labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + v.toFixed(2) } },
+                                { seriesName: "CPM", labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => "$" + v.toFixed(2) } },
                                 { seriesName: "CPC", show: false },
-                                { seriesName: "CTR", opposite: true, labels: { style: { fontSize: "10px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v.toFixed(2) + "%" } },
+                                { seriesName: "CTR", opposite: true, labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600" }, formatter: (v) => v.toFixed(2) + "%" } },
                               ],
-                              legend: { position: "bottom", fontSize: "11px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
+                              legend: { position: "bottom", fontSize: "16px", fontWeight: 600, markers: { size: 5 }, itemMargin: { horizontal: 10 } },
                               tooltip: {
                                 theme: "light",
                                 y: [
@@ -1797,13 +1797,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         </section>
 
         {/* Header */}
-        <div className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+        <div className="mb-6 flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div>
-            <h1 className="text-[26px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[32px]">
+            <h1 className="text-[24px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[32px]">
               Campaign Performance
             </h1>
             {assignment ? (
-              <p className="mt-1 text-[13px] text-slate-500">
+              <p className="mt-2 text-[16px] text-slate-500">
                 {assignment.account_name ?? assignment.ad_account_id} ·{" "}
                 {assignment.last_sync_at ? (
                   <span>Last synced {relativeTime(assignment.last_sync_at)}</span>
@@ -1812,19 +1812,19 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                 )}
               </p>
             ) : (
-              <p className="mt-1 text-[13px] text-amber-600 font-medium">Meta account not connected · showing ROI data only</p>
+              <p className="mt-2 text-[16px] text-amber-600 font-medium">Meta account not connected · showing ROI data only</p>
             )}
           </div>
 
           <div className="flex w-full items-center gap-2 sm:w-auto">
             {/* Date range tabs - full width on mobile */}
-            <div className="flex flex-1 rounded-xl border border-[#dbe6f3] bg-white p-1 sm:flex-none">
+            <div className="flex flex-1 rounded-xl border border-[#dbe6f3] bg-white p-2 sm:flex-none">
               {(["30d", "60d", "90d"] as DateRange[]).map((r) => (
                 <button
                   key={r}
                   type="button"
                   onClick={() => setRange(r)}
-                  className={`flex-1 rounded-lg px-3 py-2 text-[11px] font-bold uppercase tracking-[0.06em] transition-all sm:flex-none sm:py-1.5 ${
+                  className={`flex-1 rounded-lg px-4 py-2 text-[16px] font-bold uppercase tracking-[0.06em] transition-all sm:flex-none sm:py-2 ${
                     range === r
                       ? "bg-[#2f66e5] text-white shadow-[0_2px_8px_rgba(47,102,229,0.3)]"
                       : "text-slate-500 hover:text-slate-600"
@@ -1839,7 +1839,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
             <button
               onClick={syncNow}
               disabled={syncing}
-              className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-[#dbe6f3] bg-white px-3 py-2 text-[12px] font-semibold text-slate-600 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] disabled:opacity-50"
+              className="flex flex-shrink-0 items-center gap-2 rounded-xl border border-[#dbe6f3] bg-white px-4 py-2 text-[16px] font-semibold text-slate-600 shadow-[0_2px_6px_rgba(15,23,42,0.04)] transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-[#2f66e5] disabled:opacity-50"
               aria-label="Sync campaigns"
             >
               <RefreshCw size={13} strokeWidth={2} className={syncing ? "animate-spin" : ""} />
@@ -1849,29 +1849,29 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
         </div>
 
         {syncError && (
-          <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">
+          <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-4 text-[16px] text-red-600">
             <AlertCircle size={14} strokeWidth={2} />
             {syncError}
           </div>
         )}
 
-        <div className="mb-5 rounded-[18px] border border-[#dbe6f3] bg-white/70 px-5 py-3 shadow-[0_8px_24px_rgba(15,23,42,0.03)]">
-          <div className="text-[13px] font-semibold tracking-[-0.02em] text-slate-900">Campaign Details</div>
-          <div className="mt-1 text-[12px] font-medium text-slate-500">Your existing campaign data stays below the Meta Ads dashboard summary.</div>
+        <div className="mb-6 rounded-[16px] border border-[#dbe6f3] bg-white/70 px-6 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.03)]">
+          <div className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Campaign Details</div>
+          <div className="mt-2 text-[16px] font-medium text-slate-500">Your existing campaign data stays below the Meta Ads dashboard summary.</div>
         </div>
 
         {/* Campaign list - active only */}
         {activeCampaigns.length === 0 ? (
-          <div className="flex flex-col items-center justify-center gap-3 rounded-[18px] border border-[#dbe6f3] bg-white py-20 text-center shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
-            <p className="text-[14px] font-medium text-slate-600">No active campaigns found</p>
-            <p className="text-[12px] text-slate-500">Run a sync to pull campaign data from Meta Ads.</p>
+          <div className="flex flex-col items-center justify-center gap-4 rounded-[16px] border border-[#dbe6f3] bg-white py-20 text-center shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+            <p className="text-[16px] font-medium text-slate-600">No active campaigns found</p>
+            <p className="text-[16px] text-slate-500">Run a sync to pull campaign data from Meta Ads.</p>
           </div>
         ) : (
-          <div className="overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+          <div className="overflow-hidden rounded-[16px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
 
             {/* ── Desktop table (md+) ── */}
             <div className="hidden lg:block">
-              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_80px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-5 py-3 text-[10px] font-bold uppercase tracking-[0.08em] text-slate-500">
+              <div className="grid grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_80px_72px_40px] border-b border-[#dbe6f3] bg-[rgba(239,246,255,0.8)] px-6 py-4 text-[16px] font-bold uppercase tracking-[0.08em] text-slate-500">
                 <span>Campaign</span>
                 <span className="text-center">Spend</span>
                 <span className="text-center">Impressions</span>
@@ -1891,26 +1891,26 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                       <button
                         type="button"
                         onClick={() => setOpenId(isOpen ? null : campaign.id)}
-                        className={`grid w-full grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_80px_72px_40px] items-center px-5 py-3.5 text-left transition-colors ${
+                        className={`grid w-full grid-cols-[minmax(0,1fr)_96px_100px_100px_76px_80px_72px_40px] items-center px-6 py-4 text-left transition-colors ${
                           isOpen ? "bg-[rgba(47,102,229,0.04)]" : "hover:bg-[#f8fbff]"
                         }`}
                       >
                         <div className="min-w-0 pr-4">
                           <div className="flex flex-wrap items-center gap-2">
-                            <span className="truncate text-[13px] font-semibold text-slate-900">{campaign.name}</span>
+                            <span className="truncate text-[16px] font-semibold text-slate-900">{campaign.name}</span>
                             <StatusBadge status={campaign.status} />
                           </div>
                           {campaign.objective && (
-                            <span className="mt-0.5 block text-[11px] text-slate-500">{campaign.objective.replace(/_/g, " ")}</span>
+                            <span className="mt-0.5 block text-[16px] text-slate-500">{campaign.objective.replace(/_/g, " ")}</span>
                           )}
                         </div>
-                        <span className="text-center text-[13px] font-bold text-slate-800">{$n(campaign.insights.spend)}</span>
-                        <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.impressions)}</span>
-                        <span className="text-center text-[13px] text-slate-600">{n(campaign.insights.clicks)}</span>
-                        <span className="text-center text-[13px] text-slate-600">{pct(campaign.insights.avg_ctr)}</span>
-                        <span className="text-center text-[13px] text-slate-600">{campaign.insights.purchases > 0 ? n(campaign.insights.purchases) : "-"}</span>
+                        <span className="text-center text-[16px] font-bold text-slate-800">{$n(campaign.insights.spend)}</span>
+                        <span className="text-center text-[16px] text-slate-600">{n(campaign.insights.impressions)}</span>
+                        <span className="text-center text-[16px] text-slate-600">{n(campaign.insights.clicks)}</span>
+                        <span className="text-center text-[16px] text-slate-600">{pct(campaign.insights.avg_ctr)}</span>
+                        <span className="text-center text-[16px] text-slate-600">{campaign.insights.purchases > 0 ? n(campaign.insights.purchases) : "-"}</span>
                         {/* Zero revenue across the window = purchase values untracked - neutral "-", not a red failing ROAS */}
-                        <span className={`text-center text-[13px] font-bold ${campaign.insights.revenue > 0 ? (campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]") : "text-slate-500"}`}>
+                        <span className={`text-center text-[16px] font-bold ${campaign.insights.revenue > 0 ? (campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]") : "text-slate-500"}`}>
                           {campaign.insights.revenue > 0 ? roas(campaign.insights.avg_roas) : "-"}
                         </span>
                         <span className="flex justify-center text-slate-500">
@@ -1941,12 +1941,12 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                         {/* Name row */}
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <span className="text-[13px] font-semibold text-slate-900">{campaign.name}</span>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[16px] font-semibold text-slate-900">{campaign.name}</span>
                               <StatusBadge status={campaign.status} />
                             </div>
                             {campaign.objective && (
-                              <span className="mt-0.5 block text-[11px] text-slate-500">{campaign.objective.replace(/_/g, " ")}</span>
+                              <span className="mt-0.5 block text-[16px] text-slate-500">{campaign.objective.replace(/_/g, " ")}</span>
                             )}
                           </div>
                           <span className="mt-0.5 flex-shrink-0 text-slate-500">
@@ -1954,15 +1954,15 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                           </span>
                         </div>
                         {/* KPI mini-row */}
-                        <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 gap-2">
+                        <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 gap-2">
                           {[
                             ["Spend", $n(campaign.insights.spend), "text-slate-900"],
                             ["ROAS", campaign.insights.revenue > 0 ? roas(campaign.insights.avg_roas) : "-", campaign.insights.revenue > 0 ? (campaign.insights.avg_roas >= 2 ? "text-[#16a34a]" : campaign.insights.avg_roas >= 1 ? "text-[#ca8a04]" : "text-[#dc2626]") : "text-slate-500"],
                             ["CTR", pct(campaign.insights.avg_ctr), "text-slate-700"],
                           ].map(([label, value, color]) => (
-                            <div key={label} className="rounded-xl border border-[#dbe6f3] bg-white px-3 py-2">
-                              <p className="text-[11px] font-bold uppercase tracking-[0.1em] text-slate-500">{label}</p>
-                              <p className={`mt-0.5 text-[14px] font-bold ${color}`}>{value}</p>
+                            <div key={label} className="rounded-xl border border-[#dbe6f3] bg-white px-4 py-2">
+                              <p className="text-[16px] font-bold uppercase tracking-[0.1em] text-slate-500">{label}</p>
+                              <p className={`mt-0.5 text-[16px] font-bold ${color}`}>{value}</p>
                             </div>
                           ))}
                         </div>

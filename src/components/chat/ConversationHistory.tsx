@@ -74,17 +74,17 @@ export default function ConversationHistory({
       aria-label="Conversation history"
     >
       {/* Header */}
-      <div className="flex items-center border-b border-[var(--border)] px-4 pb-3 pt-4">
-        <span className="text-[12px] font-semibold text-slate-900">
+      <div className="flex items-center border-b border-[var(--border)] px-4 pb-4 pt-4">
+        <span className="text-[16px] font-semibold text-slate-900">
           Conversations
         </span>
-        <span className="ml-2 rounded-full bg-[rgba(47,102,229,0.12)] px-1.5 py-0.5 text-[12px] text-[var(--brand)]">
+        <span className="ml-2 rounded-full bg-[rgba(47,102,229,0.12)] px-2 py-0.5 text-[16px] text-[var(--brand)]">
           {conversations.length}
         </span>
         <div className="flex-1" />
         <button
           onClick={onNew}
-          className="flex items-center gap-1.5 rounded-xl bg-[#2f66e5] px-3 py-1.5 text-[12px] font-bold text-white transition-all hover:bg-[#1f54cf] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.45)] focus-visible:ring-offset-2 shadow-[0_8px_20px_rgba(47,102,229,0.3)]"
+          className="flex items-center gap-2 rounded-xl bg-[#2f66e5] px-4 py-2 text-[16px] font-bold text-white transition-all hover:bg-[#1f54cf] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.45)] focus-visible:ring-offset-2 shadow-[0_8px_20px_rgba(47,102,229,0.3)]"
         >
           <Plus size={12} strokeWidth={2.5} />
           New chat
@@ -95,14 +95,14 @@ export default function ConversationHistory({
       <div className="flex-1 overflow-y-auto px-2 py-2">
         {conversations.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-12 text-center px-4">
-            <p className="text-[12px] text-slate-500">
+            <p className="text-[16px] text-slate-500">
               No conversations yet
             </p>
           </div>
         ) : (
           groups.map(({ label, items }) => (
-            <div key={label} className="mb-3">
-              <p className="px-3 py-1.5 text-[12px] font-extrabold uppercase tracking-[0.12em] text-slate-700">
+            <div key={label} className="mb-4">
+              <p className="px-4 py-2 text-[16px] font-extrabold uppercase tracking-[0.12em] text-slate-700">
                 {label}
               </p>
               <div className="space-y-px">
@@ -121,12 +121,12 @@ export default function ConversationHistory({
                       <button
                         onClick={() => onSelect(convo.id)}
                         aria-current={isActive ? "true" : undefined}
-                        className="flex min-w-0 flex-1 flex-col px-3 py-2.5 pr-9 pointer-coarse:pr-12 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded-xl"
+                        className="flex min-w-0 flex-1 flex-col px-4 py-2 pr-10 pointer-coarse:pr-12 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-white rounded-xl"
                       >
-                        <p className="truncate text-[12.5px] leading-snug text-black">
+                        <p className="truncate text-[16px] leading-snug text-black">
                           {convo.title}
                         </p>
-                        <p className="mt-0.5 text-[12px] text-slate-500">
+                        <p className="mt-0.5 text-[16px] text-slate-500">
                           {formatTime(convo.updated_at)}
                         </p>
                       </button>

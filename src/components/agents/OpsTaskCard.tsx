@@ -55,12 +55,12 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
       onClick={onClick}
     >
       {/* Priority left accent */}
-      <div className={cn("absolute left-0 top-0 h-full w-[3px]", p.bar)} />
+      <div className={cn("absolute left-0 top-0 h-full w-[8px]", p.bar)} />
 
-      <div className="p-3.5 pl-4">
+      <div className="p-4 pl-4">
         {/* Top row */}
         <div className="mb-2 flex items-center justify-between gap-2">
-          <span className={cn("rounded-full px-2 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em]", p.badge)}>
+          <span className={cn("rounded-full px-2 py-0.5 text-[16px] font-bold uppercase tracking-[0.06em]", p.badge)}>
             {task.priority}
           </span>
 
@@ -68,7 +68,7 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
             <button
               onClick={(e) => { e.stopPropagation(); onStatusChange(next); }}
               className={cn(
-                "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.04em] transition-all",
+                "flex items-center gap-2 rounded-full border px-2 py-0.5 text-[16px] font-bold uppercase tracking-[0.04em] transition-all",
                 "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100",
                 task.status === "todo"
                   ? "border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[var(--brand)] hover:bg-[rgba(47,102,229,0.12)]"
@@ -82,7 +82,7 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
 
         {/* Title */}
         <p className={cn(
-          "text-[13.5px] font-semibold leading-snug tracking-[-0.01em] text-slate-800 line-clamp-2",
+          "text-[16px] font-semibold leading-snug tracking-[-0.01em] text-slate-800 line-clamp-2",
           isDone && "line-through decoration-slate-300"
         )}>
           {task.title}
@@ -90,17 +90,17 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
 
         {/* Description preview */}
         {task.description && (
-          <p className="mt-1 text-[12px] leading-relaxed text-slate-500 line-clamp-1">
+          <p className="mt-2 text-[16px] leading-relaxed text-slate-500 line-clamp-1">
             {task.description}
           </p>
         )}
 
         {/* Metadata */}
         {(dateInfo || task.assignee || task.tags.length > 0) && (
-          <div className="mt-2.5 flex flex-wrap items-center gap-x-2.5 gap-y-1.5">
+          <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-2">
             {dateInfo && (
               <span className={cn(
-                "inline-flex items-center gap-1 rounded-md px-1.5 py-0.5 text-[11px] font-semibold",
+                "inline-flex items-center gap-2 rounded-md px-2 py-0.5 text-[16px] font-semibold",
                 dateInfo.overdue ? "bg-[rgba(220,38,38,0.08)] text-[#dc2626]" : "text-slate-500"
               )}>
                 <Calendar size={10} />
@@ -108,18 +108,18 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
               </span>
             )}
             {task.assignee && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-500">
+              <span className="inline-flex items-center gap-2 text-[16px] font-medium text-slate-500">
                 <User size={10} />
                 {task.assignee.split(" ")[0]}
               </span>
             )}
             {task.tags.slice(0, 2).map((tag) => (
-              <span key={tag} className="rounded-full bg-[rgba(15,23,42,0.05)] px-2 py-0.5 text-[10.5px] font-medium text-slate-500">
+              <span key={tag} className="rounded-full bg-[rgba(15,23,42,0.05)] px-2 py-0.5 text-[16px] font-medium text-slate-500">
                 {tag}
               </span>
             ))}
             {task.tags.length > 2 && (
-              <span className="text-[10.5px] font-medium text-slate-500">+{task.tags.length - 2}</span>
+              <span className="text-[16px] font-medium text-slate-500">+{task.tags.length - 2}</span>
             )}
           </div>
         )}

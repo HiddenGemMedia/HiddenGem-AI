@@ -153,7 +153,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
   if (error) {
     return (
       <div className="flex h-full items-center justify-center py-24">
-        <p className="text-[13px] text-red-500">{error}</p>
+        <p className="text-[16px] text-red-500">{error}</p>
       </div>
     );
   }
@@ -161,8 +161,8 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
   if (properties.length === 0) {
     return (
       <div className="flex h-full flex-col items-center justify-center gap-2 py-24 text-center">
-        <p className="text-[14px] font-semibold text-slate-700">No properties found</p>
-        <p className="text-[12px] text-slate-400">Connect a PMS in Settings to sync property data.</p>
+        <p className="text-[16px] font-semibold text-slate-700">No properties found</p>
+        <p className="text-[16px] text-slate-400">Connect a PMS in Settings to sync property data.</p>
       </div>
     );
   }
@@ -180,32 +180,32 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
         `,
       }}
     >
-      <div className="mx-auto max-w-[1420px] px-4 pb-24 pt-6 sm:px-6 lg:px-12 xl:px-16">
+      <div className="mx-auto max-w-[1424px] px-4 pb-24 pt-6 sm:px-6 lg:px-12 xl:px-16">
 
         {/* Header */}
         <section className="pt-4 pb-2">
-          <div className="flex items-center gap-3 flex-wrap">
-            <h1 className="text-[28px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[34px]">
+          <div className="flex items-center gap-4 flex-wrap">
+            <h1 className="text-[32px] font-semibold tracking-[-0.04em] text-slate-900 sm:text-[32px]">
               Revenue Intelligence
             </h1>
             <SyncBadge lastSyncedAt={lastSyncedAt} />
           </div>
-          <p className="mt-1 text-[13px] text-slate-600">Upcoming occupancy and projected direct booking revenue over the next 30, 60, and 90 days.</p>
+          <p className="mt-2 text-[16px] text-slate-600">Upcoming occupancy and projected direct booking revenue over the next 30, 60, and 90 days.</p>
         </section>
 
         {/* Summary + window tabs */}
-        <section className="mt-4 rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <section className="mt-4 rounded-[16px] border border-[#dbe6f3] bg-white px-6 py-6 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
           <div className="flex flex-col gap-4 lg:flex-row lg:items-center">
             {/* Stats */}
-            <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0 sm:gap-3">
+            <div className="grid grid-cols-3 gap-2 sm:flex sm:shrink-0 sm:gap-4">
               {[
                 { label: filterState === "ALL" ? "Properties" : `${visibleProperties.length} of ${properties.length}`, value: filterState === "ALL" ? String(properties.length) : "Filtered", tone: "text-slate-900" },
                 { label: "Avg Occupancy", value: pct(avgOccupancy), tone: "text-[#10b981]" },
                 { label: "Direct Booking Revenue", value: $n(summary.totalRevenue), tone: "text-[#2f66e5]" },
               ].map((item) => (
-                <div key={item.label} className="min-w-0 rounded-[12px] border border-[#dbe6f3] bg-[#f8fbff] px-3 py-3 sm:min-w-[110px] sm:px-4">
-                  <div className={`text-[20px] font-bold tracking-[-0.04em] sm:text-[22px] ${item.tone}`}>{item.value}</div>
-                  <div className="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-500">{item.label}</div>
+                <div key={item.label} className="min-w-0 rounded-[16px] border border-[#dbe6f3] bg-[#f8fbff] px-4 py-4 sm:min-w-[112px] sm:px-4">
+                  <div className={`text-[24px] font-bold tracking-[-0.04em] sm:text-[24px] ${item.tone}`}>{item.value}</div>
+                  <div className="text-[16px] font-bold uppercase tracking-[0.11em] text-slate-500">{item.label}</div>
                 </div>
               ))}
             </div>
@@ -214,14 +214,14 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
 
             {/* Window tabs */}
             <div className="flex items-center gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">Window</span>
-              <div className="inline-flex rounded-[8px] bg-[#eef4ff] p-[3px]">
+              <span className="text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-400">Window</span>
+              <div className="inline-flex rounded-[8px] bg-[#eef4ff] p-[8px]">
                 {WINDOW_KEYS.map((w) => (
                   <button
                     key={w}
                     type="button"
                     onClick={() => setActiveWindow(w)}
-                    className={`rounded-[6px] px-[14px] py-[7px] text-[11px] font-semibold uppercase tracking-[0.06em] transition-all ${
+                    className={`rounded-[8px] px-[16px] py-[8px] text-[16px] font-semibold uppercase tracking-[0.06em] transition-all ${
                       activeWindow === w ? "bg-[#2f66e5] text-white shadow-sm" : "text-slate-400 hover:text-slate-600"
                     }`}
                   >
@@ -234,18 +234,18 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
         </section>
 
         {/* Portfolio heatmap */}
-        <section className="mt-4 rounded-[18px] border border-[#dbe6f3] bg-white p-5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+        <section className="mt-4 rounded-[16px] border border-[#dbe6f3] bg-white p-6 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
           <div className="text-[16px] font-bold tracking-[-0.02em] text-slate-900">Portfolio Occupancy</div>
-          <div className="mt-1 text-[12px] text-slate-400">Next 30D · 60D · 90D occupancy for all {properties.length} properties</div>
+          <div className="mt-2 text-[16px] text-slate-400">Next 30D · 60D · 90D occupancy for all {properties.length} properties</div>
 
-          <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5">
+          <div className="mt-4 flex flex-wrap gap-x-4 gap-y-2">
             {[
               { label: "90–100%", color: "#22c55e" },
               { label: "60–89%", color: "#2f66e5" },
               { label: "40–59%", color: "#f59e0b" },
               { label: "Under 40%", color: "#f87171" },
             ].map((item) => (
-              <span key={item.label} className="inline-flex items-center gap-1.5 text-[11px] font-semibold text-slate-500">
+              <span key={item.label} className="inline-flex items-center gap-2 text-[16px] font-semibold text-slate-500">
                 <span className="h-2.5 w-2.5 rounded-full" style={{ backgroundColor: item.color }} />
                 {item.label}
               </span>
@@ -254,9 +254,9 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
 
           <div className="mt-4 flex flex-col gap-2">
             {visibleProperties.map((p) => (
-              <div key={p.id} className="flex flex-col gap-1.5 sm:grid sm:grid-cols-[minmax(0,200px)_1fr] sm:items-center sm:gap-3">
-                <div className="truncate text-[12px] font-semibold text-slate-700" title={p.name}>{p.name}</div>
-                <div className="grid grid-cols-3 gap-1.5">
+              <div key={p.id} className="flex flex-col gap-2 sm:grid sm:grid-cols-[minmax(0,200px)_1fr] sm:items-center sm:gap-4">
+                <div className="truncate text-[16px] font-semibold text-slate-700" title={p.name}>{p.name}</div>
+                <div className="grid grid-cols-3 gap-2">
                   {WINDOW_KEYS.map((w) => {
                     const v = p.windows[w].occupancyRate;
                     return (
@@ -267,7 +267,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                           setOpenRowId(p.id);
                           setDetailWindowByRow((prev) => ({ ...prev, [p.id]: w }));
                         }}
-                        className="rounded-[7px] px-2 py-[6px] text-center text-[11px] font-bold"
+                        className="rounded-[8px] px-2 py-[8px] text-center text-[16px] font-bold"
                         style={{ backgroundColor: occupancyColor(v), color: "#fff" }}
                         title={`${w}D: ${pct(v)}`}
                       >
@@ -282,17 +282,17 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
         </section>
 
         {/* Listing table */}
-        <section className="mt-5">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
+        <section className="mt-6">
+          <div className="mb-4 flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
             {/* Filters */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="text-[11px] font-bold text-slate-500">Filter:</span>
+              <span className="text-[16px] font-bold text-slate-500">Filter:</span>
               {(["ALL", "HIGH", "LOW"] as const).map((f) => (
                 <button
                   key={f}
                   type="button"
                   onClick={() => { setFilterState(f); setOpenRowId(""); }}
-                  className={`rounded-full border px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                  className={`rounded-full border px-4 py-2 text-[16px] font-bold transition-colors ${
                     filterState === f
                       ? "border-[#2f66e5] bg-[#2f66e5] text-white"
                       : "border-[#c7d8ef] bg-white text-slate-500 hover:border-[#2f66e5]"
@@ -310,12 +310,12 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setOpenRowId(""); }}
                 placeholder="Search properties..."
-                className="w-full rounded-[12px] border border-[#cfe0f5] bg-white px-3 py-2 text-[12px] text-slate-700 outline-none focus:border-[#2f66e5] sm:w-[220px]"
+                className="w-full rounded-[16px] border border-[#cfe0f5] bg-white px-4 py-2 text-[16px] text-slate-700 outline-none focus:border-[#2f66e5] sm:w-[224px]"
               />
               <select
                 value={sortKey}
                 onChange={(e) => { setSortKey(e.target.value as typeof sortKey); setOpenRowId(""); }}
-                className="rounded-[12px] border border-[#cfe0f5] bg-white px-3 py-2 text-[12px] text-slate-700 outline-none focus:border-[#2f66e5]"
+                className="rounded-[16px] border border-[#cfe0f5] bg-white px-4 py-2 text-[16px] text-slate-700 outline-none focus:border-[#2f66e5]"
               >
                 <option value="name">Sort: A–Z</option>
                 <option value="30">Sort: Highest 30D occ.</option>
@@ -326,18 +326,18 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
           </div>
 
           {/* Desktop table */}
-          <div className="hidden overflow-hidden rounded-[18px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.06)] md:block">
+          <div className="hidden overflow-hidden rounded-[16px] border border-[#dbe6f3] bg-white shadow-[0_8px_24px_rgba(15,23,42,0.06)] md:block">
             <div className="overflow-x-auto">
               <table className="w-full min-w-[560px] border-collapse">
                 <thead>
                   <tr className="bg-[rgba(239,246,255,0.9)]">
-                    <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Property</th>
+                    <th className="px-6 py-4 text-left text-[16px] font-semibold uppercase tracking-[0.08em] text-slate-500">Property</th>
                     {WINDOW_KEYS.map((w) => (
-                      <th key={w} className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Next {w}D Occ.</th>
+                      <th key={w} className="px-4 py-4 text-center text-[16px] font-semibold uppercase tracking-[0.08em] text-slate-500">Next {w}D Occ.</th>
                     ))}
-                    <th className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Direct Booking Revenue (Next {activeWindow}D)</th>
-                    <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Trend</th>
-                    <th className="px-4 py-3" />
+                    <th className="px-4 py-4 text-center text-[16px] font-semibold uppercase tracking-[0.08em] text-slate-500">Direct Booking Revenue (Next {activeWindow}D)</th>
+                    <th className="px-4 py-4 text-left text-[16px] font-semibold uppercase tracking-[0.08em] text-slate-500">Trend</th>
+                    <th className="px-4 py-4" />
                   </tr>
                 </thead>
                 <tbody>
@@ -356,17 +356,17 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                               setDetailWindowByRow((prev) => prev[p.id] ? prev : { ...prev, [p.id]: activeWindow });
                             }}
                           >
-                            <td className="px-5 py-3">
-                              <div className="text-[13px] font-bold text-slate-900">{p.name}</div>
+                            <td className="px-6 py-4">
+                              <div className="text-[16px] font-bold text-slate-900">{p.name}</div>
                               {p.bedrooms != null && (
-                                <div className="mt-0.5 text-[11px] text-slate-400">{p.bedrooms} BR</div>
+                                <div className="mt-0.5 text-[16px] text-slate-400">{p.bedrooms} BR</div>
                               )}
                             </td>
                             {WINDOW_KEYS.map((w) => {
                               const v = p.windows[w].occupancyRate;
                               const activePill = isOpen && detailWindow === w;
                               return (
-                                <td key={w} className="px-4 py-3 text-center">
+                                <td key={w} className="px-4 py-4 text-center">
                                   <button
                                     type="button"
                                     onClick={(e) => {
@@ -374,7 +374,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                       setOpenRowId((cur) => (cur === p.id && detailWindow === w ? "" : p.id));
                                       setDetailWindowByRow((prev) => ({ ...prev, [p.id]: w }));
                                     }}
-                                    className={`inline-flex min-w-[64px] justify-center rounded-[10px] px-3 py-1.5 text-[12px] font-extrabold text-white ${activePill ? "rounded-b-none pb-4" : ""}`}
+                                    className={`inline-flex min-w-[64px] justify-center rounded-[8px] px-4 py-2 text-[16px] font-extrabold text-white ${activePill ? "rounded-b-none pb-4" : ""}`}
                                     style={{ backgroundColor: occupancyColor(v) }}
                                   >
                                     {pct(v)}
@@ -382,11 +382,11 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                 </td>
                               );
                             })}
-                            <td className="px-4 py-3 text-center text-[13px] font-semibold text-slate-700">
+                            <td className="px-4 py-4 text-center text-[16px] font-semibold text-slate-700">
                               {$n(p.windows[activeWindow].totalRevenue)}
                             </td>
-                            <td className="px-4 py-3">
-                              <div className="flex h-[22px] items-end justify-center gap-0.5">
+                            <td className="px-4 py-4">
+                              <div className="flex h-[24px] items-end justify-center gap-0.5">
                                 {WINDOW_KEYS.map((w) => (
                                   <div
                                     key={w}
@@ -396,7 +396,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                 ))}
                               </div>
                             </td>
-                            <td className="px-4 py-3 text-right text-slate-400">
+                            <td className="px-4 py-4 text-right text-slate-400">
                               {isOpen ? <ChevronUp size={14} strokeWidth={2} /> : <ChevronDown size={14} strokeWidth={2} />}
                             </td>
                           </tr>
@@ -404,7 +404,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                           {isOpen && (
                             <tr key={`${p.id}-detail`}>
                               <td colSpan={7} className="border-b-2 border-[#2f66e5] bg-white p-0">
-                                <div className="p-5">
+                                <div className="p-6">
                                   {/* Window selector */}
                                   <div className="mb-4 flex gap-2">
                                     {WINDOW_KEYS.map((w) => (
@@ -412,14 +412,14 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                         key={w}
                                         type="button"
                                         onClick={() => setDetailWindowByRow((prev) => ({ ...prev, [p.id]: w }))}
-                                        className={`rounded-[8px] px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] transition-all ${detailWindow === w ? "bg-[#2f66e5] text-white" : "bg-[#eef4ff] text-slate-400"}`}
+                                        className={`rounded-[8px] px-4 py-2 text-[16px] font-semibold uppercase tracking-[0.06em] transition-all ${detailWindow === w ? "bg-[#2f66e5] text-white" : "bg-[#eef4ff] text-slate-400"}`}
                                       >
                                         {w}D
                                       </button>
                                     ))}
                                   </div>
                                   {/* Metrics */}
-                                  <div className="flex flex-wrap items-center gap-5">
+                                  <div className="flex flex-wrap items-center gap-6">
                                     <div
                                       className="h-12 w-12 shrink-0 rounded-full"
                                       style={{
@@ -427,29 +427,29 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                       }}
                                     />
                                     <div>
-                                      <div className={`text-[28px] font-semibold leading-none ${occupancyClass(detailData.occupancyRate) === "full" ? "text-[#22c55e]" : occupancyClass(detailData.occupancyRate) === "high" ? "text-[#2f66e5]" : occupancyClass(detailData.occupancyRate) === "mid" ? "text-[#f59e0b]" : "text-[#f87171]"}`}>
+                                      <div className={`text-[32px] font-semibold leading-none ${occupancyClass(detailData.occupancyRate) === "full" ? "text-[#22c55e]" : occupancyClass(detailData.occupancyRate) === "high" ? "text-[#2f66e5]" : occupancyClass(detailData.occupancyRate) === "mid" ? "text-[#f59e0b]" : "text-[#f87171]"}`}>
                                         {pct(detailData.occupancyRate)}
                                       </div>
-                                      <div className="mt-0.5 text-[12px] text-slate-500">{detailData.bookedNights}/{detailData.totalDays} nights booked</div>
+                                      <div className="mt-0.5 text-[16px] text-slate-500">{detailData.bookedNights}/{detailData.totalDays} nights booked</div>
                                     </div>
-                                    <div className="rounded-[10px] border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] px-4 py-2.5">
+                                    <div className="rounded-[8px] border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] px-4 py-2">
                                       <div className="text-[16px] font-bold text-[#2f66e5]">{$n(detailData.totalRevenue)}</div>
-                                      <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">Direct Booking Revenue · {detailWindow}D</div>
+                                      <div className="text-[16px] font-bold uppercase tracking-[0.1em] text-slate-500">Direct Booking Revenue · {detailWindow}D</div>
                                     </div>
                                     {detailData.bookedNights > 0 && (
-                                      <div className="rounded-[10px] border border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.06)] px-4 py-2.5">
+                                      <div className="rounded-[8px] border border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.06)] px-4 py-2">
                                         <div className="text-[16px] font-bold text-[#10b981]">{$n(Math.round(detailData.totalRevenue / detailData.bookedNights))}</div>
-                                        <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">ADR (avg/night)</div>
+                                        <div className="text-[16px] font-bold uppercase tracking-[0.1em] text-slate-500">ADR (avg/night)</div>
                                       </div>
                                     )}
-                                    <div className="rounded-[10px] border border-[#dbe6f3] bg-[#f8fbff] px-4 py-2.5">
+                                    <div className="rounded-[8px] border border-[#dbe6f3] bg-[#f8fbff] px-4 py-2">
                                       <div className="text-[16px] font-bold text-slate-700">{detailData.availableNights}</div>
-                                      <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">Nights Open</div>
+                                      <div className="text-[16px] font-bold uppercase tracking-[0.1em] text-slate-500">Nights Open</div>
                                     </div>
                                   </div>
                                   {/* Night fill grid - shaded squares represent booked nights (sequential approximation) */}
-                                  <div className="mt-4 mb-1 text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">{detailData.bookedNights} of {detailData.totalDays} nights booked · {detailWindow}-day window</div>
-                                  <div className="mt-1 flex flex-wrap gap-[3px]">
+                                  <div className="mt-4 mb-2 text-[16px] font-semibold uppercase tracking-[0.08em] text-slate-400">{detailData.bookedNights} of {detailData.totalDays} nights booked · {detailWindow}-day window</div>
+                                  <div className="mt-2 flex flex-wrap gap-[8px]">
                                     {Array.from({ length: detailData.totalDays }).map((_, i) => (
                                       <div
                                         key={i}
@@ -471,7 +471,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                     })
                   ) : (
                     <tr>
-                      <td colSpan={7} className="px-5 py-8 text-center text-[12px] text-slate-400">
+                      <td colSpan={7} className="px-6 py-8 text-center text-[16px] text-slate-400">
                         No properties match this filter.
                       </td>
                     </tr>
@@ -482,7 +482,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
           </div>
 
           {/* Mobile cards */}
-          <div className="space-y-3 md:hidden">
+          <div className="space-y-4 md:hidden">
             {visibleProperties.length ? (
               visibleProperties.map((p) => {
                 const isOpen = openRowId === p.id;
@@ -500,36 +500,36 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="min-w-0">
-                          <div className="truncate text-[13px] font-bold text-slate-900">{p.name}</div>
-                          {p.bedrooms != null && <div className="text-[11px] text-slate-400">{p.bedrooms} BR</div>}
+                          <div className="truncate text-[16px] font-bold text-slate-900">{p.name}</div>
+                          {p.bedrooms != null && <div className="text-[16px] text-slate-400">{p.bedrooms} BR</div>}
                         </div>
                         {isOpen ? <ChevronUp size={14} className="shrink-0 text-slate-400" /> : <ChevronDown size={14} className="shrink-0 text-slate-400" />}
                       </div>
-                      <div className="mt-3 grid grid-cols-3 gap-2">
+                      <div className="mt-4 grid grid-cols-3 gap-2">
                         {WINDOW_KEYS.map((w) => {
                           const v = p.windows[w].occupancyRate;
                           return (
-                            <div key={w} className="rounded-[8px] py-2 text-center text-[11px] font-bold text-white" style={{ backgroundColor: occupancyColor(v) }}>
+                            <div key={w} className="rounded-[8px] py-2 text-center text-[16px] font-bold text-white" style={{ backgroundColor: occupancyColor(v) }}>
                               <div>{pct(v)}</div>
-                              <div className="text-[10px] font-bold opacity-80">{w}D</div>
+                              <div className="text-[16px] font-bold opacity-80">{w}D</div>
                             </div>
                           );
                         })}
                       </div>
-                      <div className="mt-2 text-[12px] text-slate-500">
+                      <div className="mt-2 text-[16px] text-slate-500">
                         Direct Booking Revenue ({activeWindow}D): <span className="font-semibold text-slate-800">{$n(p.windows[activeWindow].totalRevenue)}</span>
                       </div>
                     </button>
 
                     {isOpen && (
                       <div className="border-t-2 border-[#2f66e5] px-4 py-4">
-                        <div className="mb-3 flex gap-2">
+                        <div className="mb-4 flex gap-2">
                           {WINDOW_KEYS.map((w) => (
                             <button
                               key={w}
                               type="button"
                               onClick={() => setDetailWindowByRow((prev) => ({ ...prev, [p.id]: w }))}
-                              className={`flex-1 rounded-[8px] py-1.5 text-[11px] font-semibold uppercase tracking-[0.06em] ${detailWindow === w ? "bg-[#2f66e5] text-white" : "bg-[#eef4ff] text-slate-400"}`}
+                              className={`flex-1 rounded-[8px] py-2 text-[16px] font-semibold uppercase tracking-[0.06em] ${detailWindow === w ? "bg-[#2f66e5] text-white" : "bg-[#eef4ff] text-slate-400"}`}
                             >
                               {w}D
                             </button>
@@ -543,17 +543,17 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                             }}
                           />
                           <div>
-                            <div className={`text-[22px] font-semibold leading-none ${occupancyClass(detailData.occupancyRate) === "full" ? "text-[#22c55e]" : occupancyClass(detailData.occupancyRate) === "high" ? "text-[#2f66e5]" : occupancyClass(detailData.occupancyRate) === "mid" ? "text-[#f59e0b]" : "text-[#f87171]"}`}>
+                            <div className={`text-[24px] font-semibold leading-none ${occupancyClass(detailData.occupancyRate) === "full" ? "text-[#22c55e]" : occupancyClass(detailData.occupancyRate) === "high" ? "text-[#2f66e5]" : occupancyClass(detailData.occupancyRate) === "mid" ? "text-[#f59e0b]" : "text-[#f87171]"}`}>
                               {pct(detailData.occupancyRate)}
                             </div>
-                            <div className="text-[11px] text-slate-400">{detailData.bookedNights}/{detailData.totalDays} nights</div>
+                            <div className="text-[16px] text-slate-400">{detailData.bookedNights}/{detailData.totalDays} nights</div>
                           </div>
                           <div className="ml-auto text-right">
-                            <div className="text-[14px] font-bold text-[#2f66e5]">{$n(detailData.totalRevenue)}</div>
-                            <div className="text-[10px] text-slate-400">{detailData.availableNights} open</div>
+                            <div className="text-[16px] font-bold text-[#2f66e5]">{$n(detailData.totalRevenue)}</div>
+                            <div className="text-[16px] text-slate-400">{detailData.availableNights} open</div>
                           </div>
                         </div>
-                        <div className="mt-3 flex flex-wrap gap-[3px]">
+                        <div className="mt-4 flex flex-wrap gap-[8px]">
                           {Array.from({ length: detailData.totalDays }).map((_, i) => (
                             <div
                               key={i}
@@ -568,7 +568,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                 );
               })
             ) : (
-              <div className="rounded-[16px] border border-[#dbe6f3] bg-white p-6 text-center text-[12px] text-slate-400">
+              <div className="rounded-[16px] border border-[#dbe6f3] bg-white p-6 text-center text-[16px] text-slate-400">
                 No properties match this filter.
               </div>
             )}

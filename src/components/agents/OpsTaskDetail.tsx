@@ -33,8 +33,8 @@ const PRIORITY_BG: Record<OpsTask["priority"], string> = {
   low:    "bg-slate-100 text-slate-500",
 };
 
-const FIELD = "w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none transition-all placeholder:text-slate-500 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]";
-const LABEL = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600";
+const FIELD = "w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2 text-[16px] text-slate-900 outline-none transition-all placeholder:text-slate-500 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]";
+const LABEL = "mb-2 block text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600";
 
 export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Props) {
   const [title,       setTitle]       = useState(task.title);
@@ -97,15 +97,15 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
       {/* Panel */}
       <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up">
         {/* Header */}
-        <div className="flex flex-wrap items-center justify-between gap-y-2 border-b border-[var(--border)] px-5 py-3.5" style={{ paddingTop: "max(0.875rem, env(safe-area-inset-top))" }}>
-          <span className={cn("whitespace-nowrap rounded-full px-2.5 py-1 text-[11px] font-bold uppercase tracking-[0.06em]", PRIORITY_BG[priority])}>
+        <div className="flex flex-wrap items-center justify-between gap-y-2 border-b border-[var(--border)] px-6 py-4" style={{ paddingTop: "max(0.875rem, env(safe-area-inset-top))" }}>
+          <span className={cn("whitespace-nowrap rounded-full px-2 py-2 text-[16px] font-bold uppercase tracking-[0.06em]", PRIORITY_BG[priority])}>
             {priority}<span className="hidden sm:inline"> priority</span>
           </span>
-          <div className="flex items-center gap-1.5">
+          <div className="flex items-center gap-2">
             {task.status !== "done" && (
               <button
                 onClick={async () => { await onUpdate({ status: "done" }); onClose(); }}
-                className="flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[rgba(48,209,88,0.12)] px-2.5 py-1.5 text-[12.5px] font-semibold text-[#1c8a3c] transition hover:bg-[rgba(48,209,88,0.2)]"
+                className="flex items-center gap-2 whitespace-nowrap rounded-xl bg-[rgba(48,209,88,0.12)] px-2 py-2 text-[16px] font-semibold text-[#1c8a3c] transition hover:bg-[rgba(48,209,88,0.2)]"
               >
                 <CheckCircle2 size={13} strokeWidth={2} />
                 Mark Done
@@ -129,18 +129,18 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
         </div>
 
         {/* Body */}
-        <div className="flex-1 space-y-4 overflow-y-auto p-5">
+        <div className="flex-1 space-y-4 overflow-y-auto p-6">
           {/* Title */}
           <textarea
             value={title}
             onChange={(e) => mark(setTitle)(e.target.value)}
             placeholder="Task title"
             rows={2}
-            className="w-full resize-none rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[16px] font-semibold tracking-[-0.01em] text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
+            className="w-full resize-none rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2 text-[16px] font-semibold tracking-[-0.01em] text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]"
           />
 
           {/* Status + Priority */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
               <label className={LABEL}>Status</label>
               <select value={status} onChange={(e) => mark(setStatus)(e.target.value as OpsTask["status"])} className={FIELD}>
@@ -156,20 +156,20 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
           </div>
 
           {/* Due + Assignee */}
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-2 gap-4">
             <div>
-              <label className={cn(LABEL, "flex items-center gap-1")}><Calendar size={11} /> Due Date</label>
+              <label className={cn(LABEL, "flex items-center gap-2")}><Calendar size={11} /> Due Date</label>
               <input type="date" value={dueDate} onChange={(e) => mark(setDueDate)(e.target.value)} className={FIELD} />
             </div>
             <div>
-              <label className={cn(LABEL, "flex items-center gap-1")}><User size={11} /> Assignee</label>
+              <label className={cn(LABEL, "flex items-center gap-2")}><User size={11} /> Assignee</label>
               <input type="text" value={assignee} onChange={(e) => mark(setAssignee)(e.target.value)} placeholder="Name" className={FIELD} />
             </div>
           </div>
 
           {/* Tags */}
           <div>
-            <label className={cn(LABEL, "flex items-center gap-1")}><Tag size={11} /> Tags</label>
+            <label className={cn(LABEL, "flex items-center gap-2")}><Tag size={11} /> Tags</label>
             <input
               type="text"
               value={tags}
@@ -177,7 +177,7 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
               placeholder="Social Media, Email, Campaign A…"
               className={FIELD}
             />
-            <p className="mt-1.5 text-[12px] text-slate-500">Comma-separated</p>
+            <p className="mt-2 text-[16px] text-slate-500">Comma-separated</p>
           </div>
 
           {/* Notes */}
@@ -193,7 +193,7 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
           </div>
 
           {/* Meta */}
-          <div className="space-y-0.5 rounded-xl border border-[var(--border)] bg-slate-50 px-3.5 py-3 text-[12px] text-slate-500">
+          <div className="space-y-0.5 rounded-xl border border-[var(--border)] bg-slate-50 px-4 py-4 text-[16px] text-slate-500">
             <p>Created {new Date(task.created_at).toLocaleDateString()} by {task.created_by ?? "Jarvis"}</p>
             <p>Last updated {new Date(task.updated_at).toLocaleDateString()}</p>
           </div>
@@ -205,7 +205,7 @@ export default function OpsTaskDetail({ task, onUpdate, onDelete, onClose }: Pro
             <button
               onClick={handleSave}
               disabled={saving || !title.trim()}
-              className="w-full rounded-xl bg-[var(--brand)] py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] disabled:cursor-not-allowed disabled:opacity-50"
+              className="w-full rounded-xl bg-[var(--brand)] py-2 text-[16px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] disabled:cursor-not-allowed disabled:opacity-50"
             >
               {saving ? "Saving…" : "Save Changes"}
             </button>

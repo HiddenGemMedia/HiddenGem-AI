@@ -39,23 +39,23 @@ const currencySymbol = (c?: string | null) => CURRENCY_SYMBOLS[(c ?? "USD").toUp
 /* ─────────────────────────── SHARED STYLES ─────────────────────────── */
 const card: React.CSSProperties = {
   background: C.surface,
-  borderRadius: 22,
+  borderRadius: 24,
   border: `1px solid ${C.border}`,
   boxShadow: "0 8px 22px rgba(15,23,42,0.04)",
-  padding: 26,
+  padding: 24,
 };
 
 const sectionLabelStyle: React.CSSProperties = {
-  fontSize: 11,
+  fontSize: 16,
   fontWeight: 700,
   letterSpacing: "0.14em",
   textTransform: "uppercase",
   color: C.sub,
   marginBottom: 16,
-  marginTop: 36,
+  marginTop: 40,
   display: "flex",
   alignItems: "center",
-  gap: 10,
+  gap: 8,
 };
 
 /* ─────────────────────────── ADR APEX CHART ─────────────────────────── */
@@ -112,10 +112,10 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
           style: {
             background: C.brand,
             color: "#fff",
-            fontSize: "10px",
+            fontSize: "16px",
             fontWeight: "700",
             fontFamily: "inherit",
-            padding: { top: 3, bottom: 3, left: 7, right: 7 },
+            padding: { top: 8, bottom: 8, left: 8, right: 8 },
           },
         },
       }],
@@ -125,7 +125,7 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
       axisBorder: { show: false },
       axisTicks: { show: false },
       labels: {
-        style: { fontSize: "11px", fontWeight: "600", fontFamily: "inherit" },
+        style: { fontSize: "16px", fontWeight: "600", fontFamily: "inherit" },
         formatter: (val: string) => val === currentMonthLabel ? `[${val}]` : val,
       },
     },
@@ -134,7 +134,7 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
       max: maxV,
       tickAmount: 5,
       labels: {
-        style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
+        style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
         formatter: (v: number) => `${sym}${Math.round(v)}`,
       },
     },
@@ -143,14 +143,14 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
       strokeDashArray: 4,
       xaxis: { lines: { show: false } },
       yaxis: { lines: { show: true } },
-      padding: { top: 10, right: 10, bottom: 0, left: 10 },
+      padding: { top: 8, right: 8, bottom: 0, left: 8 },
     },
     tooltip: {
       theme: "light",
       shared: true,
       intersect: false,
       y: { formatter: (v: number) => `${sym}${Math.round(v).toLocaleString()}` },
-      style: { fontSize: "12px", fontFamily: "inherit" },
+      style: { fontSize: "16px", fontFamily: "inherit" },
     },
     legend: { show: false },
     dataLabels: { enabled: false },
@@ -178,9 +178,9 @@ function StayDonut({ data }: { data: Array<{ label: string; pct: number; color: 
           size: "62%",
           labels: {
             show: true,
-            name: { show: true, fontSize: "11px", fontFamily: "inherit", color: "#64748b", offsetY: 4 },
-            value: { show: true, fontSize: "18px", fontWeight: "800", fontFamily: "inherit", color: "#0f172a", offsetY: -4, formatter: (v: string) => `${Math.round(Number(v))}%` },
-            total: { show: true, label: "Stay Mix", fontSize: "10px", fontFamily: "inherit", color: "#94a3b8", fontWeight: "600", formatter: () => "" },
+            name: { show: true, fontSize: "16px", fontFamily: "inherit", color: "#64748b", offsetY: 4 },
+            value: { show: true, fontSize: "16px", fontWeight: "800", fontFamily: "inherit", color: "#0f172a", offsetY: -4, formatter: (v: string) => `${Math.round(Number(v))}%` },
+            total: { show: true, label: "Stay Mix", fontSize: "16px", fontFamily: "inherit", color: "#94a3b8", fontWeight: "600", formatter: () => "" },
           },
         },
       },
@@ -188,7 +188,7 @@ function StayDonut({ data }: { data: Array<{ label: string; pct: number; color: 
     stroke: { width: 2, colors: ["#fff"] },
     tooltip: {
       theme: "light",
-      style: { fontSize: "12px", fontFamily: "inherit" },
+      style: { fontSize: "16px", fontFamily: "inherit" },
       y: { formatter: (v: number) => `${v}%` },
     },
   };
@@ -243,7 +243,7 @@ function CalendarSection({ bookedDates, gapDates }: { bookedDates: Set<string>; 
 
   return (
     <div className="
-      flex gap-5 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2
+      flex gap-6 overflow-x-auto snap-x snap-mandatory scroll-smooth pb-2
       md:grid md:overflow-visible md:grid-cols-2 md:snap-none
       lg:grid-cols-3
     " style={{ WebkitOverflowScrolling: "touch" }}>
@@ -251,12 +251,12 @@ function CalendarSection({ bookedDates, gapDates }: { bookedDates: Set<string>; 
         const firstDow = new Date(year, month, 1).getDay();
         return (
           <div key={`${year}-${month}`} className="snap-start flex-shrink-0 w-[85vw] md:w-auto">
-            <div style={{ fontSize: 13, fontWeight: 700, marginBottom: 10, color: C.ink, letterSpacing: "-0.02em" }}>
+            <div style={{ fontSize: 16, fontWeight: 700, marginBottom: 8, color: C.ink, letterSpacing: "-0.02em" }}>
               {monthNames[month]} {year}
             </div>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(7,1fr)", gap: 3 }}>
               {dayNames.map(dn => (
-                <div key={dn} style={{ fontSize: 9, fontWeight: 700, color: C.muted, textAlign: "center", padding: "2px 0 5px", textTransform: "uppercase", letterSpacing: "0.06em" }}>{dn}</div>
+                <div key={dn} style={{ fontSize: 16, fontWeight: 700, color: C.muted, textAlign: "center", padding: "2px 0 5px", textTransform: "uppercase", letterSpacing: "0.06em" }}>{dn}</div>
               ))}
               {Array(firstDow).fill(null).map((_, i) => <div key={`e${i}`}/>)}
               {Array.from({ length: days }, (_, i) => {
@@ -264,7 +264,7 @@ function CalendarSection({ bookedDates, gapDates }: { bookedDates: Set<string>; 
                 const cls = map[d] || "available";
                 return (
                   <div key={d} title={`${monthNames[month]} ${d}: ${cls}`}
-                    style={{ aspectRatio: "1", borderRadius: 7, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 10, fontWeight: 600, cursor: "pointer", ...dayStyles[cls] }}>
+                    style={{ aspectRatio: "1", borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, fontWeight: 600, cursor: "pointer", ...dayStyles[cls] }}>
                     {d}
                   </div>
                 );
@@ -284,7 +284,7 @@ function SectionRail({ num, title }: { num: string; title: string }) {
       <span style={{ color: C.sub }}>{num}</span>
       <span style={{ color: C.sub }}>{title}</span>
       <div style={{ flex: 1, height: 1, background: C.border }}/>
-      <div style={{ width: 24, height: 4, borderRadius: 99, background: C.brand }}/>
+      <div style={{ width: 24, height: 8, borderRadius: 96, background: C.brand }}/>
     </div>
   );
 }
@@ -292,7 +292,7 @@ function SectionRail({ num, title }: { num: string; title: string }) {
 /* ─────────────────────────── BADGE ─────────────────────────── */
 function Badge({ children, color, bg }: { children: React.ReactNode; color: string; bg: string }) {
   return (
-    <span style={{ fontSize: 11, fontWeight: 700, padding: "4px 12px", borderRadius: 99, color, background: bg, display: "inline-block" }}>
+    <span style={{ fontSize: 16, fontWeight: 700, padding: "4px 12px", borderRadius: 96, color, background: bg, display: "inline-block" }}>
       {children}
     </span>
   );
@@ -340,10 +340,10 @@ function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
   else                        { badgeBg = C.amberBg;   badgeColor = "#b45309"; }
   return (
     <div style={{ ...card, background: bg, padding: "22px 20px 18px" }}>
-      <div style={{ width: 36, height: 36, borderRadius: 10, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 14, color: iconColor }}>{KPI_ICONS[icon] ?? null}</div>
-      <div style={{ fontSize: 30, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 4, color: textColor }}>{value}</div>
-      <div style={{ fontSize: 12, fontWeight: 500, marginBottom: 10, color: labelColor }}>{label}</div>
-      <span style={{ fontSize: 11, fontWeight: 700, padding: "3px 10px", borderRadius: 99, background: badgeBg, color: badgeColor }}>{delta}</span>
+      <div style={{ width: 40, height: 40, borderRadius: 8, background: iconBg, display: "flex", alignItems: "center", justifyContent: "center", marginBottom: 16, color: iconColor }}>{KPI_ICONS[icon] ?? null}</div>
+      <div style={{ fontSize: 32, fontWeight: 800, lineHeight: 1, letterSpacing: "-0.04em", marginBottom: 8, color: textColor }}>{value}</div>
+      <div style={{ fontSize: 16, fontWeight: 500, marginBottom: 8, color: labelColor }}>{label}</div>
+      <span style={{ fontSize: 16, fontWeight: 700, padding: "3px 10px", borderRadius: 96, background: badgeBg, color: badgeColor }}>{delta}</span>
     </div>
   );
 }
@@ -604,14 +604,14 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
       {/* ── HEADER ── */}
       <header style={{ background: C.surface, borderBottom: `1px solid ${C.border}`, padding: "8px clamp(16px, 4vw, 36px)", minHeight: 64, display: "flex", flexWrap: "wrap", alignItems: "center", justifyContent: "space-between", gap: 10, boxShadow: "0 2px 12px rgba(15,23,42,0.04)", position: "sticky", top: 0, zIndex: 100 }}>
-        <div style={{ fontWeight: 800, fontSize: 18, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 10, color: C.ink }}>
-          <div style={{ width: 28, height: 28, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 13, fontWeight: 700 }}>✦</div>
+        <div style={{ fontWeight: 800, fontSize: 16, letterSpacing: "-0.04em", display: "flex", alignItems: "center", gap: 8, color: C.ink }}>
+          <div style={{ width: 32, height: 32, background: C.brand, borderRadius: 8, display: "flex", alignItems: "center", justifyContent: "center", color: "white", fontSize: 16, fontWeight: 700 }}>✦</div>
           PMS{clientName ? ` · ${clientName}` : ""}
         </div>
         <div style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
           <button type="button" onClick={triggerSync} disabled={syncing} aria-label="Sync PMS data"
-            style={{ display: "flex", alignItems: "center", gap: 7, background: C.emeraldBg, color: "#059669", fontSize: 12, fontWeight: 600, fontFamily: "inherit", padding: "6px 14px", borderRadius: 99, cursor: syncing ? "default" : "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
-            <div style={{ width: 7, height: 7, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
+            style={{ display: "flex", alignItems: "center", gap: 8, background: C.emeraldBg, color: "#059669", fontSize: 16, fontWeight: 600, fontFamily: "inherit", padding: "6px 14px", borderRadius: 96, cursor: syncing ? "default" : "pointer", border: `1px solid rgba(16,185,129,0.20)` }}>
+            <div style={{ width: 8, height: 8, background: C.emerald, borderRadius: "50%", animation: "pms-pulse 2s infinite" }}/>
             {syncing ? "Syncing…" : lastSyncAt ? `Synced ${(() => { const d = Date.now() - new Date(lastSyncAt).getTime(), m = Math.floor(d/60000); return m < 2 ? "just now" : m < 60 ? `${m}m ago` : `${Math.floor(m/60)}h ago`; })()}` : "Sync now"}
           </button>
           {/* Property filter - live from API */}
@@ -627,7 +627,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <select
             value={windowState}
             onChange={e => setWindowState(e.target.value as "30"|"60"|"90")}
-            style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 12px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
+            style={{ fontFamily: "inherit", fontSize: 16, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 8, padding: "7px 12px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
           >
             <option value="30">Next 30 days</option>
             <option value="60">Next 60 days</option>
@@ -640,11 +640,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* ── Fetch error banner ── */}
         {fetchError && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 18, padding: "12px 16px", background: C.redBg, border: "1px solid rgba(239,68,68,0.25)", borderRadius: 12 }}>
-            <span style={{ fontSize: 13, fontWeight: 600, color: C.red }}>Some PMS data failed to load - the figures below may be incomplete.</span>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 16, flexWrap: "wrap", marginBottom: 16, padding: "12px 16px", background: C.redBg, border: "1px solid rgba(239,68,68,0.25)", borderRadius: 16 }}>
+            <span style={{ fontSize: 16, fontWeight: 600, color: C.red }}>Some PMS data failed to load - the figures below may be incomplete.</span>
             <button type="button"
               onClick={() => { setFetchError(false); setPageLoading(true); setReloadKey(k => k + 1); }}
-              style={{ fontFamily: "inherit", fontSize: 12, fontWeight: 700, color: "#fff", background: C.red, border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer" }}>
+              style={{ fontFamily: "inherit", fontSize: 16, fontWeight: 700, color: "#fff", background: C.red, border: "none", borderRadius: 8, padding: "6px 14px", cursor: "pointer" }}>
               Retry
             </button>
           </div>
@@ -652,11 +652,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* ── Property context banner ── */}
         {!isAllProperties && selectedProperty && (
-          <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 18, padding: "10px 16px", background: C.brandLight, borderRadius: 12, border: `1px solid rgba(47,102,229,0.18)` }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16, padding: "10px 16px", background: C.brandLight, borderRadius: 16, border: `1px solid rgba(47,102,229,0.18)` }}>
             <div style={{ width: 8, height: 8, borderRadius: "50%", background: C.brand, flexShrink: 0 }}/>
-            <span style={{ fontSize: 13, fontWeight: 700, color: C.brand }}>Viewing: {selectedProperty.name}</span>
+            <span style={{ fontSize: 16, fontWeight: 700, color: C.brand }}>Viewing: {selectedProperty.name}</span>
             {selectedProperty.bedrooms != null && (
-              <span style={{ fontSize: 12, color: C.sub }}>{selectedProperty.bedrooms} BR</span>
+              <span style={{ fontSize: 16, color: C.sub }}>{selectedProperty.bedrooms} BR</span>
             )}
           </div>
         )}
@@ -694,21 +694,21 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* Row 1 - ADR + Dynamic Pricing Trend (full width) */}
         <div style={card}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 }}>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · {adrWindow} months before &amp; after</div>
-              <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
-                <span style={{ fontSize: 10, color: "#94a3b8" }}>← {adrWindow} months past</span>
-                <span style={{ fontSize: 10, fontWeight: 700, color: C.brand, background: "rgba(47,102,229,0.08)", border: `1px solid rgba(47,102,229,0.2)`, borderRadius: 5, padding: "1px 7px" }}>current month</span>
-                <span style={{ fontSize: 10, color: "#94a3b8" }}>{adrWindow} months ahead →</span>
-                <span style={{ fontSize: 10, color: "#94a3b8", marginLeft: 4 }}>· Future months show already-made bookings only</span>
+              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
+              <div style={{ fontSize: 16, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · {adrWindow} months before &amp; after</div>
+              <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 8 }}>
+                <span style={{ fontSize: 16, color: "#94a3b8" }}>← {adrWindow} months past</span>
+                <span style={{ fontSize: 16, fontWeight: 700, color: C.brand, background: "rgba(47,102,229,0.08)", border: `1px solid rgba(47,102,229,0.2)`, borderRadius: 8, padding: "1px 7px" }}>current month</span>
+                <span style={{ fontSize: 16, color: "#94a3b8" }}>{adrWindow} months ahead →</span>
+                <span style={{ fontSize: 16, color: "#94a3b8", marginLeft: 8 }}>· Future months show already-made bookings only</span>
               </div>
             </div>
             <select
               value={adrWindow}
               onChange={e => setAdrWindow(Number(e.target.value) as 12 | 6 | 3)}
-              style={{ fontSize: 12, fontWeight: 600, fontFamily: "inherit", color: C.ink, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, padding: "5px 10px", cursor: "pointer", outline: "none", flexShrink: 0 }}
+              style={{ fontSize: 16, fontWeight: 600, fontFamily: "inherit", color: C.ink, background: C.surface, border: `1px solid ${C.border}`, borderRadius: 8, padding: "5px 10px", cursor: "pointer", outline: "none", flexShrink: 0 }}
             >
               <option value={12}>12 months</option>
               <option value={6}>6 months</option>
@@ -718,17 +718,17 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           {liveAdrValues && liveAdrLabels && analytics ? (
             <>
               <AdrChart adrValues={slicedAdrValues} priceValues={slicedPriceValues} labels={slicedAdrLabels} sym={sym} currentIdx={adrCurrentIdx}/>
-              <div style={{ display: "flex", gap: 20, marginTop: 4, fontSize: 11, fontWeight: 600, color: C.sub, justifyContent: "center" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <div style={{ width: 20, height: 3, background: C.brand, borderRadius: 2 }}/> ADR
+              <div style={{ display: "flex", gap: 24, marginTop: 8, fontSize: 16, fontWeight: 600, color: C.sub, justifyContent: "center" }}>
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ width: 24, height: 8, background: C.brand, borderRadius: 2 }}/> ADR
                 </div>
-                <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                  <div style={{ width: 20, height: 3, background: C.amber, borderRadius: 2, borderTop: "2px dashed " + C.amber, opacity: 0.9 }}/> Est. Listed Price
+                <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                  <div style={{ width: 24, height: 8, background: C.amber, borderRadius: 2, borderTop: "2px dashed " + C.amber, opacity: 0.9 }}/> Est. Listed Price
                 </div>
               </div>
             </>
           ) : (
-            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 320, fontSize: 12, color: C.muted }}>
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 320, fontSize: 16, color: C.muted }}>
               No ADR data. Sync your PMS first.
             </div>
           )}
@@ -739,41 +739,41 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
           {/* Occupancy by Property */}
           <div style={card}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 }}>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>
+                <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>
                   {isAllProperties ? "Occupancy by Property" : selectedProperty?.name ?? "Occupancy"}
                 </div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booked vs. total bookable nights</div>
+                <div style={{ fontSize: 16, color: C.sub, marginTop: 2 }}>Booked vs. total bookable nights</div>
               </div>
               <Badge color="#059669" bg={C.emeraldBg}>{`Next ${win}D`}</Badge>
             </div>
-            <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
+            <div style={{ display: "flex", gap: 8, marginBottom: 16 }}>
               {[
                 { val: String(totalBooked || 0),  lbl: "Booked",   color: C.brand },
                 { val: String(totalAvail  || 0),  lbl: "Bookable", color: C.ink   },
                 { val: String(openNights  || 0),  lbl: "Open",     color: C.red   },
               ].map(m => (
-                <div key={m.lbl} style={{ flex: 1, background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 12, padding: "10px 12px", textAlign: "center" }}>
-                  <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: "-0.04em", color: m.color }}>{m.val}</div>
-                  <div style={{ fontSize: 10, color: C.muted, fontWeight: 600, marginTop: 2 }}>{m.lbl}</div>
+                <div key={m.lbl} style={{ flex: 1, background: C.offWhite, border: `1px solid ${C.border}`, borderRadius: 16, padding: "10px 12px", textAlign: "center" }}>
+                  <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: "-0.04em", color: m.color }}>{m.val}</div>
+                  <div style={{ fontSize: 16, color: C.muted, fontWeight: 600, marginTop: 2 }}>{m.lbl}</div>
                 </div>
               ))}
             </div>
             {properties.length === 0 ? (
-              <div style={{ fontSize: 12, color: C.muted, padding: "20px 0", textAlign: "center" }}>No properties synced yet</div>
+              <div style={{ fontSize: 16, color: C.muted, padding: "20px 0", textAlign: "center" }}>No properties synced yet</div>
             ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 10, maxHeight: 260, overflowY: "auto", paddingRight: 4 }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 8, maxHeight: 264, overflowY: "auto", paddingRight: 8 }}>
                 {properties.map(p => {
                   const pct = p.total > 0 ? Math.round(p.booked / p.total * 100) : 0;
                   return (
-                    <div key={p.name} style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12 }}>
-                        <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{p.name}</span>
-                        <span style={{ fontWeight: 700, color: C.sub }}>{pct}% <span style={{ fontSize: 10, fontWeight: 500 }}>({p.booked}/{p.total})</span></span>
+                    <div key={p.name} style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+                      <div style={{ display: "flex", justifyContent: "space-between", fontSize: 16 }}>
+                        <span style={{ fontWeight: 600, color: C.ink, fontSize: 16 }}>{p.name}</span>
+                        <span style={{ fontWeight: 700, color: C.sub }}>{pct}% <span style={{ fontSize: 16, fontWeight: 500 }}>({p.booked}/{p.total})</span></span>
                       </div>
-                      <div style={{ height: 6, background: C.border, borderRadius: 99, overflow: "hidden" }}>
-                        <div style={{ height: "100%", borderRadius: 99, width: `${pct}%`, background: p.color }}/>
+                      <div style={{ height: 8, background: C.border, borderRadius: 96, overflow: "hidden" }}>
+                        <div style={{ height: "100%", borderRadius: 96, width: `${pct}%`, background: p.color }}/>
                       </div>
                     </div>
                   );
@@ -784,34 +784,34 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
           {/* Revenue by Month */}
           <div style={card}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 }}>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Monthly booked revenue · 6 months back to 6 months ahead</div>
+                <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
+                <div style={{ fontSize: 16, color: C.sub, marginTop: 2 }}>Monthly booked revenue · 6 months back to 6 months ahead</div>
               </div>
             </div>
             {liveRevData && hasBookings ? (() => {
               const revOptions: ApexCharts.ApexOptions = {
                 chart: { type: "bar", toolbar: { show: false }, background: "transparent", animations: { enabled: true, speed: 400 } },
-                plotOptions: { bar: { columnWidth: "55%", borderRadius: 6, borderRadiusApplication: "end" } },
+                plotOptions: { bar: { columnWidth: "55%", borderRadius: 8, borderRadiusApplication: "end" } },
                 colors: [C.brand],
                 dataLabels: { enabled: false },
                 xaxis: {
                   categories: liveRevData.map(d => d.month),
                   axisBorder: { show: false },
                   axisTicks: { show: false },
-                  labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" } },
+                  labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" } },
                 },
                 yaxis: {
                   labels: {
-                    style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
+                    style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
                     formatter: (v: number) => v >= 1000 ? `${sym}${Math.round(v / 1000)}k` : `${sym}${Math.round(v)}`,
                   },
                 },
                 grid: { borderColor: "#e2e8f0", strokeDashArray: 4, xaxis: { lines: { show: false } }, yaxis: { lines: { show: true } } },
                 tooltip: {
                   theme: "light",
-                  style: { fontSize: "12px", fontFamily: "inherit" },
+                  style: { fontSize: "16px", fontFamily: "inherit" },
                   y: { formatter: (v: number) => `${sym}${Math.round(v).toLocaleString()}`, title: { formatter: () => "Revenue" } },
                 },
                 legend: { show: false },
@@ -822,7 +822,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               };
               return <Chart type="bar" height={260} width="100%" options={revOptions} series={[{ name: "Revenue", data: liveRevData.map(d => d.booked) }]} />;
             })() : (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 260, fontSize: 12, color: C.muted }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 264, fontSize: 16, color: C.muted }}>
                 No booking revenue data. Sync your PMS first.
               </div>
             )}
@@ -834,30 +834,30 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
           {/* Length of Stay */}
           <div style={card}>
-            <div style={{ marginBottom: 18 }}>
-              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Length of Stay</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booking duration breakdown</div>
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Length of Stay</div>
+              <div style={{ fontSize: 16, color: C.sub, marginTop: 2 }}>Booking duration breakdown</div>
             </div>
             {liveStayData && hasBookings ? (
               <>
                 <StayDonut data={liveStayData}/>
-                <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
+                <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 8 }}>
                   {liveStayData.map(d => (
-                    <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12 }}>
-                      <div style={{ display: "flex", alignItems: "center", gap: 7, minWidth: 140 }}>
+                    <div key={d.label} style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16 }}>
+                      <div style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 144 }}>
                         <span style={{ display: "inline-block", width: 8, height: 8, borderRadius: 2, background: d.color, flexShrink: 0 }}/>
-                        <span style={{ fontWeight: 600, color: C.ink, fontSize: 11 }}>{d.label}</span>
+                        <span style={{ fontWeight: 600, color: C.ink, fontSize: 16 }}>{d.label}</span>
                       </div>
-                      <div style={{ flex: 1, height: 5, background: C.border, borderRadius: 99, overflow: "hidden" }}>
-                        <div style={{ height: "100%", borderRadius: 99, width: `${d.pct}%`, background: d.color, transition: "width 0.6s ease" }}/>
+                      <div style={{ flex: 1, height: 8, background: C.border, borderRadius: 96, overflow: "hidden" }}>
+                        <div style={{ height: "100%", borderRadius: 96, width: `${d.pct}%`, background: d.color, transition: "width 0.6s ease" }}/>
                       </div>
-                      <span style={{ fontWeight: 700, fontSize: 12, width: 34, textAlign: "right", color: d.color }}>{d.pct}%</span>
+                      <span style={{ fontWeight: 700, fontSize: 16, width: 32, textAlign: "right", color: d.color }}>{d.pct}%</span>
                     </div>
                   ))}
                 </div>
               </>
             ) : (
-              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 260, fontSize: 12, color: C.muted }}>
+              <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 264, fontSize: 16, color: C.muted }}>
                 No stay data. Sync your PMS first.
               </div>
             )}
@@ -865,10 +865,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
           {/* Booking Lead Time */}
           <div style={card}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 16 }}>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Booking Lead Time</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
+                <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Booking Lead Time</div>
+                <div style={{ fontSize: 16, color: C.sub, marginTop: 2 }}>
                   {analytics?.leadMode === "arrival" ? "Days until check-in for upcoming bookings" : "When guests book before arrival"}
                 </div>
               </div>
@@ -877,33 +877,33 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             {liveLeadData ? (() => {
               const leadOptions: ApexCharts.ApexOptions = {
                 chart: { type: "bar", toolbar: { show: false }, background: "transparent", animations: { enabled: true, speed: 400 } },
-                plotOptions: { bar: { horizontal: true, barHeight: "52%", borderRadius: 6, borderRadiusApplication: "end", distributed: true } },
+                plotOptions: { bar: { horizontal: true, barHeight: "52%", borderRadius: 8, borderRadiusApplication: "end", distributed: true } },
                 colors: liveLeadData.map(d => d.color),
                 dataLabels: {
                   enabled: true,
                   formatter: (v: number) => `${v}%`,
-                  style: { fontSize: "11px", fontFamily: "inherit", fontWeight: "700", colors: ["#fff"] },
+                  style: { fontSize: "16px", fontFamily: "inherit", fontWeight: "700", colors: ["#fff"] },
                   dropShadow: { enabled: false },
                 },
                 xaxis: {
                   max: 100,
                   categories: liveLeadData.map(d => d.label),
-                  labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" }, formatter: (v: string) => `${v}%` },
+                  labels: { style: { fontSize: "16px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" }, formatter: (v: string) => `${v}%` },
                   axisBorder: { show: false },
                   axisTicks: { show: false },
                 },
-                yaxis: { labels: { style: { fontSize: "11px", colors: "#475569", fontWeight: "600", fontFamily: "inherit" } } },
+                yaxis: { labels: { style: { fontSize: "16px", colors: "#475569", fontWeight: "600", fontFamily: "inherit" } } },
                 grid: { borderColor: "#e2e8f0", strokeDashArray: 4, xaxis: { lines: { show: true } }, yaxis: { lines: { show: false } } },
                 tooltip: {
                   theme: "light",
-                  style: { fontSize: "12px", fontFamily: "inherit" },
+                  style: { fontSize: "16px", fontFamily: "inherit" },
                   y: { formatter: (v: number) => `${v}% of bookings`, title: { formatter: (s: string) => s } },
                 },
                 legend: { show: false },
               };
               return <Chart type="bar" height={260} width="100%" options={leadOptions} series={[{ name: "Bookings", data: liveLeadData.map(d => d.pct) }]} />;
             })() : (
-              <div style={{ fontSize: 12, color: C.muted, padding: "20px 0" }}>
+              <div style={{ fontSize: 16, color: C.muted, padding: "20px 0" }}>
                 Lead time data not available. Booking creation dates not found in PMS data.
               </div>
             )}
@@ -912,13 +912,13 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* ── CALENDAR ── */}
         <SectionRail num="03" title={isAllProperties ? "Availability & Pricing Calendar" : `Availability: ${selectedProperty?.name ?? "Property"}`}/>
-        <div style={{ ...card, marginBottom: 20 }}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 22, flexWrap: "wrap" }}>
+        <div style={{ ...card, marginBottom: 24 }}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 16, marginBottom: 24, flexWrap: "wrap" }}>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Multi-Month Availability View</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>3-month rolling calendar - next 90 days</div>
+              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Multi-Month Availability View</div>
+              <div style={{ fontSize: 16, color: C.sub, marginTop: 2 }}>3-month rolling calendar - next 90 days</div>
             </div>
-            <div style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", flexWrap: "wrap" }}>
               {/* Property selector - synced with header dropdown */}
               <select
                 value={selectedPropertyId}
@@ -937,23 +937,23 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             </div>
           </div>
           {selectedPropertyId === "all" ? (
-            <div style={{ padding: "32px 0", textAlign: "center", color: C.sub, fontSize: 13, fontWeight: 500 }}>
-              <div style={{ fontSize: 28, marginBottom: 10 }}>🏡</div>
-              <div style={{ fontWeight: 700, color: C.ink, marginBottom: 6 }}>Select a property to view availability</div>
-              <div style={{ fontSize: 12 }}>Choose a property from the dropdown above to see exact booking dates</div>
+            <div style={{ padding: "32px 0", textAlign: "center", color: C.sub, fontSize: 16, fontWeight: 500 }}>
+              <div style={{ fontSize: 32, marginBottom: 8 }}>🏡</div>
+              <div style={{ fontWeight: 700, color: C.ink, marginBottom: 8 }}>Select a property to view availability</div>
+              <div style={{ fontSize: 16 }}>Choose a property from the dropdown above to see exact booking dates</div>
             </div>
           ) : (
             <CalendarSection key={selectedPropertyId} bookedDates={bookedDates} gapDates={gapDates} />
           )}
-          <div style={{ display: "flex", gap: 18, flexWrap: "wrap", marginTop: 18, fontSize: 11, fontWeight: 600, color: C.sub }}>
+          <div style={{ display: "flex", gap: 16, flexWrap: "wrap", marginTop: 16, fontSize: 16, fontWeight: 600, color: C.sub }}>
             {[
               { bg: "#e2e8f0", label: "Booked",                     color: "#94a3b8", border: "none" },
               { bg: "#22c55e", label: "Available",                   color: "#16a34a", border: "none" },
               { bg: "#e6a92a", label: "Peak / High Demand",          color: "#b45309", border: "none" },
               { bg: "#fffbeb", label: "Gap Night (1-2 nights open)", color: "#d97706", border: "1.5px dashed #f59e0b" },
             ].map(l => (
-              <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 7 }}>
-                <div style={{ width: 12, height: 12, borderRadius: 4, background: l.bg, border: l.border ?? "none" }}/>
+              <div key={l.label} style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                <div style={{ width: 16, height: 16, borderRadius: 8, background: l.bg, border: l.border ?? "none" }}/>
                 <span style={{ color: l.color }}>{l.label}</span>
               </div>
             ))}
@@ -962,18 +962,18 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
         {/* ── DYNAMIC PRICING STRIP ── */}
         <div style={card}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20 }}>
+          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 24 }}>
             <div>
-              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Dynamic Pricing - Next 14 Nights</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Estimated nightly price from recent ADR - not live PMS rates</div>
+              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Dynamic Pricing - Next 14 Nights</div>
+              <div style={{ fontSize: 16, color: C.sub, marginTop: 2 }}>Estimated nightly price from recent ADR - not live PMS rates</div>
             </div>
             <div title="Prices are estimated from this property's recent average daily rate, with a weekend premium and gap-night discount applied. They are not pulled live from the PMS."
-              style={{ display: "flex", alignItems: "center", gap: 7, background: C.amberBg, color: "#b45309", fontSize: 11, fontWeight: 600, padding: "6px 14px", borderRadius: 99, border: `1px solid rgba(245,158,11,0.25)` }}>
+              style={{ display: "flex", alignItems: "center", gap: 8, background: C.amberBg, color: "#b45309", fontSize: 16, fontWeight: 600, padding: "6px 14px", borderRadius: 96, border: `1px solid rgba(245,158,11,0.25)` }}>
               Estimated
             </div>
           </div>
           {selectedPropertyId === "all" ? (
-            <div style={{ padding: "20px 0", textAlign: "center", color: C.sub, fontSize: 13 }}>
+            <div style={{ padding: "20px 0", textAlign: "center", color: C.sub, fontSize: 16 }}>
               Select a specific property above to see per-night pricing and availability
             </div>
           ) : (
@@ -1000,10 +1000,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               const valColor = isBooked ? "#94a3b8" : t === "high" ? "#92400e" : t === "low" ? "#065f46" : C.ink;
               const tag      = isBooked ? "Booked" : isGap ? "Gap Night" : isWeekend ? "Peak" : "Open";
               return (
-                <div key={iso} style={{ flexShrink: 0, background: chipBg, border: chipBdr, borderRadius: 12, padding: "10px 14px", textAlign: "center", minWidth: 72, cursor: isBooked ? "default" : "pointer" }}>
-                  <div style={{ fontSize: 9, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 4 }}>{date}</div>
-                  <div style={{ fontSize: 17, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>{isBooked ? "-" : price != null ? `${sym}${price}` : "-"}</div>
-                  <div style={{ fontSize: 9, fontWeight: 700, marginTop: 3, color: tagColor }}>{tag}</div>
+                <div key={iso} style={{ flexShrink: 0, background: chipBg, border: chipBdr, borderRadius: 16, padding: "10px 14px", textAlign: "center", minWidth: 72, cursor: isBooked ? "default" : "pointer" }}>
+                  <div style={{ fontSize: 16, color: C.muted, fontWeight: 700, textTransform: "uppercase", letterSpacing: "0.08em", marginBottom: 8 }}>{date}</div>
+                  <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: "-0.03em", color: valColor }}>{isBooked ? "-" : price != null ? `${sym}${price}` : "-"}</div>
+                  <div style={{ fontSize: 16, fontWeight: 700, marginTop: 8, color: tagColor }}>{tag}</div>
                 </div>
               );
             })}

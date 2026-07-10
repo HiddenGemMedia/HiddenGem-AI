@@ -27,16 +27,16 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
           </div>
         </div>
 
-        <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-slate-900">HiddenGem AI</h1>
-        <p className="mt-2 text-[13px] text-slate-600">Sign in to access your dashboard</p>
+        <h1 className="text-[24px] font-semibold tracking-[-0.03em] text-slate-900">HiddenGem AI</h1>
+        <p className="mt-2 text-[16px] text-slate-600">Sign in to access your dashboard</p>
 
         {authError === "domain" && (
-          <div className="mt-4 rounded-xl bg-red-50 border border-red-200 px-4 py-3 text-[13px] text-red-700">
+          <div className="mt-4 rounded-xl bg-red-50 border border-red-200 px-4 py-4 text-[16px] text-red-700">
             Only @hiddengem.media accounts are permitted.
           </div>
         )}
         {authError === "retry" && (
-          <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-3 text-[13px] text-amber-800">
+          <div className="mt-4 rounded-xl bg-amber-50 border border-amber-200 px-4 py-4 text-[16px] text-amber-800">
             Sign-in was interrupted. Please try again.
           </div>
         )}
@@ -44,7 +44,7 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
         <button
           onClick={signInWithGoogle}
           disabled={loading}
-          className="mt-6 flex w-full items-center justify-center gap-3 rounded-xl bg-[var(--brand)] px-4 py-3 text-[14px] font-semibold text-white shadow-[0_4px_14px_rgba(41,151,255,0.35)] transition-all hover:bg-[#1579d6] active:scale-[0.98] disabled:opacity-60"
+          className="mt-6 flex w-full items-center justify-center gap-4 rounded-xl bg-[var(--brand)] px-4 py-4 text-[16px] font-semibold text-white shadow-[0_4px_14px_rgba(41,151,255,0.35)] transition-all hover:bg-[#1579d6] active:scale-[0.98] disabled:opacity-60"
         >
           {/* Google G SVG */}
           <svg width="18" height="18" viewBox="0 0 18 18" fill="none" aria-hidden>
@@ -56,7 +56,7 @@ export default function LoginModal({ isOpen, authError }: { isOpen: boolean; aut
           {loading ? "Redirecting…" : "Sign in with Google"}
         </button>
 
-        <p className="mt-5 text-[12px] text-slate-500">Restricted to the HiddenGem Media team</p>
+        <p className="mt-6 text-[16px] text-slate-500">Restricted to the HiddenGem Media team</p>
       </div>
     </div>
   );

@@ -14,7 +14,7 @@ function relativeTime(iso: string): string {
 export default function SyncBadge({ lastSyncedAt }: { lastSyncedAt: string | null | undefined }) {
   if (!lastSyncedAt) return null;
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.08)] px-3 py-1 text-[11px] font-semibold text-[#059669]">
+    <span className="inline-flex items-center gap-2 rounded-full border border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.08)] px-4 py-2 text-[16px] font-semibold text-[#059669]">
       <span className="h-1.5 w-1.5 rounded-full bg-[#10b981]" />
       Synced {relativeTime(lastSyncedAt)}
     </span>

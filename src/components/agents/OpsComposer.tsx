@@ -36,20 +36,20 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
   }
 
   return (
-    <div className="rounded-[22px] border border-[var(--border)] bg-white shadow-[0_8px_22px_rgba(15,23,42,0.05)]">
+    <div className="rounded-[24px] border border-[var(--border)] bg-white shadow-[0_8px_22px_rgba(15,23,42,0.05)]">
       {/* Header */}
-      <div className="flex items-center gap-2.5 px-4 pt-3.5">
+      <div className="flex items-center gap-2 px-4 pt-4">
         <div className="flex h-7 w-7 items-center justify-center rounded-xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_4px_12px_rgba(47,102,229,0.3)]">
           <Sparkles size={13} className="text-white" />
         </div>
         <div>
-          <p className="text-[13.5px] font-semibold tracking-[-0.01em] text-slate-900">Delegate to Jarvis</p>
-          <p className="text-[11.5px] text-slate-500">He'll plan, draft, organize, and track the work</p>
+          <p className="text-[16px] font-semibold tracking-[-0.01em] text-slate-900">Delegate to Jarvis</p>
+          <p className="text-[16px] text-slate-500">He'll plan, draft, organize, and track the work</p>
         </div>
       </div>
 
       {/* Input */}
-      <div className="px-4 pb-3 pt-2.5">
+      <div className="px-4 pb-4 pt-2">
         <textarea
           ref={ref}
           value={value}
@@ -58,14 +58,14 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
           rows={1}
           placeholder="Ask Jarvis to plan a campaign, draft an email, organize your week…"
           aria-label="Ask Jarvis"
-          className="w-full resize-none bg-transparent text-[14.5px] leading-[1.6] text-slate-900 placeholder:text-slate-500 outline-none min-h-[28px] max-h-[160px]"
+          className="w-full resize-none bg-transparent text-[16px] leading-[1.6] text-slate-900 placeholder:text-slate-500 outline-none min-h-[32px] max-h-[160px]"
         />
 
-        <div className="mt-2.5 flex items-center justify-between gap-2">
+        <div className="mt-2 flex items-center justify-between gap-2">
           <button
             onClick={onNewTask}
             aria-label="New task manually"
-            className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full border border-[var(--border)] bg-white px-2.5 py-1.5 text-[12px] font-medium text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-slate-700"
+            className="inline-flex items-center gap-2 whitespace-nowrap rounded-full border border-[var(--border)] bg-white px-2 py-2 text-[16px] font-medium text-slate-500 transition-all hover:border-[rgba(47,102,229,0.3)] hover:text-slate-700"
           >
             <Plus size={13} strokeWidth={2.5} />
             <span className="hidden min-[400px]:inline">New task manually</span>
@@ -80,7 +80,7 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
             <button
               onClick={submit}
               disabled={!value.trim()}
-              className="flex h-9 items-center gap-1.5 whitespace-nowrap rounded-full bg-[var(--brand)] px-4 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
+              className="flex h-9 items-center gap-2 whitespace-nowrap rounded-full bg-[var(--brand)] px-4 text-[16px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] active:scale-95 disabled:cursor-not-allowed disabled:opacity-40"
             >
               Ask Jarvis
               <ArrowUp size={14} strokeWidth={2.5} />
@@ -90,12 +90,12 @@ export default function OpsComposer({ onAsk, onNewTask }: Props) {
       </div>
 
       {/* Quick chips */}
-      <div className="flex flex-wrap gap-1.5 border-t border-[var(--border)] px-4 py-2.5">
+      <div className="flex flex-wrap gap-2 border-t border-[var(--border)] px-4 py-2">
         {CHIPS.map((c) => (
           <button
             key={c}
             onClick={() => onAsk(c)}
-            className="rounded-full bg-[rgba(15,23,42,0.04)] px-2.5 py-1 text-[12px] font-medium text-slate-500 transition-all hover:bg-[rgba(47,102,229,0.08)] hover:text-[var(--brand)]"
+            className="rounded-full bg-[rgba(15,23,42,0.04)] px-2 py-2 text-[16px] font-medium text-slate-500 transition-all hover:bg-[rgba(47,102,229,0.08)] hover:text-[var(--brand)]"
           >
             {c}
           </button>

@@ -166,7 +166,7 @@ function WizardProgressBar({ step }: { step: WizardStep }) {
             <div className={cn("flex-1 h-px transition-colors duration-300", i <= step ? "bg-[var(--brand)]" : "bg-[var(--border)]")} />
           )}
           <div className={cn(
-            "w-6 h-6 rounded-full flex items-center justify-center text-[12px] font-bold flex-shrink-0 transition-all duration-300 border",
+            "w-6 h-6 rounded-full flex items-center justify-center text-[16px] font-bold flex-shrink-0 transition-all duration-300 border",
             i < step  ? "bg-[var(--brand)] border-[var(--brand)] text-white"
             : i === step ? "bg-[rgba(47,102,229,0.16)] border-[var(--brand)] text-[var(--brand)]"
             : "bg-white border-[var(--border)] text-slate-500"
@@ -183,10 +183,10 @@ function WizardProgressBar({ step }: { step: WizardStep }) {
 // Input / field helpers
 // ─────────────────────────────────────────────────────────────
 
-const fieldClass = "w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(47,102,229,0.4)] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all";
-const labelClass = "text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-1.5";
-const primaryBtn = "flex items-center gap-1.5 text-[12px] bg-[var(--brand)] hover:bg-[#1f54cf] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold px-4 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2";
-const ghostBtn  = "text-[12px] text-slate-500 hover:text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 rounded-lg px-2 py-1";
+const fieldClass = "w-full rounded-xl border border-[var(--border)] bg-white px-4 py-2 text-[16px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(47,102,229,0.4)] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all";
+const labelClass = "text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-2";
+const primaryBtn = "flex items-center gap-2 text-[16px] bg-[var(--brand)] hover:bg-[#1f54cf] disabled:opacity-50 disabled:cursor-not-allowed text-white font-semibold px-4 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2";
+const ghostBtn  = "text-[16px] text-slate-500 hover:text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2 rounded-lg px-2 py-2";
 
 // ─────────────────────────────────────────────────────────────
 // Add Client Wizard
@@ -327,15 +327,15 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
   const { label: stepLabel, subtitle: stepSubtitle } = WIZARD_STEPS[step];
 
   return (
-    <div className="flex flex-col h-full p-5 sm:p-6">
+    <div className="flex flex-col h-full p-6 sm:p-6">
       <WizardProgressBar step={step} />
 
       {/* Header */}
-      <div className="flex items-start justify-between mb-5 flex-shrink-0">
+      <div className="flex items-start justify-between mb-6 flex-shrink-0">
         <div>
-          <p className="text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-500">Step {step + 1} of {WIZARD_STEPS.length}</p>
+          <p className="text-[16px] font-semibold uppercase tracking-[0.12em] text-slate-500">Step {step + 1} of {WIZARD_STEPS.length}</p>
           <h2 className="text-[16px] font-semibold text-slate-900 mt-0.5">{stepLabel}</h2>
-          <p className="text-[12px] text-slate-500 mt-0.5">{stepSubtitle}</p>
+          <p className="text-[16px] text-slate-500 mt-0.5">{stepSubtitle}</p>
         </div>
       </div>
 
@@ -357,9 +357,9 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
                   <option key={o.name} value={o.name}>{o.name}{o.am ? ` (AM: ${o.am})` : ""}</option>
                 ))}
               </select>
-              <p className="mt-1 text-[11px] text-slate-400">Maps this client to their performance data tab. Can be set later in Settings → Performance.</p>
+              <p className="mt-2 text-[16px] text-slate-400">Maps this client to their performance data tab. Can be set later in Settings → Performance.</p>
             </div>
-            {createError && <p className="text-[12px] text-red-500">{createError}</p>}
+            {createError && <p className="text-[16px] text-red-500">{createError}</p>}
           </>
         )}
 
@@ -367,12 +367,12 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
         {step === 1 && (
           <>
             {docs.length > 0 && (
-              <div className="space-y-1.5">
+              <div className="space-y-2">
                 {docs.map((doc) => (
-                  <div key={doc.id} className="flex items-center gap-2.5 rounded-xl border border-[rgba(47,102,229,0.22)] bg-[rgba(47,102,229,0.08)] px-3 py-2">
+                  <div key={doc.id} className="flex items-center gap-2 rounded-xl border border-[rgba(47,102,229,0.22)] bg-[rgba(47,102,229,0.08)] px-4 py-2">
                     <FileText size={13} className="text-[var(--brand)] flex-shrink-0" />
-                    <span className="text-[12px] text-slate-700 truncate flex-1">{doc.name}</span>
-                    <button onClick={() => handleRemoveDoc(doc.id)} aria-label="Remove document" className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-1 text-slate-500 hover:text-red-500 transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
+                    <span className="text-[16px] text-slate-700 truncate flex-1">{doc.name}</span>
+                    <button onClick={() => handleRemoveDoc(doc.id)} aria-label="Remove document" className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-2 text-slate-500 hover:text-red-500 transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
                       <Trash2 size={12} />
                     </button>
                   </div>
@@ -387,8 +387,8 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
               <label className={labelClass}>Document name <span className="normal-case font-normal text-slate-500">(optional)</span></label>
               <input value={docName} onChange={(e) => setDocName(e.target.value)} onKeyDown={(e) => e.key === "Enter" && handleAddDoc()} placeholder="e.g. Brand Guidelines" className={fieldClass} />
             </div>
-            {addError && <p className="text-[12px] text-red-500">{addError}</p>}
-            <button onClick={handleAddDoc} disabled={adding || !driveUrl.trim()} className="flex items-center gap-1.5 rounded-xl border border-[rgba(47,102,229,0.26)] px-3 py-2 text-[12px] text-[var(--brand)] transition-colors hover:bg-[rgba(47,102,229,0.08)] disabled:cursor-not-allowed disabled:opacity-40">
+            {addError && <p className="text-[16px] text-red-500">{addError}</p>}
+            <button onClick={handleAddDoc} disabled={adding || !driveUrl.trim()} className="flex items-center gap-2 rounded-xl border border-[rgba(47,102,229,0.26)] px-4 py-2 text-[16px] text-[var(--brand)] transition-colors hover:bg-[rgba(47,102,229,0.08)] disabled:cursor-not-allowed disabled:opacity-40">
               {adding ? <Loader2 size={11} className="animate-spin" /> : <Plus size={11} strokeWidth={2.5} />}
               {adding ? "Adding…" : "Add document"}
             </button>
@@ -398,11 +398,11 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
         {/* Step 2: PMS */}
         {step === 2 && (
           pmsConnected ? (
-            <div className="flex items-center gap-2.5 py-2">
+            <div className="flex items-center gap-2 py-2">
               <div className="w-5 h-5 rounded-full bg-[rgba(48,209,88,0.15)] flex items-center justify-center flex-shrink-0">
                 <Check size={11} className="text-[#30d158]" strokeWidth={2.5} />
               </div>
-              <span className="text-[13px] font-medium text-[#30d158]">PMS connected!</span>
+              <span className="text-[16px] font-medium text-[#30d158]">PMS connected!</span>
             </div>
           ) : (
             <>
@@ -418,7 +418,7 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
                   <input type={field.type ?? "text"} value={credentials[field.key] ?? ""} onChange={(e) => setCredentials((prev) => ({ ...prev, [field.key]: e.target.value }))} placeholder={`Enter ${field.label}`} className={fieldClass} />
                 </div>
               ))}
-              {pmsError && <p className="text-[12px] text-red-500">{pmsError}</p>}
+              {pmsError && <p className="text-[16px] text-red-500">{pmsError}</p>}
               <button onClick={handleSavePms} disabled={savingPms} className={primaryBtn}>
                 {savingPms ? <Loader2 size={11} className="animate-spin" /> : <Check size={11} strokeWidth={2.5} />}
                 {savingPms ? "Connecting…" : "Connect PMS"}
@@ -429,24 +429,24 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
 
         {/* Step 3: Meta Ads */}
         {step === 3 && createdClient && (
-          <div className="rounded-2xl border border-[var(--border)] bg-white p-5 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-6 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
             <div className="flex items-center gap-2">
               <span className="w-2 h-2 rounded-full bg-slate-300" />
-              <span className="text-[13px] text-slate-600">Not connected</span>
+              <span className="text-[16px] text-slate-600">Not connected</span>
             </div>
-            <a href={`/api/v1/meta-ads/connect?tenant_id=${createdClient.id}`} className="inline-flex items-center gap-1.5 text-[12px] bg-[var(--brand)] hover:bg-[#1f54cf] text-white font-semibold px-4 py-2 rounded-xl transition-colors">
+            <a href={`/api/v1/meta-ads/connect?tenant_id=${createdClient.id}`} className="inline-flex items-center gap-2 text-[16px] bg-[var(--brand)] hover:bg-[#1f54cf] text-white font-semibold px-4 py-2 rounded-xl transition-colors">
               Connect Meta Account
             </a>
-            <p className="text-[12px] text-slate-500">Connecting will redirect you to Meta. You can also connect later from the Meta Ads tab.</p>
+            <p className="text-[16px] text-slate-500">Connecting will redirect you to Meta. You can also connect later from the Meta Ads tab.</p>
           </div>
         )}
 
         {/* Step 4: Email mapping */}
         {step === 4 && createdClient && (
-          <div className="rounded-2xl border border-[var(--border)] bg-white p-5 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
-            <p className="text-[12px] text-slate-500 leading-relaxed">Select which name this client appears under in the email performance sheet so the Email tab shows the right data. You can also set this later in Settings → Email.</p>
+          <div className="rounded-2xl border border-[var(--border)] bg-white p-6 space-y-4 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
+            <p className="text-[16px] text-slate-500 leading-relaxed">Select which name this client appears under in the email performance sheet so the Email tab shows the right data. You can also set this later in Settings → Email.</p>
             {emailSheetClients.length === 0 ? (
-              <div className="flex items-center gap-2 text-[12px] text-slate-400">
+              <div className="flex items-center gap-2 text-[16px] text-slate-400">
                 <Loader2 size={12} className="animate-spin flex-shrink-0" /> Loading sheet clients…
               </div>
             ) : (
@@ -465,28 +465,28 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
         {/* Step 5: Done */}
         {step === 5 && createdClient && (
           <>
-            <div className="flex items-center gap-3 p-4 rounded-2xl bg-[rgba(48,209,88,0.06)] border border-[rgba(48,209,88,0.2)]">
+            <div className="flex items-center gap-4 p-4 rounded-2xl bg-[rgba(48,209,88,0.06)] border border-[rgba(48,209,88,0.2)]">
               <div className="w-8 h-8 rounded-full bg-[rgba(48,209,88,0.15)] flex items-center justify-center flex-shrink-0">
                 <Check size={15} className="text-[#30d158]" strokeWidth={2.5} />
               </div>
               <div>
-                <p className="text-[14px] font-semibold text-slate-900">{createdClient.name}</p>
-                <p className="text-[12px] text-slate-500 font-mono">{createdClient.slug}</p>
+                <p className="text-[16px] font-semibold text-slate-900">{createdClient.name}</p>
+                <p className="text-[16px] text-slate-500 font-mono">{createdClient.slug}</p>
               </div>
             </div>
-            <div className="space-y-2.5">
+            <div className="space-y-2">
               {[
                 { label: "Client created",       done: true,            detail: undefined },
                 { label: "Knowledge documents",   done: docs.length > 0, detail: docs.length > 0 ? `${docs.length} doc${docs.length > 1 ? "s" : ""} added` : "skipped" },
                 { label: "PMS connected",         done: pmsConnected,    detail: pmsConnected ? undefined : "skipped" },
                 { label: "Meta Ads",              done: false,           detail: "connect from settings" },
               ].map(({ label, done, detail }) => (
-                <div key={label} className="flex items-center gap-2.5">
+                <div key={label} className="flex items-center gap-2">
                   <div className={cn("w-4 h-4 rounded-full flex items-center justify-center flex-shrink-0 border", done ? "bg-[rgba(48,209,88,0.15)] border-[rgba(48,209,88,0.3)]" : "bg-white border-[var(--border)]")}>
                     {done ? <Check size={9} className="text-[#30d158]" strokeWidth={3} /> : <div className="w-1.5 h-1.5 rounded-full bg-slate-300" />}
                   </div>
-                  <span className="text-[12px] text-slate-700 font-medium">{label}</span>
-                  {detail && <span className="text-[12px] text-slate-500">- {detail}</span>}
+                  <span className="text-[16px] text-slate-700 font-medium">{label}</span>
+                  {detail && <span className="text-[16px] text-slate-500">- {detail}</span>}
                 </div>
               ))}
             </div>
@@ -505,7 +505,7 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
         )}
         {(step === 1 || step === 2) && (
           <>
-            <button onClick={back} className="flex items-center gap-1.5 px-4 py-2 rounded-xl border-2 border-slate-300 bg-white text-[12px] font-semibold text-slate-700 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
+            <button onClick={back} className="flex items-center gap-2 px-4 py-2 rounded-xl border-2 border-slate-300 bg-white text-[16px] font-semibold text-slate-700 hover:border-slate-400 hover:text-slate-900 hover:bg-slate-50 transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
               <ChevronLeft size={14} strokeWidth={2.5} /> Back
             </button>
             <button onClick={advance} className={primaryBtn}>
@@ -651,39 +651,39 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 md:p-8" role="dialog" aria-modal="true" aria-label="Settings">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 md:p-8" role="dialog" aria-modal="true" aria-label="Settings">
       {/* Backdrop - not in tab order; focus trap keeps focus inside panel */}
       <button type="button" aria-label="Close settings" tabIndex={-1} className="absolute inset-0 w-full h-full bg-slate-900/40 backdrop-blur-sm border-0 cursor-pointer" onClick={onClose} />
 
       {/* Panel */}
       <div
         ref={panelRef}
-        className="relative z-10 w-full max-w-[95vw] sm:max-w-4xl h-full max-h-[92vh] sm:max-h-[700px] flex rounded-2xl overflow-hidden bg-white border border-[var(--border)] shadow-[0_32px_80px_rgba(15,23,42,0.18)] animate-fade-in"
+        className="relative z-10 w-full max-w-[95vw] sm:max-w-4xl h-full max-h-[92vh] sm:max-h-[704px] flex rounded-2xl overflow-hidden bg-white border border-[var(--border)] shadow-[0_32px_80px_rgba(15,23,42,0.18)] animate-fade-in"
       >
         {/* Left sidebar - hidden on mobile during wizard */}
         <div className={cn(
-          "flex-shrink-0 bg-[rgba(248,250,253,0.98)] border-r border-[var(--border)] flex-col w-full sm:w-[220px]",
+          "flex-shrink-0 bg-[rgba(248,250,253,0.98)] border-r border-[var(--border)] flex-col w-full sm:w-[224px]",
           showAddForm ? "hidden sm:flex" : mobileShowDetail ? "hidden sm:flex" : "flex"
         )}>
           {/* Header */}
-          <div className="px-4 pt-5 pb-4 border-b border-[var(--border)] flex-shrink-0">
-            <div className="flex items-center gap-2.5">
+          <div className="px-4 pt-6 pb-4 border-b border-[var(--border)] flex-shrink-0">
+            <div className="flex items-center gap-2">
               <div className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-xl border border-[rgba(47,102,229,0.34)] bg-[rgba(47,102,229,0.16)]">
                 <Gem size={14} className="text-[var(--brand)]" strokeWidth={1.5} />
               </div>
               <div>
-                <p className="text-[13px] font-semibold text-slate-900 leading-none">HiddenGem AI</p>
-                <p className="text-[12px] uppercase tracking-[0.12em] text-slate-500 mt-0.5">Settings</p>
+                <p className="text-[16px] font-semibold text-slate-900 leading-none">HiddenGem AI</p>
+                <p className="text-[16px] uppercase tracking-[0.12em] text-slate-500 mt-0.5">Settings</p>
               </div>
             </div>
           </div>
 
           {/* Add client button */}
-          <div className="px-3 pt-3 pb-2 flex-shrink-0">
+          <div className="px-4 pt-4 pb-2 flex-shrink-0">
             <button
               onClick={() => { setShowAddForm(true); setSelectedClientId(null); }}
               className={cn(
-                "flex items-center gap-1.5 w-full text-[12px] font-semibold px-3 py-2 rounded-xl transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
+                "flex items-center gap-2 w-full text-[16px] font-semibold px-4 py-2 rounded-xl transition-colors border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
                 showAddForm
                   ? "border-[rgba(47,102,229,0.4)] bg-[rgba(47,102,229,0.16)] text-[var(--brand)]"
                   : "text-[var(--brand)] border-[rgba(47,102,229,0.32)] hover:bg-[rgba(47,102,229,0.08)]"
@@ -694,7 +694,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
           </div>
 
           {/* Search */}
-          <div className="px-3 pb-2 flex-shrink-0">
+          <div className="px-4 pb-2 flex-shrink-0">
             <div className="relative">
               <Search size={12} strokeWidth={2.5} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 pointer-events-none" />
               <input
@@ -702,7 +702,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
                 value={clientSearch}
                 onChange={(e) => setClientSearch(e.target.value)}
                 placeholder="Search clients…"
-                className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-[rgba(247,250,255,0.8)] pl-8 pr-3 py-2 text-[12px] font-medium text-slate-700 placeholder:text-slate-500 outline-none focus:border-[rgba(47,102,229,0.35)] focus:bg-white focus:shadow-[0_0_0_3px_rgba(47,102,229,0.08)] transition-all"
+                className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-[rgba(247,250,255,0.8)] pl-8 pr-4 py-2 text-[16px] font-medium text-slate-700 placeholder:text-slate-500 outline-none focus:border-[rgba(47,102,229,0.35)] focus:bg-white focus:shadow-[0_0_0_3px_rgba(47,102,229,0.08)] transition-all"
               />
             </div>
           </div>
@@ -722,18 +722,18 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
                     key={client.id}
                     onClick={() => { setSelectedClientId(client.id); setShowAddForm(false); setShowApiDocs(false); setMobileShowDetail(true); }}
                     className={cn(
-                      "flex items-center gap-2.5 w-full px-2.5 py-2 rounded-xl text-left transition-colors mb-0.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
+                      "flex items-center gap-2 w-full px-2 py-2 rounded-xl text-left transition-colors mb-0.5 border focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
                       isSelected ? "border-[rgba(47,102,229,0.38)] bg-[rgba(47,102,229,0.14)] shadow-[0_8px_20px_rgba(47,102,229,0.12)]" : "border-transparent hover:bg-white hover:border-[var(--border)]"
                     )}
                   >
-                    <div className={cn("w-6 h-6 rounded-lg border flex items-center justify-center flex-shrink-0 text-[12px] font-semibold", swatch)}>
+                    <div className={cn("w-6 h-6 rounded-lg border flex items-center justify-center flex-shrink-0 text-[16px] font-semibold", swatch)}>
                       {getInitials(client.name)}
                     </div>
-                    <span className={cn("text-[12px] truncate font-medium flex-1", isSelected ? "text-slate-900" : "text-slate-600")}>
+                    <span className={cn("text-[16px] truncate font-medium flex-1", isSelected ? "text-slate-900" : "text-slate-600")}>
                       {client.name}
                     </span>
                     {!client.is_active && (
-                      <span className="text-[12px] px-1.5 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 flex-shrink-0">off</span>
+                      <span className="text-[16px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200 flex-shrink-0">off</span>
                     )}
                   </button>
                 );
@@ -742,11 +742,11 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
           </nav>
 
           {/* API docs + Close */}
-          <div className="px-3 py-3 border-t border-[var(--border)] flex-shrink-0 space-y-0.5">
+          <div className="px-4 py-4 border-t border-[var(--border)] flex-shrink-0 space-y-0.5">
             <button
               onClick={() => { setShowApiDocs((v) => !v); setSelectedClientId(null); setShowAddForm(false); setMobileShowDetail(true); }}
               className={cn(
-                "flex items-center gap-1.5 w-full text-[12px] font-semibold px-2.5 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
+                "flex items-center gap-2 w-full text-[16px] font-semibold px-2 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2",
                 showApiDocs
                   ? "bg-[rgba(47,102,229,0.1)] text-[var(--brand)]"
                   : "text-slate-500 hover:text-slate-700 hover:bg-slate-50"
@@ -754,7 +754,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
             >
               <Code2 size={12} strokeWidth={2} /> API Reference
             </button>
-            <button onClick={onClose} className="flex items-center gap-1.5 w-full text-[12px] text-slate-500 hover:text-slate-600 px-2.5 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
+            <button onClick={onClose} className="flex items-center gap-2 w-full text-[16px] text-slate-500 hover:text-slate-600 px-2 py-2 rounded-xl transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
               <X size={12} /> Close
             </button>
           </div>
@@ -766,10 +766,10 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
           !showAddForm && !mobileShowDetail && !showApiDocs && "hidden sm:flex"
         )}>
           {showApiDocs ? (
-            <div className="flex-1 overflow-y-auto px-5 sm:px-6 py-5">
+            <div className="flex-1 overflow-y-auto px-6 sm:px-6 py-6">
               <button
                 onClick={() => { setShowApiDocs(false); setMobileShowDetail(false); }}
-                className="flex sm:hidden items-center gap-1 mb-4 text-[12px] text-slate-500 hover:text-slate-700 transition-colors"
+                className="flex sm:hidden items-center gap-2 mb-4 text-[16px] text-slate-500 hover:text-slate-700 transition-colors"
               >
                 <ChevronLeft size={13} strokeWidth={2.5} /> Settings
               </button>
@@ -778,9 +778,9 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
           ) : showAddForm ? (
             <>
               {/* Mobile-only close button (sidebar is hidden during wizard) */}
-              <div className="flex sm:hidden items-center justify-between px-4 pt-3 pb-0 flex-shrink-0">
-                <span className="text-[12px] text-slate-500">New client</span>
-                <button onClick={onClose} className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-1.5 rounded-lg text-slate-500 hover:text-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2" aria-label="Close settings">
+              <div className="flex sm:hidden items-center justify-between px-4 pt-4 pb-0 flex-shrink-0">
+                <span className="text-[16px] text-slate-500">New client</span>
+                <button onClick={onClose} className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-2 rounded-lg text-slate-500 hover:text-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2" aria-label="Close settings">
                   <X size={14} />
                 </button>
               </div>
@@ -793,11 +793,11 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
               />
             </>
           ) : selectedClient ? (
-            <div className="flex-1 overflow-y-auto p-5 sm:p-6">
+            <div className="flex-1 overflow-y-auto p-6 sm:p-6">
               {/* Mobile back button */}
               <button
                 onClick={() => setMobileShowDetail(false)}
-                className="flex sm:hidden items-center gap-1 mb-4 text-[12px] text-slate-500 hover:text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2"
+                className="flex sm:hidden items-center gap-2 mb-4 text-[16px] text-slate-500 hover:text-slate-700 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2"
               >
                 <ChevronLeft size={13} strokeWidth={2.5} /> Clients
               </button>
@@ -809,7 +809,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
             </div>
           ) : (
             <div className="flex-1 flex items-center justify-center">
-              <p className="text-[13px] text-slate-500">Select a client or add a new one</p>
+              <p className="text-[16px] text-slate-500">Select a client or add a new one</p>
             </div>
           )}
         </div>

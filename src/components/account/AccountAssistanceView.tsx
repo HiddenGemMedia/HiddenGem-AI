@@ -91,8 +91,8 @@ export default function AccountAssistanceView({ clientId, clientName }: Props) {
     <div className="mx-auto max-w-2xl px-4 sm:px-6 py-8">
       {/* Header */}
       <div className="mb-6">
-        <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Account Assistance</h2>
-        <p className="mt-1 text-[13px] text-slate-500">Notes, tasks, and follow-ups for {clientName}.</p>
+        <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Account Assistance</h2>
+        <p className="mt-2 text-[16px] text-slate-500">Notes, tasks, and follow-ups for {clientName}.</p>
       </div>
 
       {/* Add note input */}
@@ -104,24 +104,24 @@ export default function AccountAssistanceView({ clientId, clientName }: Props) {
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); addNote(); } }}
           placeholder="Add a note or task…"
           rows={1}
-          className="w-full resize-none bg-transparent text-[13px] text-slate-900 placeholder:text-slate-400 outline-none leading-relaxed min-h-[32px] max-h-[140px]"
+          className="w-full resize-none bg-transparent text-[16px] text-slate-900 placeholder:text-slate-400 outline-none leading-relaxed min-h-[32px] max-h-[144px]"
           aria-label="New note"
         />
-        <div className="mt-3 flex items-center justify-between">
-          <p className="hidden sm:block text-[11px] text-slate-400 select-none" aria-hidden="true">
-            <kbd className="inline-flex items-center rounded border border-[var(--border)] bg-slate-50 px-1 py-0.5 text-[10px] text-slate-500 shadow-[0_1px_0_rgba(15,23,42,0.1)] font-sans">⌘ ↵</kbd>
+        <div className="mt-4 flex items-center justify-between">
+          <p className="hidden sm:block text-[16px] text-slate-400 select-none" aria-hidden="true">
+            <kbd className="inline-flex items-center rounded border border-[var(--border)] bg-slate-50 px-2 py-0.5 text-[16px] text-slate-500 shadow-[0_1px_0_rgba(15,23,42,0.1)] font-sans">⌘ ↵</kbd>
             {" "}to add
           </p>
           <button
             onClick={addNote}
             disabled={adding || !draft.trim()}
-            className="ml-auto flex items-center gap-1.5 rounded-xl bg-[var(--brand)] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[0_4px_12px_rgba(41,151,255,0.25)] transition-all hover:bg-[#1579d6] disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
+            className="ml-auto flex items-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-2 text-[16px] font-semibold text-white shadow-[0_4px_12px_rgba(41,151,255,0.25)] transition-all hover:bg-[#1579d6] disabled:opacity-50 disabled:cursor-not-allowed active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
           >
             {adding ? <Loader2 size={12} className="animate-spin" /> : <Plus size={12} strokeWidth={2.5} />}
             {adding ? "Adding…" : "Add"}
           </button>
         </div>
-        {addErr && <p className="mt-2 text-[12px] text-red-500">{addErr}</p>}
+        {addErr && <p className="mt-2 text-[16px] text-red-500">{addErr}</p>}
       </div>
 
       {loading ? (
@@ -131,15 +131,15 @@ export default function AccountAssistanceView({ clientId, clientName }: Props) {
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-white shadow-sm">
             <ClipboardList size={20} className="text-slate-400" strokeWidth={1.5} />
           </div>
-          <p className="text-[13px] font-medium text-slate-700">No notes yet</p>
-          <p className="mt-1 text-[12px] text-slate-400">Add notes, tasks, and follow-ups above.</p>
+          <p className="text-[16px] font-medium text-slate-700">No notes yet</p>
+          <p className="mt-2 text-[16px] text-slate-400">Add notes, tasks, and follow-ups above.</p>
         </div>
       ) : (
         <div className="space-y-6">
           {/* Pending */}
           {pending.length > 0 && (
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500">
+              <p className="mb-2 text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-500">
                 Open · {pending.length}
               </p>
               <div className="space-y-2">
@@ -160,7 +160,7 @@ export default function AccountAssistanceView({ clientId, clientName }: Props) {
           {/* Done */}
           {done.length > 0 && (
             <div>
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-400">
+              <p className="mb-2 text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-400">
                 Completed · {done.length}
               </p>
               <div className="space-y-2 opacity-60">
@@ -191,7 +191,7 @@ function NoteRow({ note, toggling, deleting, onToggle, onDelete }: {
   onDelete: () => void;
 }) {
   return (
-    <div className="group flex items-start gap-3 rounded-xl border border-[var(--border)] bg-white px-4 py-3 shadow-[0_1px_4px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)]">
+    <div className="group flex items-start gap-4 rounded-xl border border-[var(--border)] bg-white px-4 py-4 shadow-[0_1px_4px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_4px_12px_rgba(15,23,42,0.06)]">
       {/* Checkbox */}
       <button
         onClick={onToggle}
@@ -214,10 +214,10 @@ function NoteRow({ note, toggling, deleting, onToggle, onDelete }: {
 
       {/* Content */}
       <div className="flex-1 min-w-0">
-        <p className={cn("text-[13px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words", note.is_done && "line-through text-slate-400")}>
+        <p className={cn("text-[16px] leading-relaxed text-slate-800 whitespace-pre-wrap break-words", note.is_done && "line-through text-slate-400")}>
           {note.content}
         </p>
-        <p className="mt-1 text-[11px] text-slate-400">{formatDate(note.created_at)}</p>
+        <p className="mt-2 text-[16px] text-slate-400">{formatDate(note.created_at)}</p>
       </div>
 
       {/* Delete */}
