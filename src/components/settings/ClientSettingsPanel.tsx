@@ -46,7 +46,7 @@ type KDoc = { id: string; name: string; google_doc_url: string; mime_type: strin
 type PmsCon = { id: string; provider: string; last_sync_at: string | null; sync_status: string; is_active: boolean; last_error?: string | null };
 
 function StatusBadge({ status }: { status: string }) {
-  if (status === "ready")  return <span className="text-[12px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">ready</span>;
+  if (status === "ready")  return <span className="text-[12px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">ready</span>;
   if (status === "error")  return <span className="text-[12px] px-2 py-0.5 rounded-full bg-red-50 text-red-500 border border-red-200">error</span>;
   return <span className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)]"><Loader2 size={10} className="animate-spin" />{status}</span>;
 }
@@ -88,7 +88,7 @@ function SheetSyncSection({ clientName, accountManager, marketingAssistant }: { 
           {syncing ? "Syncing…" : "Sync from Google Sheet"}
         </button>
         {result && (
-          <p className={cn("text-[12px] font-medium", thisClientMatched ? "text-[#30d158]" : "text-amber-500")}>
+          <p className={cn("text-[12px] font-medium", thisClientMatched ? "text-[#30d158]" : "text-amber-700")}>
             {thisClientMatched ? "Updated." : "Not matched in sheet."} ({result.matched.length} clients updated)
           </p>
         )}
@@ -152,7 +152,7 @@ function GeneralTab({ client, onUpdate, onDelete }: { client: ClientRecord; onUp
           {saving ? "Saving…" : ok ? "Saved!" : "Save changes"}
         </button>
         {isDirty && !saving && (
-          <span className="text-[12px] text-amber-500 font-medium">Unsaved changes</span>
+          <span className="text-[12px] text-amber-700 font-medium">Unsaved changes</span>
         )}
       </div>
 
@@ -179,7 +179,7 @@ function GeneralTab({ client, onUpdate, onDelete }: { client: ClientRecord; onUp
                 value={deleteConfirmName}
                 onChange={(e) => setDeleteConfirmName(e.target.value)}
                 placeholder={`Delete ${client.name}`}
-                className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-all"
+                className="w-full rounded-xl border border-red-200 bg-white px-3 py-2 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-red-400 focus:ring-2 focus:ring-red-100 transition-all"
                 disabled={deleting}
               />
             </div>
@@ -569,7 +569,7 @@ function PmsTab({ clientId, savedPropertyIds }: { clientId: string; savedPropert
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-[12px] font-semibold text-[var(--brand)] px-2 py-0.5 rounded-lg bg-[rgba(41,151,255,0.1)] border border-[rgba(41,151,255,0.2)]">{provLabel}</span>
-                {con.is_active ? <span className="text-[12px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">active</span> : <span className="text-[12px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">inactive</span>}
+                {con.is_active ? <span className="text-[12px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">active</span> : <span className="text-[12px] px-2 py-0.5 rounded-full bg-slate-100 text-slate-500 border border-slate-200">inactive</span>}
               </div>
               <span className="text-[12px] text-slate-500">{con.sync_status === "running" || syncing ? <span className="flex items-center gap-1 text-[var(--brand)]"><Loader2 size={10} className="animate-spin" />syncing</span> : con.sync_status === "error" ? <span className="text-red-500">sync error</span> : "idle"}</span>
             </div>
@@ -749,7 +749,7 @@ function MetaTab({ clientId }: { clientId: string }) {
               <div className="flex-1 min-w-0">
                 <div className="flex items-center gap-2 flex-wrap">
                   <span className="text-[12px] font-semibold text-slate-800">System User Token</span>
-                  <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full border bg-[rgba(48,209,88,0.12)] text-[#30d158] border-[rgba(48,209,88,0.2)]">connected</span>
+                  <span className="text-[12px] font-semibold px-2 py-0.5 rounded-full border bg-[rgba(48,209,88,0.12)] text-[#15803d] border-[rgba(48,209,88,0.2)]">connected</span>
                 </div>
                 <p className="text-[12px] text-slate-500 mt-0.5">Permanent · never expires · covers all assigned ad accounts</p>
               </div>
@@ -966,7 +966,7 @@ function MetaTab({ clientId }: { clientId: string }) {
                                   <span className="text-slate-800 font-medium truncate pr-3">{c.campaign_name}</span>
                                   <span className="text-slate-500 text-right">${c.spend.toFixed(0)}<span className="text-[10px] text-slate-400 ml-0.5">spend</span></span>
                                   <span className="text-slate-500 text-right">{c.attributed_purchases}<span className="text-[10px] text-slate-400 ml-0.5">conv</span></span>
-                                  <span className={cn("text-right font-semibold", c.roas >= 3 ? "text-[#30d158]" : c.roas >= 1.5 ? "text-amber-500" : "text-red-500")}>
+                                  <span className={cn("text-right font-semibold", c.roas >= 3 ? "text-[#30d158]" : c.roas >= 1.5 ? "text-amber-500" : "text-red-600")}>
                                     {c.roas.toFixed(2)}x
                                   </span>
                                 </div>
@@ -1099,7 +1099,7 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
           <div className="bg-white border border-[var(--border)] rounded-2xl p-4 space-y-3 shadow-[0_4px_16px_rgba(15,23,42,0.04)]">
             <div className="flex items-center justify-between">
               <span className="text-[12px] font-semibold text-slate-600">GoHighLevel Sub-Account</span>
-              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#30d158] border border-[rgba(48,209,88,0.2)]">connected</span>
+              <span className="text-[11px] px-2 py-0.5 rounded-full bg-[rgba(48,209,88,0.12)] text-[#15803d] border border-[rgba(48,209,88,0.2)]">connected</span>
             </div>
             {conn.location_name && (
               <p className="text-[13px] font-medium text-slate-800">{conn.location_name}</p>
@@ -1137,7 +1137,7 @@ function GhlTab({ clientId, clientName }: { clientId: string; clientName: string
               </button>
             </div>
             {ghlSyncResult && (
-              <p className={cn("text-[12px] font-medium", ghlSyncResult.startsWith("✓") ? "text-[#30d158]" : "text-red-500")}>{ghlSyncResult}</p>
+              <p className={cn("text-[12px] font-medium", ghlSyncResult.startsWith("✓") ? "text-[#30d158]" : "text-red-600")}>{ghlSyncResult}</p>
             )}
           </div>
 
@@ -1563,7 +1563,7 @@ function AccountAssistanceTab({ clientId }: { clientId: string }) {
           onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); add(); } }}
           placeholder="Add a note or task…"
           rows={2}
-          className="w-full resize-none bg-transparent text-[13px] text-slate-900 placeholder:text-slate-400 outline-none leading-relaxed"
+          className="w-full resize-none bg-transparent text-[13px] text-slate-900 placeholder:text-slate-500 outline-none leading-relaxed"
           aria-label="New note"
         />
         <button onClick={add} disabled={adding || !draft.trim()} className={cn(btn, "text-[12px]")}>
@@ -1687,7 +1687,7 @@ function EmailTab({ clientId, currentSheetClient, onSave }: { clientId: string; 
           </select>
         )}
         {err && <p className="text-[12px] text-red-500">{err}</p>}
-        {syncResult && <p className="text-[12px] font-medium text-[#30d158]">{syncResult}</p>}
+        {syncResult && <p className="text-[12px] font-medium text-[#15803d]">{syncResult}</p>}
         <button onClick={save} disabled={saving || syncing || loading || !selected} className={cn(btn, "text-[12px]")}>
           {(saving || syncing) ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
           {saving ? "Saving…" : syncing ? "Syncing data…" : ok ? "Saved!" : "Save"}
@@ -1747,7 +1747,7 @@ function ApiKeysTab({ clientId }: { clientId: string }) {
                   <span key={s} className="text-[11px] font-mono px-1.5 py-0.5 rounded border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[var(--brand)]">{s}</span>
                 ))}
                 <span className={cn("text-[11px] px-2 py-0.5 rounded-full border font-medium",
-                  k.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#30d158] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-400 border-slate-200")}>
+                  k.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#15803d] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-400 border-slate-200")}>
                   {k.is_active ? "active" : "disabled"}
                 </span>
               </div>
@@ -1789,7 +1789,7 @@ export default function ClientSettingsPanel({ client, clientIndex, onUpdate, onD
         <div className="flex-1 min-w-0">
           <p className="text-[16px] font-semibold text-slate-900 truncate leading-tight">{client.name}</p>
         </div>
-        <span className={cn("text-[12px] px-2.5 py-0.5 rounded-full border flex-shrink-0 font-medium", client.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#30d158] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-500 border-slate-200")}>
+        <span className={cn("text-[12px] px-2.5 py-0.5 rounded-full border flex-shrink-0 font-medium", client.is_active ? "bg-[rgba(48,209,88,0.1)] text-[#15803d] border-[rgba(48,209,88,0.2)]" : "bg-slate-100 text-slate-500 border-slate-200")}>
           {client.is_active ? "active" : "inactive"}
         </span>
       </div>

@@ -452,7 +452,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     return diff >= 0 ? `+${kFmt(diff)}` : `-${kFmt(Math.abs(diff))}`;
   }
   function badgeColor(pct: number | null, positiveColor: string): string {
-    if (pct === null) return "text-slate-400 bg-[rgba(148,163,184,0.12)]";
+    if (pct === null) return "text-slate-500 bg-[rgba(148,163,184,0.12)]";
     if (pct < 0) return "text-[#ef4444] bg-[rgba(239,68,68,0.10)]";
     return positiveColor;
   }
@@ -568,7 +568,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
     return (
       <div className="flex h-full min-h-[60vh] flex-col items-center justify-center gap-3 text-slate-500">
         <p className="text-[15px]">Could not load performance data for {clientName}.</p>
-        <p className="text-[12px] text-slate-400">{fetchErr}</p>
+        <p className="text-[12px] text-slate-500">{fetchErr}</p>
         <button
           type="button"
           onClick={() => setFetchAttempt(a => a + 1)}
@@ -620,7 +620,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
             </div>
             <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
               <div className="flex flex-col items-start gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Breakdown</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Breakdown</span>
                 <select
                   value={selectedBreakdown}
                   onChange={e => setSelectedBreakdown(e.target.value)}
@@ -632,7 +632,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                 </select>
               </div>
               <div className="flex flex-col items-start gap-1">
-                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
+                <span className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Month</span>
                 <div ref={monthPickerRef} className="relative">
                   <button
                     type="button"
@@ -717,7 +717,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
           <div className="grid md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
             {summaryStats.map((item, index) => (
               <div key={item.label} className={`flex min-h-[136px] flex-col justify-center px-5 py-6 text-center ${index > 0 ? "border-t border-[rgba(211,223,244,0.92)] xl:border-l xl:border-t-0 md:[&:nth-child(n+3)]:border-t" : ""}`}>
-                <div className="text-[10px] font-bold uppercase tracking-[0.16em] text-slate-400">{item.label}</div>
+                <div className="text-[12px] font-bold uppercase tracking-[0.16em] text-slate-500">{item.label}</div>
                 <div className="mt-4 text-[clamp(18px,1.3vw,24px)] font-semibold leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
                 <div className="mt-4 text-[12px] font-semibold tracking-[-0.01em] text-slate-500">{item.note}</div>
               </div>
@@ -735,14 +735,14 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                 {funnelRows.map((row, index) => (
                   <div key={row.label}>
                     <div className="grid items-center gap-2 sm:gap-4 grid-cols-[88px_1fr_minmax(64px,auto)] sm:grid-cols-[160px_1fr_minmax(80px,auto)]">
-                      <div className="text-right text-[13px] font-semibold text-slate-500">{row.label}</div>
+                      <div className="text-right text-[14px] font-semibold text-slate-500">{row.label}</div>
                       <div className="h-[10px] overflow-hidden rounded-full bg-[rgba(148,163,184,0.14)] shadow-[inset_0_0_0_1px_rgba(148,163,184,0.08)]">
                         <div className={`h-full rounded-full ${row.color}`} style={{ width: row.width }} />
                       </div>
                       <div className={`text-right text-[14px] font-semibold ${index === funnelRows.length - 1 ? "text-[#63d26d]" : "text-slate-500"}`}>{row.value}</div>
                     </div>
                     {index < funnelRows.length - 1 && (
-                      <div className="pb-1 pt-3 text-center text-[12px] font-semibold text-slate-400">
+                      <div className="pb-1 pt-3 text-center text-[12px] font-semibold text-slate-500">
                         {funnelTransitions[index]}
                       </div>
                     )}
@@ -782,7 +782,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
           <div className="space-y-[12px]">
             <div className="grid gap-[12px] xl:grid-cols-[1.65fr_1fr]">
               <Surface className="rounded-[28px] px-6 pb-6 pt-6">
-                <div className="text-[13px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Content Views</div>
+                <div className="text-[13px] font-bold uppercase tracking-[0.04em] text-slate-500">Total Content Views</div>
                 <div className="mt-2 text-[clamp(42px,6vw,72px)] font-medium leading-none tracking-[-0.05em] text-slate-900">{numFmt(totalViewsDisplay)}</div>
                 <div className="mt-3 text-[15px] font-medium tracking-[-0.01em] text-slate-500">
                   {isAllSelection ? "Across all platforms, period total" : `Across all platforms, ${latest ? monthLong(latest.month_year) : "-"}`}
@@ -795,7 +795,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                     { label: "TikTok", pct: tiktokPct, color: "bg-[#75c3f7]" },
                   ].map((item) => (
                     <div key={item.label}>
-                      <div className="mb-1.5 flex items-center justify-between text-[12px] font-bold text-slate-400">
+                      <div className="mb-1.5 flex items-center justify-between text-[12px] font-bold text-slate-500">
                         <span>{item.label}</span>
                         <span>{item.pct}%</span>
                       </div>
@@ -810,27 +810,27 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
                   <span className="inline-flex rounded-full bg-[rgba(255,159,10,0.14)] px-3 py-1 text-[12px] font-semibold text-[#f5a332]">
                     {isAllSelection ? `Period total ${numFmt(totalViewsDisplay)}` : latest ? `${monthShort(latest.month_year)} current ${numFmt(latest.total_views)}` : "Current month"}
                   </span>
-                  <span className="text-[13px] font-medium text-slate-400">{isAllSelection ? "Full-period visibility" : "Current month visibility"}</span>
+                  <span className="text-[13px] font-medium text-slate-500">{isAllSelection ? "Full-period visibility" : "Current month visibility"}</span>
                 </div>
               </Surface>
 
               <div className="space-y-[12px]">
                 <Surface className="rounded-[28px] px-6 py-5">
-                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">IG Views</div>
+                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">IG Views</div>
                   <div className="mt-2.5 text-[22px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(igViewsDisplay)}</div>
                   <div className="mt-3">
-                    <span className="inline-flex rounded-full bg-[rgba(41,151,255,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#2997ff]">{igPct}% of total</span>
+                    <span className="inline-flex rounded-full bg-[rgba(41,151,255,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#1d4ed8]">{igPct}% of total</span>
                   </div>
                 </Surface>
                 <Surface className="rounded-[28px] px-6 py-5">
-                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">FB Views</div>
+                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">FB Views</div>
                   <div className="mt-2.5 text-[22px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(fbViewsDisplay)}</div>
                   <div className="mt-3">
-                    <span className="inline-flex rounded-full bg-[rgba(255,159,10,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#ff9f0a]">{fbPct}% of total</span>
+                    <span className="inline-flex rounded-full bg-[rgba(255,159,10,0.15)] px-[9px] py-[3px] text-[12px] font-semibold text-[#b45309]">{fbPct}% of total</span>
                   </div>
                 </Surface>
                 <Surface className="rounded-[28px] px-6 py-5">
-                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">TikTok Views</div>
+                  <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">TikTok Views</div>
                   <div className="mt-2.5 text-[22px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(tiktokViewsDisplay)}</div>
                   <div className="mt-3 text-[13px] font-semibold text-slate-500">{isAllSelection ? "Period total" : latest ? `${monthLong(latest.month_year)} current` : "-"}</div>
                 </Surface>
@@ -863,18 +863,18 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
           <div className="grid gap-[12px] md:grid-cols-2 xl:grid-cols-4">
             {audienceCards.map(item => (
               <Surface key={item.label} className="min-h-[178px] rounded-[28px] px-6 pb-[22px] pt-[22px]">
-                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
-                <div className="mt-[3px] text-[10px] font-bold tracking-[0.02em] text-[#a3b1c6]">{isAllSelection ? "Period end total" : latest ? monthLong(latest.month_year) : ""}</div>
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">{item.label}</div>
+                <div className="mt-[3px] text-[12px] font-bold tracking-[0.02em] text-[#a3b1c6]">{isAllSelection ? "Period end total" : latest ? monthLong(latest.month_year) : ""}</div>
                 <div className="mt-4 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
                 <span className={`mt-2 inline-flex rounded-full px-2.5 py-1 text-[12px] font-semibold ${item.badgeColor}`}>{item.growth}</span>
                 <div className="my-3 h-px bg-[rgba(211,223,244,0.92)]" />
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="text-[11px] font-bold text-slate-400">Started</div>
+                    <div className="text-[11px] font-bold text-slate-500">Started</div>
                     <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.started}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] font-bold text-slate-400">Net New</div>
+                    <div className="text-[11px] font-bold text-slate-500">Net New</div>
                     <div className="mt-1 text-[15px] font-semibold text-[#63d26d]">{item.netNew}</div>
                   </div>
                 </div>
@@ -921,7 +921,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
           <div className="grid gap-[12px] lg:grid-cols-3">
             {leadCards.map(item => (
               <Surface key={item.label} className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">{item.label}</div>
                 <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
                 <div className="mt-2.5 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">{item.note}</div>
               </Surface>
@@ -960,19 +960,19 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
           <div className="grid gap-[12px] lg:grid-cols-[1fr_2fr]">
             <div className="space-y-3">
               <Surface className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Sessions</div>
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">Total Sessions</div>
                 <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{kFmt(totalSessions)}</div>
-                <div className="mt-2.5 text-[13px] font-semibold text-slate-400">Period total</div>
+                <div className="mt-2.5 text-[13px] font-semibold text-slate-500">Period total</div>
               </Surface>
               <Surface className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{peakTrafficMonth?.month_year ? monthShort(peakTrafficMonth.month_year) + " Peak" : "Peak Month"}</div>
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">{peakTrafficMonth?.month_year ? monthShort(peakTrafficMonth.month_year) + " Peak" : "Peak Month"}</div>
                 <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{numFmt(peakTrafficMonth?.website_traffic ?? null)}</div>
                 <div className="mt-2.5 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">Highest month</div>
               </Surface>
               <Surface className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">Total Ad Spend</div>
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">Total Ad Spend</div>
                 <div className="mt-2.5 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{totalAdSpend > 0 ? $fmt(totalAdSpend) : "-"}</div>
-                <div className="mt-2.5 text-[13px] font-semibold text-slate-400">Full selected period</div>
+                <div className="mt-2.5 text-[13px] font-semibold text-slate-500">Full selected period</div>
               </Surface>
             </div>
             <Surface className="rounded-[28px] px-7 pb-6 pt-7">
@@ -995,17 +995,17 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
           <div className="grid gap-[12px] lg:grid-cols-3">
             {revenueCards.map(item => (
               <Surface key={item.label} className="rounded-[28px] px-6 pb-5 pt-5">
-                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-400">{item.label}</div>
+                <div className="text-[12px] font-bold uppercase tracking-[0.04em] text-slate-500">{item.label}</div>
                 <div className="mt-3 text-[29px] font-medium leading-none tracking-[-0.03em] text-slate-900">{item.value}</div>
                 <div className="mt-3 inline-flex rounded-full bg-[rgba(99,210,109,0.16)] px-[9px] py-[3px] text-[12px] font-semibold text-[#63d26d]">{item.badge}</div>
                 <div className="my-3 h-px bg-[rgba(211,223,244,0.92)]" />
                 <div className="grid grid-cols-2 gap-3">
                   <div>
-                    <div className="text-[11px] font-bold text-slate-400">{item.leftLabel}</div>
+                    <div className="text-[11px] font-bold text-slate-500">{item.leftLabel}</div>
                     <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.leftValue}</div>
                   </div>
                   <div className="text-right">
-                    <div className="text-[11px] font-bold text-slate-400">{item.rightLabel}</div>
+                    <div className="text-[11px] font-bold text-slate-500">{item.rightLabel}</div>
                     <div className="mt-1 text-[15px] font-semibold text-slate-500">{item.rightValue}</div>
                   </div>
                 </div>

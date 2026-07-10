@@ -372,7 +372,7 @@ function AddClientWizard({ onSaved, onCancel }: AddClientWizardProps) {
                   <div key={doc.id} className="flex items-center gap-2.5 rounded-xl border border-[rgba(47,102,229,0.22)] bg-[rgba(47,102,229,0.08)] px-3 py-2">
                     <FileText size={13} className="text-[var(--brand)] flex-shrink-0" />
                     <span className="text-[12px] text-slate-700 truncate flex-1">{doc.name}</span>
-                    <button onClick={() => handleRemoveDoc(doc.id)} aria-label="Remove document" className="p-1 text-slate-500 hover:text-red-500 transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
+                    <button onClick={() => handleRemoveDoc(doc.id)} aria-label="Remove document" className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-1 text-slate-500 hover:text-red-500 transition-colors flex-shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2">
                       <Trash2 size={12} />
                     </button>
                   </div>
@@ -702,7 +702,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
                 value={clientSearch}
                 onChange={(e) => setClientSearch(e.target.value)}
                 placeholder="Search clients…"
-                className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-[rgba(247,250,255,0.8)] pl-8 pr-3 py-2 text-[12px] font-medium text-slate-700 placeholder:text-slate-400 outline-none focus:border-[rgba(47,102,229,0.35)] focus:bg-white focus:shadow-[0_0_0_3px_rgba(47,102,229,0.08)] transition-all"
+                className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-[rgba(247,250,255,0.8)] pl-8 pr-3 py-2 text-[12px] font-medium text-slate-700 placeholder:text-slate-500 outline-none focus:border-[rgba(47,102,229,0.35)] focus:bg-white focus:shadow-[0_0_0_3px_rgba(47,102,229,0.08)] transition-all"
               />
             </div>
           </div>
@@ -780,7 +780,7 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
               {/* Mobile-only close button (sidebar is hidden during wizard) */}
               <div className="flex sm:hidden items-center justify-between px-4 pt-3 pb-0 flex-shrink-0">
                 <span className="text-[12px] text-slate-500">New client</span>
-                <button onClick={onClose} className="p-1.5 rounded-lg text-slate-500 hover:text-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2" aria-label="Close settings">
+                <button onClick={onClose} className="inline-flex items-center justify-center min-h-[40px] min-w-[40px] p-1.5 rounded-lg text-slate-500 hover:text-slate-600 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.3)] focus-visible:ring-offset-2" aria-label="Close settings">
                   <X size={14} />
                 </button>
               </div>

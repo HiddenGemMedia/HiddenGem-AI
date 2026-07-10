@@ -331,12 +331,12 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
               <table className="w-full min-w-[560px] border-collapse">
                 <thead>
                   <tr className="bg-[rgba(239,246,255,0.9)]">
-                    <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Property</th>
+                    <th className="px-5 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Property</th>
                     {WINDOW_KEYS.map((w) => (
-                      <th key={w} className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Next {w}D Occ.</th>
+                      <th key={w} className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Next {w}D Occ.</th>
                     ))}
-                    <th className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Direct Booking Revenue (Next {activeWindow}D)</th>
-                    <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-400">Trend</th>
+                    <th className="px-4 py-3 text-center text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Direct Booking Revenue (Next {activeWindow}D)</th>
+                    <th className="px-4 py-3 text-left text-[10px] font-semibold uppercase tracking-[0.08em] text-slate-500">Trend</th>
                     <th className="px-4 py-3" />
                   </tr>
                 </thead>
@@ -511,7 +511,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                           return (
                             <div key={w} className="rounded-[8px] py-2 text-center text-[11px] font-bold text-white" style={{ backgroundColor: occupancyColor(v) }}>
                               <div>{pct(v)}</div>
-                              <div className="text-[9px] font-bold opacity-80">{w}D</div>
+                              <div className="text-[10px] font-bold opacity-80">{w}D</div>
                             </div>
                           );
                         })}

@@ -157,7 +157,7 @@ export default function ConversationSidebar({
                 </div>
                 <div className="min-w-0">
                   <div className="truncate text-[11px] font-semibold text-slate-700">{selectedClient.account_manager}</div>
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">AM</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">AM</div>
                 </div>
               </div>
             )}
@@ -168,7 +168,7 @@ export default function ConversationSidebar({
                 </div>
                 <div className="min-w-0">
                   <div className="truncate text-[11px] font-semibold text-slate-700">{selectedClient.marketing_assistant}</div>
-                  <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">MA</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">MA</div>
                 </div>
               </div>
             )}

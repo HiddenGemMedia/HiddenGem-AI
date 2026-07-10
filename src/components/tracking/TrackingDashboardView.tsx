@@ -179,7 +179,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
   return (
     <div style={{ background: BG, minHeight: "100%", WebkitFontSmoothing: "antialiased" }}>
-      <div style={{ maxWidth: 1280, margin: "0 auto", padding: "32px 32px 80px" }}>
+      <div style={{ maxWidth: 1280, margin: "0 auto", padding: "20px 16px 80px" }}>
 
         {/* Live vs. sample disclaimer */}
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10, background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 12, padding: "12px 16px", marginBottom: 16, fontSize: 12.5, color: "#9a3412", lineHeight: 1.5 }}>
@@ -188,7 +188,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
         </div>
 
         {/* ROAS Banner — live: ads_roi (latest month) */}
-        <div style={{ background: "linear-gradient(135deg, #0A0A0A 0%, #1a1a2e 100%)", borderRadius: 20, padding: "28px 32px", display: "flex", alignItems: "center", gap: 40, marginBottom: 4 }}>
+        <div style={{ background: "linear-gradient(135deg, #0A0A0A 0%, #1a1a2e 100%)", borderRadius: 20, padding: "28px 32px", display: "flex", alignItems: "center", flexWrap: "wrap", gap: 24, marginBottom: 4 }}>
           <div style={{ flex: 1 }}>
             <div style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.1em", textTransform: "uppercase", color: "rgba(255,255,255,0.4)", marginBottom: 6 }}>Overall ROAS</div>
             <div style={{ fontSize: 48, fontWeight: 600, color: "#fff", letterSpacing: "-0.04em", lineHeight: 1 }}>{ads && ads.roas > 0 ? `${ads.roas}×` : "—"}</div>
@@ -213,7 +213,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
         <SectionLabel>Funnel Overview</SectionLabel>
         <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 20, padding: "28px 32px", marginBottom: 16 }}>
           <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 24 }}>Full Attribution Funnel · ToF → MoF → BoF</div>
-          <div style={{ display: "flex", alignItems: "center", gap: 0 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 0, overflowX: "auto" }}>
             {/* ToF */}
             <FunnelStage color={INDIGO} tag="Top of Funnel" metric="4,820" label="Awareness Reached" items={["Giveaway Ads","Engagement Ads","Email Matching","Promo Code"]} />
             <FunnelArrow color={INDIGO} rate="18.4%" />
@@ -230,7 +230,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
         {/* KPIs */}
         <SectionLabel>Key Metrics</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 14 }}>
           <KpiCard accent={INDIGO} label="ToF Cost / Booking" value="18.2%" valueColor={EMERALD} sub={<Delta up>↓ vs 20% target</Delta>} />
           <KpiCard accent={EMERALD} label="BoF Cost / Booking" value="11.4%" valueColor={EMERALD} sub={<Delta up>↓ vs 15% target</Delta>} />
           <KpiCard accent={AMBER}   label="Avg Booking Value"  value="$1,110" sub={<Delta up>↑ +8% vs last mo</Delta>} />
@@ -239,7 +239,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
         {/* CAPI Events */}
         <SectionLabel>CAPI Events</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 }}>
           <ChartCard title="Conversion API Events" sub="Server-side Purchase events sent to Meta">
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
@@ -295,7 +295,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
         {/* Booking Channels — live: pms_bookings.platform (last 90 days) */}
         <SectionLabel>Booking Channels</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 }}>
           <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 20, overflow: "hidden" }}>
             <table style={{ width: "100%", borderCollapse: "collapse" }}>
               <thead>
@@ -331,7 +331,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
         {/* Journey + Abandon Cart */}
         <SectionLabel>Journey Mapping</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 }}>
           <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 20, padding: 24, boxShadow: "0 8px 22px rgba(15,23,42,0.04)" }}>
             <div style={{ fontSize: 13, fontWeight: 800, marginBottom: 4 }}>Customer Journey Paths</div>
             <div style={{ fontSize: 11, color: MUTED, marginBottom: 16 }}>First touch → booking</div>
@@ -373,7 +373,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
         {/* Promo Codes + Email Matching */}
         <SectionLabel>Promo Codes · Email Matching</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 }}>
           <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 20, overflow: "hidden" }}>
             <div style={{ padding: "20px 20px 12px" }}>
               <div style={{ fontSize: 13, fontWeight: 800 }}>Promo Code Tracking</div>
@@ -432,7 +432,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
         {/* Branded Search + Post Survey */}
         <SectionLabel>Google Search Console · Post Booking Survey</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16, marginBottom: 16 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 }}>
           <ChartCard title="Branded Search Volume" sub="Google Search Console · organic branded queries" headerRight={<Delta up>↑ +23% vs last mo</Delta>}>
             <Chart type="bar" series={[{ name: "Branded Searches", data: [820,880,910,870,940,920,980,1010,990,1040,1080,1120] }]} options={brandedOptions} height={180} />
           </ChartCard>
@@ -458,7 +458,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
 
         {/* BoF Retargeting */}
         <SectionLabel>BoF Retargeting · Budget</SectionLabel>
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(4,1fr)", gap: 14, marginBottom: 14 }}>
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(150px, 1fr))", gap: 14, marginBottom: 14 }}>
           <KpiCard accent={INDIGO}  label="Retargeting Pool Size" value="3,840" valueColor={INDIGO}  sub={<><Delta up>↑ +420 this week</Delta>&nbsp;· 180-day window</>} />
           <KpiCard accent={AMBER}   label="BoF CPM"               value="$8.40"                      sub={<Delta up>↓ vs $11 benchmark</Delta>} />
           <KpiCard accent={EMERALD} label="BoF ROAS"              value="11.2×" valueColor={EMERALD} sub={<Delta up>↑ vs 5× target</Delta>} />

@@ -351,7 +351,7 @@ function EmailDashboardClientView({
               { label: "Total Delivered", value: `${(stats.delivered / 1000).toFixed(0)}K`, note: "emails sent", tone: "#64748b" },
             ].map((item) => (
               <Surface key={item.label} className="rounded-[24px] px-5 py-5">
-                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">{item.label}</div>
+                <div className="text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">{item.label}</div>
                 <div className="mt-3 text-[33px] font-semibold leading-none tracking-[-0.04em]" style={{ color: item.tone }}>
                   {item.value}
                 </div>
@@ -417,7 +417,7 @@ function EmailDashboardClientView({
                       setActiveMonth((prev) => (prev === month.month ? null : month.month));
                       setActiveTheme(null);
                     }}
-                    className={`min-w-[44px] flex-1 whitespace-nowrap text-center text-[12px] font-semibold ${activeMonth === month.month ? "text-slate-900" : "text-slate-400"}`}
+                    className={`min-w-[44px] flex-1 whitespace-nowrap text-center text-[12px] font-semibold ${activeMonth === month.month ? "text-slate-900" : "text-slate-500"}`}
                   >
                     {month.short}
                   </button>
@@ -450,7 +450,7 @@ function EmailDashboardClientView({
 
             <div className="border-b border-[#eef3fb] bg-[#fbfcff] px-5 py-3">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-400">Month</span>
+                <span className="mr-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Month</span>
                 <button
                   onClick={() => {
                     setActiveMonth(null);
@@ -515,21 +515,21 @@ function EmailDashboardClientView({
                         </div>
                         <div className="flex items-center gap-4">
                           <div>
-                            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">Open</span>
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">Open</span>
                             <div className="text-[15px] font-bold" style={{ color: tone }}>{row.open.toFixed(1)}%</div>
                           </div>
                           <div>
-                            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">CTR</span>
+                            <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">CTR</span>
                             <div className="text-[15px] font-bold" style={{ color }}>{row.ctr.toFixed(2)}%</div>
                           </div>
                           {row.ctor > 0 && (
                             <div>
-                              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-400">CTOR</span>
+                              <span className="text-[11px] font-semibold uppercase tracking-[0.08em] text-slate-500">CTOR</span>
                               <div className="text-[15px] font-bold" style={{ color: EMAIL_VIOLET }}>{row.ctor.toFixed(2)}%</div>
                             </div>
                           )}
                         </div>
-                        {row.notes && <div className="text-[11px] text-slate-400 italic">{row.notes}</div>}
+                        {row.notes && <div className="text-[11px] text-slate-500 italic">{row.notes}</div>}
                       </div>
                       {/* Desktop row */}
                       <div className="hidden sm:grid items-start px-5 py-3" style={{ gridTemplateColumns: "minmax(0,1fr) 132px 150px 76px 68px 68px" }}>
@@ -548,7 +548,7 @@ function EmailDashboardClientView({
                         </div>
                         <div className="pt-0.5">
                           <div className="text-[12px] font-medium text-slate-600">{row.week}</div>
-                          {row.send_day && <div className="text-[11px] text-slate-400">{row.send_day}{row.send_time ? ` · ${row.send_time}` : ""}</div>}
+                          {row.send_day && <div className="text-[11px] text-slate-500">{row.send_day}{row.send_time ? ` · ${row.send_time}` : ""}</div>}
                         </div>
                         <div className="pt-0.5">
                           <span className="inline-flex rounded-full px-2 py-0.5 text-[11px] font-semibold" style={segStyle}>{row.seg}</span>
@@ -653,7 +653,7 @@ function EmailDashboardClientView({
                   const tone = openColor(row.open);
                   return (
                     <div key={`${row.subj}-${index}`} className="flex items-start gap-3 rounded-[14px] border border-[#eef3fb] bg-[#fafcff] px-4 py-3">
-                      <div className="min-w-[18px] pt-0.5 text-[12px] font-bold text-slate-400">{index + 1}</div>
+                      <div className="min-w-[18px] pt-0.5 text-[12px] font-bold text-slate-500">{index + 1}</div>
                       <div className="min-w-0 flex-1">
                         <div className="text-[12px] font-medium leading-[1.45] text-slate-900">{row.subj}</div>
                         <div className="mt-1.5 flex flex-wrap items-center gap-2">

@@ -129,3 +129,15 @@ button, [role="button"] {
     animation: brand-shimmer 2.4s linear infinite;
   }
 }
+
+/* Q1 (pre-launch a11y): iOS Safari zooms the viewport when a focused form
+   control's font-size is below 16px. Force >=16px on touch devices so no
+   field (chat box, search, settings, PMS keys, ops) triggers zoom-on-focus.
+   Desktop keeps the designed smaller sizes. */
+@media (pointer: coarse) {
+  input:not([type="checkbox"]):not([type="radio"]),
+  textarea,
+  select {
+    font-size: 16px;
+  }
+}

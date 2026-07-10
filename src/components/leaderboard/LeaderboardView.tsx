@@ -517,7 +517,7 @@ function PodiumCard({ client, index, triggered }: { client: LBClient; index: num
         <div style={{ height: 1, background: divColor, marginBottom: 22 }} />
 
         {/* Stats */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 10 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
           {[['ROAS', client.roas + 'x'], ['VISITS', fmt(client.views)], ['REVENUE', fmtDollar(client.rev)]].map(([lbl, val]) => (
             <div key={lbl}>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: -.3, color: valColor }}>{val}</div>
@@ -575,7 +575,7 @@ function RaceRow({ client, index, triggered, maxScore }: { client: LBClient; ind
         <div style={{ fontSize: 12, color: '#AEAEB2', transition: 'transform .3s', transform: open ? 'rotate(90deg)' : 'none', width: 16, textAlign: 'center' }}>›</div>
       </div>
       <div style={{ maxHeight: open ? 120 : 0, overflow: 'hidden', transition: 'max-height .45s cubic-bezier(.22,1,.36,1)' }}>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5,1fr)', gap: 8, padding: '4px 20px 18px' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, padding: '4px 20px 18px' }}>
           {[['Revenue', fmtDollar(client.rev)], ['ROAS', client.roas + 'x'], ['Leads', fmt(client.netNew)], ['Spend', fmtDollar(client.spend)], ['Visits', fmt(client.views)]].map(([lbl, val]) => (
             <div key={lbl} style={{ background: 'rgba(255,255,255,.7)', borderRadius: 10, padding: '10px 12px' }}>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: -.4 }}>{val}</div>
@@ -891,7 +891,7 @@ export default function LeaderboardView() {
 
           <div style={{ minHeight: 320 }}>
             {activeTab === 'open' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16 }}>
                 {EMAIL_OPEN.map((c, i) => (
                   <MetricCard key={c.id} client={c} metricKey="open" colorHex="#34C759" rank={i+1}
                     footText={`<b>${c.ctr.toFixed(1)}%</b> CTR on the same sends`}
@@ -900,7 +900,7 @@ export default function LeaderboardView() {
               </div>
             )}
             {activeTab === 'ctr' && (
-              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16 }}>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16 }}>
                 {EMAIL_CTR.map((c, i) => (
                   <MetricCard key={c.id} client={c} metricKey="ctr" colorHex="#0071E3" rank={i+1}
                     footText={`<b>${c.open}%</b> open rate alongside`}
@@ -1000,7 +1000,7 @@ export default function LeaderboardView() {
         <FloatingBubbleField triggered={socialIn} data={SOCIAL_BUBBLES} />
 
         {/* follower cards */}
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3,1fr)', gap: 16, marginTop: 48 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 16, marginTop: 48 }}>
           {SOCIAL_FOLLOWERS.map(c => <FollowerCard key={c.id} client={c} triggered={socialIn} />)}
         </div>
         </div>{/* end zIndex wrapper */}
@@ -1015,7 +1015,7 @@ export default function LeaderboardView() {
           <h2 style={{ ...secTitle, color: '#fff' }}>Marketing that books rooms.</h2>
           <p style={{ ...secSub, color: 'rgba(255,255,255,.5)' }}>Direct revenue leaders on the left. Occupancy rings on the right — 30-day window drives the ring.</p>
 
-          <div style={{ display: 'grid', gridTemplateColumns: '1.2fr 1fr', gap: 60, alignItems: 'start' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, alignItems: 'start' }}>
             {/* BARS */}
             <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, height: 280, paddingTop: 20 }}>
               {REVENUE_BARS.map((c, i) => {

@@ -69,7 +69,7 @@ export default function OpsTaskCard({ task, onClick, onStatusChange }: Props) {
               onClick={(e) => { e.stopPropagation(); onStatusChange(next); }}
               className={cn(
                 "flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10.5px] font-bold uppercase tracking-[0.04em] transition-all",
-                "opacity-0 group-hover:opacity-100",
+                "opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100",
                 task.status === "todo"
                   ? "border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] text-[var(--brand)] hover:bg-[rgba(47,102,229,0.12)]"
                   : "border-[rgba(48,209,88,0.25)] bg-[rgba(48,209,88,0.08)] text-[#1c8a3c] hover:bg-[rgba(48,209,88,0.16)]"

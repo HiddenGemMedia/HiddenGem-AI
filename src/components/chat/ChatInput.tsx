@@ -102,7 +102,7 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
                   <button
                     onClick={() => remove(i)}
                     aria-label={`Remove ${att.file.name}`}
-                    className="absolute -right-1 -top-1 flex h-4 w-4 items-center justify-center rounded-full bg-slate-700 text-white opacity-0 transition-opacity group-hover:opacity-100"
+                    className="absolute -right-1 -top-1 flex h-4 w-4 min-h-[26px] min-w-[26px] items-center justify-center rounded-full bg-slate-700 text-white opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                   >
                     <X size={8} strokeWidth={3} />
                   </button>
