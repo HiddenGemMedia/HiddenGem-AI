@@ -130,7 +130,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           email: g.email,
           firstName,
           lastName,
-          phone: g.phone ?? undefined,
+          phone: g.phoneE164 ?? undefined, // E.164 - GHL validates + rejects bare/intl digits
           propertyName: b.property?.name ?? undefined,
           checkIn: YMD(b.check_in),
           checkOut: YMD(b.check_out),

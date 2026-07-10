@@ -113,33 +113,46 @@ export async function upsertGhlContact(opts: {
   if (fullName) body.name = fullName;
   if (p.phone) body.phone = p.phone;
 
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
-  try {
-    // Direct fetch (NOT ghlFetch, which is read-only-locked). This is the single
-    // allowlisted write; the URL is a module constant that can never vary.
-    const res = await fetch(UPSERT_URL, {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        Version: API_VERSION,
-        "Content-Type": "application/json",
-        Accept: "application/json",
-      },
-      body: JSON.stringify(body),
-      signal: ctrl.signal,
-    });
-    const data = (await res.json().catch(() => ({}))) as { contact?: { id?: string }; message?: string };
-    if (res.status === 401 || res.status === 403) {
-      throw new GhlAuthError(
-        `GHL rejected the token (HTTP ${res.status}) — it needs contacts.write scope: ${JSON.stringify(data).slice(0, 200)}`
-      );
+  // Direct fetch (NOT ghlFetch, which is read-only-locked). This is the single
+  // allowlisted write; the URL is a module constant that can never vary.
+  const send = async (payload: Record<string, unknown>) => {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+    try {
+      const res = await fetch(UPSERT_URL, {
+        method: "POST",
+        headers: {
+          Authorization: `Bearer ${token}`,
+          Version: API_VERSION,
+          "Content-Type": "application/json",
+          Accept: "application/json",
+        },
+        body: JSON.stringify(payload),
+        signal: ctrl.signal,
+      });
+      const data = (await res.json().catch(() => ({}))) as { contact?: { id?: string }; message?: string };
+      return { res, data };
+    } finally {
+      clearTimeout(timer);
     }
-    if (!res.ok) {
-      throw new Error(`GHL upsert ${res.status}: ${JSON.stringify(data).slice(0, 300)}`);
-    }
-    return { id: data.contact?.id ?? null };
-  } finally {
-    clearTimeout(timer);
+  };
+
+  let { res, data } = await send(body);
+  // GHL validates phone numbers and 400s the WHOLE contact on a bad one (e.g. an
+  // intl number, or a value it can't parse). Email is the dedup key, so a bad
+  // phone must not drop the guest: retry once without the phone so it still lands.
+  if (res.status === 400 && body.phone && /phone/i.test(JSON.stringify(data))) {
+    const noPhone = { ...body };
+    delete noPhone.phone;
+    ({ res, data } = await send(noPhone));
   }
+  if (res.status === 401 || res.status === 403) {
+    throw new GhlAuthError(
+      `GHL rejected the token (HTTP ${res.status}) — it needs contacts.write scope: ${JSON.stringify(data).slice(0, 200)}`
+    );
+  }
+  if (!res.ok) {
+    throw new Error(`GHL upsert ${res.status}: ${JSON.stringify(data).slice(0, 300)}`);
+  }
+  return { id: data.contact?.id ?? null };
 }

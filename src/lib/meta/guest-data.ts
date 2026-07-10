@@ -10,12 +10,31 @@
 
 export type GuestData = {
   email: string | null;
-  /** digits only - ready for SHA-256 hashing */
+  /** digits only - ready for SHA-256 hashing (Meta CAPI) */
   phone: string | null;
+  /** E.164 (+countrycode) - for GHL contact upsert, which validates numbers */
+  phoneE164: string | null;
   name: string | null;
   /** unix seconds of when the guest BOOKED (not check-in) - drives the attribution window */
   reservationTs: number | null;
 };
+
+/**
+ * Format a raw phone as E.164 (+countrycode) for GHL, which validates numbers
+ * and 400s the whole contact on an unparseable string. Preserves an existing
+ * "+"; assumes US/CA for a bare 10-digit (or 1 + 10-digit) number; returns null
+ * for anything else so the caller omits phone rather than send an invalid value.
+ * (Meta CAPI keeps using the digits-only `phone` field for hashing.)
+ */
+function toE164(rawPhone: string): string | null {
+  const trimmed = rawPhone.trim();
+  const digits = trimmed.replace(/\D/g, "");
+  if (!digits) return null;
+  if (trimmed.startsWith("+")) return "+" + digits;                       // already international
+  if (digits.length === 10) return "+1" + digits;                         // US/CA local
+  if (digits.length === 11 && digits.startsWith("1")) return "+" + digits; // US/CA with country code
+  return null;                                                            // ambiguous - omit
+}
 
 /** Parse a PMS datetime; fields documented as UTC often lack a zone marker. */
 function toTs(v: unknown): number | null {
@@ -48,6 +67,7 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
     str(guest.phone) || str(raw.phone) || str(raw.guestPhone) || str(raw.guest_phone) ||
     str(gi.phoneNumber) || str(gi.cellPhoneNumber);
   const phone = rawPhone.replace(/\D/g, "") || null;
+  const phoneE164 = toE164(rawPhone);
 
   const name =
     str(guest.fullName) ||
@@ -79,5 +99,5 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
     toTs(raw.lastUpdatedAt) ??
     null;
 
-  return { email, phone, name, reservationTs };
+  return { email, phone, phoneE164, name, reservationTs };
 }
