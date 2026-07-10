@@ -83,10 +83,12 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4 pt-16 sm:items-center sm:pt-4">
+    <div className="fixed inset-0 z-50 flex items-end justify-center overflow-y-auto p-0 sm:items-center sm:p-4">
       <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
 
-      <div className="relative w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up">
+      <div className="relative w-full max-w-none sm:max-w-lg max-h-[92vh] overflow-y-auto rounded-t-[24px] sm:rounded-[24px] border border-[var(--border)] bg-white shadow-[0_-8px_40px_rgba(15,23,42,0.18)] sm:shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-sheet-up sm:animate-slide-up">
+        {/* mobile bottom-sheet drag handle */}
+        <div aria-hidden className="absolute left-1/2 top-2 z-20 h-1.5 w-10 -translate-x-1/2 rounded-full bg-slate-300 sm:hidden" />
         <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
           <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(41,151,255,0.1)]">

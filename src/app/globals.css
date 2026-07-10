@@ -141,3 +141,13 @@ button, [role="button"] {
     font-size: 16px;
   }
 }
+
+/* Mobile bottom-sheet: popups slide up from the bottom edge on touch, stay
+   centered dialogs on desktop. Spring-like easing for a premium feel. */
+@keyframes sheet-up {
+  from { transform: translateY(100%); }
+  to   { transform: translateY(0); }
+}
+@layer utilities {
+  .animate-sheet-up { animation: sheet-up 0.34s cubic-bezier(0.32, 0.72, 0, 1) forwards; }
+}

@@ -651,15 +651,17 @@ export default function SettingsModal({ open, onClose, onClientsChange }: Props)
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-6 md:p-8" role="dialog" aria-modal="true" aria-label="Settings">
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-6 md:p-8" role="dialog" aria-modal="true" aria-label="Settings">
       {/* Backdrop - not in tab order; focus trap keeps focus inside panel */}
       <button type="button" aria-label="Close settings" tabIndex={-1} className="absolute inset-0 w-full h-full bg-slate-900/40 backdrop-blur-sm border-0 cursor-pointer" onClick={onClose} />
 
       {/* Panel */}
       <div
         ref={panelRef}
-        className="relative z-10 w-full max-w-[95vw] sm:max-w-4xl h-full max-h-[92vh] sm:max-h-[700px] flex rounded-2xl overflow-hidden bg-white border border-[var(--border)] shadow-[0_32px_80px_rgba(15,23,42,0.18)] animate-fade-in"
+        className="relative z-10 w-full max-w-none sm:max-w-4xl h-[92vh] max-h-[92vh] sm:h-full sm:max-h-[700px] flex rounded-t-2xl sm:rounded-2xl overflow-hidden bg-white border border-[var(--border)] shadow-[0_-8px_40px_rgba(15,23,42,0.18)] sm:shadow-[0_32px_80px_rgba(15,23,42,0.18)] animate-sheet-up sm:animate-fade-in"
       >
+        {/* mobile bottom-sheet drag handle */}
+        <div aria-hidden className="absolute left-1/2 top-2 z-20 h-1.5 w-10 -translate-x-1/2 rounded-full bg-slate-300 sm:hidden" />
         {/* Left sidebar - hidden on mobile during wizard */}
         <div className={cn(
           "flex-shrink-0 bg-[rgba(248,250,253,0.98)] border-r border-[var(--border)] flex-col w-full sm:w-[220px]",
