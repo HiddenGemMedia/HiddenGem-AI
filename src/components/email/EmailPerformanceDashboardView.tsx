@@ -103,7 +103,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
     return () => ac.abort();
   }, [clientId, clientName, emailSheetClient]);
 
-  if (loading) return <DashboardSkeleton variant="metrics" />;
+  if (loading) return <DashboardSkeleton variant="metrics" label="Loading Email Performance…" />;
 
   if (fetchErr) {
     return (

@@ -812,6 +812,12 @@ export default function LeaderboardView() {
 
       {loading && (
         <div className="px-6 py-10">
+<div className="mb-8 flex justify-center">
+            <div className="animate-slide-up inline-flex items-center gap-2.5 rounded-full border border-[rgba(211,223,244,0.92)] bg-white/70 px-4 py-2 shadow-[0_8px_24px_rgba(47,102,229,0.10)] backdrop-blur-md">
+              <span className="h-4 w-4 animate-spin rounded-full border-2 border-[var(--brand)] border-t-transparent" />
+              <span className="text-[13px] font-semibold tracking-[-0.01em] text-slate-600">Loading Leaderboard…</span>
+            </div>
+          </div>
           {/* Podium + rankings skeleton so the page shows its shape while data loads */}
           <div className="mx-auto flex max-w-2xl items-end justify-center gap-4">
             <div className="h-28 w-24 animate-pulse rounded-[20px] bg-slate-200/70" />

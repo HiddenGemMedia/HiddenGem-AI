@@ -562,7 +562,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
 
   const $kFmt = (v: number) => exactCurrencyFmt(v);
 
-  if (loading) return <DashboardSkeleton variant="metrics" />;
+  if (loading) return <DashboardSkeleton variant="metrics" label="Loading Performance…" />;
 
   if (fetchErr) {
     return (

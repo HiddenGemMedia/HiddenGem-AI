@@ -148,7 +148,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
 
   // ── loading / error ──────────────────────────────────────────────────────
 
-  if (loading) return <DashboardSkeleton variant="table" />;
+  if (loading) return <DashboardSkeleton variant="table" label="Loading Pricing Tool…" />;
 
   if (error) {
     return (

@@ -597,7 +597,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   }
 
 
-  if (pageLoading) return <DashboardSkeleton variant="metrics" />;
+  if (pageLoading) return <DashboardSkeleton variant="metrics" label="Loading PMS Data…" />;
 
   return (
     <div style={{ fontFamily: "inherit", background: C.bg, color: C.ink, minHeight: "100vh" }}>

@@ -86,7 +86,7 @@ export default function KnowledgeBaseView({ clientId, clientName, onDocsChange }
 
         {loading ? (
           <div className="flex items-center justify-center py-20">
-            <Loader2 size={20} className="text-[var(--brand)] animate-spin" />
+            <span className="inline-flex items-center gap-2.5 rounded-full border border-[rgba(211,223,244,0.92)] bg-white/70 px-4 py-2 shadow-[0_8px_24px_rgba(47,102,229,0.10)] backdrop-blur-md"><Loader2 size={16} className="text-[var(--brand)] animate-spin" /><span className="text-[13px] font-semibold tracking-[-0.01em] text-slate-600">Loading Knowledge Base…</span></span>
           </div>
         ) : err ? (
           <p className="text-[13px] text-red-500">{err}</p>

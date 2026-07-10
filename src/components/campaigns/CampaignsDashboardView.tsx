@@ -1032,7 +1032,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   }, [activeRoi]);
 
   // ── loading ──────────────────────────────────────────────────────────────
-  if (loading) return <DashboardSkeleton variant="metrics" />;
+  if (loading) return <DashboardSkeleton variant="metrics" label="Loading Campaigns…" />;
 
   // ── not connected — only block if there's also no ads_roi data ───────────
   const hasAdsRoiData = Object.keys(data?.adsRoiByMonth ?? {}).length > 0;
