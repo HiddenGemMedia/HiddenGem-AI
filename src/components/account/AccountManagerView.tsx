@@ -31,8 +31,8 @@ function getInitials(name: string) {
   return name.split(" ").map((w) => w[0]).join("").slice(0, 2).toUpperCase();
 }
 
-const field = "w-full rounded-xl border border-[var(--border)] bg-white px-4 py-2 text-[16px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
-const lbl = "text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-500 block mb-2";
+const field = "w-full rounded-xl border border-[var(--border)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-400 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all";
+const lbl = "text-[11px] font-semibold uppercase tracking-[0.1em] text-slate-500 block mb-1";
 
 function EmptyBlankState() {
   return (
@@ -40,8 +40,8 @@ function EmptyBlankState() {
       <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-white shadow-sm">
         <User size={20} className="text-slate-400" strokeWidth={1.5} />
       </div>
-      <p className="text-[16px] font-medium text-slate-700">No contacts yet</p>
-      <p className="mt-2 text-[16px] text-slate-400">Add team members and contacts for this client.</p>
+      <p className="text-[13px] font-medium text-slate-700">No contacts yet</p>
+      <p className="mt-1 text-[12px] text-slate-400">Add team members and contacts for this client.</p>
     </div>
   );
 }
@@ -118,12 +118,12 @@ export default function AccountManagerView({ clientId, clientName }: Props) {
       {/* Header */}
       <div className="mb-6 flex items-start justify-between gap-4">
         <div>
-          <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Account Manager</h2>
-          <p className="mt-2 text-[16px] text-slate-500">Team contacts and key people for {clientName}.</p>
+          <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Account Manager</h2>
+          <p className="mt-1 text-[13px] text-slate-500">Team contacts and key people for {clientName}.</p>
         </div>
         <button
           onClick={openAdd}
-          className="flex flex-shrink-0 items-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-2 text-[16px] font-semibold text-white shadow-[0_4px_12px_rgba(41,151,255,0.25)] transition-all hover:bg-[#1579d6] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
+          className="flex flex-shrink-0 items-center gap-1.5 rounded-xl bg-[var(--brand)] px-3.5 py-2 text-[12px] font-semibold text-white shadow-[0_4px_12px_rgba(41,151,255,0.25)] transition-all hover:bg-[#1579d6] active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
         >
           <Plus size={13} strokeWidth={2.5} />
           Add contact
@@ -132,14 +132,14 @@ export default function AccountManagerView({ clientId, clientName }: Props) {
 
       {/* Add / Edit form */}
       {showForm && (
-        <div className="mb-6 rounded-2xl border border-[rgba(41,151,255,0.25)] bg-white p-4 shadow-[0_4px_24px_rgba(41,151,255,0.08)]">
+        <div className="mb-5 rounded-2xl border border-[rgba(41,151,255,0.25)] bg-white p-4 shadow-[0_4px_24px_rgba(41,151,255,0.08)]">
           <div className="mb-4 flex items-center justify-between">
-            <span className="text-[16px] font-semibold text-slate-900">{editId ? "Edit contact" : "New contact"}</span>
-            <button onClick={closeForm} aria-label="Close form" className="rounded-lg p-2 text-slate-400 hover:text-slate-600 transition-colors">
+            <span className="text-[13px] font-semibold text-slate-900">{editId ? "Edit contact" : "New contact"}</span>
+            <button onClick={closeForm} aria-label="Close form" className="rounded-lg p-1 text-slate-400 hover:text-slate-600 transition-colors">
               <X size={14} strokeWidth={2} />
             </button>
           </div>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <label className={lbl}>Name *</label>
               <input className={field} value={form.name} onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))} placeholder="Jane Smith" />
@@ -157,17 +157,17 @@ export default function AccountManagerView({ clientId, clientName }: Props) {
               <input type="tel" className={field} value={form.phone} onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))} placeholder="+1 555 000 0000" />
             </div>
           </div>
-          {err && <p className="mt-2 text-[16px] text-red-500">{err}</p>}
-          <div className="mt-4 flex items-center gap-4">
+          {err && <p className="mt-2 text-[12px] text-red-500">{err}</p>}
+          <div className="mt-4 flex items-center gap-3">
             <button
               onClick={save}
               disabled={saving}
-              className="flex items-center gap-2 rounded-xl bg-[var(--brand)] px-4 py-2 text-[16px] font-semibold text-white transition-colors hover:bg-[#1579d6] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
+              className="flex items-center gap-1.5 rounded-xl bg-[var(--brand)] px-4 py-2 text-[12px] font-semibold text-white transition-colors hover:bg-[#1579d6] disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
             >
               {saving ? <Loader2 size={12} className="animate-spin" /> : <Check size={12} strokeWidth={2.5} />}
               {saving ? "Saving…" : editId ? "Save changes" : "Add contact"}
             </button>
-            <button onClick={closeForm} className="text-[16px] text-slate-400 hover:text-slate-600 transition-colors">Cancel</button>
+            <button onClick={closeForm} className="text-[12px] text-slate-400 hover:text-slate-600 transition-colors">Cancel</button>
           </div>
         </div>
       )}
@@ -178,36 +178,36 @@ export default function AccountManagerView({ clientId, clientName }: Props) {
       ) : contacts.length === 0 && !showForm ? (
         <EmptyBlankState />
       ) : (
-        <div className="space-y-4">
+        <div className="space-y-3">
           {contacts.map((c) => (
             <div
               key={c.id}
               className="flex items-start gap-4 rounded-2xl border border-[var(--border)] bg-white p-4 shadow-[0_2px_8px_rgba(15,23,42,0.04)] transition-shadow hover:shadow-[0_4px_16px_rgba(15,23,42,0.07)]"
             >
               {/* Avatar */}
-              <div className={cn("flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-[16px] font-bold border", roleColor(c.role))}>
+              <div className={cn("flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-xl text-[13px] font-bold border", roleColor(c.role))}>
                 {getInitials(c.name)}
               </div>
 
               {/* Info */}
               <div className="flex-1 min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-[16px] font-semibold text-slate-900">{c.name}</span>
+                  <span className="text-[14px] font-semibold text-slate-900">{c.name}</span>
                   {c.role && (
-                    <span className={cn("text-[16px] px-2 py-0.5 rounded-full border font-medium", roleColor(c.role))}>
+                    <span className={cn("text-[11px] px-2 py-0.5 rounded-full border font-medium", roleColor(c.role))}>
                       {c.role}
                     </span>
                   )}
                 </div>
-                <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+                <div className="mt-1.5 flex flex-wrap gap-x-4 gap-y-1">
                   {c.email && (
-                    <a href={`mailto:${c.email}`} className="flex items-center gap-2 text-[16px] text-slate-500 hover:text-[var(--brand)] transition-colors">
+                    <a href={`mailto:${c.email}`} className="flex items-center gap-1.5 text-[12px] text-slate-500 hover:text-[var(--brand)] transition-colors">
                       <Mail size={11} strokeWidth={2} />
                       {c.email}
                     </a>
                   )}
                   {c.phone && (
-                    <a href={`tel:${c.phone}`} className="flex items-center gap-2 text-[16px] text-slate-500 hover:text-[var(--brand)] transition-colors">
+                    <a href={`tel:${c.phone}`} className="flex items-center gap-1.5 text-[12px] text-slate-500 hover:text-[var(--brand)] transition-colors">
                       <Phone size={11} strokeWidth={2} />
                       {c.phone}
                     </a>
@@ -216,7 +216,7 @@ export default function AccountManagerView({ clientId, clientName }: Props) {
               </div>
 
               {/* Actions */}
-              <div className="flex flex-shrink-0 items-center gap-2">
+              <div className="flex flex-shrink-0 items-center gap-1">
                 <button
                   onClick={() => openEdit(c)}
                   aria-label={`Edit ${c.name}`}

@@ -39,8 +39,8 @@ const EXAMPLES = [
   "Check that all client websites are online",
 ];
 
-const FIELD = "w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2 text-[16px] text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]";
-const LABEL = "mb-2 block text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600";
+const FIELD = "w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none transition-all placeholder:text-slate-400 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]";
+const LABEL = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600";
 
 type Props = {
   initial?: Partial<ScheduledTaskInput>;
@@ -87,28 +87,28 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
       <div className="fixed inset-0 bg-slate-900/30 backdrop-blur-[2px] animate-fade-in" onClick={onClose} />
 
       <div className="relative w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up">
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+          <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(41,151,255,0.1)]">
               <Clock size={15} className="text-[var(--brand)]" strokeWidth={2} />
             </div>
-            <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-slate-900">
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-slate-900">
               {editing ? "Edit scheduled task" : "New scheduled task"}
             </h2>
           </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100" aria-label="Close">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100" aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
-        <div className="space-y-4 p-6">
+        <div className="space-y-4 p-5">
           <div>
             <label className={LABEL}>Name</label>
             <input
               type="text" autoFocus value={title}
               onChange={(e) => setTitle(e.target.value)}
               placeholder="e.g. Daily inbox summary"
-              className={cn(FIELD, "text-[16px] font-medium")}
+              className={cn(FIELD, "text-[14px] font-medium")}
             />
           </div>
 
@@ -121,13 +121,13 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
               rows={4}
               className={cn(FIELD, "resize-none leading-relaxed")}
             />
-            <div className="mt-2 flex flex-wrap gap-2">
+            <div className="mt-2 flex flex-wrap gap-1.5">
               {EXAMPLES.map((ex) => (
                 <button
                   key={ex}
                   type="button"
                   onClick={() => setPrompt(ex)}
-                  className="rounded-full bg-[rgba(15,23,42,0.04)] px-2 py-2 text-[16px] font-medium text-slate-500 transition hover:bg-[rgba(47,102,229,0.08)] hover:text-[var(--brand)]"
+                  className="rounded-full bg-[rgba(15,23,42,0.04)] px-2.5 py-1 text-[11.5px] font-medium text-slate-500 transition hover:bg-[rgba(47,102,229,0.08)] hover:text-[var(--brand)]"
                 >
                   {ex.length > 38 ? ex.slice(0, 38) + "…" : ex}
                 </button>
@@ -144,16 +144,16 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
                   type="button"
                   onClick={() => setSchedule(opt.value)}
                   className={cn(
-                    "rounded-xl border px-4 py-2 text-left transition-all",
+                    "rounded-xl border px-3 py-2 text-left transition-all",
                     schedule === opt.value
                       ? "border-[rgba(41,151,255,0.4)] bg-[rgba(41,151,255,0.06)]"
                       : "border-[var(--border)] hover:border-[rgba(41,151,255,0.25)]"
                   )}
                 >
-                  <span className={cn("block text-[16px] font-semibold", schedule === opt.value ? "text-[var(--brand)]" : "text-slate-700")}>
+                  <span className={cn("block text-[12.5px] font-semibold", schedule === opt.value ? "text-[var(--brand)]" : "text-slate-700")}>
                     {opt.label}
                   </span>
-                  <span className="block text-[16px] text-slate-400">{opt.hint}</span>
+                  <span className="block text-[11px] text-slate-400">{opt.hint}</span>
                 </button>
               ))}
             </div>
@@ -174,11 +174,11 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
                   </option>
                 ))}
               </select>
-              <p className="mt-2 text-[16px] text-slate-500">Runs on the first hourly check at or after this time each day</p>
+              <p className="mt-1.5 text-[12px] text-slate-500">Runs on the first hourly check at or after this time each day</p>
             </div>
           )}
 
-          <label className="flex cursor-pointer items-center gap-2">
+          <label className="flex cursor-pointer items-center gap-2.5">
             <button
               type="button"
               role="switch"
@@ -186,12 +186,12 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
               onClick={() => setEnabled((v) => !v)}
               className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors", enabled ? "bg-[var(--brand)]" : "bg-slate-200")}
             >
-              <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", enabled ? "translate-x-[16px]" : "translate-x-0.5")} />
+              <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", enabled ? "translate-x-[18px]" : "translate-x-0.5")} />
             </button>
-            <span className="text-[16px] font-medium text-slate-700">Enabled</span>
+            <span className="text-[13px] font-medium text-slate-700">Enabled</span>
           </label>
 
-          <label className="flex cursor-pointer items-start gap-2">
+          <label className="flex cursor-pointer items-start gap-2.5">
             <button
               type="button"
               role="switch"
@@ -199,23 +199,23 @@ export default function OpsScheduleModal({ initial, onClose, onSave }: Props) {
               onClick={() => setNotify((v) => !v)}
               className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors", notify ? "bg-[var(--brand)]" : "bg-slate-200")}
             >
-              <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", notify ? "translate-x-[16px]" : "translate-x-0.5")} />
+              <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", notify ? "translate-x-[18px]" : "translate-x-0.5")} />
             </button>
-            <span className="text-[16px] font-medium text-slate-700">
+            <span className="text-[13px] font-medium text-slate-700">
               Email me each result
-              <span className="ml-2 text-[16px] font-normal text-slate-500">(sent to your login email)</span>
+              <span className="ml-1.5 text-[11.5px] font-normal text-slate-500">(sent to your login email)</span>
             </span>
           </label>
         </div>
 
         <div className="flex items-center gap-2 border-t border-[var(--border)] p-4">
-          <button onClick={onClose} className="flex-1 rounded-xl border border-[var(--border)] py-2 text-[16px] font-semibold text-slate-600 transition hover:bg-slate-50">
+          <button onClick={onClose} className="flex-1 rounded-xl border border-[var(--border)] py-2.5 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-50">
             Cancel
           </button>
           <button
             onClick={save}
             disabled={saving || !title.trim() || !prompt.trim()}
-            className="flex-1 rounded-xl bg-[var(--brand)] py-2 text-[16px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex-1 rounded-xl bg-[var(--brand)] py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Saving…" : editing ? "Save changes" : "Create task"}
           </button>

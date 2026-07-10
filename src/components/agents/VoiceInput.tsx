@@ -157,7 +157,7 @@ const VoiceInput = forwardRef<VoiceInputHandle, Props>(function VoiceInput(
       disabled={disabled || isProcessing}
       aria-label={isListening ? "Stop recording" : "Start voice input"}
       className={cn(
-        "flex items-center gap-2 rounded-full px-4 py-2 text-[16px] font-semibold transition-all duration-150",
+        "flex items-center gap-1.5 rounded-full px-3 py-1.5 text-[12.5px] font-semibold transition-all duration-150",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(47,102,229,0.35)] focus-visible:ring-offset-2",
         isListening
           ? "animate-pulse bg-red-500 text-white shadow-[0_0_0_6px_rgba(239,68,68,0.15)]"
@@ -195,7 +195,7 @@ const VoiceInput = forwardRef<VoiceInputHandle, Props>(function VoiceInput(
   return (
     <div className="flex items-center gap-2">
       {interimText && (
-        <span className="max-w-48 truncate text-[16px] italic text-slate-400">{interimText}</span>
+        <span className="max-w-48 truncate text-xs italic text-slate-400">{interimText}</span>
       )}
       {pillButton()}
     </div>

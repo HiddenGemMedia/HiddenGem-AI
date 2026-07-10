@@ -93,7 +93,7 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
     <div className="space-y-2">
       {/* Attachment previews */}
       {attachments.length > 0 && (
-        <div className="flex flex-wrap gap-2 px-2">
+        <div className="flex flex-wrap gap-2 px-1">
           {attachments.map((att, i) => (
             <div key={i} className="group relative">
               {att.preview ? (
@@ -102,15 +102,15 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
                   <button
                     onClick={() => remove(i)}
                     aria-label={`Remove ${att.file.name}`}
-                    className="absolute -right-1 -top-1 flex h-4 w-4 min-h-[24px] min-w-[24px] items-center justify-center rounded-full bg-slate-700 text-white opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
+                    className="absolute -right-1 -top-1 flex h-4 w-4 min-h-[26px] min-w-[26px] items-center justify-center rounded-full bg-slate-700 text-white opacity-0 transition-opacity group-hover:opacity-100 pointer-coarse:opacity-100"
                   >
                     <X size={8} strokeWidth={3} />
                   </button>
                 </div>
               ) : (
-                <div className="relative flex items-center gap-2 rounded-xl border border-[var(--border)] bg-slate-50 px-2 py-2">
+                <div className="relative flex items-center gap-1.5 rounded-xl border border-[var(--border)] bg-slate-50 px-2.5 py-1.5">
                   <FileText size={12} className="flex-shrink-0 text-slate-500" />
-                  <span className="max-w-[120px] truncate text-[16px] text-slate-700">{att.file.name}</span>
+                  <span className="max-w-[120px] truncate text-[12px] text-slate-700">{att.file.name}</span>
                   <button onClick={() => remove(i)} aria-label={`Remove ${att.file.name}`} className="ml-0.5 text-slate-500 hover:text-slate-700 transition-colors">
                     <X size={10} strokeWidth={2.5} />
                   </button>
@@ -132,7 +132,7 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
 
       <div
         className={cn(
-          "flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-white px-4 py-4",
+          "flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-white px-3 py-3",
           "shadow-[0_2px_12px_rgba(15,23,42,0.06),0_1px_3px_rgba(15,23,42,0.04)]",
           "focus-within:border-[rgba(47,102,229,0.4)] focus-within:shadow-[0_2px_12px_rgba(47,102,229,0.08),0_1px_3px_rgba(15,23,42,0.04)]",
           "transition-all duration-150",
@@ -159,9 +159,9 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
           aria-label={placeholder ?? "Chat message"}
           rows={1}
           className={cn(
-            "flex-1 bg-transparent py-2 text-[16px] text-slate-900 placeholder:text-slate-500",
+            "flex-1 bg-transparent py-1 text-[14.5px] text-slate-900 placeholder:text-slate-500",
             "outline-none resize-none leading-[1.6]",
-            "min-h-[32px] max-h-[184px]",
+            "min-h-[32px] max-h-[180px]",
             disabled && "cursor-not-allowed"
           )}
         />
@@ -190,7 +190,7 @@ export default function ChatInput({ onSend, onVoiceStart, micRef, disabled, plac
         </button>
       </div>
 
-      <p className="hidden sm:flex items-center gap-2 mt-2 text-[16px] text-slate-400 select-none" aria-hidden="true">
+      <p className="hidden sm:flex items-center gap-1 mt-1.5 text-[11px] text-slate-400 select-none" aria-hidden="true">
         <kbd className="inline-flex items-center gap-0.5 font-sans">↵</kbd>
         <span>to send</span>
       </p>

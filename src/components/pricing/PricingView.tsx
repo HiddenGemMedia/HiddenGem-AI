@@ -55,8 +55,8 @@ export default function PricingView({ clientId, clientName }: Props) {
     <div className="mx-auto max-w-3xl px-4 sm:px-6 py-8">
       {/* Header */}
       <div className="mb-6">
-        <h2 className="text-[16px] font-semibold tracking-[-0.02em] text-slate-900">Pricing</h2>
-        <p className="mt-2 text-[16px] text-slate-500">Base nightly rates for {clientName}'s properties.</p>
+        <h2 className="text-[18px] font-semibold tracking-[-0.02em] text-slate-900">Pricing</h2>
+        <p className="mt-1 text-[13px] text-slate-500">Base nightly rates for {clientName}'s properties.</p>
       </div>
 
       {loading ? (
@@ -68,13 +68,13 @@ export default function PricingView({ clientId, clientName }: Props) {
           <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-[var(--border)] bg-white shadow-sm">
             <DollarSign size={20} className="text-slate-400" strokeWidth={1.5} />
           </div>
-          <p className="text-[16px] font-medium text-slate-700">No properties synced yet</p>
-          <p className="mt-2 text-[16px] text-slate-400">Connect a PMS and run a sync to see pricing data.</p>
+          <p className="text-[13px] font-medium text-slate-700">No properties synced yet</p>
+          <p className="mt-1 text-[12px] text-slate-400">Connect a PMS and run a sync to see pricing data.</p>
         </div>
       ) : (
         <>
           {/* Summary cards */}
-          <div className="mb-6 grid grid-cols-2 gap-4 sm:grid-cols-3">
+          <div className="mb-6 grid grid-cols-2 gap-3 sm:grid-cols-3">
             <SummaryCard label="Properties" value={String(properties.length)} icon={Home} />
             <SummaryCard
               label="Avg nightly rate"
@@ -96,7 +96,7 @@ export default function PricingView({ clientId, clientName }: Props) {
           </div>
 
           {/* Property list */}
-          <div className="space-y-4">
+          <div className="space-y-3">
             {properties.map((p) => (
               <div
                 key={p.id}
@@ -109,31 +109,31 @@ export default function PricingView({ clientId, clientName }: Props) {
 
                 {/* Info */}
                 <div className="flex-1 min-w-0">
-                  <p className="text-[16px] font-semibold text-slate-900 truncate">{p.name}</p>
-                  <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+                  <p className="text-[13px] font-semibold text-slate-900 truncate">{p.name}</p>
+                  <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
                     {p.bedrooms != null && (
-                      <span className="flex items-center gap-2 text-[16px] text-slate-500">
+                      <span className="flex items-center gap-1 text-[12px] text-slate-500">
                         <BedDouble size={11} strokeWidth={1.75} />
                         {p.bedrooms} bed
                       </span>
                     )}
                     {p.bathrooms != null && (
-                      <span className="flex items-center gap-2 text-[16px] text-slate-500">
+                      <span className="flex items-center gap-1 text-[12px] text-slate-500">
                         <Bath size={11} strokeWidth={1.75} />
                         {p.bathrooms} bath
                       </span>
                     )}
                     {p.synced_at && (
-                      <span className="text-[16px] text-slate-400">Updated {formatDate(p.synced_at)}</span>
+                      <span className="text-[11px] text-slate-400">Updated {formatDate(p.synced_at)}</span>
                     )}
                   </div>
                   {p.amenities && p.amenities.length > 0 && (
-                    <div className="mt-2 flex flex-wrap gap-2">
+                    <div className="mt-2 flex flex-wrap gap-1">
                       {p.amenities.slice(0, 5).map((a) => (
-                        <span key={a} className="rounded-full border border-[var(--border)] bg-slate-50 px-2 py-0.5 text-[16px] text-slate-500">{a}</span>
+                        <span key={a} className="rounded-full border border-[var(--border)] bg-slate-50 px-2 py-0.5 text-[11px] text-slate-500">{a}</span>
                       ))}
                       {p.amenities.length > 5 && (
-                        <span className="rounded-full border border-[var(--border)] bg-slate-50 px-2 py-0.5 text-[16px] text-slate-400">+{p.amenities.length - 5}</span>
+                        <span className="rounded-full border border-[var(--border)] bg-slate-50 px-2 py-0.5 text-[11px] text-slate-400">+{p.amenities.length - 5}</span>
                       )}
                     </div>
                   )}
@@ -141,10 +141,10 @@ export default function PricingView({ clientId, clientName }: Props) {
 
                 {/* Price */}
                 <div className="flex-shrink-0 text-right">
-                  <p className="text-[16px] font-bold tracking-[-0.02em] text-slate-900">
+                  <p className="text-[18px] font-bold tracking-[-0.02em] text-slate-900">
                     {formatPrice(p.base_price, p.currency)}
                   </p>
-                  <p className="text-[16px] text-slate-400">per night</p>
+                  <p className="text-[11px] text-slate-400">per night</p>
                 </div>
               </div>
             ))}
@@ -161,8 +161,8 @@ function SummaryCard({ label, value, icon: Icon, className }: { label: string; v
       <div className="mb-2 flex h-7 w-7 items-center justify-center rounded-lg border border-[rgba(41,151,255,0.15)] bg-[rgba(41,151,255,0.07)]">
         <Icon size={13} className="text-[var(--brand)]" strokeWidth={2} />
       </div>
-      <p className="text-[16px] font-bold tracking-[-0.02em] text-slate-900">{value}</p>
-      <p className="mt-0.5 text-[16px] text-slate-500">{label}</p>
+      <p className="text-[18px] font-bold tracking-[-0.02em] text-slate-900">{value}</p>
+      <p className="mt-0.5 text-[11px] text-slate-500">{label}</p>
     </div>
   );
 }

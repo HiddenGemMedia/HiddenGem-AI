@@ -114,7 +114,7 @@ export default function ConversationSidebar({
 
   return (
     <aside
-      className="flex h-full w-[224px] flex-shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-white"
+      className="flex h-full w-[220px] flex-shrink-0 flex-col overflow-y-auto border-r border-[var(--border)] bg-white"
       aria-label="Application navigation"
     >
       {/* Logo section */}
@@ -125,21 +125,21 @@ export default function ConversationSidebar({
           </div>
           <div className="flex flex-col">
             <span
-              className="text-[16px] font-semibold leading-none tracking-[-0.02em] text-slate-900"
+              className="text-[14px] font-semibold leading-none tracking-[-0.02em] text-slate-900"
             >
               HiddenGem AI
             </span>
-            <span className="mt-2 text-[16px] font-medium text-slate-500">
+            <span className="mt-1 text-[12px] font-medium text-slate-500">
               Welcome{userName ? ` ${userName}` : ""}
             </span>
           </div>
         </div>
-        <div className="mx-0 mb-2 mt-4 border-t border-[var(--border)]" />
+        <div className="mx-0 mb-2 mt-3 border-t border-[var(--border)]" />
       </div>
 
       {/* Client Switcher section */}
-      <div className="px-2 py-2">
-        <p className="mb-2 px-2 text-[16px] font-semibold uppercase tracking-[0.12em] text-slate-600">
+      <div className="px-2 py-1">
+        <p className="mb-1 px-2 text-[12px] font-semibold uppercase tracking-[0.12em] text-slate-600">
           Client
         </p>
         <ClientSwitcher
@@ -149,26 +149,26 @@ export default function ConversationSidebar({
         />
         {/* Account contacts — compact side-by-side */}
         {selectedClient && (selectedClient.account_manager || selectedClient.marketing_assistant) && (
-          <div className="mt-2 flex items-center gap-2 px-2">
+          <div className="mt-2 flex items-center gap-1 px-1">
             {selectedClient.account_manager && (
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-[rgba(47,102,229,0.05)] px-2 py-2">
-                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[rgba(47,102,229,0.15)] text-[16px] font-bold text-[#2f66e5]">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-[rgba(47,102,229,0.05)] px-2 py-1.5">
+                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[rgba(47,102,229,0.15)] text-[10px] font-bold text-[#2f66e5]">
                   {selectedClient.account_manager[0]}
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-[16px] font-semibold text-slate-700">{selectedClient.account_manager}</div>
-                  <div className="text-[16px] font-bold uppercase tracking-wider text-slate-400">AM</div>
+                  <div className="truncate text-[11px] font-semibold text-slate-700">{selectedClient.account_manager}</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">AM</div>
                 </div>
               </div>
             )}
             {selectedClient.marketing_assistant && (
-              <div className="flex min-w-0 flex-1 items-center gap-2 rounded-lg bg-[rgba(16,185,129,0.05)] px-2 py-2">
-                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[rgba(16,185,129,0.15)] text-[16px] font-bold text-emerald-600">
+              <div className="flex min-w-0 flex-1 items-center gap-1.5 rounded-lg bg-[rgba(16,185,129,0.05)] px-2 py-1.5">
+                <div className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[rgba(16,185,129,0.15)] text-[10px] font-bold text-emerald-600">
                   {selectedClient.marketing_assistant[0]}
                 </div>
                 <div className="min-w-0">
-                  <div className="truncate text-[16px] font-semibold text-slate-700">{selectedClient.marketing_assistant}</div>
-                  <div className="text-[16px] font-bold uppercase tracking-wider text-slate-400">MA</div>
+                  <div className="truncate text-[11px] font-semibold text-slate-700">{selectedClient.marketing_assistant}</div>
+                  <div className="text-[11px] font-bold uppercase tracking-wider text-slate-400">MA</div>
                 </div>
               </div>
             )}
@@ -177,11 +177,11 @@ export default function ConversationSidebar({
       </div>
 
       {/* Divider */}
-      <div className="mx-4 my-4 border-t border-[var(--border)]" />
+      <div className="mx-4 my-3 border-t border-[var(--border)]" />
 
       {/* Navigation */}
       <nav className="px-2" aria-label="Main navigation">
-        <p className="mb-2 px-2 text-[16px] font-semibold uppercase tracking-[0.14em] text-slate-600">
+        <p className="mb-1.5 px-2 text-[10px] font-semibold uppercase tracking-[0.14em] text-slate-600">
           Modules
         </p>
         <div className="space-y-0.5">
@@ -204,7 +204,7 @@ export default function ConversationSidebar({
                 aria-current={isActive ? "page" : undefined}
                 onClick={() => onNavigate(item.view)}
                 className={cn(
-                  "flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
+                  "flex w-full items-center gap-2.5 rounded-lg px-2 py-2.5 text-left transition-all duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
                   isActive
                     ? "bg-[#2f66e5] text-white shadow-[0_6px_16px_rgba(47,102,229,0.3)]"
                     : "text-slate-500 hover:bg-white/70 hover:text-slate-800"
@@ -216,7 +216,7 @@ export default function ConversationSidebar({
                 )}>
                   <Icon size={13} strokeWidth={isActive ? 2 : 1.75} className={isActive ? "text-white" : "text-current"} />
                 </div>
-                <span className="text-[16px] font-bold uppercase tracking-[0.07em]">{item.label}</span>
+                <span className="text-[12px] font-bold uppercase tracking-[0.07em]">{item.label}</span>
               </button>
             );
           })}
@@ -230,34 +230,34 @@ export default function ConversationSidebar({
       <div className="px-2 mb-2">
         {/* Expanded options — slide up when open */}
         {moreOpen && (
-          <div className="mb-2 space-y-0.5 border-t border-[var(--border)] pt-2">
+          <div className="mb-1 space-y-0.5 border-t border-[var(--border)] pt-1.5">
             {canAgents && (
-              <a href="/agents" className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+              <a href="/agents" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
                 <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
                   <Sparkles size={13} strokeWidth={1.75} />
                 </div>
-                <span className="text-[16px] font-bold uppercase tracking-[0.07em]">Agents</span>
+                <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Agents</span>
               </a>
             )}
             {canAdmin && (
-              <a href="/admin" className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+              <a href="/admin" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
                 <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
                   <Shield size={13} strokeWidth={1.75} />
                 </div>
-                <span className="text-[16px] font-bold uppercase tracking-[0.07em]">Admin</span>
+                <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Admin</span>
               </a>
             )}
-            <button onClick={() => { openHelp("ticket"); setMoreOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+            <button onClick={() => { openHelp("ticket"); setMoreOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
                 <HelpCircle size={13} strokeWidth={1.75} />
               </div>
-              <span className="text-[16px] font-bold uppercase tracking-[0.07em]">Help</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Help</span>
             </button>
-            <button onClick={() => { onSettingsOpen(); setMoreOpen(false); }} className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+            <button onClick={() => { onSettingsOpen(); setMoreOpen(false); }} className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
                 <Settings size={13} strokeWidth={1.75} />
               </div>
-              <span className="text-[16px] font-bold uppercase tracking-[0.07em]">Settings</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Settings</span>
             </button>
             <button
               onClick={async () => {
@@ -265,12 +265,12 @@ export default function ConversationSidebar({
                 await getSupabaseBrowserClient().auth.signOut();
                 window.location.reload();
               }}
-              className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-500 hover:bg-white/70 hover:text-red-500 transition-all"
+              className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-red-500 transition-all"
             >
               <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
                 <LogOut size={13} strokeWidth={1.75} />
               </div>
-              <span className="text-[16px] font-bold uppercase tracking-[0.07em]">Log Out</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Log Out</span>
             </button>
           </div>
         )}
@@ -278,12 +278,12 @@ export default function ConversationSidebar({
         {/* More toggle button */}
         <button
           onClick={() => setMoreOpen((o) => !o)}
-          className="flex w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all"
+          className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all"
         >
           <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
             {moreOpen ? <ChevronUp size={13} strokeWidth={1.75} /> : <MoreHorizontal size={13} strokeWidth={1.75} />}
           </div>
-          <span className="text-[16px] font-bold uppercase tracking-[0.07em]">More</span>
+          <span className="text-[11px] font-bold uppercase tracking-[0.07em]">More</span>
         </button>
       </div>
 
@@ -293,29 +293,29 @@ export default function ConversationSidebar({
           <div className="absolute inset-0 bg-slate-900/30 backdrop-blur-[2px]" onClick={() => setHelpOpen(false)} />
           <div className="relative bg-white rounded-2xl shadow-[0_24px_64px_rgba(15,23,42,0.18)] w-full max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto">
             {/* Header */}
-            <div className="flex items-center justify-between px-6 pt-6 pb-4 border-b border-[rgba(211,223,244,0.92)]">
-              <div className="flex items-center gap-4">
+            <div className="flex items-center justify-between px-5 pt-5 pb-4 border-b border-[rgba(211,223,244,0.92)]">
+              <div className="flex items-center gap-3">
                 <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(41,151,255,0.1)]">
                   <HelpCircle size={15} className="text-[var(--brand)]" strokeWidth={2} />
                 </div>
-                <span className="text-[16px] font-semibold text-slate-900">Get help</span>
+                <span className="text-[14px] font-semibold text-slate-900">Get help</span>
               </div>
-              <button onClick={() => setHelpOpen(false)} aria-label="Close help" className="text-slate-500 hover:text-slate-600 transition-colors rounded-lg p-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2">
+              <button onClick={() => setHelpOpen(false)} aria-label="Close help" className="text-slate-500 hover:text-slate-600 transition-colors rounded-lg p-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2">
                 <X size={16} />
               </button>
             </div>
 
-            <div className="p-6 space-y-4">
+            <div className="p-5 space-y-4">
               {helpSent ? (
-                <div className="flex flex-col items-center gap-4 py-6 text-center">
+                <div className="flex flex-col items-center gap-3 py-6 text-center">
                   <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-[rgba(48,209,88,0.12)]">
                     <Check size={22} className="text-[#30d158]" strokeWidth={2} />
                   </div>
                   <div>
-                    <p className="text-[16px] font-semibold text-slate-900">Email client opened</p>
-                    <p className="text-[16px] text-slate-500 mt-2 leading-relaxed">Your email app should open with your message pre-filled. Send it to reach Leshan directly.</p>
+                    <p className="text-[14px] font-semibold text-slate-900">Email client opened</p>
+                    <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">Your email app should open with your message pre-filled. Send it to reach Leshan directly.</p>
                   </div>
-                  <button onClick={() => setHelpOpen(false)} className="mt-2 text-[16px] text-[var(--brand)] font-medium hover:underline">
+                  <button onClick={() => setHelpOpen(false)} className="mt-2 text-[12px] text-[var(--brand)] font-medium hover:underline">
                     Done
                   </button>
                 </div>
@@ -328,7 +328,7 @@ export default function ConversationSidebar({
                         key={type}
                         onClick={() => setHelpType(type)}
                         className={cn(
-                          "flex-1 flex items-center justify-center gap-2 py-2 rounded-xl border text-[16px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
+                          "flex-1 flex items-center justify-center gap-2 py-2 rounded-xl border text-[12px] font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2",
                           helpType === type
                             ? "bg-[rgba(41,151,255,0.08)] border-[rgba(41,151,255,0.35)] text-[var(--brand)]"
                             : "bg-white border-[rgba(211,223,244,0.92)] text-slate-500 hover:border-[rgba(41,151,255,0.25)] hover:text-slate-700"
@@ -342,7 +342,7 @@ export default function ConversationSidebar({
 
                   {/* Subject */}
                   <div>
-                    <label className="text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-2">
+                    <label className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-1.5">
                       {helpType === "ticket" ? "What's the issue?" : "Subject"}
                     </label>
                     <input
@@ -350,13 +350,13 @@ export default function ConversationSidebar({
                       value={helpSubject}
                       onChange={(e) => setHelpSubject(e.target.value)}
                       placeholder={helpType === "ticket" ? "e.g. Sync not working" : "e.g. Feature idea"}
-                      className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2 text-[16px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all"
+                      className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all"
                     />
                   </div>
 
                   {/* Message */}
                   <div>
-                    <label className="text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-2">
+                    <label className="text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600 block mb-1.5">
                       {helpType === "ticket" ? "Describe the problem" : "Your feedback"}
                     </label>
                     <textarea
@@ -366,18 +366,18 @@ export default function ConversationSidebar({
                         ? "What were you trying to do? What happened instead?"
                         : "What would make this tool better for you?"}
                       rows={4}
-                      className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2 text-[16px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all resize-none leading-relaxed"
+                      className="w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 placeholder:text-slate-500 outline-none focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)] transition-all resize-none leading-relaxed"
                     />
                   </div>
 
-                  <p className="text-[16px] text-slate-500 leading-relaxed">
+                  <p className="text-[12px] text-slate-500 leading-relaxed">
                     Sends directly to <span className="font-medium text-slate-600">leshan@hiddengem.media</span> via your email client.
                   </p>
 
                   <button
                     onClick={submitHelp}
                     disabled={!helpMessage.trim()}
-                    className="flex w-full items-center justify-center gap-2 py-2 rounded-xl bg-[var(--brand)] hover:bg-[#1579d6] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[16px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
+                    className="flex w-full items-center justify-center gap-2 py-2.5 rounded-xl bg-[var(--brand)] hover:bg-[#1579d6] disabled:opacity-50 disabled:cursor-not-allowed text-white text-[13px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.35)] focus-visible:ring-offset-2"
                   >
                     {helpSending ? <span className="animate-spin inline-block w-3 h-3 border-2 border-white/40 border-t-white rounded-full" /> : <Send size={13} strokeWidth={2} />}
                     {helpType === "ticket" ? "Send support request" : "Send feedback"}
@@ -390,8 +390,8 @@ export default function ConversationSidebar({
       )}
 
       {/* Footer */}
-      <div className="border-t border-[var(--border)] px-4 py-4">
-        <p className="text-[16px] text-slate-500">
+      <div className="border-t border-[var(--border)] px-4 py-3">
+        <p className="text-[12px] text-slate-500">
           Powered by HiddenGem Media
         </p>
       </div>

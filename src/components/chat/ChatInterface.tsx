@@ -537,7 +537,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         className={cn(
           "flex-shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden",
           "md:relative fixed inset-y-0 left-0 z-30",
-          leftNavOpen ? "w-[224px]" : "w-0"
+          leftNavOpen ? "w-[220px]" : "w-0"
         )}
       >
         <ConversationSidebar
@@ -568,14 +568,14 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           {/* Toggle left nav */}
           <button
             onClick={() => setLeftNavOpen((v) => !v)}
-            className="flex-shrink-0 rounded-xl border border-transparent p-4 sm:p-2 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+            className="flex-shrink-0 rounded-xl border border-transparent p-3 sm:p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
             aria-label="Toggle navigation"
           >
           <PanelLeft size={15} />
           </button>
 
           {/* Breadcrumb */}
-          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-2 text-[16px]">
+          <nav aria-label="Breadcrumb" className="flex min-w-0 flex-1 items-center gap-1 text-[12px]">
             {selectedClient && (
               <>
                 <span className="truncate text-slate-600">
@@ -596,7 +596,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
               if (next === "leaderboard") setLeftNavOpen(false)
               else setLeftNavOpen(true)
             }}
-            className="flex-shrink-0 rounded-xl px-4 py-2 text-[16px] font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+            className="flex-shrink-0 rounded-xl px-3 py-1.5 text-[12px] font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
             style={{ background: activeView === "leaderboard" ? '#005bbf' : '#0071E3' }}
             aria-label="Leaderboard"
           >
@@ -607,7 +607,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           <button
             onClick={() => setHistoryOpen((v) => !v)}
             disabled={!showHistory}
-            className="flex-shrink-0 rounded-xl border border-transparent p-4 sm:p-2 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
+            className="flex-shrink-0 rounded-xl border border-transparent p-3 sm:p-2.5 text-slate-500 transition-colors hover:border-[var(--border)] hover:bg-white/70 hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2 focus-visible:ring-offset-transparent"
             aria-label="Toggle conversation history"
           >
             <PanelRight size={15} />
@@ -636,7 +636,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (
-            <div className="mx-auto max-w-3xl space-y-2 px-4 sm:px-6 py-8">
+            <div className="mx-auto max-w-3xl space-y-1 px-3 sm:px-6 py-8">
               {messages.map((msg) => (
                 <MessageBubble
                   key={msg.id}
@@ -669,11 +669,11 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         {activeView === "chat" ? (
           <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pt-4" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             {voiceOutputEnabled && (
-              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-4 py-2">
+              <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
                 <div className="flex min-w-0 items-center gap-2">
                   <span className="inline-flex h-2 w-2 flex-shrink-0 rounded-full bg-[var(--brand)] animate-pulse" />
-                  <span className="hidden truncate text-[16px] font-medium text-[var(--brand)] min-[480px]:inline">Conversation mode - replies are spoken, then the mic listens for yours</span>
-                  <span className="truncate text-[16px] font-medium text-[var(--brand)] min-[480px]:hidden">Conversation mode</span>
+                  <span className="hidden truncate text-[12px] font-medium text-[var(--brand)] min-[480px]:inline">Conversation mode - replies are spoken, then the mic listens for yours</span>
+                  <span className="truncate text-[12px] font-medium text-[var(--brand)] min-[480px]:hidden">Conversation mode</span>
                 </div>
                 <div className="flex flex-shrink-0 items-center gap-2">
                   <VoicePicker
@@ -683,7 +683,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
                   />
                   <button
                     onClick={() => setVoiceOutputEnabled(false)}
-                    className="whitespace-nowrap text-[16px] font-medium text-[rgba(47,102,229,0.6)] hover:text-[var(--brand)] transition-colors"
+                    className="whitespace-nowrap text-[11px] font-medium text-[rgba(47,102,229,0.6)] hover:text-[var(--brand)] transition-colors"
                   >
                     Turn off
                   </button>
@@ -727,7 +727,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         className={cn(
           "flex-shrink-0 transition-[width] duration-200 ease-in-out overflow-hidden",
           "lg:relative fixed inset-y-0 right-0 z-30",
-          showHistory && historyOpen ? "w-[85vw] sm:w-[264px]" : "w-0"
+          showHistory && historyOpen ? "w-[85vw] sm:w-[260px]" : "w-0"
         )}
       >
         <ConversationHistory
@@ -759,18 +759,18 @@ function EmptyState({ clientName, onSuggestion }: { clientName?: string; onSugge
         </div>
       </div>
 
-      <div aria-hidden="true" className="mb-6 h-px w-16 bg-gradient-to-r from-transparent via-[rgba(41,151,255,0.5)] to-transparent" />
+      <div aria-hidden="true" className="mb-5 h-px w-16 bg-gradient-to-r from-transparent via-[rgba(41,151,255,0.5)] to-transparent" />
 
-      <h2 className="mb-4 text-[24px] font-semibold tracking-[-0.03em] text-slate-900">
+      <h2 className="mb-3 text-[22px] font-semibold tracking-[-0.03em] text-slate-900">
         {clientName ? `${clientName} AI` : "What can I help you with?"}
       </h2>
 
-      <p className="mb-8 max-w-[360px] text-[16px] leading-relaxed text-slate-600">
+      <p className="mb-8 max-w-[360px] text-[13px] leading-relaxed text-slate-600">
         Ask about bookings, campaign performance, audience data, or anything in
         the knowledge base.
       </p>
 
-      <div role="group" aria-label="Suggested questions" className="flex flex-wrap items-center justify-center gap-2">
+      <div role="group" aria-label="Suggested questions" className="flex flex-wrap items-center justify-center gap-2.5">
         {["Occupancy rates", "Ad performance", "Campaign history"].map(
           (hint) => (
             <button
@@ -782,7 +782,7 @@ function EmptyState({ clientName, onSuggestion }: { clientName?: string; onSugge
                   : hint;
                 onSuggestion?.(q);
               }}
-              className="cursor-pointer rounded-full border border-[var(--border)] bg-[rgba(255,255,255,0.76)] px-4 py-2 text-[16px] font-medium text-slate-700 transition-colors hover:border-[rgba(41,151,255,0.35)] hover:bg-[rgba(255,255,255,0.92)] hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
+              className="cursor-pointer rounded-full border border-[var(--border)] bg-[rgba(255,255,255,0.76)] px-3.5 py-2 text-[12px] font-medium text-slate-700 transition-colors hover:border-[rgba(41,151,255,0.35)] hover:bg-[rgba(255,255,255,0.92)] hover:text-[var(--brand)] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[var(--brand)] focus-visible:ring-offset-2"
             >
               {hint}
             </button>
@@ -790,7 +790,7 @@ function EmptyState({ clientName, onSuggestion }: { clientName?: string; onSugge
         )}
       </div>
 
-      <p className="mt-6 text-[16px] text-slate-600">
+      <p className="mt-6 text-[12px] text-slate-600">
         Your AI learns with every conversation. 🤖
       </p>
     </div>

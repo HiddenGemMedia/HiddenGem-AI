@@ -201,25 +201,25 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
       />
 
       {/* Panel */}
-      <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up sm:max-w-[424px]">
+      <aside className="fixed right-0 top-0 z-50 flex h-full w-full max-w-md flex-col border-l border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up sm:max-w-[420px]">
         {/* Brand accent line */}
-        <div className="h-[8px] w-full flex-shrink-0 bg-[linear-gradient(90deg,#2f66e5_0%,#bf5af2_100%)]" />
+        <div className="h-[3px] w-full flex-shrink-0 bg-[linear-gradient(90deg,#2f66e5_0%,#bf5af2_100%)]" />
         {/* Header */}
-        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-4" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
-          <div className="flex min-w-0 flex-1 items-center gap-2">
+        <div className="flex items-center gap-2 border-b border-[var(--border)] px-4 py-3" style={{ paddingTop: "max(0.75rem, env(safe-area-inset-top))" }}>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5">
             <div className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-2xl bg-[linear-gradient(135deg,#2f66e5_0%,#bf5af2_100%)] shadow-[0_6px_16px_rgba(47,102,229,0.3)]">
               <Sparkles size={15} className="text-white" />
             </div>
             <div className="min-w-0">
-              <p className="truncate text-[16px] font-semibold tracking-[-0.01em] text-slate-900">Jarvis</p>
-              <p className="truncate text-[16px] font-medium text-slate-500">Operations AI Assistant</p>
+              <p className="truncate text-[14px] font-semibold tracking-[-0.01em] text-slate-900">Jarvis</p>
+              <p className="truncate text-[11px] font-medium text-slate-500">Operations AI Assistant</p>
             </div>
           </div>
-          <div className="flex flex-shrink-0 items-center gap-2">
+          <div className="flex flex-shrink-0 items-center gap-1.5">
             <button
               onClick={() => setVoiceEnabled((v) => !v)}
               className={cn(
-                "flex items-center gap-2 whitespace-nowrap rounded-full px-2 py-2 text-[16px] font-semibold transition-all",
+                "flex items-center gap-1.5 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] font-semibold transition-all",
                 voiceEnabled
                   ? "bg-[var(--brand)] text-white shadow-sm"
                   : "border border-[var(--border)] text-slate-500 hover:border-[var(--brand)] hover:text-[var(--brand)]"
@@ -231,7 +231,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
             </button>
             <button
               onClick={onClose}
-              className="-m-2 rounded-lg p-4 text-slate-400 transition hover:bg-slate-100"
+              className="-m-1.5 rounded-lg p-3 text-slate-400 transition hover:bg-slate-100"
               aria-label="Close"
             >
               <X size={16} />
@@ -243,18 +243,18 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
         <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
           {messages.length === 0 && streaming === null && (
             <div className="space-y-4">
-              <div className="rounded-[16px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.06)_0%,rgba(191,90,242,0.05)_100%)] p-4">
-                <p className="text-[16px] leading-relaxed text-slate-600">
+              <div className="rounded-[18px] border border-[var(--border)] bg-[linear-gradient(145deg,rgba(47,102,229,0.06)_0%,rgba(191,90,242,0.05)_100%)] p-4">
+                <p className="text-[13px] leading-relaxed text-slate-600">
                   Good day{userName ? `, ${userName}` : ""}. I'm <strong className="font-semibold text-slate-800">Jarvis</strong>, your Operations AI. I can manage tasks, check your calendar, search Gmail, Drive &amp; Chat, draft emails, and more.
                 </p>
               </div>
-              <p className="px-2 text-[16px] font-semibold uppercase tracking-[0.12em] text-slate-500">Try asking</p>
+              <p className="px-1 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500">Try asking</p>
               <div className="grid grid-cols-1 gap-2">
                 {SUGGESTED.map((s) => (
                   <button
                     key={s}
                     onClick={() => handleSend(s)}
-                    className="rounded-xl border border-[var(--border)] bg-white px-4 py-2 text-left text-[16px] font-medium text-slate-600 transition-all hover:border-[rgba(47,102,229,0.35)] hover:bg-[rgba(47,102,229,0.03)] hover:text-[var(--brand)]"
+                    className="rounded-xl border border-[var(--border)] bg-white px-3.5 py-2.5 text-left text-[12.5px] font-medium text-slate-600 transition-all hover:border-[rgba(47,102,229,0.35)] hover:bg-[rgba(47,102,229,0.03)] hover:text-[var(--brand)]"
                   >
                     {s}
                   </button>
@@ -266,11 +266,11 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
           {messages.map((msg) => (
             <div key={msg.id} className={cn(msg.role === "user" ? "flex justify-end" : "")}>
               {msg.role === "user" ? (
-                <div className="max-w-[88%] rounded-2xl bg-[var(--brand)] px-4 py-2 text-[16px] leading-relaxed text-white">
+                <div className="max-w-[88%] rounded-2xl bg-[var(--brand)] px-3.5 py-2.5 text-[13px] leading-relaxed text-white">
                   {msg.content}
                 </div>
               ) : (
-                <div className="prose prose-sm max-w-none text-[16px] text-slate-700 [&_p]:leading-relaxed [&_ul]:mt-2 [&_li]:my-0.5">
+                <div className="prose prose-sm max-w-none text-[13px] text-slate-700 [&_p]:leading-relaxed [&_ul]:mt-1 [&_li]:my-0.5">
                   <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{msg.content}</ReactMarkdown>
                 </div>
               )}
@@ -279,14 +279,14 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
 
           {/* Streaming */}
           {streaming !== null && (
-            <div className="prose prose-sm max-w-none text-[16px] text-slate-700">
+            <div className="prose prose-sm max-w-none text-[13px] text-slate-700">
               <ReactMarkdown remarkPlugins={[remarkGfm]} components={MD_COMPONENTS}>{streaming || " "}</ReactMarkdown>
             </div>
           )}
 
           {/* Tool activity */}
           {activeTool && (
-            <div className="flex items-center gap-2 text-[16px] text-slate-400">
+            <div className="flex items-center gap-2 text-[12px] text-slate-400">
               <div className="flex gap-0.5">
                 {[0, 1, 2].map((i) => (
                   <span
@@ -312,8 +312,8 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
         />
 
         {/* Input */}
-        <div className="border-t border-[var(--border)] p-4" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
-          <div className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-white px-4 py-2 shadow-[0_2px_12px_rgba(15,23,42,0.05)] transition-all focus-within:border-[rgba(47,102,229,0.4)] focus-within:ring-2 focus-within:ring-[rgba(41,151,255,0.12)]">
+        <div className="border-t border-[var(--border)] p-3" style={{ paddingBottom: "max(0.75rem, env(safe-area-inset-bottom))" }}>
+          <div className="flex items-end gap-2 rounded-2xl border border-[var(--border)] bg-white px-3 py-2 shadow-[0_2px_12px_rgba(15,23,42,0.05)] transition-all focus-within:border-[rgba(47,102,229,0.4)] focus-within:ring-2 focus-within:ring-[rgba(41,151,255,0.12)]">
             <textarea
               ref={textareaRef}
               value={input}
@@ -325,7 +325,7 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
               aria-label="Message Jarvis"
               rows={1}
               disabled={isLoading}
-              className="flex-1 resize-none bg-transparent text-[16px] text-slate-900 placeholder:text-slate-500 outline-none min-h-[32px] max-h-[120px] disabled:cursor-not-allowed"
+              className="flex-1 resize-none bg-transparent text-[13.5px] text-slate-900 placeholder:text-slate-500 outline-none min-h-[28px] max-h-[120px] disabled:cursor-not-allowed"
             />
             <VoiceInput
               ref={micRef}
@@ -345,8 +345,8 @@ export default function OpsAriaPanel({ onClose, initialPrompt, initialVoice, onT
             </button>
           </div>
           {voiceEnabled && (
-            <div className="mt-2 flex items-center justify-between gap-2 px-2">
-              <p className="flex min-w-0 items-center gap-2 text-[16px] text-slate-500">
+            <div className="mt-1.5 flex items-center justify-between gap-2 px-1">
+              <p className="flex min-w-0 items-center gap-1.5 text-[11px] text-slate-500">
                 <span className="inline-flex h-1.5 w-1.5 flex-shrink-0 rounded-full bg-[var(--brand)] animate-pulse" />
                 <span className="truncate">Conversation mode - Jarvis speaks, then listens. Voice off to stop.</span>
               </p>

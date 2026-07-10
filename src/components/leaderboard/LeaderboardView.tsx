@@ -191,7 +191,7 @@ function StarBurst({ triggered }: { triggered: boolean }) {
     <div style={{ position:'absolute', top:'50%', left:'10%', transform:'translate(-50%,-50%)', pointerEvents:'none', zIndex:5, width:0, height:0 }}>
       {Array.from({ length: 10 }, (_, i) => (
         <div key={i} style={{
-          position:'absolute', width: 8, height: 8, borderRadius:'50%',
+          position:'absolute', width:10, height:10, borderRadius:'50%',
           background: CONFETTI_COLORS[i % CONFETTI_COLORS.length],
           animation: `lb-burst .7s ${i * 0.05}s ease-out forwards`,
           '--ba': `${i * 36}deg`,
@@ -210,8 +210,8 @@ function SectionSparkles({ color = '#C9A227' }: { color?: string }) {
           position:'absolute',
           right: `${10 + i * 35}px`,
           top: `${8 + (i % 3) * 20}px`,
-          width: 8 + (i % 3) * 4,
-          height: 8 + (i % 3) * 4,
+          width: 6 + (i % 3) * 4,
+          height: 6 + (i % 3) * 4,
           borderRadius:'50%',
           background: color,
           animation: `lb-sparkle ${1.8 + i * 0.4}s ${i * 0.35}s ease-in-out infinite`,
@@ -279,7 +279,7 @@ function SocialLogoBadge({ platform, left, top, size, delay, duration, dx, dy, r
         top,
         width: size,
         height: size,
-        borderRadius: 16,
+        borderRadius: 18,
         background: 'rgba(255,255,255,.9)',
         boxShadow: '0 10px 34px rgba(0,0,0,.08)',
         display: 'flex',
@@ -347,7 +347,7 @@ function FloatingBubbleField({ triggered, data }: { triggered: boolean; data: { 
         setMouse({ x: ((e.clientX - r.left) / r.width) * 100, y: ((e.clientY - r.top) / r.height) * 100 })
       }}
       onMouseLeave={() => setMouse(null)}
-      style={{ position: 'relative', width: '100%', maxWidth: 1120, height: 424, margin: '8px auto 0' }}
+      style={{ position: 'relative', width: '100%', maxWidth: 1120, height: 420, margin: '8px auto 0' }}
     >
 
       {bubbles.map((bubble) => {
@@ -425,7 +425,7 @@ function StatItem({ target, decimals = 0, prefix = '', suffix = '', label }: {
   return (
     <div ref={ref} style={{ textAlign: 'center' }}>
       <div style={{ fontSize: 32, fontWeight: 800, letterSpacing: -1.5, lineHeight: 1, color: '#1A1A1E' }}>{display}</div>
-      <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: 1.2, textTransform: 'uppercase', color: '#A8A8AD', marginTop: 8 }}>{label}</div>
+      <div style={{ fontSize: 10.5, fontWeight: 600, letterSpacing: 1.2, textTransform: 'uppercase', color: '#A8A8AD', marginTop: 5 }}>{label}</div>
     </div>
   )
 }
@@ -457,7 +457,7 @@ function PodiumCard({ client, index, triggered }: { client: LBClient; index: num
     }}>
       {/* Bobbing trophy above winner */}
       {isWinner && (
-        <div style={{ fontSize: 40, marginBottom: 8, animation: 'lb-bob 2.4s ease-in-out infinite' }}>🏆</div>
+        <div style={{ fontSize: 36, marginBottom: 10, animation: 'lb-bob 2.4s ease-in-out infinite' }}>🏆</div>
       )}
 
       {/* Card */}
@@ -481,7 +481,7 @@ function PodiumCard({ client, index, triggered }: { client: LBClient; index: num
           el.style.transition   = 'transform .5s cubic-bezier(.22,1,.36,1), box-shadow .4s'
         }}
         style={{
-          width: '100%', background: bg, borderRadius: 32,
+          width: '100%', background: bg, borderRadius: 28,
           padding: '28px 26px 26px',
           cursor: isWinner ? 'pointer' : 'default',
           color: cardColor,
@@ -492,9 +492,9 @@ function PodiumCard({ client, index, triggered }: { client: LBClient; index: num
         }}
       >
         {/* Medal + rank */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 24 }}>
-          <span style={{ fontSize: 24, lineHeight: 1 }}>{MEDAL_EMOJIS[index]}</span>
-          <span style={{ fontSize: 16, fontWeight: 800, letterSpacing: 2.5, textTransform: 'uppercase' as const, color: MEDAL_COLORS[index] }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 22 }}>
+          <span style={{ fontSize: 26, lineHeight: 1 }}>{MEDAL_EMOJIS[index]}</span>
+          <span style={{ fontSize: 11, fontWeight: 800, letterSpacing: 2.5, textTransform: 'uppercase' as const, color: MEDAL_COLORS[index] }}>
             {RANK_LABELS[index]}
           </span>
         </div>
@@ -505,23 +505,23 @@ function PodiumCard({ client, index, triggered }: { client: LBClient; index: num
         </div>
 
         {/* Location */}
-        <div style={{ fontSize: 13.5, color: locColor, marginBottom: 32 }}>{client.loc}</div>
+        <div style={{ fontSize: 13.5, color: locColor, marginBottom: 28 }}>{client.loc}</div>
 
         {/* Score + pts inline */}
-        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 32 }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', gap: 8, marginBottom: 28 }}>
           <span style={{ fontSize: 'clamp(58px,7vw,80px)', fontWeight: 900, letterSpacing: -3, lineHeight: 1, color: scoreColor }}>{score}</span>
           <span style={{ fontSize: 16, fontWeight: 600, color: ptsColor }}>pts</span>
         </div>
 
         {/* Divider */}
-        <div style={{ height: 1, background: divColor, marginBottom: 24 }} />
+        <div style={{ height: 1, background: divColor, marginBottom: 22 }} />
 
         {/* Stats */}
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 10 }}>
           {[['ROAS', client.roas + 'x'], ['VISITS', fmt(client.views)], ['REVENUE', fmtDollar(client.rev)]].map(([lbl, val]) => (
             <div key={lbl}>
-              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: -.3, color: valColor }}>{val}</div>
-              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: 1.4, textTransform: 'uppercase' as const, color: lblColor, marginTop: 8 }}>{lbl}</div>
+              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: -.3, color: valColor }}>{val}</div>
+              <div style={{ fontSize: 9, fontWeight: 700, letterSpacing: 1.4, textTransform: 'uppercase' as const, color: lblColor, marginTop: 4 }}>{lbl}</div>
             </div>
           ))}
         </div>
@@ -552,33 +552,33 @@ function RaceRow({ client, index, triggered, maxScore }: { client: LBClient; ind
     <div
       onClick={() => setOpen(o => !o)}
       style={{
-        position: 'relative', borderRadius: 16, overflow: 'hidden',
+        position: 'relative', borderRadius: 14, overflow: 'hidden',
         background: isTop3 ? 'linear-gradient(135deg,#FFFDF5 0%,#FFF8E6 100%)' : '#F5F5F7',
         border: isTop3 ? `1.5px solid ${RANK_COLORS[index]}55` : '1.5px solid transparent',
         boxShadow: isTop3 ? `0 4px 24px ${RANK_COLORS[index]}33` : 'none',
-        cursor: 'pointer', marginBottom: 8,
+        cursor: 'pointer', marginBottom: 10,
         transition: 'transform .25s, box-shadow .25s',
       }}
       onMouseEnter={e => { e.currentTarget.style.transform = 'translateY(-2px)'; e.currentTarget.style.boxShadow = isTop3 ? `0 12px 36px ${RANK_COLORS[index]}44` : '0 8px 24px rgba(0,0,0,.1)' }}
       onMouseLeave={e => { e.currentTarget.style.transform = ''; e.currentTarget.style.boxShadow = isTop3 ? `0 4px 24px ${RANK_COLORS[index]}33` : '' }}
     >
       {open && <StarBurst triggered={open} />}
-      <div style={{ position: 'absolute', inset: 0, width: triggered ? `${fillPct}%` : '0%', borderRadius: 16, transition: 'width 1.3s cubic-bezier(.22,1,.36,1)', background: isTop3 ? `linear-gradient(90deg,${RANK_COLORS[index]}18,${RANK_COLORS[index]}28)` : 'rgba(0,0,0,.035)' }} />
-      <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: '44px 40px 1fr auto auto', gap: 16, alignItems: 'center', padding: '14px 20px' }}>
+      <div style={{ position: 'absolute', inset: 0, width: triggered ? `${fillPct}%` : '0%', borderRadius: 14, transition: 'width 1.3s cubic-bezier(.22,1,.36,1)', background: isTop3 ? `linear-gradient(90deg,${RANK_COLORS[index]}18,${RANK_COLORS[index]}28)` : 'rgba(0,0,0,.035)' }} />
+      <div style={{ position: 'relative', display: 'grid', gridTemplateColumns: '44px 40px 1fr auto auto', gap: 14, alignItems: 'center', padding: '14px 20px' }}>
         <div style={{ fontSize: isFirst ? 22 : 19, lineHeight: 1 }}>{isTop3 ? ['🥇','🥈','🥉'][index] : `#${index + 1}`}</div>
-        <div style={{ width: 40, height: 40, borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: '#fff', background: client.col }}>{client.id}</div>
+        <div style={{ width: 38, height: 38, borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 11, fontWeight: 700, color: '#fff', background: client.col }}>{client.id}</div>
         <div>
           <div style={{ fontSize: isFirst ? 16 : 14.5, fontWeight: isFirst ? 700 : 600, letterSpacing: -.3 }}>{client.name} {isFirst ? '🏆' : ''}</div>
           <div style={{ fontSize: 11.5, color: '#6E6E73', marginTop: 1 }}>{client.loc}</div>
         </div>
-        <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -1, color: isTop3 ? RANK_COLORS[index] : '#1D1D1F' }}>{score}</div>
-        <div style={{ fontSize: 16, color: '#AEAEB2', transition: 'transform .3s', transform: open ? 'rotate(90deg)' : 'none', width: 16, textAlign: 'center' }}>›</div>
+        <div style={{ fontSize: 21, fontWeight: 800, letterSpacing: -1, color: isTop3 ? RANK_COLORS[index] : '#1D1D1F' }}>{score}</div>
+        <div style={{ fontSize: 12, color: '#AEAEB2', transition: 'transform .3s', transform: open ? 'rotate(90deg)' : 'none', width: 16, textAlign: 'center' }}>›</div>
       </div>
       <div style={{ maxHeight: open ? 120 : 0, overflow: 'hidden', transition: 'max-height .45s cubic-bezier(.22,1,.36,1)' }}>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: 8, padding: '4px 20px 18px' }}>
           {[['Revenue', fmtDollar(client.rev)], ['ROAS', client.roas + 'x'], ['Leads', fmt(client.netNew)], ['Spend', fmtDollar(client.spend)], ['Visits', fmt(client.views)]].map(([lbl, val]) => (
-            <div key={lbl} style={{ background: 'rgba(255,255,255,.7)', borderRadius: 8, padding: '10px 12px' }}>
-              <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: -.4 }}>{val}</div>
+            <div key={lbl} style={{ background: 'rgba(255,255,255,.7)', borderRadius: 10, padding: '10px 12px' }}>
+              <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: -.4 }}>{val}</div>
               <div style={{ fontSize: 9.5, fontWeight: 600, textTransform: 'uppercase', letterSpacing: .5, color: '#6E6E73', marginTop: 2 }}>{lbl}</div>
             </div>
           ))}
@@ -595,16 +595,16 @@ function MetricCard({ client, metricKey, colorHex, rank, footText, triggered }: 
   const val = metricKey === 'open' ? client.open : client.ctr
   const display = useCountUp({ target: val, decimals: 1, suffix: '%', trigger: triggered })
   return (
-    <div style={{ background: '#fff', borderRadius: 24, padding: '28px 26px', position: 'relative', overflow: 'hidden' }}>
-      <div style={{ position: 'absolute', top: 16, right: 24, fontSize: 48, fontWeight: 900, letterSpacing: -2, color: 'rgba(0,0,0,.04)', lineHeight: 1 }}>{rank}</div>
-      <div style={{ width: 48, height: 48, borderRadius: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: '#fff', background: client.col, marginBottom: 16 }}>{client.id}</div>
-      <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: -.4, marginBottom: 2 }}>{client.name}</div>
-      <div style={{ fontSize: 16, color: '#6E6E73', marginBottom: 16 }}>{client.loc}</div>
-      <div style={{ fontSize: 48, fontWeight: 900, letterSpacing: -2.5, lineHeight: 1, color: colorHex }}>{display}</div>
-      <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: .8, textTransform: 'uppercase', color: '#AEAEB2', marginTop: 8 }}>
+    <div style={{ background: '#fff', borderRadius: 20, padding: '28px 26px', position: 'relative', overflow: 'hidden' }}>
+      <div style={{ position: 'absolute', top: 18, right: 22, fontSize: 44, fontWeight: 900, letterSpacing: -2, color: 'rgba(0,0,0,.04)', lineHeight: 1 }}>{rank}</div>
+      <div style={{ width: 44, height: 44, borderRadius: 12, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#fff', background: client.col, marginBottom: 16 }}>{client.id}</div>
+      <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: -.4, marginBottom: 2 }}>{client.name}</div>
+      <div style={{ fontSize: 11, color: '#6E6E73', marginBottom: 18 }}>{client.loc}</div>
+      <div style={{ fontSize: 46, fontWeight: 900, letterSpacing: -2.5, lineHeight: 1, color: colorHex }}>{display}</div>
+      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: .8, textTransform: 'uppercase', color: '#AEAEB2', marginTop: 6 }}>
         {metricKey === 'open' ? 'open rate' : 'click-through'}
       </div>
-      <div style={{ fontSize: 12.5, color: '#6E6E73', marginTop: 16, paddingTop: 16, borderTop: '1px solid rgba(0,0,0,.07)' }}
+      <div style={{ fontSize: 12.5, color: '#6E6E73', marginTop: 18, paddingTop: 14, borderTop: '1px solid rgba(0,0,0,.07)' }}
         dangerouslySetInnerHTML={{ __html: footText }} />
     </div>
   )
@@ -616,15 +616,15 @@ function FollowerCard({ client, triggered }: {
 }) {
   const display = useCountUp({ target: client.netNew, prefix: '+', trigger: triggered })
   return (
-    <div style={{ background: '#fff', borderRadius: 16, padding: '22px 24px', display: 'flex', alignItems: 'center', gap: 16 }}>
-      <div style={{ width: 48, height: 48, borderRadius: 16, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: '#fff', background: client.col }}>{client.id}</div>
+    <div style={{ background: '#fff', borderRadius: 18, padding: '22px 24px', display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div style={{ width: 46, height: 46, borderRadius: 13, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#fff', background: client.col }}>{client.id}</div>
       <div style={{ flex: 1 }}>
-        <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: -.3 }}>{client.name}</div>
-        <div style={{ fontSize: 16, color: '#6E6E73', marginTop: 1 }}>{client.loc}</div>
+        <div style={{ fontSize: 14, fontWeight: 700, letterSpacing: -.3 }}>{client.name}</div>
+        <div style={{ fontSize: 11, color: '#6E6E73', marginTop: 1 }}>{client.loc}</div>
       </div>
       <div style={{ textAlign: 'right' }}>
-        <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -1, color: '#30B0C7' }}>{display}</div>
-        <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: .6, textTransform: 'uppercase', color: '#AEAEB2', marginTop: 1 }}>new followers</div>
+        <div style={{ fontSize: 22, fontWeight: 800, letterSpacing: -1, color: '#30B0C7' }}>{display}</div>
+        <div style={{ fontSize: 10, fontWeight: 600, letterSpacing: .6, textTransform: 'uppercase', color: '#AEAEB2', marginTop: 1 }}>new followers</div>
       </div>
     </div>
   )
@@ -634,13 +634,13 @@ function RevenueCard({ client, rank, triggered }: { client: LBClient; rank: numb
   const revDisplay  = useCountUp({ target: client.rev,   prefix: '$', trigger: triggered })
   const roasDisplay = useCountUp({ target: client.roas,  decimals: 1, suffix: 'x', trigger: triggered })
   return (
-    <div style={{ background: '#fff', borderRadius: 24, padding: '28px 26px', position: 'relative', overflow: 'hidden', transition: 'transform .3s, box-shadow .3s' }}>
-      <div style={{ position: 'absolute', top: 16, right: 24, fontSize: 48, fontWeight: 900, letterSpacing: -2, color: 'rgba(0,0,0,.05)', lineHeight: 1 }}>{rank}</div>
-      <div style={{ width: 48, height: 48, borderRadius: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: '#fff', background: client.col, marginBottom: 16 }}>{client.id}</div>
+    <div style={{ background: '#fff', borderRadius: 20, padding: '28px 26px', position: 'relative', overflow: 'hidden', transition: 'transform .3s, box-shadow .3s' }}>
+      <div style={{ position: 'absolute', top: 18, right: 22, fontSize: 44, fontWeight: 900, letterSpacing: -2, color: 'rgba(0,0,0,.05)', lineHeight: 1 }}>{rank}</div>
+      <div style={{ width: 46, height: 46, borderRadius: 13, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 13, fontWeight: 700, color: '#fff', background: client.col, marginBottom: 18 }}>{client.id}</div>
       <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: -.4, marginBottom: 2 }}>{client.name}</div>
-      <div style={{ fontSize: 48, fontWeight: 900, letterSpacing: -2.5, lineHeight: 1, color: '#C9A227' }}>{revDisplay}</div>
-      <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: .8, textTransform: 'uppercase', color: '#AEAEB2', marginTop: 8 }}>ad revenue</div>
-      <div style={{ fontSize: 12.5, color: '#6E6E73', marginTop: 16, paddingTop: 16, borderTop: '1px solid rgba(0,0,0,.08)' }}>
+      <div style={{ fontSize: 44, fontWeight: 900, letterSpacing: -2.5, lineHeight: 1, color: '#C9A227' }}>{revDisplay}</div>
+      <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: .8, textTransform: 'uppercase', color: '#AEAEB2', marginTop: 6 }}>ad revenue</div>
+      <div style={{ fontSize: 12.5, color: '#6E6E73', marginTop: 18, paddingTop: 16, borderTop: '1px solid rgba(0,0,0,.08)' }}>
         <b style={{ color: '#1D1D1F' }}>{roasDisplay}</b> return on ad spend
       </div>
     </div>
@@ -650,14 +650,14 @@ function RevenueCard({ client, rank, triggered }: { client: LBClient; rank: numb
 function LeadCard({ client, rank, triggered }: { client: LBClient; rank: number; triggered: boolean }) {
   const display = useCountUp({ target: client.netNew, trigger: triggered })
   return (
-    <div style={{ background: '#F5F5F7', borderRadius: 16, padding: 24, display: 'flex', alignItems: 'center', gap: 16, transition: 'transform .3s' }}>
-      <div style={{ width: 48, height: 48, borderRadius: 16, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16, fontWeight: 700, color: '#fff', background: client.col }}>{client.id}</div>
+    <div style={{ background: '#F5F5F7', borderRadius: 18, padding: 24, display: 'flex', alignItems: 'center', gap: 16, transition: 'transform .3s' }}>
+      <div style={{ width: 44, height: 44, borderRadius: 12, flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 12, fontWeight: 700, color: '#fff', background: client.col }}>{client.id}</div>
       <div style={{ flex: 1 }}>
         <div style={{ fontSize: 13.5, fontWeight: 700, letterSpacing: -.3 }}>{client.name}</div>
-        <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -.8, color: '#1E9E51', marginTop: 2 }}>{display}</div>
-        <div style={{ fontSize: 16, color: '#6E6E73', marginTop: 1 }}>leads generated</div>
+        <div style={{ fontSize: 21, fontWeight: 800, letterSpacing: -.8, color: '#1E9E51', marginTop: 2 }}>{display}</div>
+        <div style={{ fontSize: 11, color: '#6E6E73', marginTop: 1 }}>leads generated</div>
       </div>
-      <div style={{ fontSize: 24, fontWeight: 900, color: 'rgba(0,0,0,.06)' }}>#{rank}</div>
+      <div style={{ fontSize: 22, fontWeight: 900, color: 'rgba(0,0,0,.06)' }}>#{rank}</div>
     </div>
   )
 }
@@ -672,17 +672,17 @@ function ThemeRow({ t, i, visible, maxOpen }: { t: { name: string; open: number;
     }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 8 }}>
         <div style={{ fontSize: 16, fontWeight: 700, letterSpacing: -.3 }}>{t.name}</div>
-        <div style={{ fontSize: 24, fontWeight: 800, letterSpacing: -.8, color: '#34C759' }}>{display}</div>
+        <div style={{ fontSize: 20, fontWeight: 800, letterSpacing: -.8, color: '#34C759' }}>{display}</div>
       </div>
-      <div style={{ height: 8, background: 'rgba(0,0,0,.07)', borderRadius: 8, overflow: 'hidden' }}>
+      <div style={{ height: 10, background: 'rgba(0,0,0,.07)', borderRadius: 6, overflow: 'hidden' }}>
         <div style={{
-          height: '100%', borderRadius: 8,
+          height: '100%', borderRadius: 6,
           background: 'linear-gradient(90deg,#34C759,#30D158)',
           width: visible ? `${Math.round(t.open / maxOpen * 100)}%` : '0%',
           transition: `width 1.2s cubic-bezier(.22,1,.36,1) ${i * 0.12}s`,
         }} />
       </div>
-      <div style={{ fontSize: 11.5, color: '#6E6E73', marginTop: 8 }}>
+      <div style={{ fontSize: 11.5, color: '#6E6E73', marginTop: 6 }}>
         {t.ctr}% CTR · {t.sends} send{t.sends > 1 ? 's' : ''} this quarter
       </div>
     </div>
@@ -743,13 +743,13 @@ export default function LeaderboardView() {
     ? clients.reduce((s, c) => s + c.roas, 0) / clients.length
     : 0
 
-  const sec: React.CSSProperties = { maxWidth: 1104, margin: '0 auto', padding: '80px 28px' }
+  const sec: React.CSSProperties = { maxWidth: 1100, margin: '0 auto', padding: '80px 28px' }
   const kicker = (color: string, inV: boolean): React.CSSProperties => ({
-    fontSize: 16, fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase', marginBottom: 16, color,
+    fontSize: 12, fontWeight: 700, letterSpacing: 2, textTransform: 'uppercase', marginBottom: 14, color,
     opacity: inV ? 1 : 0, transform: inV ? 'none' : 'translateY(20px)', transition: 'opacity .9s, transform .9s'
   })
   const secTitle: React.CSSProperties = { fontSize: 'clamp(28px,4.5vw,48px)', fontWeight: 800, letterSpacing: '-.04em', lineHeight: 1.05, marginBottom: 14, maxWidth: 640 }
-  const secSub: React.CSSProperties = { fontSize: 16, color: '#6E6E73', maxWidth: 520, lineHeight: 1.55, marginBottom: 48 }
+  const secSub: React.CSSProperties = { fontSize: 15, color: '#6E6E73', maxWidth: 520, lineHeight: 1.55, marginBottom: 48 }
 
   return (
     <div style={{ fontFamily: "'Inter', -apple-system, sans-serif", background: '#FBFAF7', color: '#1A1A1E', WebkitFontSmoothing: 'antialiased', overflowX: 'hidden', minHeight: '100vh' }}>
@@ -772,7 +772,7 @@ export default function LeaderboardView() {
           background: 'conic-gradient(from 180deg at 50% 0%, transparent 42%, rgba(240,180,41,.09) 50%, transparent 58%)',
         }} />
 
-        <div style={{ fontSize: 16, fontWeight: 600, letterSpacing: 4, textTransform: 'uppercase', color: '#7C5CE0', marginBottom: 24, marginTop: -40, position: 'relative' }}>
+        <div style={{ fontSize: 12, fontWeight: 600, letterSpacing: 4, textTransform: 'uppercase', color: '#7C5CE0', marginBottom: 22, marginTop: -40, position: 'relative' }}>
           The Q2 2026 Ceremony
         </div>
 
@@ -792,7 +792,7 @@ export default function LeaderboardView() {
           {clients.length || 42} properties. One quarter. Every open, click, view and booking — measured, compared, and crowned.
         </p>
 
-        <div style={{ display: 'flex', gap: 40, marginTop: 56, flexWrap: 'wrap', justifyContent: 'center', position: 'relative' }}>
+        <div style={{ display: 'flex', gap: 36, marginTop: 54, flexWrap: 'wrap', justifyContent: 'center', position: 'relative' }}>
           <StatItem target={clients.length || 42} label="Nominees" />
           <StatItem target={totalRevenue > 0 ? Math.round(totalRevenue / 1000) : 0} suffix="K" prefix="$" label="Ad Revenue" />
           <StatItem target={totalLeads} label="Leads" />
@@ -814,11 +814,11 @@ export default function LeaderboardView() {
         <div className="px-6 py-10">
           {/* Podium + rankings skeleton so the page shows its shape while data loads */}
           <div className="mx-auto flex max-w-2xl items-end justify-center gap-4">
-            <div className="h-28 w-24 animate-pulse rounded-[24px] bg-slate-200/70" />
-            <div className="h-40 w-28 animate-pulse rounded-[24px] bg-slate-200/70" />
-            <div className="h-24 w-24 animate-pulse rounded-[24px] bg-slate-200/70" />
+            <div className="h-28 w-24 animate-pulse rounded-[20px] bg-slate-200/70" />
+            <div className="h-40 w-28 animate-pulse rounded-[20px] bg-slate-200/70" />
+            <div className="h-24 w-24 animate-pulse rounded-[20px] bg-slate-200/70" />
           </div>
-          <div className="mx-auto mt-8 max-w-2xl space-y-4">
+          <div className="mx-auto mt-8 max-w-2xl space-y-3">
             {Array.from({ length: 7 }).map((_, i) => (
               <div key={i} className="h-14 w-full animate-pulse rounded-[16px] bg-slate-200/70" />
             ))}
@@ -827,7 +827,7 @@ export default function LeaderboardView() {
       )}
 
       {!loading && clients.length === 0 && (
-        <div style={{ textAlign: 'center', padding: '120px 24px', color: '#A8A8AD', fontSize: 16 }}>
+        <div style={{ textAlign: 'center', padding: '120px 24px', color: '#A8A8AD', fontSize: 14 }}>
           No campaign data available yet.
         </div>
       )}
@@ -842,7 +842,7 @@ export default function LeaderboardView() {
         <h2 style={secTitle}>Three properties set the pace.</h2>
         <p style={secSub}>Composite score weighted by revenue, ROAS, leads and website visits.</p>
         {/* Winner in centre, 2nd left, 3rd right */}
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.12fr 1fr', gap: 24, alignItems: 'end', paddingBottom: 8 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.12fr 1fr', gap: 20, alignItems: 'end', paddingBottom: 8 }}>
           {top3[1] && <PodiumCard client={top3[1]} index={1} triggered={podIn} />}
           {top3[0] && <PodiumCard client={top3[0]} index={0} triggered={podIn} />}
           {top3[2] && <PodiumCard client={top3[2]} index={2} triggered={podIn} />}
@@ -850,7 +850,7 @@ export default function LeaderboardView() {
       </section>
 
       {/* RANKINGS */}
-      <section style={{ ...sec, paddingTop: 24, position: 'relative', overflow: 'hidden' }} id="rankings">
+      <section style={{ ...sec, paddingTop: 20, position: 'relative', overflow: 'hidden' }} id="rankings">
         <Confetti triggered={rankIn} count={12} />
         <SectionSparkles color="#7C5CE0" />
         <div ref={rankRef} style={kicker('#7C5CE0', rankIn)}>Full Rankings</div>
@@ -864,13 +864,13 @@ export default function LeaderboardView() {
       {/* EMAIL */}
       <section style={{ background: '#F5F5F7', padding: '80px 0', position: 'relative', overflow: 'hidden' }} id="email">
         <SectionSparkles color="#34C759" />
-        <div style={{ maxWidth: 1104, margin: '0 auto', padding: '0 28px', position: 'relative', zIndex: 1 }}>
+        <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 28px', position: 'relative', zIndex: 1 }}>
           <div ref={emailRef} style={kicker('#34C759', emailIn)}>Email Performance</div>
           <h2 style={secTitle}>Inboxes, won.</h2>
           <p style={secSub}>Switch between the email leaderboards.</p>
 
           {/* tabs - "Themes" = subject lines classified by keyword theme (see src/lib/email/themes.ts); open/CTR are real */}
-          <div style={{ display: 'inline-flex', gap: 8, background: 'rgba(0,0,0,.06)', padding: 8, borderRadius: 16, marginBottom: 40, flexWrap: 'wrap' as const }}>
+          <div style={{ display: 'inline-flex', gap: 4, background: 'rgba(0,0,0,.06)', padding: 4, borderRadius: 14, marginBottom: 36, flexWrap: 'wrap' as const }}>
             {(['open','ctr','sub','theme'] as EmailTabId[]).map((id) => {
               const labels: Record<EmailTabId, string> = { open: 'Open Rate', ctr: 'Click-Through', sub: 'Subject Lines', theme: 'Themes' }
               return (
@@ -879,7 +879,7 @@ export default function LeaderboardView() {
                   if (id === 'sub')   { setSubVisible(false);   setTimeout(() => setSubVisible(true),   30) }
                   if (id === 'theme') { setThemeVisible(false); setTimeout(() => setThemeVisible(true), 30) }
                 }} style={{
-                  fontSize: 16, fontWeight: 600, padding: '9px 20px', borderRadius: 8, cursor: 'pointer',
+                  fontSize: 13, fontWeight: 600, padding: '9px 20px', borderRadius: 11, cursor: 'pointer',
                   border: 'none', fontFamily: 'inherit', transition: 'all .25s',
                   background: activeTab === id ? '#fff' : 'transparent',
                   color: activeTab === id ? '#1D1D1F' : '#6E6E73',
@@ -909,12 +909,12 @@ export default function LeaderboardView() {
               </div>
             )}
             {activeTab === 'sub' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 680 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 14, maxWidth: 680 }}>
                 {SUBJECT_LINES.map((s, i) => (
                   <div
                     key={i}
                     style={{
-                      display: 'flex', gap: 16, alignItems: 'flex-start',
+                      display: 'flex', gap: 14, alignItems: 'flex-start',
                       opacity: subVisible ? 1 : 0,
                       transform: subVisible ? 'translateX(0)' : 'translateX(-32px)',
                       transition: `opacity .45s ease ${i * 0.09}s, transform .5s cubic-bezier(.22,1,.36,1) ${i * 0.09}s`,
@@ -923,7 +923,7 @@ export default function LeaderboardView() {
                     <div style={{
                       width: 40, height: 40, borderRadius: '50%', flexShrink: 0,
                       display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      fontSize: 16, fontWeight: 800, marginTop: 8,
+                      fontSize: 15, fontWeight: 800, marginTop: 4,
                       background: ['#FFD60A','#E5E5EA','#F4D7BD','rgba(0,0,0,.06)','rgba(0,0,0,.06)'][i],
                       color: ['#7A5C00','#6E6E73','#9A5A22','#6E6E73','#6E6E73'][i],
                     }}>{i+1}</div>
@@ -944,11 +944,11 @@ export default function LeaderboardView() {
                         cursor: 'default',
                       }}
                     >
-                      <div style={{ fontSize: 15.5, fontWeight: 600, letterSpacing: -.3, lineHeight: 1.4, marginBottom: 8 }}>{s.t}</div>
+                      <div style={{ fontSize: 15.5, fontWeight: 600, letterSpacing: -.3, lineHeight: 1.4, marginBottom: 10 }}>{s.t}</div>
                       <div style={{ display: 'flex', gap: 16, alignItems: 'center', flexWrap: 'wrap' as const }}>
-                        <span style={{ fontSize: 12.5, color: '#6E6E73' }}><b style={{ color: '#34C759', fontWeight: 700, fontSize: 16 }}>{s.open}%</b> open</span>
+                        <span style={{ fontSize: 12.5, color: '#6E6E73' }}><b style={{ color: '#34C759', fontWeight: 700, fontSize: 14 }}>{s.open}%</b> open</span>
                         <span style={{ fontSize: 12.5, color: '#6E6E73' }}>{s.ctr}% CTR</span>
-                        {s.theme && <span style={{ fontSize: 16, fontWeight: 700, letterSpacing: .5, textTransform: 'uppercase' as const, background: '#F5F5F7', padding: '3px 9px', borderRadius: 8, color: '#6E6E73' }}>{s.theme}</span>}
+                        {s.theme && <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: .5, textTransform: 'uppercase' as const, background: '#F5F5F7', padding: '3px 9px', borderRadius: 5, color: '#6E6E73' }}>{s.theme}</span>}
                       </div>
                     </div>
                   </div>
@@ -956,9 +956,9 @@ export default function LeaderboardView() {
               </div>
             )}
             {activeTab === 'theme' && (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 16, maxWidth: 680 }}>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680 }}>
                 {EMAIL_THEMES.length === 0
-                  ? <div style={{ fontSize: 16, color: '#6E6E73' }}>No themed campaigns yet.</div>
+                  ? <div style={{ fontSize: 13, color: '#6E6E73' }}>No themed campaigns yet.</div>
                   : EMAIL_THEMES.map((t, i) => (
                       <ThemeRow key={t.name} t={t} i={i} visible={themeVisible} maxOpen={EMAIL_THEMES[0]?.open ?? 1} />
                     ))}
@@ -992,7 +992,7 @@ export default function LeaderboardView() {
           >
             {bigHovered ? bigCountM : Number(bigCountRaw).toLocaleString('en-US')}
           </div>
-          <div style={{ fontSize: 16, fontWeight: 600, color: '#6E6E73', marginTop: 16, letterSpacing: -.2 }}>
+          <div style={{ fontSize: 15, fontWeight: 600, color: '#6E6E73', marginTop: 12, letterSpacing: -.2 }}>
             total portfolio views · Q2 2026
           </div>
         </div>
@@ -1010,21 +1010,21 @@ export default function LeaderboardView() {
       <section style={{ background: '#1D1D1F', color: '#fff', borderRadius: 40, margin: '0 12px 48px', padding: '80px 0', position: 'relative', overflow: 'hidden' }} id="revenue-bookings">
         <Confetti triggered={revIn} count={16} />
         <SectionSparkles color="#FFD60A" />
-        <div style={{ maxWidth: 1104, margin: '0 auto', padding: '0 28px', position: 'relative', zIndex: 1 }}>
+        <div style={{ maxWidth: 1100, margin: '0 auto', padding: '0 28px', position: 'relative', zIndex: 1 }}>
           <div ref={revRef} style={{ ...kicker('#FFD60A', revIn), color: '#FFD60A' }}>Revenue &amp; Bookings</div>
           <h2 style={{ ...secTitle, color: '#fff' }}>Marketing that books rooms.</h2>
           <p style={{ ...secSub, color: 'rgba(255,255,255,.5)' }}>Direct revenue leaders on the left. Occupancy rings on the right — 30-day window drives the ring.</p>
 
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))', gap: 24, alignItems: 'start' }}>
             {/* BARS */}
-            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 16, height: 280, paddingTop: 24 }}>
+            <div style={{ display: 'flex', alignItems: 'flex-end', gap: 18, height: 280, paddingTop: 20 }}>
               {REVENUE_BARS.map((c, i) => {
                 const h = Math.round(c.rev / REVENUE_BAR_MAX * 100)
                 const alpha = i === 0 ? '1' : i === 1 ? '.65' : '.4'
                 return (
-                  <div key={c.id} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', gap: 16 }}>
+                  <div key={c.id} style={{ flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-end', height: '100%', gap: 12 }}>
                     <div style={{ fontSize: 16, fontWeight: 800, letterSpacing: -.5, color: '#FFD60A', opacity: revIn ? 1 : 0, transition: 'opacity .5s .8s' }}>{fmtDollar(c.rev)}</div>
-                    <div style={{ width: '100%', maxWidth: 88, borderRadius: '12px 12px 4px 4px', background: `linear-gradient(180deg,rgba(255,214,10,${alpha}),rgba(255,159,10,${alpha}))`, height: revIn ? `${h}%` : '0%', transition: 'height 1.2s cubic-bezier(.22,1,.36,1)' }} />
+                    <div style={{ width: '100%', maxWidth: 84, borderRadius: '12px 12px 4px 4px', background: `linear-gradient(180deg,rgba(255,214,10,${alpha}),rgba(255,159,10,${alpha}))`, height: revIn ? `${h}%` : '0%', transition: 'height 1.2s cubic-bezier(.22,1,.36,1)' }} />
                     <div style={{ textAlign: 'center' }}>
                       <div style={{ fontSize: 12.5, fontWeight: 700, letterSpacing: -.2 }}>{c.name}</div>
                       <div style={{ fontSize: 10.5, color: 'rgba(255,255,255,.45)', marginTop: 2 }}>{c.roas}x ROAS</div>
@@ -1039,7 +1039,7 @@ export default function LeaderboardView() {
               {REVENUE_OCC.map((c, i) => {
                 const offset = revIn ? CIRCUMFERENCE - (CIRCUMFERENCE * c.o30 / 100) : CIRCUMFERENCE
                 return (
-                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 24 }}>
+                  <div key={c.id} style={{ display: 'flex', alignItems: 'center', gap: 20 }}>
                     <div style={{ position: 'relative', width: 80, height: 80, flexShrink: 0 }}>
                       <svg style={{ transform: 'rotate(-90deg)' }} width="80" height="80" viewBox="0 0 80 80">
                         <circle cx="40" cy="40" r="36" fill="none" stroke="rgba(255,255,255,.1)" strokeWidth="7" />

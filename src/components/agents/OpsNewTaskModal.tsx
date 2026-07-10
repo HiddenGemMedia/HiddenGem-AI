@@ -23,8 +23,8 @@ const TEMPLATES: { label: string; tags: string[]; priority: OpsTask["priority"] 
   { label: "Meeting Prep",    tags: ["Meeting"],        priority: "high"   },
 ];
 
-const FIELD = "w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2 text-[16px] text-slate-900 outline-none transition-all placeholder:text-slate-500 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]";
-const LABEL = "mb-2 block text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600";
+const FIELD = "w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none transition-all placeholder:text-slate-500 focus:border-[rgba(41,151,255,0.4)] focus:ring-2 focus:ring-[rgba(41,151,255,0.12)]";
+const LABEL = "mb-1.5 block text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600";
 
 export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
   const [title,       setTitle]       = useState("");
@@ -76,30 +76,30 @@ export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
       {/* Modal */}
       <div className="relative w-full max-w-lg overflow-hidden rounded-[24px] border border-[var(--border)] bg-white shadow-[0_24px_64px_rgba(15,23,42,0.18)] animate-slide-up">
         {/* Header */}
-        <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
-          <div className="flex items-center gap-2">
+        <div className="flex items-center justify-between border-b border-[var(--border)] px-5 py-4">
+          <div className="flex items-center gap-2.5">
             <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-[rgba(41,151,255,0.1)]">
               <Plus size={15} className="text-[var(--brand)]" strokeWidth={2.5} />
             </div>
-            <h2 className="text-[16px] font-semibold tracking-[-0.01em] text-slate-900">New Task</h2>
+            <h2 className="text-[15px] font-semibold tracking-[-0.01em] text-slate-900">New Task</h2>
           </div>
-          <button onClick={onClose} className="rounded-lg p-2 text-slate-400 transition hover:bg-slate-100" aria-label="Close">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-slate-100" aria-label="Close">
             <X size={16} />
           </button>
         </div>
 
-        <div className="space-y-4 p-6">
+        <div className="space-y-4 p-5">
           {/* Templates */}
           <div>
-            <p className="mb-2 text-[16px] font-semibold uppercase tracking-[0.1em] text-slate-600">Quick Templates</p>
-            <div className="flex flex-wrap gap-2">
+            <p className="mb-2 text-[12px] font-semibold uppercase tracking-[0.1em] text-slate-600">Quick Templates</p>
+            <div className="flex flex-wrap gap-1.5">
               {TEMPLATES.map((t) => (
                 <button
                   key={t.label}
                   type="button"
                   onClick={() => applyTemplate(t)}
                   className={cn(
-                    "rounded-full border px-4 py-2 text-[16px] font-medium transition-all",
+                    "rounded-full border px-3 py-1.5 text-[12px] font-medium transition-all",
                     activeTemplate === t.label
                       ? "border-[rgba(41,151,255,0.35)] bg-[rgba(41,151,255,0.08)] text-[var(--brand)]"
                       : "border-[var(--border)] bg-white text-slate-600 hover:border-[rgba(41,151,255,0.25)] hover:text-slate-800"
@@ -121,12 +121,12 @@ export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
               onChange={(e) => setTitle(e.target.value)}
               onKeyDown={(e) => e.key === "Enter" && !e.shiftKey && handleCreate()}
               placeholder="What needs to be done?"
-              className={cn(FIELD, "text-[16px] font-medium")}
+              className={cn(FIELD, "text-[14px] font-medium")}
             />
           </div>
 
           {/* Priority + Due */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={LABEL}>Priority</label>
               <select value={priority} onChange={(e) => setPriority(e.target.value as OpsTask["priority"])} className={FIELD}>
@@ -143,7 +143,7 @@ export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
           </div>
 
           {/* Assignee + Tags */}
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={LABEL}>Assignee</label>
               <input type="text" value={assignee} onChange={(e) => setAssignee(e.target.value)} placeholder="Team member" className={FIELD} />
@@ -172,7 +172,7 @@ export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
           <button
             type="button"
             onClick={onClose}
-            className="flex-1 rounded-xl border border-[var(--border)] py-2 text-[16px] font-semibold text-slate-600 transition hover:bg-slate-50"
+            className="flex-1 rounded-xl border border-[var(--border)] py-2.5 text-[13px] font-semibold text-slate-600 transition hover:bg-slate-50"
           >
             Cancel
           </button>
@@ -180,7 +180,7 @@ export default function OpsNewTaskModal({ onClose, onCreate }: Props) {
             type="button"
             onClick={handleCreate}
             disabled={saving || !title.trim()}
-            className="flex-1 rounded-xl bg-[var(--brand)] py-2 text-[16px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] disabled:cursor-not-allowed disabled:opacity-50"
+            className="flex-1 rounded-xl bg-[var(--brand)] py-2.5 text-[13px] font-semibold text-white shadow-[0_8px_20px_rgba(47,102,229,0.28)] transition-all hover:bg-[#1579d6] disabled:cursor-not-allowed disabled:opacity-50"
           >
             {saving ? "Creating…" : "Create Task"}
           </button>
