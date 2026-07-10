@@ -68,14 +68,12 @@ export async function middleware(request: NextRequest) {
   // role or agent access takes effect immediately regardless.
   let claims: SessionClaims | null = null;
   try {
-    const { data: userData, error: userError } = await supabase.auth.getUser();
-    if (!userError && userData.user) {
-      claims = {
-        sub: userData.user.id,
-        email: userData.user.email,
-        user_metadata: userData.user.user_metadata as SessionClaims["user_metadata"],
-      };
-    }
+    // Local JWKS verification (ES256) - no per-request round-trip to the Auth
+    // server. A commit ("Campaigns table fixes") reverted this to getUser(),
+    // which put a network fetch in the edge hot path on EVERY request and was
+    // crashing the Netlify edge function under load ("invocation failed").
+    const { data: claimsData, error: claimsError } = await supabase.auth.getClaims();
+    claims = claimsError ? null : ((claimsData?.claims ?? null) as SessionClaims | null);
   } catch {
     claims = null; // fail closed - treat any verification failure as unauthenticated
   }
