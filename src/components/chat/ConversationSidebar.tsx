@@ -47,6 +47,8 @@ type Props = {
   /** Server-verified access - the links are hidden for everyone else. */
   canAgents?: boolean;
   canAdmin?: boolean;
+  /** When false the Chat item stays visible but shows a "Coming soon" pill. */
+  canChat?: boolean;
 };
 
 const NAV_ITEMS = [
@@ -78,6 +80,7 @@ export default function ConversationSidebar({
   userName,
   canAgents = false,
   canAdmin = false,
+  canChat = true,
 }: Props) {
   const [moreOpen, setMoreOpen] = useState(false);
   const [helpOpen, setHelpOpen] = useState(false);
@@ -196,6 +199,9 @@ export default function ConversationSidebar({
             return true;
           }).map((item) => {
             const isActive = activeView === item.view;
+            // Chat stays visible while access is off, labeled "Coming soon";
+            // clicking it shows the coming-soon panel (API routes enforce too).
+            const comingSoon = item.view === "chat" && !canChat;
             const Icon = item.icon;
             return (
               <button
@@ -217,6 +223,14 @@ export default function ConversationSidebar({
                   <Icon size={13} strokeWidth={isActive ? 2 : 1.75} className={isActive ? "text-white" : "text-current"} />
                 </div>
                 <span className="text-[12px] font-bold uppercase tracking-[0.07em]">{item.label}</span>
+                {comingSoon && (
+                  <span className={cn(
+                    "ml-auto rounded-full px-1.5 py-0.5 text-[8px] font-bold uppercase tracking-[0.06em]",
+                    isActive ? "bg-white/20 text-white" : "bg-[rgba(47,102,229,0.08)] text-[var(--brand)]"
+                  )}>
+                    Coming soon
+                  </span>
+                )}
               </button>
             );
           })}

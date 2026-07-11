@@ -2,7 +2,7 @@
 
 import { useState, useRef, useEffect, useCallback } from "react";
 import dynamic from "next/dynamic";
-import { PanelLeft, PanelRight, Gem } from "lucide-react";
+import { PanelLeft, PanelRight, Gem, MessageSquare } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 import ConversationSidebar from "./ConversationSidebar";
@@ -69,6 +69,9 @@ type Props = {
   /** Computed server-side from the same checks that gate the pages - links hidden otherwise. */
   canAgents?: boolean;
   canAdmin?: boolean;
+  /** Admin-managed chat allowlist. When false, every other module still works -
+   * the Chat tab just renders as "Coming soon" (API routes also enforce it). */
+  canChat?: boolean;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -80,7 +83,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin, canChat = true }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -166,9 +169,10 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, streamingMessage]);
 
-  // Fetch conversations whenever the selected client changes
+  // Fetch conversations whenever the selected client changes.
+  // Skipped when chat access is off - the route would 403 anyway.
   useEffect(() => {
-    if (!selectedClient) { setConversations([]); return; }
+    if (!selectedClient || !canChat) { setConversations([]); return; }
     const convUrl = userId
       ? `/api/v1/clients/${selectedClient.id}/conversations?user_id=${userId}`
       : `/api/v1/clients/${selectedClient.id}/conversations`;
@@ -185,7 +189,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         }
       })
       .catch(() => setConversations([]));
-  }, [selectedClient?.id]);
+  }, [selectedClient?.id, canChat]);
 
   // Check if the selected client has any knowledge base documents.
   // Probe failures (non-OK or network) are "unknown", not "no data": keep the
@@ -507,7 +511,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     activeView === "pms" ? "PMS Data" :
     activeView === "tracking" ? "Tracking" :
     currentTitle;
-  const showHistory = activeView === "chat";
+  const showHistory = activeView === "chat" && canChat;
 
   return (
     <div
@@ -558,6 +562,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           userName={userName}
           canAgents={canAgents}
           canAdmin={canAdmin}
+          canChat={canChat}
         />
       </div>
 
@@ -633,6 +638,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
           ) : activeView === "tracking" && selectedClient?.slug === "flohom" ? (
             <TrackingDashboardView clientId={selectedClient?.id} />
+          ) : !canChat ? (
+            <ChatComingSoon />
           ) : messages.length === 0 && streamingMessage === null && !isLoading ? (
             <EmptyState clientName={selectedClient?.name} onSuggestion={handleSend} />
           ) : (
@@ -665,8 +672,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           )}
         </div>
 
-        {/* Input */}
-        {activeView === "chat" ? (
+        {/* Input - hidden entirely while chat access is off (Coming soon) */}
+        {activeView === "chat" && canChat ? (
           <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pt-4" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             {voiceOutputEnabled && (
               <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
@@ -741,6 +748,29 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
 
       <SettingsModal open={settingsOpen} onClose={() => setSettingsOpen(false)} onClientsChange={refreshClients} />
       <LoginModal isOpen={!isAuthenticated} authError={authError} />
+    </div>
+  );
+}
+
+// Shown in place of the chat thread when the admin hasn't enabled chat for
+// this user yet (Chat Access tab). Every other module stays fully usable.
+function ChatComingSoon() {
+  return (
+    <div className="flex h-full min-h-[60vh] flex-col items-center justify-center px-8 text-center">
+      <div className="relative mb-6">
+        <div aria-hidden="true" className="absolute -inset-8 rounded-full bg-[rgba(41,151,255,0.16)] blur-3xl" />
+        <div className="relative flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-[1.75rem] border border-[rgba(193,209,236,1)] bg-[rgba(255,255,255,0.74)] shadow-[0_22px_50px_rgba(41,151,255,0.14)]">
+          <MessageSquare size={28} className="text-[var(--brand)]" strokeWidth={1.3} />
+        </div>
+      </div>
+      <span className="mb-3 inline-flex items-center rounded-full bg-[rgba(47,102,229,0.08)] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--brand)]">
+        Coming soon
+      </span>
+      <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-slate-900">Chat is on its way</h2>
+      <p className="mt-2 max-w-sm text-[13px] leading-relaxed text-slate-500">
+        The AI assistant isn&apos;t available on your account yet. Everything else in the
+        sidebar works as usual - Chat will light up here the moment it&apos;s ready for you.
+      </p>
     </div>
   );
 }

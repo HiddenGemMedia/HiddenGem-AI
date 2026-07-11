@@ -761,8 +761,8 @@ function ChatAccessSection() {
       blurb={<>
         Choose who can use the client chat on the dashboard home page.
         While this list is empty, any <span className="font-medium">@hiddengem.media</span> user has access; once you add anyone,
-        only people listed as <span className="font-medium">Allowed</span> can use it. Blocked users are stopped on the page and
-        on every chat API call.
+        only people listed as <span className="font-medium">Allowed</span> can use it. Blocked users keep every other module -
+        for them the Chat tab shows as <span className="font-medium">&ldquo;Coming soon&rdquo;</span> until you allow them here.
       </>}
     />
   );

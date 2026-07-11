@@ -56,28 +56,6 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     ]);
   }
 
-  // Admin-managed chat allowlist (Chat Access tab). The API routes enforce
-  // this too - the page just gives blocked users a clear explanation instead
-  // of a chat UI whose every request would 403.
-  if (isAuthenticated && !canChat) {
-    return (
-      <main className="flex min-h-screen items-center justify-center p-6">
-        <div className="w-full max-w-md rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white p-8 text-center shadow-[0_4px_24px_rgba(15,23,42,0.06)]">
-          <h1 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">Chat access is turned off for your account</h1>
-          <p className="mt-2 text-[13px] leading-relaxed text-slate-500">
-            You&apos;re signed in as <span className="font-medium text-slate-700">{email}</span>. An admin can
-            turn chat back on from the Admin page under <span className="font-medium">Chat Access</span>.
-          </p>
-          <div className="mt-5 flex flex-wrap items-center justify-center gap-2 text-[13px] font-semibold">
-            {canAgents && <a href="/agents" className="rounded-xl bg-[#2f66e5] px-4 py-2.5 text-white transition-colors hover:bg-[#1f54cf]">Operations Agent</a>}
-            {canAdmin && <a href="/admin" className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2.5 text-slate-600 transition-colors hover:bg-slate-50">Admin</a>}
-            <a href="/auth/login" className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-4 py-2.5 text-slate-600 transition-colors hover:bg-slate-50">Switch account</a>
-          </div>
-        </div>
-      </main>
-    );
-  }
-
   const params = await searchParams;
   const authError = params?.auth_error ?? null;
 
@@ -90,6 +68,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       userName={isAuthenticated ? firstName : null}
       canAgents={canAgents}
       canAdmin={canAdmin}
+      canChat={canChat}
     />
   );
 }
