@@ -864,6 +864,23 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     return { months, label: months.length > 0 ? rangeLabel(months[0], months[months.length - 1]) : "", mode: "3mc" as const };
   }, [selectedMonth, breakdown, viewMonths, recentMonths, latestMonth]);
 
+  // The ROI sheet stores Avg. Booking Value ONCE per client block - on the
+  // Followers row (it's a client-month metric, not per-campaign). Reading it
+  // off the retargeting row alone finds null and the old computed fallback
+  // (ad_revenue / fb_bookings) could more than double the sheet's number.
+  // This resolves the month's sheet-authored ABV regardless of which row
+  // carries it. Returns null when the sheet doesn't provide one - no
+  // computed substitutes.
+  const monthAvgBookingValue = (monthKey: string | undefined): number | null => {
+    const byType = monthKey ? data?.adsRoiByMonth?.[monthKey] : undefined;
+    if (!byType) return null;
+    for (const t of ["followers", "new_leads", "retargeting"]) {
+      const v = byType[t]?.avg_booking_value;
+      if (v != null) return Number(v);
+    }
+    return null;
+  };
+
   // KPI cards always show the single reference month — the selected month, or the latest
   // available month. Sum all campaign types for that one month.
   const kpiRoi = useMemo(() => {
@@ -911,7 +928,14 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const displayVisits   = kpiRoi.hasData ? kpiRoi.visits   : (kpiRefBucket?.visits ?? 0);
   const displayBookings = kpiRoi.hasData ? kpiRoi.bookings : (kpiRefBucket?.bookings ?? 0);
   const displayCostPerBooking = kpiRoi.hasData ? kpiRoi.cpb : (kpiRefBucket?.costPerBooking ?? null);
-  const displayCpbPct = displayCostPerBooking && displayRev > 0 ? (displayCostPerBooking / (displayRev / Math.max(displayBookings, 1))) * 100 : 0;
+  // Prefer the sheet's own Avg Booking Value for the "% avg BV" note; the
+  // rev/bookings ratio is only the fallback when the sheet doesn't carry one.
+  const kpiSheetAbv = monthAvgBookingValue(selectedMonth !== "All" ? selectedMonth : latestMonth?.key);
+  const displayCpbPct = displayCostPerBooking
+    ? (kpiSheetAbv && kpiSheetAbv > 0
+        ? (displayCostPerBooking / kpiSheetAbv) * 100
+        : (displayRev > 0 ? (displayCostPerBooking / (displayRev / Math.max(displayBookings, 1))) * 100 : 0))
+    : 0;
 
   // Label shown under each KPI card — full month + year of the reference month
   const kpiMonthLabel = useMemo(() => {
@@ -920,7 +944,11 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     return new Date(`${refKey}-01T00:00:00`).toLocaleDateString("en-US", { month: "long", year: "numeric" });
   }, [selectedMonth, latestMonth, displaySummary.label]);
 
-  // MoM deltas - shown on every card in Month over Month mode
+  // MoM deltas - shown on every card in Month over Month mode.
+  // Sourced from the ROI sheet (adsRoiByMonth) so the delta annotates the SAME
+  // numbers the KPI cards display - the old Meta-bucket deltas could contradict
+  // the sheet-sourced values right above them. Meta buckets remain the fallback
+  // only when either month has no sheet rows at all.
   const isMom = breakdown === "Month over Month" && viewMonths.length >= 2;
   const curM  = viewMonths[viewMonths.length - 1];
   const prvM  = viewMonths[viewMonths.length - 2];
@@ -929,10 +957,26 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
     const pct = Math.round(((cur - prv) / prv) * 100);
     return `${pct > 0 ? "+" : ""}${pct}% vs ${prvM?.monthShort ?? "prior"}`;
   }
-  const momSpendDelta   = curM && prvM ? momDelta(curM.spend,   prvM.spend)   : null;
-  const momRevDelta     = curM && prvM ? momDelta(curM.revenue, prvM.revenue) : null;
-  const momLeadsDelta   = curM && prvM ? momDelta(curM.leads,   prvM.leads)   : null;
-  const momVisitsDelta  = curM && prvM ? momDelta(curM.visits,  prvM.visits)  : null;
+  // Sheet sums for one month - same fields/priorities as kpiRoi above
+  function sheetMonthSums(key: string | undefined): { spend: number; rev: number; leads: number; visits: number } | null {
+    const byType = key ? data?.adsRoiByMonth?.[key] : undefined;
+    if (!byType || Object.keys(byType).length === 0) return null;
+    let spend = 0, rev = 0, leads = 0, visits = 0;
+    for (const r of Object.values(byType)) {
+      spend  += Number(r.spend ?? 0);
+      rev    += Number(r.ad_revenue ?? r.fb_ads_revenue ?? 0);
+      leads  += Number(r.ig_bio_leads ?? 0);
+      visits += Number(r.website_visits ?? 0);
+    }
+    return { spend, rev, leads, visits };
+  }
+  const curSheet = sheetMonthSums(curM?.key);
+  const prvSheet = sheetMonthSums(prvM?.key);
+  const useSheetDeltas = !!(curSheet && prvSheet);
+  const momSpendDelta   = curM && prvM ? momDelta(useSheetDeltas ? curSheet!.spend  : curM.spend,   useSheetDeltas ? prvSheet!.spend  : prvM.spend)   : null;
+  const momRevDelta     = curM && prvM ? momDelta(useSheetDeltas ? curSheet!.rev    : curM.revenue, useSheetDeltas ? prvSheet!.rev    : prvM.revenue) : null;
+  const momLeadsDelta   = curM && prvM ? momDelta(useSheetDeltas ? curSheet!.leads  : curM.leads,   useSheetDeltas ? prvSheet!.leads  : prvM.leads)   : null;
+  const momVisitsDelta  = curM && prvM ? momDelta(useSheetDeltas ? curSheet!.visits : curM.visits,  useSheetDeltas ? prvSheet!.visits : prvM.visits)  : null;
 
   // channelTotals, peak, efficiency - all use viewMonths so they respond to month filter
   const channelTotals = useMemo(() => {
@@ -1295,7 +1339,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.impressions != null ? n(Number(r.impressions)) : (metaType ? n(metaType.impressions) : dash)}</td>
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.website_visits != null ? n(Number(r.website_visits)) : (metaType ? n(metaType.visits) : dash)}</td>
                               <td className="dc px-5 py-4 text-[13px] font-semibold text-slate-900">{r?.cost_per_booking != null ? $n(Number(r.cost_per_booking)) : dash}</td>
-                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : dash; })()}</td>
+                              <td className="dc px-5 py-4 text-[13px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : monthAvgBookingValue(bucket.key); return abv != null ? $n(abv) : dash; })()}</td>
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.email_bookings != null ? n(Number(r.email_bookings)) : dash}</td>
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : dash}</td>
                               <td className="dc px-5 py-4 text-[13px] text-slate-700">{r?.followers_leads != null ? n(Number(r.followers_leads)) : dash}</td>
@@ -1562,7 +1606,7 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
                                     <td className="whitespace-nowrap px-6 py-4 text-[13px] font-bold text-slate-900">{costPerLead}</td>
                                   </>) : (<>
                                     <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{r?.fb_bookings != null ? n(Number(r.fb_bookings)) : "-"}</td>
-                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : (r?.ad_revenue != null && r?.fb_bookings != null && Number(r.fb_bookings) > 0 ? Number(r.ad_revenue) / Number(r.fb_bookings) : null); return abv != null ? $n(abv) : "-"; })()}</td>
+                                    <td className="whitespace-nowrap px-6 py-4 text-[13px] text-slate-700">{(() => { const abv = r?.avg_booking_value != null ? Number(r.avg_booking_value) : monthAvgBookingValue(bucket.key); return abv != null ? $n(abv) : "-"; })()}</td>
                                   </>)}
                                 </tr>
                               );
