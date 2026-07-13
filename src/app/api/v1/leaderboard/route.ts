@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { classifyEmailTheme, aggregateThemes } from "@/lib/email/themes";
+import { canSeeInternalDashboards } from "@/lib/internal-access";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -32,6 +33,10 @@ function calcScore(rev: number, roas: number, leads: number, visits: number, max
 
 export async function GET(req: NextRequest) {
   if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Internal-only dashboard - email is the middleware-verified header
+  if (!canSeeInternalDashboards(req.headers.get("X-User-Email"))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
 
   const db = getServiceClient();
 

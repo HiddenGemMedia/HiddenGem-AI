@@ -6,6 +6,7 @@ import { getVerifiedIdentity } from "@/lib/server-identity";
 import { getRole } from "@/lib/roles";
 import { canUseAgents } from "@/lib/agent-access";
 import { canUseChat } from "@/lib/chat-access";
+import { canSeeInternalDashboards } from "@/lib/internal-access";
 
 // Every field of ChatInterface's Client type - the client list rendered from
 // this page must carry the same fields the /api/v1/clients endpoint returns,
@@ -56,6 +57,9 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
     ]);
   }
 
+  // Internal-only dashboards (Leaderboard, Tracking) - fixed allowlist, no DB hit
+  const canInternal = isAuthenticated && canSeeInternalDashboards(email);
+
   const params = await searchParams;
   const authError = params?.auth_error ?? null;
 
@@ -69,6 +73,7 @@ export default async function Home({ searchParams }: { searchParams?: Promise<{ 
       canAgents={canAgents}
       canAdmin={canAdmin}
       canChat={canChat}
+      canInternal={canInternal}
     />
   );
 }

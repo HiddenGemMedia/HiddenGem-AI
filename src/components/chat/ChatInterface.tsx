@@ -72,6 +72,9 @@ type Props = {
   /** Admin-managed chat allowlist. When false, every other module still works -
    * the Chat tab just renders as "Coming soon" (API routes also enforce it). */
   canChat?: boolean;
+  /** Internal-only dashboards (Leaderboard, Tracking) - fixed allowlist in
+   * lib/internal-access.ts; hidden for everyone else (API routes enforce too). */
+  canInternal?: boolean;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -83,7 +86,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin, canChat = true }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin, canChat = true, canInternal = false }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -103,9 +106,13 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
   const [historyOpen, setHistoryOpen] = useState(false);
   const initialHistorySet = useRef(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [activeView, setActiveView] = useState<WorkspaceView>(
-    (readStorage(STORAGE_KEY_VIEW) as WorkspaceView | null) ?? "chat"
-  );
+  const [activeView, setActiveView] = useState<WorkspaceView>(() => {
+    const stored = (readStorage(STORAGE_KEY_VIEW) as WorkspaceView | null) ?? "chat";
+    // A stale stored view must not resurrect an internal-only dashboard for
+    // someone who lost (or never had) access to it.
+    if (!canInternal && (stored === "leaderboard" || stored === "tracking")) return "chat";
+    return stored;
+  });
   const [hasKnowledgeBase, setHasKnowledgeBase] = useState(false);
   const [hasCampaigns, setHasCampaigns] = useState(false);
   const [hasEmailData, setHasEmailData] = useState(false);
@@ -557,7 +564,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           hasPerformanceData={hasPerformanceData}
           hasPricingData={hasPricingData}
           hasPms={hasPms}
-          hasTracking={selectedClient?.slug === "flohom"}
+          hasTracking={selectedClient?.slug === "flohom" && canInternal}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
           userName={userName}
           canAgents={canAgents}
@@ -593,20 +600,22 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           </nav>
 
 
-          {/* Leaderboard button */}
-          <button
-            onClick={() => {
-              const next = activeView === "leaderboard" ? "chat" : "leaderboard"
-              setActiveView(next)
-              if (next === "leaderboard") setLeftNavOpen(false)
-              else setLeftNavOpen(true)
-            }}
-            className="flex-shrink-0 rounded-xl px-3 py-1.5 text-[12px] font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
-            style={{ background: activeView === "leaderboard" ? '#005bbf' : '#0071E3' }}
-            aria-label="Leaderboard"
-          >
-            Leaderboard
-          </button>
+          {/* Leaderboard button - internal-only (lib/internal-access.ts) */}
+          {canInternal && (
+            <button
+              onClick={() => {
+                const next = activeView === "leaderboard" ? "chat" : "leaderboard"
+                setActiveView(next)
+                if (next === "leaderboard") setLeftNavOpen(false)
+                else setLeftNavOpen(true)
+              }}
+              className="flex-shrink-0 rounded-xl px-3 py-1.5 text-[12px] font-semibold text-white transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[rgba(41,151,255,0.3)] focus-visible:ring-offset-2"
+              style={{ background: activeView === "leaderboard" ? '#005bbf' : '#0071E3' }}
+              aria-label="Leaderboard"
+            >
+              Leaderboard
+            </button>
+          )}
 
           {/* Toggle right history panel */}
           <button
@@ -622,7 +631,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
 
         {/* Messages */}
         <div className="flex-1 overflow-y-auto bg-transparent">
-          {activeView === "leaderboard" ? (
+          {activeView === "leaderboard" && canInternal ? (
             <LeaderboardView />
           ) : activeView === "performance" ? (
             <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id ?? ""} />
@@ -636,7 +645,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : activeView === "pms" ? (
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
-          ) : activeView === "tracking" && selectedClient?.slug === "flohom" ? (
+          ) : activeView === "tracking" && selectedClient?.slug === "flohom" && canInternal ? (
             <TrackingDashboardView clientId={selectedClient?.id} />
           ) : !canChat ? (
             <ChatComingSoon />

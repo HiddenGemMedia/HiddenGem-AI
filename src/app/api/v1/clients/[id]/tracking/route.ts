@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { REVENUE_STATUSES } from "@/lib/pms/statuses";
+import { canSeeInternalDashboards } from "@/lib/internal-access";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -26,6 +27,10 @@ function normalizeChannel(platform: string | null | undefined): string {
 // promo codes, surveys) has no data source - see DYNAMIC_DATA_GAPS.md.
 export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  // Internal-only dashboard - email is the middleware-verified header
+  if (!canSeeInternalDashboards(req.headers.get("X-User-Email"))) {
+    return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+  }
   const { id } = await params;
   const db = getServiceClient();
 
