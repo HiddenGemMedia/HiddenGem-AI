@@ -58,13 +58,36 @@ const sectionLabelStyle: React.CSSProperties = {
   gap: 10,
 };
 
+/* Phone-width viewport: charts thin their axis labels, drop per-point markers
+   and shrink heights so 13-25 monthly categories stay legible instead of
+   smearing into overlapping rotated text. */
+function useCompactViewport(bp = 640): boolean {
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    const mq = window.matchMedia(`(max-width: ${bp}px)`);
+    const update = () => setCompact(mq.matches);
+    update();
+    mq.addEventListener("change", update);
+    return () => mq.removeEventListener("change", update);
+  }, [bp]);
+  return compact;
+}
+
 /* ─────────────────────────── ADR APEX CHART ─────────────────────────── */
 function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }: { adrValues: number[]; priceValues: number[]; labels: string[]; sym?: string; currentIdx?: number }) {
+  const compact = useCompactViewport();
   if (adrValues.length === 0) return null;
   const allVals = [...adrValues, ...priceValues].filter(v => v > 0);
   const maxV = allVals.length > 0 ? Math.ceil(Math.max(...allVals) * 1.15 / 100) * 100 : 500;
 
   const currentMonthLabel = labels[currentIdx] ?? "";
+  // Months with no bookings/rate carry 0 from the API - that's "no data", not a
+  // $0 price. Nulls make the line break into gaps instead of diving to $0.
+  const adrData   = adrValues.map(v => (v > 0 ? v : null));
+  const priceData = priceValues.map(v => (v > 0 ? v : null));
+  // Show every Nth month label (the current month always shows): ~6 ticks fit a
+  // phone, ~13 fit desktop. 25 labels rendered raw is unreadable at any size.
+  const labelStep = Math.max(1, Math.ceil(labels.length / (compact ? 6 : 13)));
 
   const options: ApexCharts.ApexOptions = {
     chart: {
@@ -93,11 +116,13 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
       },
     },
     markers: {
-      size: [4, 0],
+      // On phones the per-point circles just add noise on 25 dense points -
+      // the crosshair tooltip carries the values.
+      size: compact ? [0, 0] : [4, 0],
       colors: ["#fff"],
       strokeColors: [C.brand],
       strokeWidth: 2.5,
-      hover: { size: 6 },
+      hover: { size: compact ? 5 : 6 },
     },
     annotations: {
       xaxis: [{
@@ -125,8 +150,15 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
       axisBorder: { show: false },
       axisTicks: { show: false },
       labels: {
-        style: { fontSize: "11px", fontWeight: "600", fontFamily: "inherit" },
-        formatter: (val: string) => val === currentMonthLabel ? `[${val}]` : val,
+        rotate: 0,
+        hideOverlappingLabels: true,
+        trim: false,
+        style: { fontSize: compact ? "10px" : "11px", fontWeight: "600", fontFamily: "inherit" },
+        formatter: (val: string) => {
+          if (val === currentMonthLabel) return `[${val}]`;
+          const i = labels.indexOf(val);
+          return i % labelStep === 0 ? val : "";
+        },
       },
     },
     yaxis: {
@@ -143,7 +175,7 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
       strokeDashArray: 4,
       xaxis: { lines: { show: false } },
       yaxis: { lines: { show: true } },
-      padding: { top: 10, right: 10, bottom: 0, left: 10 },
+      padding: { top: 10, right: compact ? 4 : 10, bottom: 0, left: compact ? 4 : 10 },
     },
     tooltip: {
       theme: "light",
@@ -157,11 +189,11 @@ function AdrChart({ adrValues, priceValues, labels, sym = "$", currentIdx = 12 }
   };
 
   const series = [
-    { name: "ADR", type: "area", data: adrValues },
-    { name: "Est. Listed Price", type: "line", data: priceValues },
+    { name: "ADR", type: "area", data: adrData },
+    { name: "Est. Listed Price", type: "line", data: priceData },
   ];
 
-  return <Chart type="line" height={320} width="100%" options={options} series={series} />;
+  return <Chart type="line" height={compact ? 240 : 320} width="100%" options={options} series={series} />;
 }
 
 /* ─────────────────────────── STAY DONUT APEX ─────────────────────────── */
@@ -349,6 +381,7 @@ function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
 }
 
 export default function PMSDashboardView({ clientName, clientId }: { clientName?: string; clientId?: string }) {
+  const compact = useCompactViewport();
   const [syncing, setSyncing] = useState(false);
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [liveProps, setLiveProps] = useState<LiveProperty[]>([]);
@@ -800,7 +833,15 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                   categories: liveRevData.map(d => d.month),
                   axisBorder: { show: false },
                   axisTicks: { show: false },
-                  labels: { style: { fontSize: "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" } },
+                  labels: {
+                    rotate: 0,
+                    hideOverlappingLabels: true,
+                    style: { fontSize: compact ? "10px" : "11px", colors: "#94a3b8", fontWeight: "600", fontFamily: "inherit" },
+                    // 13 monthly labels don't fit a phone - show every other one
+                    formatter: compact
+                      ? (val: string) => { const i = liveRevData.findIndex(d => d.month === val); return i % 2 === 0 ? val : ""; }
+                      : undefined,
+                  },
                 },
                 yaxis: {
                   labels: {

@@ -120,6 +120,10 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
   const [hasPricingData, setHasPricingData] = useState(false);
   const [hasPms, setHasPms] = useState(false);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const mainScrollRef = useRef<HTMLDivElement>(null);
+  // Fresh page = fresh scroll position - switching modules must not inherit
+  // the previous module's scroll offset.
+  useEffect(() => { mainScrollRef.current?.scrollTo({ top: 0 }); }, [activeView]);
   const [voiceOutputEnabled, setVoiceOutputEnabled] = useState(false);
   const [lastAssistantMessage, setLastAssistantMessage] = useState<string | null>(null);
   const [voicePersona, setVoicePersona] = useState<VoicePersonaId>("jarvis");
@@ -557,7 +561,13 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           onClientChange={handleClientChange}
           onSettingsOpen={() => setSettingsOpen(true)}
           activeView={activeView}
-          onNavigate={(view) => { setActiveView(view); writeStorage(STORAGE_KEY_VIEW, view); }}
+          onNavigate={(view) => {
+            setActiveView(view);
+            writeStorage(STORAGE_KEY_VIEW, view);
+            // On phones the nav is an overlay drawer - slide it away so the
+            // newly selected page is immediately visible.
+            if (window.matchMedia("(max-width: 767px)").matches) setLeftNavOpen(false);
+          }}
           hasKnowledgeBase={hasKnowledgeBase}
           hasCampaigns={hasCampaigns}
           hasEmailData={hasEmailData}
@@ -630,7 +640,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         </header>
 
         {/* Messages */}
-        <div className="flex-1 overflow-y-auto bg-transparent">
+        <div ref={mainScrollRef} className="flex-1 overflow-y-auto bg-transparent">
           {activeView === "leaderboard" && canInternal ? (
             <LeaderboardView />
           ) : activeView === "performance" ? (
