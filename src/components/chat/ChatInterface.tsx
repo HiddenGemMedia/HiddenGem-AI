@@ -72,9 +72,10 @@ type Props = {
   /** Admin-managed chat allowlist. When false, every other module still works -
    * the Chat tab just renders as "Coming soon" (API routes also enforce it). */
   canChat?: boolean;
-  /** Internal-only dashboards (Leaderboard, Tracking) - fixed allowlist in
+  /** Internal-only dashboards - fixed per-dashboard allowlists in
    * lib/internal-access.ts; hidden for everyone else (API routes enforce too). */
-  canInternal?: boolean;
+  canLeaderboard?: boolean;
+  canTracking?: boolean;
 };
 
 const STORAGE_KEY_CLIENT = "hgm_selected_client_id";
@@ -86,7 +87,7 @@ function writeStorage(key: string, value: string) {
   try { localStorage.setItem(key, value); } catch { /* ignore */ }
 }
 
-export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin, canChat = true, canInternal = false }: Props) {
+export default function ChatInterface({ initialClients, isAuthenticated, authError, userId, userName, canAgents, canAdmin, canChat = true, canLeaderboard = false, canTracking = false }: Props) {
   const [clients, setClients] = useState<Client[]>(initialClients);
   const [selectedClient, setSelectedClient] = useState<Client | null>(() => {
     const saved = readStorage(STORAGE_KEY_CLIENT);
@@ -110,7 +111,8 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
     const stored = (readStorage(STORAGE_KEY_VIEW) as WorkspaceView | null) ?? "chat";
     // A stale stored view must not resurrect an internal-only dashboard for
     // someone who lost (or never had) access to it.
-    if (!canInternal && (stored === "leaderboard" || stored === "tracking")) return "chat";
+    if (!canLeaderboard && stored === "leaderboard") return "chat";
+    if (!canTracking && stored === "tracking") return "chat";
     return stored;
   });
   const [hasKnowledgeBase, setHasKnowledgeBase] = useState(false);
@@ -574,7 +576,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           hasPerformanceData={hasPerformanceData}
           hasPricingData={hasPricingData}
           hasPms={hasPms}
-          hasTracking={selectedClient?.slug === "flohom" && canInternal}
+          hasTracking={selectedClient?.slug === "flohom" && canTracking}
           onFilterApply={(_month, _year) => { /* filter wired */ }}
           userName={userName}
           canAgents={canAgents}
@@ -611,7 +613,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
 
 
           {/* Leaderboard button - internal-only (lib/internal-access.ts) */}
-          {canInternal && (
+          {canLeaderboard && (
             <button
               onClick={() => {
                 const next = activeView === "leaderboard" ? "chat" : "leaderboard"
@@ -641,7 +643,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
 
         {/* Messages */}
         <div ref={mainScrollRef} className="flex-1 overflow-y-auto bg-transparent">
-          {activeView === "leaderboard" && canInternal ? (
+          {activeView === "leaderboard" && canLeaderboard ? (
             <LeaderboardView />
           ) : activeView === "performance" ? (
             <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id ?? ""} />
@@ -655,7 +657,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
             <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : activeView === "pms" ? (
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
-          ) : activeView === "tracking" && selectedClient?.slug === "flohom" && canInternal ? (
+          ) : activeView === "tracking" && selectedClient?.slug === "flohom" && canTracking ? (
             <TrackingDashboardView clientId={selectedClient?.id} />
           ) : !canChat ? (
             <ChatComingSoon />
