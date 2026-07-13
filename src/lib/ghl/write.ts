@@ -25,20 +25,27 @@ export class GhlWriteScopeError extends Error {
   }
 }
 
-// Real host+path lock on the value actually handed to fetch(). Today that value
-// is the UPSERT_URL constant, so this always passes — but if a future edit ever
-// makes the fetch target variable, this catches a non-allowlisted host/path
-// instead of silently permitting it (genuine defense-in-depth, not a tautology).
-function assertUpsertTarget(target: string): void {
+// Real host+path lock on the value actually handed to fetch(). Exactly two
+// writes are permitted: POST /contacts/upsert (the booking push) and
+// PUT /contacts/{id} (setGhlContactSource - body is built inside this module
+// and only ever carries `source`, so it cannot mutate anything else). If a
+// future edit makes a fetch target variable, this catches a non-allowlisted
+// host/path/method instead of silently permitting it.
+function assertWriteTarget(target: string, method: "POST" | "PUT"): void {
   let u: URL;
   try {
     u = new URL(target);
   } catch {
     throw new GhlWriteScopeError(`[GHL-WRITE-GUARD] Blocked malformed write target: ${target}`);
   }
-  if (u.protocol !== "https:" || u.host !== "services.leadconnectorhq.com" || u.pathname !== "/contacts/upsert") {
+  const ok =
+    u.protocol === "https:" &&
+    u.host === "services.leadconnectorhq.com" &&
+    ((method === "POST" && u.pathname === "/contacts/upsert") ||
+      (method === "PUT" && /^\/contacts\/[A-Za-z0-9]{8,64}$/.test(u.pathname)));
+  if (!ok) {
     throw new GhlWriteScopeError(
-      `[GHL-WRITE-GUARD] Blocked write to ${target}; only ${UPSERT_URL} is permitted.`
+      `[GHL-WRITE-GUARD] Blocked ${method} to ${target}; only POST ${UPSERT_URL} and PUT /contacts/{id} (source-only) are permitted.`
     );
   }
 }
@@ -85,18 +92,21 @@ function customFields(p: GhlBookingContact): Array<{ key: string; field_value: s
 
 /**
  * Upsert (dedups on email) a booking as a GHL contact tagged `direct booking`.
- * Returns the contact id on success. Throws GhlAuthError on 401/403 (token
- * scope), or a generic Error on any other non-2xx / timeout.
+ * Returns the contact id and whether GHL CREATED the contact (isNew) - GHL only
+ * applies `source` at creation, so pre-existing contacts keep a blank source
+ * unless healed afterwards (see setGhlContactSource). isNew is null when the
+ * API response doesn't say. Throws GhlAuthError on 401/403 (token scope), or a
+ * generic Error on any other non-2xx / timeout.
  */
 export async function upsertGhlContact(opts: {
   locationId: string;
   token: string;
   source?: string;
   contact: GhlBookingContact;
-}): Promise<{ id: string | null }> {
+}): Promise<{ id: string | null; isNew: boolean | null }> {
   const { locationId, token, contact: p } = opts;
-  // Host + path lock: this module may ONLY ever call the upsert endpoint.
-  assertUpsertTarget(UPSERT_URL);
+  // Host + path lock: this call may ONLY ever hit the upsert endpoint.
+  assertWriteTarget(UPSERT_URL, "POST");
   if (!locationId || !token) throw new Error("GHL locationId and token are required");
   if (!p.email) throw new Error("email is required (upsert dedup key)");
 
@@ -130,7 +140,7 @@ export async function upsertGhlContact(opts: {
         body: JSON.stringify(payload),
         signal: ctrl.signal,
       });
-      const data = (await res.json().catch(() => ({}))) as { contact?: { id?: string }; message?: string };
+      const data = (await res.json().catch(() => ({}))) as { contact?: { id?: string }; new?: boolean; message?: string };
       return { res, data };
     } finally {
       clearTimeout(timer);
@@ -154,5 +164,51 @@ export async function upsertGhlContact(opts: {
   if (!res.ok) {
     throw new Error(`GHL upsert ${res.status}: ${JSON.stringify(data).slice(0, 300)}`);
   }
-  return { id: data.contact?.id ?? null };
+  return { id: data.contact?.id ?? null, isNew: typeof data.new === "boolean" ? data.new : null };
+}
+
+/**
+ * Set the attribution `source` on an existing contact. GHL's upsert only
+ * applies `source` when it CREATES a contact - guests who already existed in
+ * the CRM (imports, website forms, manual adds) keep a blank source no matter
+ * how many bookings we push. The push route calls this to stamp those blanks
+ * (per ops request: "HG-AI"). The body is built HERE and carries `source` and
+ * nothing else - combined with the PUT path lock in assertWriteTarget, this
+ * write can never touch any other contact field.
+ */
+export async function setGhlContactSource(opts: {
+  token: string;
+  contactId: string;
+  source: string;
+}): Promise<void> {
+  const { token, contactId, source } = opts;
+  if (!token || !contactId || !source) throw new Error("token, contactId and source are required");
+  const url = `${BASE}/contacts/${contactId}`;
+  assertWriteTarget(url, "PUT");
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), TIMEOUT_MS);
+  try {
+    const res = await fetch(url, {
+      method: "PUT",
+      headers: {
+        Authorization: `Bearer ${token}`,
+        Version: API_VERSION,
+        "Content-Type": "application/json",
+        Accept: "application/json",
+      },
+      body: JSON.stringify({ source }),
+      signal: ctrl.signal,
+    });
+    if (res.status === 401 || res.status === 403) {
+      const body = await res.text().catch(() => "");
+      throw new GhlAuthError(`GHL rejected the token (HTTP ${res.status}) on source update: ${body.slice(0, 200)}`);
+    }
+    if (!res.ok) {
+      const body = await res.text().catch(() => "");
+      throw new Error(`GHL source update ${res.status}: ${body.slice(0, 300)}`);
+    }
+  } finally {
+    clearTimeout(timer);
+  }
 }

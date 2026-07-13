@@ -4,7 +4,8 @@ import { decryptToken } from "@/lib/crypto/credentials";
 import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { extractGuestData } from "@/lib/meta/guest-data";
-import { upsertGhlContact, GhlAuthError, type GhlBookingContact } from "@/lib/ghl/write";
+import { upsertGhlContact, setGhlContactSource, GhlAuthError, type GhlBookingContact } from "@/lib/ghl/write";
+import { ghlFetch } from "@/lib/ghl/read-only";
 import { isSuperPlus } from "@/lib/roles";
 
 // First run drains a client's whole unsent direct-booking backlog one upsert at
@@ -151,6 +152,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     let authFailed = false;
     let lastError = "";
 
+    // Contacts that already existed in GHL before our upsert touched them: GHL
+    // only applies `source` at CREATE time, so these keep whatever source they
+    // had - usually blank (imports / manual adds). Ops wants those to read
+    // "HG-AI" instead of empty, so they queue for a source-heal pass below.
+    const preexistingIds: string[] = [];
+
     for (let i = 0; i < batch.length && Date.now() < deadline && !authFailed; i += CONCURRENCY) {
       const slice = batch.slice(i, i + CONCURRENCY);
       const settled = await Promise.allSettled(
@@ -161,6 +168,9 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
         if (r.status === "fulfilled") {
           sentRepIds.push(grp.repId);
           dedupedIds.push(...grp.dupIds);
+          // isNew === true -> created by us, source already stamped. Anything
+          // else (false, or an API response that didn't say) gets checked.
+          if (r.value.id && r.value.isNew !== true) preexistingIds.push(r.value.id);
         } else if (r.reason instanceof GhlAuthError) {
           authFailed = true;
           lastError = r.reason.message;
@@ -169,6 +179,27 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           lastError = r.reason instanceof Error ? r.reason.message : String(r.reason);
         }
       });
+    }
+
+    // Source-heal pass: for pre-existing contacts, read the current source and
+    // stamp "HG-AI" only where it's blank. Best-effort - a heal failure never
+    // fails the push (the contact itself landed fine).
+    let sourcesHealed = 0;
+    const ghlHeaders = { Authorization: `Bearer ${token}`, Version: "2021-07-28", Accept: "application/json" };
+    for (let i = 0; i < preexistingIds.length && Date.now() < deadline && !authFailed; i += CONCURRENCY) {
+      const slice = preexistingIds.slice(i, i + CONCURRENCY);
+      await Promise.allSettled(
+        slice.map(async (contactId) => {
+          const res = await ghlFetch(`https://services.leadconnectorhq.com/contacts/${contactId}`, { headers: ghlHeaders });
+          if (!res.ok) return;
+          const j = (await res.json().catch(() => ({}))) as { contact?: { source?: string | null } };
+          const src = j.contact?.source;
+          if (!src || !String(src).trim()) {
+            await setGhlContactSource({ token, contactId, source: "HG-AI" });
+            sourcesHealed++;
+          }
+        })
+      );
     }
 
     // Stamp (dequeue) in one pass per status. Only 'sent' rows count as contacts.
@@ -208,12 +239,14 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       contacts: sent,
       bookings_covered: sentRepIds.length + dedupedIds.length,
       skipped_no_email: noEmailIds.length,
+      sources_healed: sourcesHealed,
       failed,
       remaining,
       total_direct_unsent: direct.length,
       message:
         `${sent} guest${sent === 1 ? "" : "s"} upserted to GoHighLevel` +
         (dedupedIds.length ? ` (covering ${sentRepIds.length + dedupedIds.length} bookings)` : "") +
+        (sourcesHealed ? ` · ${sourcesHealed} blank source${sourcesHealed === 1 ? "" : "s"} set to HG-AI` : "") +
         (noEmailIds.length ? ` · ${noEmailIds.length} skipped (no email)` : "") +
         (failed ? ` · ${failed} failed` : "") +
         (remaining > 0 ? ` · ${remaining} still pending (run again to continue)` : ""),
