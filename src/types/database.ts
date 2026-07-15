@@ -167,6 +167,48 @@ export type Database = {
         }
         Relationships: []
       }
+      ai_knowledge_documents: {
+        Row: {
+          created_at: string | null
+          error_msg: string | null
+          google_doc_url: string | null
+          google_drive_id: string | null
+          id: string
+          last_modified_at: string | null
+          metadata: Json | null
+          mime_type: string | null
+          name: string | null
+          status: string | null
+          updated_at: string | null
+        }
+        Insert: {
+          created_at?: string | null
+          error_msg?: string | null
+          google_doc_url?: string | null
+          google_drive_id?: string | null
+          id?: string
+          last_modified_at?: string | null
+          metadata?: Json | null
+          mime_type?: string | null
+          name?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Update: {
+          created_at?: string | null
+          error_msg?: string | null
+          google_doc_url?: string | null
+          google_drive_id?: string | null
+          id?: string
+          last_modified_at?: string | null
+          metadata?: Json | null
+          mime_type?: string | null
+          name?: string | null
+          status?: string | null
+          updated_at?: string | null
+        }
+        Relationships: []
+      }
       api_keys: {
         Row: {
           created_at: string | null
@@ -269,6 +311,27 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      chat_access: {
+        Row: {
+          allowed: boolean
+          created_at: string
+          email: string
+          updated_at: string
+        }
+        Insert: {
+          allowed?: boolean
+          created_at?: string
+          email: string
+          updated_at?: string
+        }
+        Update: {
+          allowed?: boolean
+          created_at?: string
+          email?: string
+          updated_at?: string
+        }
+        Relationships: []
       }
       client_contacts: {
         Row: {
@@ -527,8 +590,11 @@ export type Database = {
           is_active: boolean
           last_checked_at: string | null
           last_error: string | null
+          last_push_at: string | null
+          last_push_error: string | null
           location_id: string
           location_name: string | null
+          push_reservations_enabled: boolean
           tenant_id: string
           updated_at: string
         }
@@ -539,8 +605,11 @@ export type Database = {
           is_active?: boolean
           last_checked_at?: string | null
           last_error?: string | null
+          last_push_at?: string | null
+          last_push_error?: string | null
           location_id: string
           location_name?: string | null
+          push_reservations_enabled?: boolean
           tenant_id: string
           updated_at?: string
         }
@@ -551,8 +620,11 @@ export type Database = {
           is_active?: boolean
           last_checked_at?: string | null
           last_error?: string | null
+          last_push_at?: string | null
+          last_push_error?: string | null
           location_id?: string
           location_name?: string | null
+          push_reservations_enabled?: boolean
           tenant_id?: string
           updated_at?: string
         }
@@ -991,6 +1063,7 @@ export type Database = {
         Row: {
           account_name: string | null
           ad_account_id: string | null
+          capi_enabled: boolean
           capi_last_sent_at: string | null
           created_at: string | null
           id: string
@@ -1002,6 +1075,7 @@ export type Database = {
         Insert: {
           account_name?: string | null
           ad_account_id?: string | null
+          capi_enabled?: boolean
           capi_last_sent_at?: string | null
           created_at?: string | null
           id?: string
@@ -1013,6 +1087,7 @@ export type Database = {
         Update: {
           account_name?: string | null
           ad_account_id?: string | null
+          capi_enabled?: boolean
           capi_last_sent_at?: string | null
           created_at?: string | null
           id?: string
@@ -1077,6 +1152,69 @@ export type Database = {
             referencedColumns: ["id"]
           },
         ]
+      }
+      meta_security_alerts: {
+        Row: {
+          account_name: string | null
+          ad_account_id: string | null
+          dedup_key: string
+          detail: Json | null
+          detected_at: string
+          id: string
+          kind: string
+          notified_at: string | null
+          severity: string
+          title: string
+        }
+        Insert: {
+          account_name?: string | null
+          ad_account_id?: string | null
+          dedup_key: string
+          detail?: Json | null
+          detected_at?: string
+          id?: string
+          kind: string
+          notified_at?: string | null
+          severity: string
+          title: string
+        }
+        Update: {
+          account_name?: string | null
+          ad_account_id?: string | null
+          dedup_key?: string
+          detail?: Json | null
+          detected_at?: string
+          id?: string
+          kind?: string
+          notified_at?: string | null
+          severity?: string
+          title?: string
+        }
+        Relationships: []
+      }
+      meta_security_baseline: {
+        Row: {
+          ad_account_id: string
+          first_seen_at: string
+          item_id: string
+          kind: string
+          label: string | null
+        }
+        Insert: {
+          ad_account_id: string
+          first_seen_at?: string
+          item_id: string
+          kind: string
+          label?: string | null
+        }
+        Update: {
+          ad_account_id?: string
+          first_seen_at?: string
+          item_id?: string
+          kind?: string
+          label?: string | null
+        }
+        Relationships: []
       }
       monthly_performance: {
         Row: {
@@ -1353,6 +1491,7 @@ export type Database = {
           last_status: string | null
           notify: boolean
           notify_email: string | null
+          owner_email: string | null
           prompt: string
           run_hour: number | null
           schedule: string
@@ -1369,6 +1508,7 @@ export type Database = {
           last_status?: string | null
           notify?: boolean
           notify_email?: string | null
+          owner_email?: string | null
           prompt: string
           run_hour?: number | null
           schedule?: string
@@ -1385,6 +1525,7 @@ export type Database = {
           last_status?: string | null
           notify?: boolean
           notify_email?: string | null
+          owner_email?: string | null
           prompt?: string
           run_hour?: number | null
           schedule?: string
@@ -1419,6 +1560,7 @@ export type Database = {
           description: string | null
           due_date: string | null
           id: string
+          owner_email: string | null
           priority: string
           status: string
           tags: string[] | null
@@ -1432,6 +1574,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          owner_email?: string | null
           priority?: string
           status?: string
           tags?: string[] | null
@@ -1445,6 +1588,7 @@ export type Database = {
           description?: string | null
           due_date?: string | null
           id?: string
+          owner_email?: string | null
           priority?: string
           status?: string
           tags?: string[] | null
@@ -1497,9 +1641,12 @@ export type Database = {
       pms_bookings: {
         Row: {
           capi_sent_at: string | null
+          capi_status: string | null
           check_in: string | null
           check_out: string | null
           external_id: string
+          ghl_push_status: string | null
+          ghl_pushed_at: string | null
           guests: number | null
           id: string
           platform: string | null
@@ -1512,9 +1659,12 @@ export type Database = {
         }
         Insert: {
           capi_sent_at?: string | null
+          capi_status?: string | null
           check_in?: string | null
           check_out?: string | null
           external_id: string
+          ghl_push_status?: string | null
+          ghl_pushed_at?: string | null
           guests?: number | null
           id?: string
           platform?: string | null
@@ -1527,9 +1677,12 @@ export type Database = {
         }
         Update: {
           capi_sent_at?: string | null
+          capi_status?: string | null
           check_in?: string | null
           check_out?: string | null
           external_id?: string
+          ghl_push_status?: string | null
+          ghl_pushed_at?: string | null
           guests?: number | null
           id?: string
           platform?: string | null
