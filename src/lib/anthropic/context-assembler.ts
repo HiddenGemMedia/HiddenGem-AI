@@ -2,6 +2,26 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data";
 
+// In-memory cache for Google Doc content — keyed by file ID, expires after 15 min
+const _docCache = new Map<string, { text: string; expiresAt: number }>();
+
+async function fetchGoogleDocText(fileId: string): Promise<string | null> {
+  const cached = _docCache.get(fileId);
+  if (cached && cached.expiresAt > Date.now()) return cached.text;
+  try {
+    const res = await fetch(
+      `https://docs.google.com/document/d/${fileId}/export?format=txt`,
+      { redirect: "follow" }
+    );
+    if (!res.ok) return null;
+    const text = await res.text();
+    _docCache.set(fileId, { text, expiresAt: Date.now() + 15 * 60 * 1000 });
+    return text;
+  } catch {
+    return null;
+  }
+}
+
 export async function assembleSystemPrompt(tenantId: string, userId?: string): Promise<string> {
   const db = getServiceClient();
 
@@ -145,6 +165,22 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .from("client_contacts")
     .select("id", { count: "exact", head: true })
     .eq("tenant_id", tenantId);
+
+  // Meta Ads strategy docs — fetch from Google Drive at request time, cache 15 min
+  const { data: metaStrategyDocs } = await db
+    .from("ai_knowledge_documents")
+    .select("name, google_drive_id, mime_type")
+    .eq("mime_type", "application/vnd.google-apps.document")
+    .filter("metadata->>parent_folder_id", "eq", "1DGaCxld_zq0Rh7Gs-OBgA6zAnKB_i2Pb");
+
+  const metaStrategyContents = metaStrategyDocs
+    ? await Promise.all(
+        metaStrategyDocs.map(async (doc) => ({
+          name: doc.name,
+          text: await fetchGoogleDocText(doc.google_drive_id),
+        }))
+      )
+    : [];
 
   const today = new Date().toLocaleDateString("en-US", {
     weekday: "long",
@@ -529,6 +565,16 @@ Use the client's own historical data first - these serve as context when the cli
     adsRoiSection = `\n\n## Campaign ROI (Campaigns page - ads_roi table)\n${lines}\n\nThis IS the Campaigns page data the client sees. All months come from the manually-maintained ROI tracking sheet (the ROI workbook), reported through the last complete month (the current, partial month is not shown). Use this for any "how are our ads doing", ROAS, blended ROAS, cost-per-booking, or ad-attributed-revenue question. For a specific past month not listed here, or for campaign-type breakdown, note the data spans ${months[months.length - 1]} to ${months[0]}.`;
   }
 
+  // Meta Ads strategy section — inject fetched doc content
+  let metaAdsStrategySection = "";
+  const validStrategyDocs = metaStrategyContents.filter((d) => d.text);
+  if (validStrategyDocs.length > 0) {
+    const docBlocks = validStrategyDocs
+      .map((d) => `### ${d.name}\n${d.text}`)
+      .join("\n\n---\n\n");
+    metaAdsStrategySection = `\n\n## Meta Ads Strategy (HiddenGem Reference)\n\nThe following documents capture HiddenGem Media's current Meta Ads approach and testing notes. Use these as a baseline reference when answering Meta Ads questions — not as a rigid rulebook.\n\nWhen asked for recommendations, feel free to go beyond this if the client's data or context supports a better approach. Web search is available to supplement with current Meta platform updates, algorithm changes, or new ad formats. Cross-client comparisons and campaign consolidation analysis are encouraged when relevant.\n\n${docBlocks}`;
+  }
+
   let summarySection = "";
   if (recentConvs && recentConvs.length > 0) {
     const summaries = recentConvs.map((c, i) => `${i + 1}. ${c.summary}`).join("\n");
@@ -541,5 +587,5 @@ Use the client's own historical data first - these serve as context when the cli
     userHistorySection = `\n\n## This User's Previous Conversations\nThe user you are currently speaking with has had the following past conversations. Use this to address them personally and build on prior context - reference what they've asked before when relevant.\n${summaries}`;
   }
 
-  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + adsRoiSection + summarySection + userHistorySection + customPrompt;
+  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + adsRoiSection + metaAdsStrategySection + summarySection + userHistorySection + customPrompt;
 }
