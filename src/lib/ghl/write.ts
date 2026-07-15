@@ -169,10 +169,11 @@ export async function upsertGhlContact(opts: {
   };
 
   let { res, data } = await sendWithBackoff(body);
-  // GHL validates phone numbers and 400s the WHOLE contact on a bad one (e.g. an
-  // intl number, or a value it can't parse). Email is the dedup key, so a bad
+  // GHL 400s the WHOLE contact on a bad phone. It surfaces this several ways -
+  // "invalid phone", or "Invalid country calling code" / "dial code" when it
+  // can't parse the number's country prefix. Email is the dedup key, so a bad
   // phone must not drop the guest: retry once without the phone so it still lands.
-  if (res.status === 400 && body.phone && /phone/i.test(JSON.stringify(data))) {
+  if (res.status === 400 && body.phone && /phone|country|calling code|dial/i.test(JSON.stringify(data))) {
     const noPhone = { ...body };
     delete noPhone.phone;
     ({ res, data } = await sendWithBackoff(noPhone));
