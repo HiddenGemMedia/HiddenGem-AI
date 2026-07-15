@@ -95,12 +95,12 @@ export async function GET(
       // in 1000-row batches until exhausted (large tenants exceed 4000 rows in
       // a 12-month window, so a fixed page count would silently truncate).
       const PAGE = 1000;
-      const bookings: Array<{ check_in: string | null; check_out: string | null; total_revenue: number | null; status: string | null }> = [];
+      const bookings: Array<{ check_in: string | null; check_out: string | null; total_revenue: number | null; status: string | null; raw_data: Record<string, unknown> | null }> = [];
       let pageOffset = 0;
       while (true) {
         let q = db
           .from("pms_bookings")
-          .select("check_in, check_out, total_revenue, status")
+          .select("check_in, check_out, total_revenue, status, raw_data")
           .eq("tenant_id", id)
           .in("status", REVENUE_STATUSES)
           .gte("check_in", windowStart)
@@ -122,6 +122,20 @@ export async function GET(
       let nightsSum = 0;
       let nightsCount = 0;
 
+      // Extract booking creation date from raw_data (tries common PMS field names).
+      // Returns YYYY-MM key when found, null otherwise.
+      function bookingMonthKey(raw: Record<string, unknown> | null): string | null {
+        if (!raw) return null;
+        const createdStr = String(
+          raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ??
+          (raw.reservation ? (raw.reservation as Record<string, unknown>).createdAt : null) ?? ""
+        );
+        if (!createdStr || createdStr === "undefined" || createdStr === "null" || createdStr === "") return null;
+        const d = new Date(createdStr);
+        if (isNaN(d.getTime())) return null;
+        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+      }
+
       for (const b of bookings) {
         if (!b.check_in || !b.check_out) continue;
         const nights = Math.round(
@@ -129,7 +143,9 @@ export async function GET(
         );
         if (nights <= 0) continue;
 
-        const key = String(b.check_in).slice(0, 7);
+        // Revenue is attributed to the month the booking was MADE (marketing attribution),
+        // falling back to check-in month when creation date is unavailable in raw_data.
+        const key = bookingMonthKey(b.raw_data) ?? String(b.check_in).slice(0, 7);
         const existing = monthMap.get(key) ?? { revenue: 0, nights: 0 };
         existing.revenue += Number(b.total_revenue) || 0;
         existing.nights += nights;

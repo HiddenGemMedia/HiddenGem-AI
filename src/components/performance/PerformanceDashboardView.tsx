@@ -514,9 +514,9 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const peakMonth = periodMetrics.reduce((best, m) => n(m.total_booking_revenue) > n(best.total_booking_revenue) ? m : best, periodMetrics[0] ?? {} as PerfMetric);
 
   const revenueCards = [
-    { label: "Total Booking Revenue", value: $fmt(periodTotalRev), badge: "Period total", leftLabel: "Period Avg", leftValue: $fmt(avgRev), rightLabel: isAllSelection ? "Period End Month" : "Latest Month", rightValue: $fmt(latest?.total_booking_revenue ?? null) },
-    { label: "Direct Booking Revenue", value: $fmt(periodTotalDirect), badge: `${Math.round(avgDirectPct * 100)}% avg split`, leftLabel: "Period Share", leftValue: pctFmt(avgDirectPct), rightLabel: isAllSelection ? "Period End Month" : "Latest Month", rightValue: $fmt(latest?.direct_booking_revenue ?? null) },
-    { label: "Direct Split Avg", value: pctFmt(avgDirectPct), badge: `${monthShort(peakMonth?.month_year ?? "")} peak ${pctFmt(peakMonth?.direct_booking_split ?? null)}`, leftLabel: "Direct Revenue", leftValue: $fmt(periodTotalDirect), rightLabel: isAllSelection ? "Period End Month" : "Latest Month", rightValue: pctFmt(latest?.direct_booking_split ?? null) },
+    { label: "Total Booking Revenue", value: $fmt(latest?.total_booking_revenue ?? null), badge: isAllSelection ? "Period End Month" : "Latest Month", leftLabel: "Period Avg", leftValue: $fmt(avgRev), rightLabel: "Period total", rightValue: $fmt(periodTotalRev) },
+    { label: "Direct Booking Revenue", value: $fmt(latest?.direct_booking_revenue ?? null), badge: isAllSelection ? "Period End Month" : "Latest Month", leftLabel: "Period Share", leftValue: pctFmt(avgDirectPct), rightLabel: "Period total", rightValue: $fmt(periodTotalDirect) },
+    { label: "Direct Split Avg", value: pctFmt(latest?.direct_booking_split ?? null), badge: isAllSelection ? "Period End Month" : "Latest Month", leftLabel: "Direct Revenue", leftValue: $fmt(periodTotalDirect), rightLabel: `${monthShort(peakMonth?.month_year ?? "")} peak`, rightValue: pctFmt(peakMonth?.direct_booking_split ?? null) },
   ];
 
   // Summary stats

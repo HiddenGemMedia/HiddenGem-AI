@@ -820,7 +820,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Monthly booked revenue · 6 months back to 6 months ahead</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Revenue by month the booking was made, not check-in date · 6 months back to 6 months ahead</div>
               </div>
             </div>
             {liveRevData && hasBookings ? (() => {
