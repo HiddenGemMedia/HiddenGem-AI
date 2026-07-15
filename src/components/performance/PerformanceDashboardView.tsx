@@ -516,7 +516,7 @@ export default function PerformanceDashboardView({ clientName, clientId }: { cli
   const revenueCards = [
     { label: "Total Booking Revenue", value: $fmt(latest?.total_booking_revenue ?? null), badge: isAllSelection ? "Period End Month" : "Latest Month", leftLabel: "Period Avg", leftValue: $fmt(avgRev), rightLabel: "Period total", rightValue: $fmt(periodTotalRev) },
     { label: "Direct Booking Revenue", value: $fmt(latest?.direct_booking_revenue ?? null), badge: isAllSelection ? "Period End Month" : "Latest Month", leftLabel: "Period Share", leftValue: pctFmt(avgDirectPct), rightLabel: "Period total", rightValue: $fmt(periodTotalDirect) },
-    { label: "Direct Split Avg", value: pctFmt(latest?.direct_booking_split ?? null), badge: isAllSelection ? "Period End Month" : "Latest Month", leftLabel: "Direct Revenue", leftValue: $fmt(periodTotalDirect), rightLabel: `${monthShort(peakMonth?.month_year ?? "")} peak`, rightValue: pctFmt(peakMonth?.direct_booking_split ?? null) },
+    { label: "Direct Split", value: pctFmt(latest?.direct_booking_split ?? null), badge: isAllSelection ? "Period End Month" : "Latest Month", leftLabel: "Direct Revenue", leftValue: $fmt(periodTotalDirect), rightLabel: `${monthShort(peakMonth?.month_year ?? "")} peak`, rightValue: pctFmt(peakMonth?.direct_booking_split ?? null) },
   ];
 
   // Summary stats

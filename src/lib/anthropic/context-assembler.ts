@@ -5,6 +5,10 @@ import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data
 // In-memory cache for Google Doc content — keyed by file ID, expires after 15 min
 const _docCache = new Map<string, { text: string; expiresAt: number }>();
 
+// Cap injected doc text so a large strategy doc can't blow up EVERY chat's
+// system prompt (mirrors the 6000-char cap the Drive search tool uses).
+const MAX_DOC_CHARS = 8000;
+
 async function fetchGoogleDocText(fileId: string): Promise<string | null> {
   const cached = _docCache.get(fileId);
   if (cached && cached.expiresAt > Date.now()) return cached.text;
@@ -13,8 +17,13 @@ async function fetchGoogleDocText(fileId: string): Promise<string | null> {
       `https://docs.google.com/document/d/${fileId}/export?format=txt`,
       { redirect: "follow" }
     );
-    if (!res.ok) return null;
-    const text = await res.text();
+    // A doc that isn't shared for anonymous export returns HTTP 200 with an
+    // HTML sign-in page, not the doc body. Guard on content-type so that login
+    // HTML is never injected into the system prompt as "strategy content".
+    const contentType = res.headers.get("content-type") ?? "";
+    if (!res.ok || !contentType.includes("text/plain")) return null;
+    const raw = await res.text();
+    const text = raw.length > MAX_DOC_CHARS ? raw.slice(0, MAX_DOC_CHARS) + "\n…[truncated]" : raw;
     _docCache.set(fileId, { text, expiresAt: Date.now() + 15 * 60 * 1000 });
     return text;
   } catch {
@@ -175,10 +184,14 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
 
   const metaStrategyContents = metaStrategyDocs
     ? await Promise.all(
-        metaStrategyDocs.map(async (doc) => ({
-          name: doc.name,
-          text: await fetchGoogleDocText(doc.google_drive_id),
-        }))
+        metaStrategyDocs
+          // google_drive_id is nullable in the schema; skip rows without one
+          // (a null id would fetch .../document/d/null/export).
+          .filter((doc): doc is typeof doc & { google_drive_id: string } => !!doc.google_drive_id)
+          .map(async (doc) => ({
+            name: doc.name,
+            text: await fetchGoogleDocText(doc.google_drive_id),
+          }))
       )
     : [];
 

@@ -5,6 +5,7 @@ import { createPMSAdapter } from "@/lib/pms/factory";
 import type { PMSProvider } from "@/lib/pms/adapter";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { REVENUE_STATUSES, CALENDAR_BLOCKING_STATUSES } from "@/lib/pms/statuses";
+import { extractGuestData } from "@/lib/meta/guest-data";
 
 export const maxDuration = 30;
 
@@ -113,27 +114,33 @@ export async function GET(
           console.error("[pms/analytics] db error:", qErr.message);
           return NextResponse.json({ ...empty, dbError: qErr.message });
         }
-        bookings.push(...(page ?? []));
+        // raw_data is Json in the generated types; this loader treats it as an
+        // object blob (extractGuestData guards non-object values), so cast here.
+        bookings.push(...((page ?? []) as unknown as typeof bookings));
         if ((page ?? []).length < PAGE) break;
         pageOffset += PAGE;
       }
-      const monthMap = new Map<string, { revenue: number; nights: number }>();
+      // Two separate attributions keyed by UTC month:
+      //  - stayMap  (by CHECK-IN month): nights + revenue → drives ADR and the
+      //    ADR/pricing trend chart, which must stay stay-based (a stay's rate
+      //    belongs to the month it's occupied, incl. future months).
+      //  - madeRevMap (by the month the booking was MADE): revenue only → the
+      //    "Revenue by Month" bar chart (marketing/booking-pace view).
+      // Booking-made date comes from extractGuestData (canonical, ~16 per-PMS
+      // field names) instead of a hand-rolled 5-field probe, and uses UTC to
+      // match the month keys built above (and the rest of the codebase).
+      const stayMap = new Map<string, { revenue: number; nights: number }>();
+      const madeRevMap = new Map<string, number>();
       const stayBuckets = [0, 0, 0, 0, 0];
       let nightsSum = 0;
       let nightsCount = 0;
 
-      // Extract booking creation date from raw_data (tries common PMS field names).
-      // Returns YYYY-MM key when found, null otherwise.
-      function bookingMonthKey(raw: Record<string, unknown> | null): string | null {
+      function madeMonthKey(raw: Record<string, unknown> | null): string | null {
         if (!raw) return null;
-        const createdStr = String(
-          raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ??
-          (raw.reservation ? (raw.reservation as Record<string, unknown>).createdAt : null) ?? ""
-        );
-        if (!createdStr || createdStr === "undefined" || createdStr === "null" || createdStr === "") return null;
-        const d = new Date(createdStr);
-        if (isNaN(d.getTime())) return null;
-        return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`;
+        const { reservationTs } = extractGuestData(raw);
+        if (!reservationTs) return null;
+        const d = new Date(reservationTs * 1000);
+        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
       }
 
       for (const b of bookings) {
@@ -142,14 +149,21 @@ export async function GET(
           (new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000
         );
         if (nights <= 0) continue;
+        const rev = Number(b.total_revenue) || 0;
 
-        // Revenue is attributed to the month the booking was MADE (marketing attribution),
-        // falling back to check-in month when creation date is unavailable in raw_data.
-        const key = bookingMonthKey(b.raw_data) ?? String(b.check_in).slice(0, 7);
-        const existing = monthMap.get(key) ?? { revenue: 0, nights: 0 };
-        existing.revenue += Number(b.total_revenue) || 0;
-        existing.nights += nights;
-        monthMap.set(key, existing);
+        // Nights + ADR → stay (check-in) month.
+        const stayKey = String(b.check_in).slice(0, 7);
+        const s = stayMap.get(stayKey) ?? { revenue: 0, nights: 0 };
+        s.revenue += rev;
+        s.nights += nights;
+        stayMap.set(stayKey, s);
+
+        // Revenue bars → the month the booking was MADE. No fallback: a booking
+        // with no recorded creation date is left out of this chart rather than
+        // misattributed to its (possibly future) stay month.
+        const madeKey = madeMonthKey(b.raw_data);
+        if (madeKey) madeRevMap.set(madeKey, (madeRevMap.get(madeKey) ?? 0) + rev);
+
         nightsSum += nights;
         nightsCount++;
 
@@ -161,13 +175,15 @@ export async function GET(
       }
 
       const revenueByMonth = months12.map(({ key, monthShort }) => {
-        const m = monthMap.get(key) ?? { revenue: 0, nights: 0 };
+        const s = stayMap.get(key) ?? { revenue: 0, nights: 0 };
         return {
           key,
           monthShort,
-          revenue: Math.round(m.revenue),
-          nights: m.nights,
-          adr: m.nights > 0 ? Math.round(m.revenue / m.nights) : 0,
+          // revenue: attributed to the booking-made month (marketing view)
+          revenue: Math.round(madeRevMap.get(key) ?? 0),
+          // nights + adr: attributed to the stay (check-in) month
+          nights: s.nights,
+          adr: s.nights > 0 ? Math.round(s.revenue / s.nights) : 0,
         };
       });
 

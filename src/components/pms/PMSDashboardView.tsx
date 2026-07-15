@@ -564,8 +564,14 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
   const liveRevData = useMemo(() => {
     if (!analytics) return null;
-    const maxRev = Math.max(...analytics.revenueByMonth.map(m => m.revenue), 1);
-    return analytics.revenueByMonth.map(m => ({
+    // Revenue is attributed to the month each booking was MADE, so future
+    // months are structurally always empty (you can't book in the future).
+    // Render the trailing window only - past months + the current month.
+    const now = new Date();
+    const currentKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
+    const trailing = analytics.revenueByMonth.filter(m => m.key <= currentKey);
+    const maxRev = Math.max(...trailing.map(m => m.revenue), 1);
+    return trailing.map(m => ({
       month: m.monthShort,
       booked: m.revenue,
       potential: maxRev,
@@ -820,7 +826,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Revenue by month the booking was made, not check-in date · 6 months back to 6 months ahead</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Revenue by the month each booking was made, not check-in date · trailing 12 months</div>
               </div>
             </div>
             {liveRevData && hasBookings ? (() => {
