@@ -183,11 +183,17 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     // Source-heal pass: for pre-existing contacts, read the current source and
     // stamp "HG-AI" only where it's blank. Best-effort - a heal failure never
-    // fails the push (the contact itself landed fine).
+    // fails the push (the contact itself landed fine). Deliberately throttled
+    // (lower concurrency, capped per run) so these extra read+write calls don't
+    // consume the GHL rate-limit budget the upserts above need - unhealed
+    // contacts simply get picked up on a later run.
     let sourcesHealed = 0;
+    const HEAL_CONCURRENCY = 2;
+    const MAX_HEALS_PER_RUN = 100;
+    const healIds = preexistingIds.slice(0, MAX_HEALS_PER_RUN);
     const ghlHeaders = { Authorization: `Bearer ${token}`, Version: "2021-07-28", Accept: "application/json" };
-    for (let i = 0; i < preexistingIds.length && Date.now() < deadline && !authFailed; i += CONCURRENCY) {
-      const slice = preexistingIds.slice(i, i + CONCURRENCY);
+    for (let i = 0; i < healIds.length && Date.now() < deadline && !authFailed; i += HEAL_CONCURRENCY) {
+      const slice = healIds.slice(i, i + HEAL_CONCURRENCY);
       await Promise.allSettled(
         slice.map(async (contactId) => {
           const res = await ghlFetch(`https://services.leadconnectorhq.com/contacts/${contactId}`, { headers: ghlHeaders });
