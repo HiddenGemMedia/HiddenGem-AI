@@ -725,7 +725,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
               disabled={isLoading || !selectedClient}
               placeholder={
                 selectedClient
-                  ? `Ask about ${selectedClient.name}…`
+                  ? `Ask Jarvis about ${selectedClient.name}…`
                   : "Select a client to begin"
               }
             />
@@ -787,10 +787,10 @@ function ChatComingSoon() {
       <span className="mb-3 inline-flex items-center rounded-full bg-[rgba(47,102,229,0.08)] px-3 py-1 text-[11px] font-bold uppercase tracking-[0.12em] text-[var(--brand)]">
         Coming soon
       </span>
-      <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-slate-900">Chat is on its way</h2>
+      <h2 className="text-[20px] font-semibold tracking-[-0.02em] text-slate-900">Jarvis is on its way</h2>
       <p className="mt-2 max-w-sm text-[13px] leading-relaxed text-slate-500">
-        The AI assistant isn&apos;t available on your account yet. Everything else in the
-        sidebar works as usual - Chat will light up here the moment it&apos;s ready for you.
+        Jarvis isn&apos;t available on your account yet. Everything else in the
+        sidebar works as usual - it&apos;ll light up here the moment it&apos;s ready for you.
       </p>
     </div>
   );
@@ -803,7 +803,7 @@ function EmptyState({ clientName, onSuggestion }: { clientName?: string; onSugge
         <div aria-hidden="true" className="absolute -inset-8 rounded-full bg-[rgba(41,151,255,0.16)] blur-3xl" />
         <div
           role="img"
-          aria-label="HiddenGem AI"
+          aria-label="Jarvis"
           className="relative flex h-[4.5rem] w-[4.5rem] items-center justify-center rounded-[1.75rem] border border-[rgba(193,209,236,1)] bg-[rgba(255,255,255,0.74)] shadow-[0_22px_50px_rgba(41,151,255,0.14)]"
         >
           <Gem size={28} className="text-[var(--brand)]" strokeWidth={1.3} />
@@ -813,12 +813,12 @@ function EmptyState({ clientName, onSuggestion }: { clientName?: string; onSugge
       <div aria-hidden="true" className="mb-5 h-px w-16 bg-gradient-to-r from-transparent via-[rgba(41,151,255,0.5)] to-transparent" />
 
       <h2 className="mb-3 text-[22px] font-semibold tracking-[-0.03em] text-slate-900">
-        {clientName ? `${clientName} AI` : "What can I help you with?"}
+        {clientName ? `Jarvis · ${clientName}` : "Jarvis"}
       </h2>
 
       <p className="mb-8 max-w-[360px] text-[13px] leading-relaxed text-slate-600">
-        Ask about bookings, campaign performance, audience data, or anything in
-        the knowledge base.
+        Your HiddenGem marketing analyst. Ask about bookings, campaign performance,
+        audience data, the knowledge base, or our team playbooks.
       </p>
 
       <div role="group" aria-label="Suggested questions" className="flex flex-wrap items-center justify-center gap-2.5">

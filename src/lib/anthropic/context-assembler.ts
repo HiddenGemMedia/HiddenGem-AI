@@ -1,6 +1,7 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data";
+import { getBrainIndexSection } from "@/lib/github/brain";
 
 // In-memory cache for Google Doc content — keyed by file ID, expires after 15 min
 const _docCache = new Map<string, { text: string; expiresAt: number }>();
@@ -600,5 +601,9 @@ Use the client's own historical data first - these serve as context when the cli
     userHistorySection = `\n\n## This User's Previous Conversations\nThe user you are currently speaking with has had the following past conversations. Use this to address them personally and build on prior context - reference what they've asked before when relevant.\n${summaries}`;
   }
 
-  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + adsRoiSection + metaAdsStrategySection + summarySection + userHistorySection + customPrompt;
+  // Team-doctrine index (read_brain) - grounds Jarvis's output in HiddenGem's
+  // documented approach. Fails soft to "" if the repo isn't connected/reachable.
+  const brainSection = await getBrainIndexSection();
+
+  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + adsRoiSection + metaAdsStrategySection + brainSection + summarySection + userHistorySection + customPrompt;
 }

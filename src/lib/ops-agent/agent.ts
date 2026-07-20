@@ -3,6 +3,7 @@ import type { MessageParam } from "@anthropic-ai/sdk/resources";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import { buildOpsSystemPrompt } from "./persona";
 import { OPS_TOOLS, executeOpsTool } from "./tools";
+import { getBrainIndexSection } from "@/lib/github/brain";
 
 let _anthropic: Anthropic | null = null;
 function getAnthropic() {
@@ -63,6 +64,9 @@ export async function* runOpsAgentStream(
   await db.from("ops_messages").insert({ session_id: sid, role: "user", content: userMessage });
 
   let systemPrompt = await buildOpsSystemPrompt(today);
+  // Team-doctrine index (read_brain) so Jarvis grounds its output in HiddenGem's
+  // documented approach. Fails soft to "" if the repo isn't connected/reachable.
+  systemPrompt += await getBrainIndexSection();
   if (ctx.user?.name || ctx.user?.email) {
     const who = [ctx.user.name, ctx.user.email ? `(${ctx.user.email})` : null].filter(Boolean).join(" ");
     systemPrompt += `
