@@ -11,35 +11,20 @@ export async function listAgentAccess(): Promise<AgentAccessRow[]> {
   return (data ?? []) as AgentAccessRow[];
 }
 
-// Short-lived in-memory cache of the (small) allowlist that canUseAgents()
-// evaluates - saves a DB round-trip on every agents page load and chat call.
-// Per server instance; writes in this instance invalidate immediately, other
-// warm instances may be stale for up to TTL_MS (30s). DB errors are never
-// cached. listAgentAccess() (the admin UI) is intentionally NOT cached.
-const ACCESS_CACHE_TTL_MS = 30_000;
-let accessCache: { rows: { email: string; allowed: boolean }[]; cachedAt: number } | null = null;
-
-function invalidateAgentAccessCache(): void {
-  accessCache = null;
-}
-
 /**
  * Whether an email may use the Operations Agent.
  *  - allowlist empty → open to any @hiddengem.media email (bootstrap)
  *  - allowlist non-empty → only emails explicitly allowed
+ * Reads fresh every call (no cache): the table is tiny and a grant/revoke must
+ * take effect on the next request, not up to 30s later on some other warm
+ * serverless instance.
  */
 export async function canUseAgents(email: string | null | undefined): Promise<boolean> {
   if (!email) return false;
   const e = email.trim().toLowerCase();
 
-  let rows: { email: string; allowed: boolean }[];
-  if (accessCache && Date.now() - accessCache.cachedAt < ACCESS_CACHE_TTL_MS) {
-    rows = accessCache.rows;
-  } else {
-    const { data, error } = await getOpsDb().from("agent_access").select("email, allowed");
-    rows = (data ?? []) as { email: string; allowed: boolean }[];
-    if (!error) accessCache = { rows, cachedAt: Date.now() };
-  }
+  const { data } = await getOpsDb().from("agent_access").select("email, allowed");
+  const rows = (data ?? []) as { email: string; allowed: boolean }[];
 
   if (rows.length === 0) return e.endsWith("@hiddengem.media");
   const row = rows.find((r) => String(r.email).toLowerCase() === e);
@@ -50,10 +35,8 @@ export async function setAgentAccess(email: string, allowed: boolean): Promise<v
   await getOpsDb()
     .from("agent_access")
     .upsert({ email: email.trim().toLowerCase(), allowed }, { onConflict: "email" });
-  invalidateAgentAccessCache();
 }
 
 export async function removeAgentAccess(email: string): Promise<void> {
   await getOpsDb().from("agent_access").delete().eq("email", email.trim().toLowerCase());
-  invalidateAgentAccessCache();
 }

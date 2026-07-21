@@ -12,6 +12,7 @@ import { triageTicketTool, executeTriageTicket } from "./triage";
 import { checkEmailDeliveryTool, executeCheckEmailDelivery, asanaTaskTool, executeAsanaTask, meetingActionsTool, executeMeetingActions } from "./integrations";
 import { ghlConversationsTool, executeGhlConversations } from "./ghl";
 import { manageSchedulesTool, executeManageSchedules } from "./manage-schedules";
+import { readBrainTool, executeReadBrain } from "./github-brain";
 import type { OpsRunContext } from "../agent";
 
 export const OPS_TOOLS = [
@@ -37,6 +38,7 @@ export const OPS_TOOLS = [
   sendChatMessageTool,
   saveMemoryTool,
   searchWebTool,
+  readBrainTool,
 ];
 
 export async function executeOpsTool(name: string, input: Record<string, unknown>, ctx: OpsRunContext = {}): Promise<unknown> {
@@ -63,6 +65,7 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "send_chat_message":      return executeSendChatMessage(input, ctx);
     case "save_memory":            return executeSaveMemory(input);
     case "search_web":             return executeSearchWeb(input);
+    case "read_brain":             return executeReadBrain(input);
     default:                       throw new Error(`Unknown ops tool: ${name}`);
   }
 }
