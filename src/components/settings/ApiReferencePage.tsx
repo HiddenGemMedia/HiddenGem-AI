@@ -388,7 +388,7 @@ export default function ApiReferencePage() {
             <h3 className="text-[16px] font-semibold text-slate-900">Webhook events</h3>
           </div>
           <p className="text-[13px] text-slate-600 leading-relaxed">
-            HiddenGem sends a <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">POST</code> request to your registered URL when events occur. Each delivery includes a JSON body with <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">event</code>, <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">tenant_id</code>, <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">timestamp</code>, and <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">data</code> fields.
+            HiddenGem Media sends a <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">POST</code> request to your registered URL when events occur. Each delivery includes a JSON body with <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">event</code>, <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">tenant_id</code>, <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">timestamp</code>, and <code className="text-[12px] font-mono bg-slate-100 px-1.5 py-0.5 rounded">data</code> fields.
           </p>
           <div className="rounded-xl border border-[var(--border)] overflow-hidden">
             {WEBHOOK_EVENTS.map((e, i) => (

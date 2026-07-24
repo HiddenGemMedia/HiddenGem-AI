@@ -99,7 +99,7 @@ export async function getBrainIndexSection(): Promise<string> {
     const entries = await fetchTree();
     const files = entries.filter((e) => TEXT_RE.test(e.path)).map((e) => e.path);
     if (!files.length) return "";
-    return `\n\n## HiddenGem Brain — our team doctrine (use it to shape every output)\nHiddenGem's living playbooks, SOPs, strategy, standards, and voice live in a repo you can read with the \`read_brain\` tool. Before you produce any recommendation, strategy, plan, analysis, or written deliverable for the user, consult the relevant brain file(s) with read_brain and ground your output in how HiddenGem actually operates — our methods, standards, and tone — not generic marketing advice. If a client's own data and the brain conflict, follow the data and note the difference. These files are available now:\n${files.map((f) => `- ${f}`).join("\n")}`;
+    return `\n\n## HiddenGem Media Brain - our team doctrine (use it to shape every output)\nHiddenGem Media's living playbooks, SOPs, strategy, standards, and voice live in a repo you can read with the \`read_brain\` tool. Before you produce any recommendation, strategy, plan, analysis, or written deliverable for the user, consult the relevant brain file(s) with read_brain and ground your output in how HiddenGem Media actually operates - our methods, standards, and tone - not generic marketing advice. If a client's own data and the brain conflict, follow the data and note the difference. These files are available now:\n${files.map((f) => `- ${f}`).join("\n")}`;
   } catch {
     return "";
   }

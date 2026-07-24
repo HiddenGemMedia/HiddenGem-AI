@@ -4,7 +4,7 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "HiddenGem AI",
-    short_name: "HiddenGem",
+    short_name: "HiddenGem AI",
     description: "Intelligent client assistant platform",
     start_url: "/",
     display: "standalone",

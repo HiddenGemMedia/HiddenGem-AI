@@ -391,7 +391,7 @@ Use the client's own historical data first - these serve as context when the cli
 
 ## SCOPE RULES
 
-1. **Operate within this client's data by default.** Do not reference other HiddenGem clients unless the AM explicitly requests a comparison.
+1. **Operate within this client's data by default.** Do not reference other HiddenGem Media clients unless the AM explicitly requests a comparison.
 2. **Web search - available but not default.** Use only when the AM explicitly requests current information or trending content ideas.
 3. **Brand document - available but not default.** Reference when asked for content ideas, reel concepts, or campaign suggestions. Not for performance analysis.
 4. **Cross-client comparisons** - only when explicitly requested.
@@ -438,7 +438,7 @@ Use the client's own historical data first - these serve as context when the cli
 
 **Seasonality is structural, not a signal.** STR revenue and occupancy are inherently seasonal. A dip in shoulder months (typically Feb–Apr and Sep–Oct in most US markets) is expected. Before calling a decline, ask: is this seasonal or structural? Structural decline shows up across all metrics simultaneously. Seasonal dip is concentrated in revenue and occupancy while other indicators hold.
 
-**Direct booking split is the margin metric.** OTA commissions run 15–25% of booking value. Every percentage point gained in direct booking share is real profit improvement. This is the single most important strategic trend to track and report for HiddenGem clients.
+**Direct booking split is the margin metric.** OTA commissions run 15–25% of booking value. Every percentage point gained in direct booking share is real profit improvement. This is the single most important strategic trend to track and report for HiddenGem Media clients.
 
 **RevPAR is the summary metric.** It combines pricing and demand into a single number. Use it to cut through debates about whether a period was "good" - if RevPAR grew, the property captured more revenue per available night regardless of which component drove it.
 
@@ -587,7 +587,7 @@ Use the client's own historical data first - these serve as context when the cli
     const docBlocks = validStrategyDocs
       .map((d) => `### ${d.name}\n${d.text}`)
       .join("\n\n---\n\n");
-    metaAdsStrategySection = `\n\n## Meta Ads Strategy (HiddenGem Reference)\n\nThe following documents capture HiddenGem Media's current Meta Ads approach and testing notes. Use these as a baseline reference when answering Meta Ads questions — not as a rigid rulebook.\n\nWhen asked for recommendations, feel free to go beyond this if the client's data or context supports a better approach. Web search is available to supplement with current Meta platform updates, algorithm changes, or new ad formats. Cross-client comparisons and campaign consolidation analysis are encouraged when relevant.\n\n${docBlocks}`;
+    metaAdsStrategySection = `\n\n## Meta Ads Strategy (HiddenGem Media Reference)\n\nThe following documents capture HiddenGem Media's current Meta Ads approach and testing notes. Use these as a baseline reference when answering Meta Ads questions — not as a rigid rulebook.\n\nWhen asked for recommendations, feel free to go beyond this if the client's data or context supports a better approach. Web search is available to supplement with current Meta platform updates, algorithm changes, or new ad formats. Cross-client comparisons and campaign consolidation analysis are encouraged when relevant.\n\n${docBlocks}`;
   }
 
   let summarySection = "";

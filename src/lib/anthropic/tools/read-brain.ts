@@ -6,7 +6,7 @@ import { runBrainQuery, type BrainQuery } from "@/lib/github/brain";
 export const readBrainTool = {
   name: "read_brain",
   description:
-    "Read HiddenGem Media's internal team brain - the company's living doctrine, SOPs, playbooks, and strategy notes (kept in a frequently-updated GitHub repo). Use it for questions about how HiddenGem does things, internal best practices, processes, or strategy. Call with no arguments to list the available files, a `query` to keyword-search across them, or a `path` to read a specific file in full.",
+    "Read HiddenGem Media's internal team brain - the company's living doctrine, SOPs, playbooks, and strategy notes (kept in a frequently-updated GitHub repo). Use it for questions about how HiddenGem Media does things, internal best practices, processes, or strategy. Call with no arguments to list the available files, a `query` to keyword-search across them, or a `path` to read a specific file in full.",
   input_schema: {
     type: "object" as const,
     properties: {
