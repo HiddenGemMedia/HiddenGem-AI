@@ -10,6 +10,7 @@ import { getPricingTool, executeGetPricing } from "./get-pricing";
 import { getRevenueIntelligenceTool, executeGetRevenueIntelligence } from "./get-revenue-intelligence";
 import { getCampaignRoiTool, executeGetCampaignRoi } from "./get-campaign-roi";
 import { readBrainTool, executeReadBrain } from "./read-brain";
+import { searchWebTool, executeSearchWeb } from "./search-web";
 
 export const ALL_TOOLS = [
   searchKnowledgeTool,
@@ -23,6 +24,7 @@ export const ALL_TOOLS = [
   getPricingTool,
   getRevenueIntelligenceTool,
   readBrainTool,
+  searchWebTool,
   saveMemoryTool,
 ];
 
@@ -56,6 +58,8 @@ export async function executeTool(
       return executeSaveMemory(tenantId, input as Parameters<typeof executeSaveMemory>[1]);
     case "read_brain":
       return executeReadBrain(tenantId, input as Parameters<typeof executeReadBrain>[1]);
+    case "search_web":
+      return executeSearchWeb(tenantId, input as Parameters<typeof executeSearchWeb>[1]);
     default:
       throw new Error(`Unknown tool: ${name}`);
   }

@@ -1,7 +1,7 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data";
-import { getBrainIndexSection } from "@/lib/github/brain";
+import { getBrainIndexSection, getJarvisDoctrine } from "@/lib/github/brain";
 
 // In-memory cache for Google Doc content — keyed by file ID, expires after 15 min
 const _docCache = new Map<string, { text: string; expiresAt: number }>();
@@ -601,9 +601,26 @@ Use the client's own historical data first - these serve as context when the cli
     userHistorySection = `\n\n## This User's Previous Conversations\nThe user you are currently speaking with has had the following past conversations. Use this to address them personally and build on prior context - reference what they've asked before when relevant.\n${summaries}`;
   }
 
+  // JARVIS.md - the team's operating doctrine, pulled live from the brain. This
+  // is the FOUNDATION of how Jarvis works, so it sits right after the base
+  // identity, ahead of data and the rest of the brain. Two adaptations for this
+  // client-facing analyst context are noted so its "internal brain" framing and
+  // connector list don't contradict this surface.
+  const jarvisDoctrine = await getJarvisDoctrine();
+  const jarvisSection = jarvisDoctrine
+    ? `\n\n## Operating doctrine - JARVIS.md (HiddenGem Media, pulled live from the team brain)\nThis is HiddenGem Media's living operating instruction for Jarvis and your primary source of truth for identity, voice, standards, and how you route and answer requests. Follow it above generic behavior. Two adaptations for THIS context: (1) here you are Jarvis working as the marketing analyst for ${tenant?.name ?? "this client"} - the client-facing "HiddenGem AI" layer the doc refers to - so operate on this client's data; (2) your "live operational data" comes from the tools available to you here (PMS bookings, Meta ads, GHL/email, pricing, revenue intelligence, the knowledge base), not the internal connectors the doc lists.\n\n${jarvisDoctrine}`
+    : "";
+
+  // Information hierarchy - the order every answer must be sourced in.
+  // Primary: this client's own data (tools). Secondary: the public web
+  // (search_web) for external context only. Guidance/guardrails: the playbook
+  // (JARVIS.md + read_brain). Sits right after the doctrine so it frames every
+  // subsequent data section.
+  const sourcingSection = `\n\n## How to source every answer (in this order)\n1. PRIMARY - this client's own data. For anything about ${tenant?.name ?? "this client"} (bookings, revenue, spend, ROI, contacts, pricing, performance), use your client-data tools (PMS, Meta ads, campaign ROI, performance, pricing, revenue intelligence, GHL/email, audience, knowledge base). This database is the source of truth for their numbers and situation.\n2. SECONDARY - the public web. Use \`search_web\` only to supplement with EXTERNAL context (industry benchmarks, seasonality, competitors, current best practices) when the client's own data doesn't answer it. Never let web results override the client's actual data, and never use the web for a client-specific number.\n3. GUIDANCE + GUARDRAILS - the playbook. Apply JARVIS.md and the HiddenGem Media doctrine (\`read_brain\`) as the method, standards, and voice for how you analyze and recommend - not generic advice. When the client's data and the playbook conflict, follow the data and note it. The zero-hallucination policy above always wins.`;
+
   // Team-doctrine index (read_brain) - grounds Jarvis's output in HiddenGem's
   // documented approach. Fails soft to "" if the repo isn't connected/reachable.
   const brainSection = await getBrainIndexSection();
 
-  return basePrompt + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + adsRoiSection + metaAdsStrategySection + brainSection + summarySection + userHistorySection + customPrompt;
+  return basePrompt + jarvisSection + sourcingSection + memorySection + emailSection + metaSection + pmsMetricsSection + monthlyPerfSection + adsRoiSection + metaAdsStrategySection + brainSection + summarySection + userHistorySection + customPrompt;
 }
