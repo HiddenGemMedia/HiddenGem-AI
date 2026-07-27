@@ -817,7 +817,7 @@ function EmptyState({ clientName, onSuggestion }: { clientName?: string; onSugge
       </h2>
 
       <p className="mb-8 max-w-[360px] text-[13px] leading-relaxed text-slate-600">
-        Your HiddenGem marketing analyst. Ask about bookings, campaign performance,
+        Your HiddenGem Media marketing analyst. Ask about bookings, campaign performance,
         audience data, the knowledge base, or our team playbooks.
       </p>
 

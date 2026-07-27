@@ -3,7 +3,7 @@ import type { MessageParam } from "@anthropic-ai/sdk/resources";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import { buildOpsSystemPrompt } from "./persona";
 import { OPS_TOOLS, executeOpsTool } from "./tools";
-import { getBrainIndexSection } from "@/lib/github/brain";
+import { getBrainIndexSection, getJarvisDoctrine } from "@/lib/github/brain";
 
 let _anthropic: Anthropic | null = null;
 function getAnthropic() {
@@ -64,6 +64,18 @@ export async function* runOpsAgentStream(
   await db.from("ops_messages").insert({ session_id: sid, role: "user", content: userMessage });
 
   let systemPrompt = await buildOpsSystemPrompt(today);
+  // JARVIS.md - the team's operating doctrine, pulled live from the brain. It is
+  // the foundation of how Jarvis works, so it goes right after the base persona
+  // and ahead of the brain file index. Fails soft to "" if unreachable.
+  const jarvisDoctrine = await getJarvisDoctrine();
+  if (jarvisDoctrine) {
+    systemPrompt += `
+
+## Operating doctrine - JARVIS.md (pulled live from the team brain)
+This is HiddenGem Media's living operating instruction for you and your primary source of truth for identity, voice, standards, and how you route and answer requests. Follow it above generic behavior. One clarification given settled naming: every Jarvis surface is Jarvis - this internal operations agent and the client-facing analyst chat alike - and "HiddenGem AI" is the platform, not a separate assistant. Where the doc's older wording treats them as distinct systems with unsettled naming, treat that as outdated.
+
+${jarvisDoctrine}`;
+  }
   // Team-doctrine index (read_brain) so Jarvis grounds its output in HiddenGem's
   // documented approach. Fails soft to "" if the repo isn't connected/reachable.
   systemPrompt += await getBrainIndexSection();

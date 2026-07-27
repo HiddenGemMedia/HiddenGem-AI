@@ -19,7 +19,7 @@ export async function GET() {
   return NextResponse.json({
     version: "1",
     auth: "Authorization: Bearer hgm_<your_api_key>",
-    note: "API keys are scoped per client. Contact HiddenGem to obtain a key.",
+    note: "API keys are scoped per client. Contact HiddenGem Media to obtain a key.",
     endpoints: [
       {
         path: "/api/v1/public/revenue-intelligence",

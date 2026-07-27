@@ -785,7 +785,7 @@ export default function LeaderboardView() {
           filter: 'drop-shadow(0 6px 24px rgba(240,180,41,.25))',
           position: 'relative',
         }}>
-          HiddenGem&apos;s<br />Ranked
+          HiddenGem Media&apos;s<br />Ranked
         </h1>
 
         <p style={{ fontSize: 'clamp(16px,2.2vw,21px)', fontWeight: 500, color: '#6B6B70', letterSpacing: -.3, maxWidth: 540, marginTop: 24, lineHeight: 1.5, position: 'relative' }}>

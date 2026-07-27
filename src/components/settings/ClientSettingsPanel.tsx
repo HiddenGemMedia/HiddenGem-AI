@@ -1288,7 +1288,7 @@ function PerformanceTab({ clientId, currentSheetGid }: { clientId: string; curre
       <div>
         <h3 className="text-[14px] font-semibold text-slate-900">Performance Data</h3>
         <p className="text-[12px] text-slate-500 mt-1 leading-relaxed">
-          Select which tab in the HiddenGem performance spreadsheet belongs to this client. Data syncs automatically every 4 hours.
+          Select which tab in the HiddenGem Media performance spreadsheet belongs to this client. Data syncs automatically every 4 hours.
         </p>
       </div>
 

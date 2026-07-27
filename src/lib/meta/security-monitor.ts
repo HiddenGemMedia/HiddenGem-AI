@@ -225,7 +225,7 @@ async function scanSpend(db: DB): Promise<SecurityAlert[]> {
 const SEV_EMOJI: Record<Severity, string> = { critical: "🚨", high: "⚠️", info: "ℹ️" };
 
 function formatChatAlert(alerts: SecurityAlert[]): string {
-  const lines = ["*HiddenGem security alert - Meta ad accounts*", ""];
+  const lines = ["*HiddenGem Media security alert - Meta ad accounts*", ""];
   for (const a of alerts) {
     lines.push(`${SEV_EMOJI[a.severity]} *${a.severity.toUpperCase()}* - ${a.title}`);
   }

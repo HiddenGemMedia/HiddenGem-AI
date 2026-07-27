@@ -70,6 +70,23 @@ async function fetchFile(path: string): Promise<string | null> {
 export type BrainQuery = { path?: string; query?: string; max_results?: number };
 
 /**
+ * The full JARVIS.md operating doctrine, pulled live from the brain. This is the
+ * team's source-of-truth instruction file for Jarvis (identity, voice, standards,
+ * request routing), so it is injected wholesale as the foundation of the agent's
+ * system prompt - edit JARVIS.md in the repo and the agent's behavior updates.
+ * Returns "" when the repo isn't connected/reachable or the file is missing.
+ */
+export async function getJarvisDoctrine(): Promise<string> {
+  if (!token()) return "";
+  try {
+    const text = await fetchFile("JARVIS.md");
+    return text && text.trim() ? text : "";
+  } catch {
+    return "";
+  }
+}
+
+/**
  * A prompt-ready section listing the brain's files + a directive to consult and
  * apply them. Injected into both agents' system prompts so they actually USE
  * the doctrine when producing output (rather than only if they think to call
@@ -82,7 +99,7 @@ export async function getBrainIndexSection(): Promise<string> {
     const entries = await fetchTree();
     const files = entries.filter((e) => TEXT_RE.test(e.path)).map((e) => e.path);
     if (!files.length) return "";
-    return `\n\n## HiddenGem Brain — our team doctrine (use it to shape every output)\nHiddenGem's living playbooks, SOPs, strategy, standards, and voice live in a repo you can read with the \`read_brain\` tool. Before you produce any recommendation, strategy, plan, analysis, or written deliverable for the user, consult the relevant brain file(s) with read_brain and ground your output in how HiddenGem actually operates — our methods, standards, and tone — not generic marketing advice. If a client's own data and the brain conflict, follow the data and note the difference. These files are available now:\n${files.map((f) => `- ${f}`).join("\n")}`;
+    return `\n\n## HiddenGem Media Brain - our team doctrine (use it to shape every output)\nHiddenGem Media's living playbooks, SOPs, strategy, standards, and voice live in a repo you can read with the \`read_brain\` tool. Before you produce any recommendation, strategy, plan, analysis, or written deliverable for the user, consult the relevant brain file(s) with read_brain and ground your output in how HiddenGem Media actually operates - our methods, standards, and tone - not generic marketing advice. If a client's own data and the brain conflict, follow the data and note the difference. These files are available now:\n${files.map((f) => `- ${f}`).join("\n")}`;
   } catch {
     return "";
   }
