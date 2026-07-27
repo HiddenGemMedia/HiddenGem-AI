@@ -262,6 +262,24 @@ export type Database = {
           },
         ]
       }
+      app_config: {
+        Row: {
+          key: string
+          updated_at: string
+          value: string
+        }
+        Insert: {
+          key: string
+          updated_at?: string
+          value?: string
+        }
+        Update: {
+          key?: string
+          updated_at?: string
+          value?: string
+        }
+        Relationships: []
+      }
       campaign_history: {
         Row: {
           budget: number | null
@@ -527,50 +545,104 @@ export type Database = {
         Row: {
           audience_segment: string | null
           audience_size: number | null
+          bounce_rate: number | null
+          bulk_request_id: string | null
+          campaign_id: string | null
+          campaign_name: string | null
+          click_rate: number | null
+          clicked: number | null
+          complained: number | null
+          complaint_rate: number | null
           ctor: number | null
           ctr: number | null
           date_sent: string
+          delivered: number | null
           email_link: string | null
+          failed: number | null
+          ghl_status: string | null
           id: string
+          location_id: string | null
           notes: string | null
           open_rate: number | null
+          opened: number | null
+          reply_rate: number | null
           send_day: string | null
           send_time: string | null
+          sent_timestamp: number | null
           subject_line: string
           synced_at: string | null
+          template_type: string | null
           tenant_id: string
+          unsubscribe_rate: number | null
+          unsubscribed: number | null
         }
         Insert: {
           audience_segment?: string | null
           audience_size?: number | null
+          bounce_rate?: number | null
+          bulk_request_id?: string | null
+          campaign_id?: string | null
+          campaign_name?: string | null
+          click_rate?: number | null
+          clicked?: number | null
+          complained?: number | null
+          complaint_rate?: number | null
           ctor?: number | null
           ctr?: number | null
           date_sent: string
+          delivered?: number | null
           email_link?: string | null
+          failed?: number | null
+          ghl_status?: string | null
           id?: string
+          location_id?: string | null
           notes?: string | null
           open_rate?: number | null
+          opened?: number | null
+          reply_rate?: number | null
           send_day?: string | null
           send_time?: string | null
+          sent_timestamp?: number | null
           subject_line?: string
           synced_at?: string | null
+          template_type?: string | null
           tenant_id: string
+          unsubscribe_rate?: number | null
+          unsubscribed?: number | null
         }
         Update: {
           audience_segment?: string | null
           audience_size?: number | null
+          bounce_rate?: number | null
+          bulk_request_id?: string | null
+          campaign_id?: string | null
+          campaign_name?: string | null
+          click_rate?: number | null
+          clicked?: number | null
+          complained?: number | null
+          complaint_rate?: number | null
           ctor?: number | null
           ctr?: number | null
           date_sent?: string
+          delivered?: number | null
           email_link?: string | null
+          failed?: number | null
+          ghl_status?: string | null
           id?: string
+          location_id?: string | null
           notes?: string | null
           open_rate?: number | null
+          opened?: number | null
+          reply_rate?: number | null
           send_day?: string | null
           send_time?: string | null
+          sent_timestamp?: number | null
           subject_line?: string
           synced_at?: string | null
+          template_type?: string | null
           tenant_id?: string
+          unsubscribe_rate?: number | null
+          unsubscribed?: number | null
         }
         Relationships: [
           {
@@ -633,6 +705,113 @@ export type Database = {
             foreignKeyName: "ghl_connections_tenant_id_fkey"
             columns: ["tenant_id"]
             isOneToOne: true
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      ghl_email_campaigns: {
+        Row: {
+          audience_segment: string | null
+          audience_size: number | null
+          bounce_rate: number | null
+          bulk_request_id: string | null
+          campaign_id: string
+          campaign_name: string | null
+          click_rate: number | null
+          clicked: number | null
+          complained: number | null
+          complaint_rate: number | null
+          created_at: string
+          ctor: number | null
+          ctr: number | null
+          date_sent: string
+          delivered: number | null
+          email_link: string | null
+          failed: number | null
+          ghl_status: string | null
+          id: string
+          location_id: string | null
+          open_rate: number | null
+          opened: number | null
+          reply_rate: number | null
+          sent_timestamp: number | null
+          subject_line: string | null
+          synced_at: string | null
+          template_type: string | null
+          tenant_id: string
+          unsubscribe_rate: number | null
+          unsubscribed: number | null
+        }
+        Insert: {
+          audience_segment?: string | null
+          audience_size?: number | null
+          bounce_rate?: number | null
+          bulk_request_id?: string | null
+          campaign_id: string
+          campaign_name?: string | null
+          click_rate?: number | null
+          clicked?: number | null
+          complained?: number | null
+          complaint_rate?: number | null
+          created_at?: string
+          ctor?: number | null
+          ctr?: number | null
+          date_sent: string
+          delivered?: number | null
+          email_link?: string | null
+          failed?: number | null
+          ghl_status?: string | null
+          id?: string
+          location_id?: string | null
+          open_rate?: number | null
+          opened?: number | null
+          reply_rate?: number | null
+          sent_timestamp?: number | null
+          subject_line?: string | null
+          synced_at?: string | null
+          template_type?: string | null
+          tenant_id: string
+          unsubscribe_rate?: number | null
+          unsubscribed?: number | null
+        }
+        Update: {
+          audience_segment?: string | null
+          audience_size?: number | null
+          bounce_rate?: number | null
+          bulk_request_id?: string | null
+          campaign_id?: string
+          campaign_name?: string | null
+          click_rate?: number | null
+          clicked?: number | null
+          complained?: number | null
+          complaint_rate?: number | null
+          created_at?: string
+          ctor?: number | null
+          ctr?: number | null
+          date_sent?: string
+          delivered?: number | null
+          email_link?: string | null
+          failed?: number | null
+          ghl_status?: string | null
+          id?: string
+          location_id?: string | null
+          open_rate?: number | null
+          opened?: number | null
+          reply_rate?: number | null
+          sent_timestamp?: number | null
+          subject_line?: string | null
+          synced_at?: string | null
+          template_type?: string | null
+          tenant_id?: string
+          unsubscribe_rate?: number | null
+          unsubscribed?: number | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "ghl_email_campaigns_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
             referencedRelation: "tenants"
             referencedColumns: ["id"]
           },

@@ -18,14 +18,10 @@ export async function GET(
   const { id } = await params;
   const db = getServiceClient();
 
-  // ghl_email_campaigns (migration 00068) isn't in the generated Database types
-  // yet, so read it through an untyped handle.
-  const ghlDb = db as unknown as import("@supabase/supabase-js").SupabaseClient;
-
   // This table is GHL-only, so any synced row with audience data is displayable
   // as-is. ctr/ctor are populated only for July 2026+ campaigns and may be null
   // for older ones - that's fine, the dashboard renders nulls.
-  const { data: stored } = await ghlDb
+  const { data: stored } = await db
     .from("ghl_email_campaigns")
     .select("*")
     .eq("tenant_id", id)
