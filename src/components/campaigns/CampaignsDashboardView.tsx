@@ -575,6 +575,11 @@ function MonthPickerDropdown({
 
 type PerfMetricSlim = { month_year: string; direct_booking_revenue: number | null };
 
+// flohom campaign-analysis panel is not yet enabled. This flag gates BOTH the
+// panel render and its data fetch so the Anthropic-backed analysis route isn't
+// called while the panel is hidden. Flip to true to ship the panel.
+const ANALYSIS_ENABLED = false;
+
 export default function CampaignsDashboardView({ clientId, clientName, clientSlug }: Props) {
   const [data, setData] = useState<ApiData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -664,7 +669,7 @@ export default function CampaignsDashboardView({ clientId, clientName, clientSlu
   }, [clientId, clientSlug]);
 
   useEffect(() => {
-    if (clientSlug === "flohom" && data) fetchAnalysis(analysisRange);
+    if (ANALYSIS_ENABLED && clientSlug === "flohom" && data) fetchAnalysis(analysisRange);
   }, [clientSlug, data, fetchAnalysis, analysisRange]);
 
   // Full dataset - used for monthly charts, calendar, and all aggregations
@@ -1929,7 +1934,7 @@ export default function CampaignsDashboardView({ clientId, clientName, clientSlu
         )}
 
         {/* ── Flohom-only: AI-generated Key Takeaways + Recommendations ── */}
-        {false && clientSlug === "flohom" && (
+        {ANALYSIS_ENABLED && clientSlug === "flohom" && (
           <div className="mb-8">
             {/* Panel header: range picker + refresh */}
             <div className="mb-4 flex items-center justify-between">

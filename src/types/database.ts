@@ -538,24 +538,6 @@ export type Database = {
           send_time: string | null
           subject_line: string
           synced_at: string | null
-          bounce_rate: number | null
-          bulk_request_id: string | null
-          campaign_id: string | null
-          campaign_name: string | null
-          click_rate: number | null
-          clicked: number | null
-          complained: number | null
-          complaint_rate: number | null
-          delivered: number | null
-          failed: number | null
-          ghl_status: string | null
-          location_id: string | null
-          opened: number | null
-          reply_rate: number | null
-          sent_timestamp: number | null
-          template_type: string | null
-          unsubscribe_rate: number | null
-          unsubscribed: number | null
           tenant_id: string
         }
         Insert: {
@@ -572,24 +554,6 @@ export type Database = {
           send_time?: string | null
           subject_line?: string
           synced_at?: string | null
-          bounce_rate?: number | null
-          bulk_request_id?: string | null
-          campaign_id?: string | null
-          campaign_name?: string | null
-          click_rate?: number | null
-          clicked?: number | null
-          complained?: number | null
-          complaint_rate?: number | null
-          delivered?: number | null
-          failed?: number | null
-          ghl_status?: string | null
-          location_id?: string | null
-          opened?: number | null
-          reply_rate?: number | null
-          sent_timestamp?: number | null
-          template_type?: string | null
-          unsubscribe_rate?: number | null
-          unsubscribed?: number | null
           tenant_id: string
         }
         Update: {
@@ -606,24 +570,6 @@ export type Database = {
           send_time?: string | null
           subject_line?: string
           synced_at?: string | null
-          bounce_rate?: number | null
-          bulk_request_id?: string | null
-          campaign_id?: string | null
-          campaign_name?: string | null
-          click_rate?: number | null
-          clicked?: number | null
-          complained?: number | null
-          complaint_rate?: number | null
-          delivered?: number | null
-          failed?: number | null
-          ghl_status?: string | null
-          location_id?: string | null
-          opened?: number | null
-          reply_rate?: number | null
-          sent_timestamp?: number | null
-          template_type?: string | null
-          unsubscribe_rate?: number | null
-          unsubscribed?: number | null
           tenant_id?: string
         }
         Relationships: [

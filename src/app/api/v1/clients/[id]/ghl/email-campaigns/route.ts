@@ -18,14 +18,17 @@ export async function GET(
   const { id } = await params;
   const db = getServiceClient();
 
-  // Fetch all GHL rows with audience data; filter in JS:
+  // ghl_email_campaigns (migration 00068) isn't in the generated Database types
+  // yet, so read it through an untyped handle.
+  const ghlDb = db as unknown as import("@supabase/supabase-js").SupabaseClient;
+
+  // Fetch this tenant's GHL rows with audience data; filter in JS:
   // July 2026+ → show regardless of ctr/ctor (GHL-only data)
   // Pre-July   → require ctr + ctor (Google Sheet enriched)
-  const { data: stored } = await db
-    .from("email_campaigns")
+  const { data: stored } = await ghlDb
+    .from("ghl_email_campaigns")
     .select("*")
     .eq("tenant_id", id)
-    .not("campaign_id", "is", null)
     .not("audience_size", "is", null)
     .order("date_sent", { ascending: false });
 

@@ -37,13 +37,26 @@ export default async function handler() {
 
   for (const conn of connections) {
     try {
-      const res = await fetch(`${STATS_API}?locationId=${conn.location_id}`, {
-        headers: { "x-api-key": apiKey },
-        signal: AbortSignal.timeout(20_000),
-      });
+      // Bounded retry on transient rate-limit (429) / server (5xx) errors so a
+      // blip doesn't silently drop a client's stats for the whole day.
+      let res: Response | null = null;
+      for (let attempt = 0; attempt < 3; attempt++) {
+        res = await fetch(`${STATS_API}?locationId=${conn.location_id}`, {
+          headers: { "x-api-key": apiKey },
+          signal: AbortSignal.timeout(20_000),
+        });
+        if (res.ok) break;
+        if ((res.status === 429 || res.status >= 500) && attempt < 2) {
+          const retryAfter = Number(res.headers.get("retry-after"));
+          const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : (attempt + 1) * 1500;
+          await new Promise((r) => setTimeout(r, waitMs));
+          continue;
+        }
+        break; // success handled above; otherwise non-retryable or out of attempts
+      }
 
-      if (!res.ok) {
-        console.error(`[email-stats-sync] Stats API ${res.status} for location ${conn.location_id}`);
+      if (!res || !res.ok) {
+        console.error(`[email-stats-sync] Stats API ${res?.status ?? "no-response"} for location ${conn.location_id}`);
         totalErrors++;
         continue;
       }
@@ -68,8 +81,11 @@ export default async function handler() {
           const ctr  = isJuly2026Plus && clickRate != null ? parseFloat(clickRate.toFixed(2)) : undefined;
           const ctor = isJuly2026Plus && clickRate != null && openRate ? parseFloat((clickRate / openRate * 100).toFixed(2)) : undefined;
           const SEGMENT_MAP: Record<string, string> = { RE: "Recent Engagers", AC: "All Contacts", PG: "Past Guests" };
-          const abbrev = isJuly2026Plus ? (c.name as string)?.match(/[\|\(]?\s*([A-Z]{2,4})\s*[\|\)]?\s*$/)?.[1] : undefined;
-          const audience_segment = abbrev ? (SEGMENT_MAP[abbrev] ?? abbrev) : undefined;
+          // Require an explicit delimiter ("... | RE" or "... (AC)") AND a known
+          // segment key - otherwise a name ending in an unrelated acronym would
+          // get a bogus segment.
+          const abbrev = isJuly2026Plus ? (c.name as string)?.match(/[|(]\s*([A-Z]{2,4})\s*\)?\s*$/)?.[1] : undefined;
+          const audience_segment = abbrev && SEGMENT_MAP[abbrev] ? SEGMENT_MAP[abbrev] : undefined;
           return {
             tenant_id:        conn.tenant_id,
             location_id:      conn.location_id,
@@ -102,9 +118,10 @@ export default async function handler() {
           };
         });
 
-      // Upsert on campaign_id (GHL-sourced rows always have it)
+      // Upsert on (tenant_id, campaign_id) - a FULL unique constraint on the
+      // dedicated ghl_email_campaigns table (see migration 00068).
       const { error: upsertErr } = await db
-        .from("email_campaigns")
+        .from("ghl_email_campaigns")
         .upsert(rows, { onConflict: "tenant_id,campaign_id" });
 
       if (upsertErr) {

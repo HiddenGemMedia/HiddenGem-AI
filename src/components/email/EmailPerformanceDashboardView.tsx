@@ -186,16 +186,21 @@ function EmailDashboardClientView({
   const [modalData, setModalData] = useState<GhlCampaign[]>([]);
   const [modalLoading, setModalLoading] = useState(false);
   const [modalSearch, setModalSearch] = useState("");
+  const [modalError, setModalError] = useState<string | null>(null);
 
   function openAllCampaigns() {
     setModalOpen(true);
     if (modalData.length) return;
     if (!clientId) return;
     setModalLoading(true);
+    setModalError(null);
     fetch(`/api/v1/clients/${clientId}/ghl/email-campaigns`, { headers: { "X-Dashboard-Session": "1" } })
-      .then(r => r.json())
-      .then(j => setModalData((j.campaigns ?? []) as GhlCampaign[]))
-      .catch(() => {})
+      .then(async r => {
+        const j = await r.json().catch(() => ({}));
+        if (!r.ok || j?.error) throw new Error(j?.error || `Request failed (${r.status})`);
+        setModalData((j.campaigns ?? []) as GhlCampaign[]);
+      })
+      .catch((e) => setModalError(e instanceof Error ? e.message : "Could not load campaigns from GHL"))
       .finally(() => setModalLoading(false));
   }
 
@@ -712,7 +717,7 @@ function EmailDashboardClientView({
           <div className="flex flex-shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
             <div>
               <div className="text-[17px] font-bold tracking-[-0.02em] text-slate-900">{clientName} — All Campaigns</div>
-              <div className="text-[12px] text-slate-500">{modalLoading ? "Loading live from GHL…" : `${modalData.filter(c => !modalSearch || c.name.toLowerCase().includes(modalSearch.toLowerCase()) || c.subject?.toLowerCase().includes(modalSearch.toLowerCase())).length} campaigns`}</div>
+              <div className="text-[12px] text-slate-500">{modalLoading ? "Loading live from GHL…" : modalError ? "Unavailable" : `${modalData.filter(c => !modalSearch || c.name?.toLowerCase().includes(modalSearch.toLowerCase()) || c.subject?.toLowerCase().includes(modalSearch.toLowerCase())).length} campaigns`}</div>
             </div>
             <div className="flex items-center gap-3">
               <input
@@ -732,6 +737,8 @@ function EmailDashboardClientView({
           <div className="min-h-0 flex-1 overflow-auto">
             {modalLoading ? (
               <div className="flex h-full items-center justify-center text-[13px] text-slate-400">Fetching live data from GHL…</div>
+            ) : modalError ? (
+              <div className="flex h-full items-center justify-center text-[13px] text-red-500">{modalError}</div>
             ) : (
               <table className="w-full border-collapse text-[12px]" style={{ minWidth: 1100 }}>
                 <thead className="sticky top-0 z-10 bg-slate-50">
