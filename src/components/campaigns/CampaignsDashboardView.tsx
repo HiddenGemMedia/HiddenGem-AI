@@ -1993,10 +1993,10 @@ export default function CampaignsDashboardView({ clientId, clientName, clientSlu
                 >
                   <div className="mb-4 flex items-baseline gap-2">
                     <span className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">Key Takeaways</span>
-                    <span className="text-[13px] font-medium text-slate-500">({analysis.rangeLabel})</span>
+                    <span className="text-[13px] font-medium text-slate-500">({analysis?.rangeLabel})</span>
                   </div>
                   <div className="space-y-3">
-                    {analysis.takeaways.map((t, i) => (
+                    {analysis?.takeaways.map((t, i) => (
                       <p key={i} className="text-[13px] leading-[1.65] text-slate-700">{t}</p>
                     ))}
                   </div>
@@ -2014,10 +2014,10 @@ export default function CampaignsDashboardView({ clientId, clientName, clientSlu
                 >
                   <div className="mb-4 flex items-baseline gap-2">
                     <span className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">Recommendations</span>
-                    <span className="text-[13px] font-medium text-slate-500">({analysis.rangeLabel})</span>
+                    <span className="text-[13px] font-medium text-slate-500">({analysis?.rangeLabel})</span>
                   </div>
                   <div className="space-y-3">
-                    {analysis.recommendations.map((r, i) => (
+                    {analysis?.recommendations.map((r, i) => (
                       <p key={i} className="text-[13px] leading-[1.65] text-slate-700">{r}</p>
                     ))}
                   </div>
