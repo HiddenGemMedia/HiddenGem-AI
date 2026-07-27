@@ -1,0 +1,128 @@
+import type { Config } from "@netlify/functions";
+import { createClient } from "@supabase/supabase-js";
+
+const STATS_API = "https://hiddengemmedia-email-copystudio-alpha.vercel.app/.netlify/functions/fetch-email-stats";
+
+function getDb() {
+  return createClient(
+    process.env.NEXT_PUBLIC_SUPABASE_URL!,
+    process.env.SUPABASE_SERVICE_ROLE_KEY!,
+    { auth: { persistSession: false } }
+  );
+}
+
+export default async function handler() {
+  const apiKey = process.env.STATS_API_KEY;
+  if (!apiKey) {
+    console.error("[email-stats-sync] STATS_API_KEY not set");
+    return;
+  }
+
+  const db = getDb();
+
+  const { data: connections, error } = await db
+    .from("ghl_connections")
+    .select("tenant_id, location_id")
+    .eq("is_active", true);
+
+  if (error || !connections?.length) {
+    console.log("[email-stats-sync] No active GHL connections");
+    return;
+  }
+
+  console.log(`[email-stats-sync] Syncing ${connections.length} clients`);
+
+  let totalUpserted = 0;
+  let totalErrors = 0;
+
+  for (const conn of connections) {
+    try {
+      const res = await fetch(`${STATS_API}?locationId=${conn.location_id}`, {
+        headers: { "x-api-key": apiKey },
+        signal: AbortSignal.timeout(20_000),
+      });
+
+      if (!res.ok) {
+        console.error(`[email-stats-sync] Stats API ${res.status} for location ${conn.location_id}`);
+        totalErrors++;
+        continue;
+      }
+
+      const data = await res.json() as { clients?: Array<{ campaigns?: Array<Record<string, unknown>> }> };
+      const campaigns = data.clients?.[0]?.campaigns ?? [];
+
+      if (!campaigns.length) {
+        console.log(`[email-stats-sync] No campaigns for tenant ${conn.tenant_id}`);
+        continue;
+      }
+
+      const now = new Date().toISOString();
+
+      const rows = campaigns
+        .filter(c => c.sentTimestamp) // skip unsent/draft campaigns
+        .map((c) => {
+          const dateSent = new Date(c.sentTimestamp as number).toISOString().split("T")[0];
+          const isJuly2026Plus = dateSent >= "2026-07-01";
+          const clickRate = (c.clickRate as number) ?? null;
+          const openRate  = (c.openRate  as number) ?? null;
+          const ctr  = isJuly2026Plus && clickRate != null ? parseFloat(clickRate.toFixed(2)) : undefined;
+          const ctor = isJuly2026Plus && clickRate != null && openRate ? parseFloat((clickRate / openRate * 100).toFixed(2)) : undefined;
+          const SEGMENT_MAP: Record<string, string> = { RE: "Recent Engagers", AC: "All Contacts", PG: "Past Guests" };
+          const abbrev = isJuly2026Plus ? (c.name as string)?.match(/[\|\(]?\s*([A-Z]{2,4})\s*[\|\)]?\s*$/)?.[1] : undefined;
+          const audience_segment = abbrev ? (SEGMENT_MAP[abbrev] ?? abbrev) : undefined;
+          return {
+            tenant_id:        conn.tenant_id,
+            location_id:      conn.location_id,
+            campaign_id:      c.id as string,
+            bulk_request_id:  (c.bulkRequestId as string) ?? null,
+            campaign_name:    (c.name as string) ?? null,
+            subject_line:     (c.subject as string) ?? "",
+            date_sent:        dateSent,
+            sent_timestamp:   c.sentTimestamp as number,
+            ghl_status:       (c.status as string) ?? null,
+            audience_size:    (c.sent as number) ?? null,
+            delivered:        (c.delivered as number) ?? null,
+            opened:           (c.opened as number) ?? null,
+            clicked:          (c.clicked as number) ?? null,
+            unsubscribed:     (c.unsubscribed as number) ?? null,
+            complained:       (c.complained as number) ?? null,
+            failed:           (c.failed as number) ?? null,
+            open_rate:        openRate,
+            click_rate:       clickRate,
+            unsubscribe_rate: (c.unsubscribeRate as number) ?? null,
+            bounce_rate:      (c.bounceRate as number) ?? null,
+            complaint_rate:   (c.complaintRate as number) ?? null,
+            reply_rate:       (c.replyRate as number) ?? null,
+            email_link:       (c.previewUrl as string) ?? null,
+            template_type:    (c.templateType as string) ?? null,
+            synced_at:        now,
+            ...(ctr              !== undefined ? { ctr }              : {}),
+            ...(ctor             !== undefined ? { ctor }             : {}),
+            ...(audience_segment !== undefined ? { audience_segment } : {}),
+          };
+        });
+
+      // Upsert on campaign_id (GHL-sourced rows always have it)
+      const { error: upsertErr } = await db
+        .from("email_campaigns")
+        .upsert(rows, { onConflict: "tenant_id,campaign_id" });
+
+      if (upsertErr) {
+        console.error(`[email-stats-sync] Upsert error for tenant ${conn.tenant_id}:`, upsertErr.message);
+        totalErrors++;
+      } else {
+        console.log(`[email-stats-sync] Upserted ${rows.length} campaigns for tenant ${conn.tenant_id}`);
+        totalUpserted += rows.length;
+      }
+    } catch (err) {
+      console.error(`[email-stats-sync] Error for tenant ${conn.tenant_id}:`, err);
+      totalErrors++;
+    }
+  }
+
+  console.log(`[email-stats-sync] Done — ${totalUpserted} upserted, ${totalErrors} errors`);
+}
+
+export const config: Config = {
+  schedule: "0 9 * * *", // 9 AM UTC daily
+};

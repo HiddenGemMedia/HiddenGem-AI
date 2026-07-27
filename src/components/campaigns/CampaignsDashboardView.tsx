@@ -2,7 +2,7 @@
 
 import React, { useState, useEffect, useCallback, useMemo, useRef } from "react";
 import dynamic from "next/dynamic";
-import { RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off } from "lucide-react";
+import { RefreshCw, AlertCircle, ChevronDown, ChevronUp, Link2Off, Loader2 } from "lucide-react";
 import SyncBadge from "@/components/ui/SyncBadge";
 import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
 
@@ -76,7 +76,7 @@ type AdsRoiRow = {
 };
 type ApiData = { assignment: Assignment | null; campaigns: Campaign[]; summary: Summary; adsRoi?: Record<string, AdsRoiRow>; adsRoiByMonth?: Record<string, Record<string, AdsRoiRow>> };
 
-type Props = { clientId: string; clientName: string };
+type Props = { clientId: string; clientName: string; clientSlug?: string };
 
 type DateRange = "30d" | "60d" | "90d";
 type CampaignTypeKey = "Discovery" | "Retargeting";
@@ -575,7 +575,7 @@ function MonthPickerDropdown({
 
 type PerfMetricSlim = { month_year: string; direct_booking_revenue: number | null };
 
-export default function CampaignsDashboardView({ clientId, clientName }: Props) {
+export default function CampaignsDashboardView({ clientId, clientName, clientSlug }: Props) {
   const [data, setData] = useState<ApiData | null>(null);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
@@ -589,6 +589,13 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
   const [selectedMonth, setSelectedMonth] = useState<string>("All");
   const [perfMetrics, setPerfMetrics] = useState<PerfMetricSlim[]>([]);
   const [headerTip, setHeaderTip] = useState<{ text: string; x: number; y: number } | null>(null);
+
+  // Flohom AI analysis panel
+  type AnalysisResult = { takeaways: string[]; recommendations: string[]; rangeLabel: string; generatedAt: string };
+  const [analysisRange, setAnalysisRange] = useState<number>(30);
+  const [analysis, setAnalysis] = useState<AnalysisResult | null>(null);
+  const [analysisLoading, setAnalysisLoading] = useState(false);
+  const [analysisError, setAnalysisError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -637,6 +644,28 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
 
   // Reset expanded campaign row when month changes
   useEffect(() => { setOpenId(null); }, [selectedMonth]);
+
+  // Flohom AI analysis — fetch on mount and when range changes
+  const fetchAnalysis = useCallback(async (days: number) => {
+    if (clientSlug !== "flohom") return;
+    setAnalysisLoading(true);
+    setAnalysisError(null);
+    try {
+      const res = await fetch(`/api/v1/clients/${clientId}/campaigns-analysis?range=${days}`, {
+        headers: { "X-Dashboard-Session": "1" },
+      });
+      if (!res.ok) throw new Error("Failed to load analysis");
+      setAnalysis(await res.json());
+    } catch (e) {
+      setAnalysisError(e instanceof Error ? e.message : "Error loading analysis");
+    } finally {
+      setAnalysisLoading(false);
+    }
+  }, [clientId, clientSlug]);
+
+  useEffect(() => {
+    if (clientSlug === "flohom" && data) fetchAnalysis(analysisRange);
+  }, [clientSlug, data, fetchAnalysis, analysisRange]);
 
   // Full dataset - used for monthly charts, calendar, and all aggregations
   const allCampaigns = useMemo(() => data?.campaigns ?? [], [data]);
@@ -1896,6 +1925,110 @@ export default function CampaignsDashboardView({ clientId, clientName }: Props) 
           <div className="mb-4 flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">
             <AlertCircle size={14} strokeWidth={2} />
             {syncError}
+          </div>
+        )}
+
+        {/* ── Flohom-only: AI-generated Key Takeaways + Recommendations ── */}
+        {false && clientSlug === "flohom" && (
+          <div className="mb-8">
+            {/* Panel header: range picker + refresh */}
+            <div className="mb-4 flex items-center justify-between">
+              <span className="text-[15px] font-bold tracking-[-0.03em] text-slate-900">Campaign Analysis</span>
+              <div className="flex items-center gap-2">
+                <select
+                  value={analysisRange}
+                  onChange={e => setAnalysisRange(Number(e.target.value))}
+                  className="rounded-[10px] border border-[#dbe6f3] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 shadow-sm outline-none transition hover:border-blue-300 focus:border-blue-400"
+                  disabled={analysisLoading}
+                >
+                  <option value={7}>Last 7 Days</option>
+                  <option value={30}>Last 30 Days</option>
+                  <option value={60}>Last 60 Days</option>
+                  <option value={90}>Last 90 Days</option>
+                </select>
+                <button
+                  onClick={() => fetchAnalysis(analysisRange)}
+                  disabled={analysisLoading}
+                  className="flex items-center gap-1.5 rounded-[10px] border border-[#dbe6f3] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-600 shadow-sm transition hover:border-blue-300 hover:text-blue-600 disabled:opacity-50"
+                >
+                  {analysisLoading
+                    ? <Loader2 size={13} className="animate-spin" />
+                    : <RefreshCw size={13} />}
+                  {analysisLoading ? "Analyzing…" : "Refresh"}
+                </button>
+              </div>
+            </div>
+
+            {/* Loading skeleton */}
+            {analysisLoading && !analysis && (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {[0, 1].map(i => (
+                  <div key={i} className="rounded-[22px] p-6" style={{ background: "rgba(241,245,249,0.7)", border: "1px solid rgba(203,213,225,0.5)" }}>
+                    <div className="mb-4 h-5 w-32 animate-pulse rounded-md bg-slate-200" />
+                    <div className="space-y-3">
+                      {[80, 95, 70, 85].map((w, j) => (
+                        <div key={j} className="h-3 animate-pulse rounded bg-slate-200" style={{ width: `${w}%` }} />
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {/* Error state */}
+            {analysisError && (
+              <div className="flex items-center gap-2 rounded-[14px] border border-red-200 bg-red-50 px-4 py-3 text-[13px] text-red-600">
+                <AlertCircle size={14} />
+                {analysisError}
+              </div>
+            )}
+
+            {/* Results */}
+            {analysis && (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+                {/* Left — Key Takeaways */}
+                <div
+                  className="rounded-[22px] p-6"
+                  style={{ background: "linear-gradient(135deg, rgba(47,102,229,0.10) 0%, rgba(124,77,243,0.08) 100%)", border: "1px solid rgba(47,102,229,0.16)" }}
+                >
+                  <div className="mb-4 flex items-baseline gap-2">
+                    <span className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">Key Takeaways</span>
+                    <span className="text-[13px] font-medium text-slate-500">({analysis.rangeLabel})</span>
+                  </div>
+                  <div className="space-y-3">
+                    {analysis.takeaways.map((t, i) => (
+                      <p key={i} className="text-[13px] leading-[1.65] text-slate-700">{t}</p>
+                    ))}
+                  </div>
+                  {analysisLoading && (
+                    <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
+                      <Loader2 size={11} className="animate-spin" /> Refreshing…
+                    </div>
+                  )}
+                </div>
+
+                {/* Right — Recommendations */}
+                <div
+                  className="rounded-[22px] p-6"
+                  style={{ background: "linear-gradient(135deg, rgba(16,185,129,0.08) 0%, rgba(47,102,229,0.07) 100%)", border: "1px solid rgba(16,185,129,0.18)" }}
+                >
+                  <div className="mb-4 flex items-baseline gap-2">
+                    <span className="text-[16px] font-bold tracking-[-0.03em] text-slate-900">Recommendations</span>
+                    <span className="text-[13px] font-medium text-slate-500">({analysis.rangeLabel})</span>
+                  </div>
+                  <div className="space-y-3">
+                    {analysis.recommendations.map((r, i) => (
+                      <p key={i} className="text-[13px] leading-[1.65] text-slate-700">{r}</p>
+                    ))}
+                  </div>
+                  {analysisLoading && (
+                    <div className="mt-3 flex items-center gap-1.5 text-[11px] text-slate-400">
+                      <Loader2 size={11} className="animate-spin" /> Refreshing…
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

@@ -654,7 +654,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           ) : activeView === "pricing" && selectedClient ? (
             <PricingToolView clientId={selectedClient.id} clientName={selectedClient.name} />
           ) : activeView === "campaigns" && selectedClient ? (
-            <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} />
+            <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} clientSlug={selectedClient.slug} />
           ) : activeView === "pms" ? (
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
           ) : activeView === "tracking" && selectedClient?.slug === "flohom" && canTracking ? (

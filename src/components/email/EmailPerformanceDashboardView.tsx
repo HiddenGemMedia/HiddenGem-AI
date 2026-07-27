@@ -154,6 +154,7 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
       allRows={allRows}
       clientColor={clientColor}
       lastSyncedAt={lastSyncedAt}
+      clientId={clientId}
     />
   );
 }
@@ -164,12 +165,14 @@ function EmailDashboardClientView({
   allRows,
   clientColor,
   lastSyncedAt,
+  clientId,
 }: {
   selectedClient: string;
   clientName: string;
   allRows: Row[];
   clientColor: Record<string, string>;
   lastSyncedAt: string | null;
+  clientId?: string;
 }) {
   const [activeMonth, setActiveMonth] = useState<string | null>(null);
   const [segFilter, setSegFilter] = useState<string>("all");
@@ -177,8 +180,31 @@ function EmailDashboardClientView({
   const [sortField, setSortField] = useState<SortField>("week");
   const [sortDir, setSortDir] = useState<"asc" | "desc">("desc");
 
+  // All-campaigns modal
+  type GhlCampaign = { clientName: string; name: string; subject: string; sentDate: string; sent: number; delivered: number; opened: number; clicked: number; unsubscribed: number; complained: number; failed: number; openRate: number; clickRate: number; unsubscribeRate: number; bounceRate: number; complaintRate: number; replyRate: number; previewUrl?: string };
+  const [modalOpen, setModalOpen] = useState(false);
+  const [modalData, setModalData] = useState<GhlCampaign[]>([]);
+  const [modalLoading, setModalLoading] = useState(false);
+  const [modalSearch, setModalSearch] = useState("");
+
+  function openAllCampaigns() {
+    setModalOpen(true);
+    if (modalData.length) return;
+    if (!clientId) return;
+    setModalLoading(true);
+    fetch(`/api/v1/clients/${clientId}/ghl/email-campaigns`, { headers: { "X-Dashboard-Session": "1" } })
+      .then(r => r.json())
+      .then(j => setModalData((j.campaigns ?? []) as GhlCampaign[]))
+      .catch(() => {})
+      .finally(() => setModalLoading(false));
+  }
+
   const clientRows = useMemo(
-    () => (!selectedClient ? [] : allRows.filter(d => d.client === selectedClient)),
+    () => (!selectedClient ? [] : allRows.filter(d => {
+      if (d.client !== selectedClient) return false;
+      if (d.week >= "2026-07-01") return d.size > 0; // July 2026+: just need audience
+      return d.size > 0 && d.ctr > 0 && d.ctor > 0; // pre-July: require full data
+    })),
     [selectedClient, allRows]
   );
 
@@ -430,7 +456,9 @@ function EmailDashboardClientView({
             <div className="flex flex-col gap-3 border-b border-[#dbe6f3] px-5 py-4 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
               <div>
                 <div className="text-[20px] font-semibold tracking-[-0.02em] text-slate-900">
-                  {activeTheme ? `${activeTheme} Emails` : activeMonth ?? "All Campaigns"}
+                  {activeTheme ? `${activeTheme} Emails` : activeMonth ? activeMonth : (
+                    <button onClick={openAllCampaigns} className="hover:underline underline-offset-2 cursor-pointer">All Campaigns</button>
+                  )}
                 </div>
                 <div className="mt-0.5 text-[12px] text-slate-500">{filteredRows.length} results</div>
               </div>
@@ -675,6 +703,76 @@ function EmailDashboardClientView({
           </div>
         </div>
       </div>
-    </div>
+
+    {/* ── All Campaigns Modal ── */}
+    {modalOpen && (
+      <div className="fixed bottom-0 left-[220px] right-0 top-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-[2px]" onClick={() => setModalOpen(false)}>
+        <div className="relative flex h-[92vh] w-[97%] flex-col rounded-[20px] bg-white shadow-2xl" onClick={e => e.stopPropagation()}>
+          {/* Header */}
+          <div className="flex flex-shrink-0 items-center justify-between border-b border-slate-100 px-6 py-4">
+            <div>
+              <div className="text-[17px] font-bold tracking-[-0.02em] text-slate-900">{clientName} — All Campaigns</div>
+              <div className="text-[12px] text-slate-500">{modalLoading ? "Loading live from GHL…" : `${modalData.filter(c => !modalSearch || c.name.toLowerCase().includes(modalSearch.toLowerCase()) || c.subject?.toLowerCase().includes(modalSearch.toLowerCase())).length} campaigns`}</div>
+            </div>
+            <div className="flex items-center gap-3">
+              <input
+                value={modalSearch}
+                onChange={e => setModalSearch(e.target.value)}
+                placeholder="Search client or campaign…"
+                className="rounded-[10px] border border-slate-200 bg-slate-50 px-3 py-1.5 text-[13px] text-slate-700 outline-none placeholder:text-slate-400 focus:border-blue-300"
+                style={{ width: 220 }}
+              />
+              <button onClick={() => setModalOpen(false)} className="rounded-full p-1.5 text-slate-400 hover:bg-slate-100 hover:text-slate-700">
+                <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M12 4L4 12M4 4l8 8" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"/></svg>
+              </button>
+            </div>
+          </div>
+
+          {/* Table */}
+          <div className="min-h-0 flex-1 overflow-auto">
+            {modalLoading ? (
+              <div className="flex h-full items-center justify-center text-[13px] text-slate-400">Fetching live data from GHL…</div>
+            ) : (
+              <table className="w-full border-collapse text-[12px]" style={{ minWidth: 1100 }}>
+                <thead className="sticky top-0 z-10 bg-slate-50">
+                  <tr>
+                    {["Campaign","Subject","Sent Date","Sent","Delivered","Opened","Clicked","Unsubs","Complained","Failed","Open %","Click %","Unsub %","Bounce %","Complaint %","Reply %"].map(h => (
+                      <th key={h} className="whitespace-nowrap border-b border-slate-200 px-3 py-2.5 text-left text-[11px] font-semibold uppercase tracking-[0.06em] text-slate-500">{h}</th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {modalData
+                    .filter(c => !modalSearch || c.name?.toLowerCase().includes(modalSearch.toLowerCase()) || c.subject?.toLowerCase().includes(modalSearch.toLowerCase()))
+                    .map((c, i) => (
+                      <tr key={i} className={i % 2 === 0 ? "bg-white" : "bg-slate-50/60"}>
+                        <td className="border-b border-slate-100 px-3 py-2 text-slate-700" style={{ maxWidth: 200 }}>
+                          {c.previewUrl ? <a href={c.previewUrl} target="_blank" rel="noreferrer" className="hover:underline text-blue-600">{c.name}</a> : c.name}
+                        </td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-slate-500" style={{ maxWidth: 220 }}><span className="block truncate" title={c.subject}>{c.subject}</span></td>
+                        <td className="whitespace-nowrap border-b border-slate-100 px-3 py-2 text-slate-600">{c.sentDate}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.sent?.toLocaleString()}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.delivered?.toLocaleString()}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.opened?.toLocaleString()}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.clicked?.toLocaleString()}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.unsubscribed?.toLocaleString()}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.complained?.toLocaleString()}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.failed?.toLocaleString()}</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right font-semibold" style={{ color: openColor(c.openRate) }}>{c.openRate?.toFixed(1)}%</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.clickRate?.toFixed(2)}%</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.unsubscribeRate?.toFixed(2)}%</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.bounceRate?.toFixed(2)}%</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.complaintRate?.toFixed(2)}%</td>
+                        <td className="border-b border-slate-100 px-3 py-2 text-right text-slate-700">{c.replyRate?.toFixed(2)}%</td>
+                      </tr>
+                    ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </div>
+      </div>
+    )}
+  </div>
   );
 }
