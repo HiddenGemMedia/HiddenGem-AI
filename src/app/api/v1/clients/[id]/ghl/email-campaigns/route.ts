@@ -22,9 +22,9 @@ export async function GET(
   // yet, so read it through an untyped handle.
   const ghlDb = db as unknown as import("@supabase/supabase-js").SupabaseClient;
 
-  // Fetch this tenant's GHL rows with audience data; filter in JS:
-  // July 2026+ → show regardless of ctr/ctor (GHL-only data)
-  // Pre-July   → require ctr + ctor (Google Sheet enriched)
+  // This table is GHL-only, so any synced row with audience data is displayable
+  // as-is. ctr/ctor are populated only for July 2026+ campaigns and may be null
+  // for older ones - that's fine, the dashboard renders nulls.
   const { data: stored } = await ghlDb
     .from("ghl_email_campaigns")
     .select("*")
@@ -32,9 +32,7 @@ export async function GET(
     .not("audience_size", "is", null)
     .order("date_sent", { ascending: false });
 
-  const filtered = (stored ?? []).filter((r) =>
-    r.date_sent >= "2026-07-01" || (r.ctr != null && r.ctor != null)
-  );
+  const filtered = stored ?? [];
 
   if (filtered.length > 0) {
     const campaigns = filtered.map((r) => ({

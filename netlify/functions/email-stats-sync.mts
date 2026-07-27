@@ -48,7 +48,7 @@ export default async function handler() {
         if (res.ok) break;
         if ((res.status === 429 || res.status >= 500) && attempt < 2) {
           const retryAfter = Number(res.headers.get("retry-after"));
-          const waitMs = Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : (attempt + 1) * 1500;
+          const waitMs = Math.min(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : (attempt + 1) * 1500, 15_000);
           await new Promise((r) => setTimeout(r, waitMs));
           continue;
         }
@@ -72,7 +72,7 @@ export default async function handler() {
       const now = new Date().toISOString();
 
       const rows = campaigns
-        .filter(c => c.sentTimestamp) // skip unsent/draft campaigns
+        .filter(c => c.sentTimestamp && c.id) // skip unsent/draft campaigns and any row without a GHL id (campaign_id is NOT NULL)
         .map((c) => {
           const dateSent = new Date(c.sentTimestamp as number).toISOString().split("T")[0];
           const isJuly2026Plus = dateSent >= "2026-07-01";
@@ -118,18 +118,25 @@ export default async function handler() {
           };
         });
 
+      // Dedup by campaign_id (last-wins) so a source id repeated within one
+      // location response can't trip "ON CONFLICT DO UPDATE cannot affect row a
+      // second time" (Postgres 21000) and fail the whole tenant batch.
+      const byCampaign = new Map<string, (typeof rows)[number]>();
+      for (const r of rows) byCampaign.set(r.campaign_id, r);
+      const deduped = [...byCampaign.values()];
+
       // Upsert on (tenant_id, campaign_id) - a FULL unique constraint on the
       // dedicated ghl_email_campaigns table (see migration 00068).
       const { error: upsertErr } = await db
         .from("ghl_email_campaigns")
-        .upsert(rows, { onConflict: "tenant_id,campaign_id" });
+        .upsert(deduped, { onConflict: "tenant_id,campaign_id" });
 
       if (upsertErr) {
         console.error(`[email-stats-sync] Upsert error for tenant ${conn.tenant_id}:`, upsertErr.message);
         totalErrors++;
       } else {
-        console.log(`[email-stats-sync] Upserted ${rows.length} campaigns for tenant ${conn.tenant_id}`);
-        totalUpserted += rows.length;
+        console.log(`[email-stats-sync] Upserted ${deduped.length} campaigns for tenant ${conn.tenant_id}`);
+        totalUpserted += deduped.length;
       }
     } catch (err) {
       console.error(`[email-stats-sync] Error for tenant ${conn.tenant_id}:`, err);
