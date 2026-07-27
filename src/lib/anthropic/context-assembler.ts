@@ -3,6 +3,7 @@ import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data";
 import { getBrainIndexSection, getJarvisDoctrine } from "@/lib/github/brain";
 import { getResponseDirective } from "@/lib/anthropic/response-directive";
+import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
 
 // In-memory cache for Google Doc content — keyed by file ID, expires after 15 min
 const _docCache = new Map<string, { text: string; expiresAt: number }>();
@@ -113,6 +114,7 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .from("email_campaigns")
     .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr")
     .eq("tenant_id", tenantId)
+    .lt("date_sent", sheetDataCutoff()) // sheet data: never show the in-progress month
     .order("date_sent", { ascending: false })
     .limit(20);
 
@@ -154,6 +156,7 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .from("monthly_performance")
     .select("month_date, total_booking_revenue, direct_booking_revenue, direct_booking_split_pct, new_leads, ttl_followers, total_views, ad_spend, notes")
     .eq("tenant_id", tenantId)
+    .lt("month_date", sheetDataCutoff()) // sheet data: never show the in-progress month
     .order("month_date", { ascending: false })
     .limit(6);
 

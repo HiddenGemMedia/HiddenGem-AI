@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
 
 const SHEET_ID = "119dqewo4ozPhqFX54SpEJxiGgbxaoSUsamY3oaJpQXY";
 const SHEET_GID = "547280617";
@@ -55,6 +56,7 @@ export async function GET(req: NextRequest) {
       .from("email_campaigns")
       .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, notes, email_link, synced_at")
       .eq("tenant_id", tenantId)
+      .lt("date_sent", sheetDataCutoff()) // sheet data: never show the in-progress month
       .order("date_sent", { ascending: false })
       .limit(500);
 

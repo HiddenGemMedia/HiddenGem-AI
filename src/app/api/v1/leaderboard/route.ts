@@ -61,17 +61,20 @@ export async function GET(req: NextRequest) {
       .select("tenant_id, month, campaign_type, spend, ad_revenue, fb_ads_revenue, ig_bio_leads, followers_leads, website_visits, fb_bookings, email_bookings")
       .lt("month", currentMonthStart),
     db.from("email_campaigns")
-      .select("tenant_id, subject_line, open_rate, ctr"),
+      .select("tenant_id, subject_line, open_rate, ctr")
+      .lt("date_sent", currentMonthStart), // sheet data: never show the in-progress month
     db.from("performance_metrics")
       .select("tenant_id, metric_date, metric_value")
       .eq("metric_type", "occupancy_rate").eq("source", "pms_derived")
       .gte("metric_date", since90.toISOString().slice(0, 10)),
     db.from("monthly_performance")
       .select("tenant_id, month_date, ttl_followers, total_views")
+      .lt("month_date", currentMonthStart) // sheet data: never show the in-progress month
       .order("month_date", { ascending: false }),
     db.from("email_campaigns")
       .select("subject_line, open_rate, ctr")
       .not("subject_line", "is", null).neq("subject_line", "").not("open_rate", "is", null)
+      .lt("date_sent", currentMonthStart) // sheet data: never show the in-progress month
       .order("open_rate", { ascending: false }).limit(8),
   ]);
 

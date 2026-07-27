@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
 
 export const getEmailPerformanceTool = {
   name: "get_email_performance",
@@ -40,6 +41,7 @@ export async function executeGetEmailPerformance(
     .from("email_campaigns")
     .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor")
     .eq("tenant_id", tenantId)
+    .lt("date_sent", sheetDataCutoff()) // sheet data: never show the in-progress month
     .order(sortField, { ascending: false })
     .limit(limit);
 
