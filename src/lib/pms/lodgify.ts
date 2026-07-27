@@ -31,7 +31,9 @@ export class LodgifyAdapter implements PMSAdapter {
     const all: T[] = [];
     while (true) {
       const data = await this.get<{ items?: T[]; result?: T[] } | T[]>(path, {
-        ...params, page: String(page), pageSize: String(PAGE_SIZE), includeCount: "true",
+        // Lodgify v2 paginates with `size`; send `pageSize` too so the existing
+        // /v2/properties call (which already works) can't regress.
+        ...params, page: String(page), size: String(PAGE_SIZE), pageSize: String(PAGE_SIZE), includeCount: "true",
       });
       const items: T[] = Array.isArray(data)
         ? data
@@ -79,14 +81,12 @@ export class LodgifyAdapter implements PMSAdapter {
   async fetchBookings(params?: BookingQueryParams): Promise<PMSBooking[]> {
     const query: Record<string, string> = {};
     if (params?.since) {
-      query.updatedSince = params.since;
+      query.updatedSince = params.since; // incremental: bookings changed since last sync
     } else {
-      const from = params?.from ?? new Date(Date.now() - 90 * 86400000).toISOString().split("T")[0];
-      const to   = params?.to   ?? new Date(Date.now() + 90 * 86400000).toISOString().split("T")[0];
-      query.dateFrom = from;
-      query.dateTo   = to;
+      query.stayFilter = "All"; // v2: all bookings (past + current + upcoming)
     }
-    const results = await this.getAll<unknown>("/v2/reservations", query);
+    // Lodgify v2 bookings live under /v2/reservations/bookings - /v2/reservations 404s.
+    const results = await this.getAll<unknown>("/v2/reservations/bookings", query);
     return results.map((r: unknown) => {
       const res = r as Record<string, unknown>;
       const rawStatus = String(res.status ?? "");
