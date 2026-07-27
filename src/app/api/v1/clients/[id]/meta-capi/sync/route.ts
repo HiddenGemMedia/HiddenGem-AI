@@ -35,29 +35,16 @@ function normalizePhoneForMeta(raw: string): string {
   return d.length === 10 ? `1${d}` : d;
 }
 
-// Best-effort: page a CAPI send failure to the Meta Ads & Creative testing
-// Google Chat space, posted as Jarvis. Uses META_ALERTS_CHAT_WEBHOOK_URL (the
-// dedicated Meta channel) and falls back to the general GOOGLE_CHAT_WEBHOOK_URL.
+// Best-effort: page a CAPI send failure to Google Chat if a webhook is set.
 // Never throws - alerting must not break or block a send.
 async function alertCapiFailure(text: string): Promise<void> {
-  const webhook = process.env.META_ALERTS_CHAT_WEBHOOK_URL || process.env.GOOGLE_CHAT_WEBHOOK_URL;
+  const webhook = process.env.GOOGLE_CHAT_WEBHOOK_URL;
   if (!webhook) return;
   try {
     await fetch(webhook, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      // Card so the message is clearly attributed to Jarvis regardless of how
-      // the incoming webhook itself is named in the space.
-      body: JSON.stringify({
-        text: `⚠️ Jarvis · Meta CAPI alert`,
-        cardsV2: [{
-          cardId: "jarvis-capi-alert",
-          card: {
-            header: { title: "Jarvis", subtitle: "Meta CAPI alert" },
-            sections: [{ widgets: [{ textParagraph: { text: `⚠️ ${text}` } }] }],
-          },
-        }],
-      }),
+      body: JSON.stringify({ text: `⚠️ ${text}` }),
       signal: AbortSignal.timeout(8000),
     });
   } catch {
