@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { classifyEmailTheme, aggregateThemes } from "@/lib/email/themes";
 import { canSeeLeaderboard } from "@/lib/internal-access";
+import { cachedJson, leaderboardCacheKey, DATA_CACHE_TTL_SECONDS } from "@/lib/data-cache";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -38,6 +39,18 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "Forbidden" }, { status: 403 });
   }
 
+  // Cached AFTER auth: the payload is identical for every authorized viewer,
+  // and its sources change only on the 4h sync crons (which invalidate this
+  // key). Compute errors throw, so failures are never cached.
+  try {
+    const { value, cache } = await cachedJson(leaderboardCacheKey(), DATA_CACHE_TTL_SECONDS, computeLeaderboard);
+    return NextResponse.json(value, { headers: { "X-Data-Cache": cache } });
+  } catch (e) {
+    return NextResponse.json({ error: e instanceof Error ? e.message : String(e) }, { status: 500 });
+  }
+}
+
+async function computeLeaderboard() {
   const db = getServiceClient();
 
   // Every dataset below is independent, so fetch them in ONE parallel round-trip
@@ -78,8 +91,8 @@ export async function GET(req: NextRequest) {
       .order("open_rate", { ascending: false }).limit(8),
   ]);
 
-  if (tErr) return NextResponse.json({ error: tErr.message }, { status: 500 });
-  if (rErr) return NextResponse.json({ error: rErr.message }, { status: 500 });
+  if (tErr) throw new Error(tErr.message);
+  if (rErr) throw new Error(rErr.message);
 
   // Email open-rate / CTR per tenant (averaged across their campaigns)
   const emailByTenant = new Map<string, { open: number; ctr: number }>();
@@ -167,7 +180,7 @@ export async function GET(req: NextRequest) {
   const tenantsWithData = (tenants ?? []).filter((t) => byTenant.has(t.id));
 
   if (tenantsWithData.length === 0) {
-    return NextResponse.json({ clients: [], subjectLines, themes, latestMonth, source: "ads_roi" });
+    return { clients: [], subjectLines, themes, latestMonth, source: "ads_roi" };
   }
 
   // Compute maxes for normalisation
@@ -209,5 +222,5 @@ export async function GET(req: NextRequest) {
     })
     .sort((a, b) => b.score - a.score);
 
-  return NextResponse.json({ clients, subjectLines, themes, latestMonth, source: "ads_roi" });
+  return { clients, subjectLines, themes, latestMonth, source: "ads_roi" };
 }

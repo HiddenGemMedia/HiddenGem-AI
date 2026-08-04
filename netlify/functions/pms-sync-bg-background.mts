@@ -6,6 +6,7 @@ import { displayPropertyName } from "../../src/lib/pms/property-name";
 import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
 import { sanitizeSyncError } from "../../src/lib/pms/sanitize-error";
+import { invalidateDataCache, revintCacheKey, leaderboardCacheKey } from "../../src/lib/data-cache";
 
 function getDb() {
   return createClient(
@@ -224,6 +225,10 @@ export default async function handler(req: Request) {
         .eq("id", conn.id);
     }
   }
+
+  // Fresh bookings/derived metrics for this tenant -> drop cached reads so the
+  // next dashboard request recomputes. Best-effort; never fails the sync.
+  await invalidateDataCache(revintCacheKey(tenantId), leaderboardCacheKey());
 
   return new Response("OK");
 }

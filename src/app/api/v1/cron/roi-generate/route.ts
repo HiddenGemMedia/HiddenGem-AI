@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { generateRoiMonth, recentMonthStarts, type GenerateResult } from "@/lib/roi/generate";
+import { invalidateDataCache, leaderboardCacheKey } from "@/lib/data-cache";
 
 export const maxDuration = 300;
 
@@ -29,5 +30,7 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ error: "ROI generation failed", detail: msg.slice(0, 200), completed: results }, { status: 500 });
   }
 
+  // Fresh ads_roi rows -> cached leaderboard recomputes on next request
+  await invalidateDataCache(leaderboardCacheKey());
   return NextResponse.json({ generated: results });
 }

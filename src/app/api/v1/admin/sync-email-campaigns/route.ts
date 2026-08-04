@@ -1,6 +1,7 @@
 import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
+import { invalidateDataCache, leaderboardCacheKey } from "@/lib/data-cache";
 
 // Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
@@ -277,6 +278,9 @@ export async function POST(req: NextRequest) {
     if (upsertErr) return error("INTERNAL_ERROR", upsertErr.message);
     inserted += Math.min(200, deduped.length - i);
   }
+
+  // Fresh email_campaigns -> cached leaderboard recomputes on next request
+  await invalidateDataCache(leaderboardCacheKey());
 
   return ok({
     inserted,

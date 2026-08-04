@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { invalidatePropertyCache } from "@/lib/pms/property-filter";
+import { invalidateDataCache, revintCacheKey, leaderboardCacheKey } from "@/lib/data-cache";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -40,6 +41,10 @@ export async function PUT(
   // Invalidate property filter cache so the next request picks up the new selection immediately
   if (pms_included_property_ids !== undefined || pms_property_filter !== undefined) {
     invalidatePropertyCache(id);
+    // Property selection changes what cached revenue intelligence would return.
+    // (Another warm instance's 60s in-memory property cache can re-store a stale
+    // payload briefly; the 180s TTL is the hard ceiling either way.)
+    await invalidateDataCache(revintCacheKey(id));
   }
   return NextResponse.json({ client: data });
 }
@@ -88,6 +93,9 @@ export async function DELETE(
   // Finally delete the tenant
   const { error } = await db.from("tenants").delete().eq("id", id);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+
+  // Deleted tenant -> drop its cached reads (and the leaderboard, whose tenant list changed)
+  await invalidateDataCache(revintCacheKey(id), leaderboardCacheKey());
 
   return new NextResponse(null, { status: 204 });
 }

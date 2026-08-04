@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { isSuperPlus } from "@/lib/roles";
+import { invalidateDataCache, leaderboardCacheKey } from "@/lib/data-cache";
 
 // One-time cleanup: after the live ROI generator was disabled (2026-07), the
 // generator's rows for (tenant, campaign_type, month) combos the sheet doesn't
@@ -86,5 +87,7 @@ export async function POST(req: NextRequest) {
     if (delErr) return NextResponse.json({ error: delErr.message, deleted }, { status: 500 });
     deleted += count ?? 0;
   }
+  // Deleted ads_roi rows -> cached leaderboard recomputes on next request
+  await invalidateDataCache(leaderboardCacheKey());
   return NextResponse.json({ deleted, cutoff, by_campaign_type: byType });
 }
