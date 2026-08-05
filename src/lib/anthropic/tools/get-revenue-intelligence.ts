@@ -1,5 +1,6 @@
 import { getRevenueIntelligence } from "@/lib/pms/revenue-intelligence";
 import { getRevenueSignal } from "@/lib/revenue/signal-service";
+import { getCouponReport } from "@/lib/revenue/coupons";
 
 export const getRevenueIntelligenceTool = {
   name: "get_revenue_intelligence",
@@ -10,8 +11,8 @@ export const getRevenueIntelligenceTool = {
     properties: {
       focus: {
         type: "string",
-        enum: ["summary", "trend", "properties", "forecast", "signal", "all"],
-        description: "Which section to focus on. 'summary' = KPIs only. 'trend' = monthly revenue chart. 'properties' = per-property breakdown. 'forecast' = next 12 months. 'signal' = the weekly raise-price/refresh-creative/hold verdict with evidence. 'all' = everything (default).",
+        enum: ["summary", "trend", "properties", "forecast", "signal", "coupons", "all"],
+        description: "Which section to focus on. 'summary' = KPIs only. 'trend' = monthly revenue chart. 'properties' = per-property breakdown. 'forecast' = next 12 months. 'signal' = the weekly raise-price/refresh-creative/hold verdict with evidence. 'coupons' = coupon/promo-code usage extracted from bookings (codes, uses, revenue, last used). 'all' = everything (default).",
       },
     },
     required: [],
@@ -31,6 +32,17 @@ export async function executeGetRevenueIntelligence(
     return signal ?? {
       signal: null,
       note: "Revenue Intelligence has no weekly snapshots yet for this client. Snapshots are collected every Monday; the first verdict needs three weeks of history.",
+    };
+  }
+
+  if (focus === "coupons") {
+    const report = await getCouponReport(tenantId);
+    if (!report) return { coupons: null, note: "No coupon data available for this client (no active PMS connection or the report failed)." };
+    return {
+      ...report,
+      note: report.coupons.length === 0
+        ? "This client's PMS payloads contain no coupon or discount usage. Hostaway, Uplisting and Hospitable expose it; other PMSs may not."
+        : "Coupon usage extracted from PMS booking payloads. Revenue = total booking revenue of stays that used the code, not incremental revenue.",
     };
   }
 

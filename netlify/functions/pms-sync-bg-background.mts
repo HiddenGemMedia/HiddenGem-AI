@@ -14,7 +14,7 @@ function bookedAtIso(raw: unknown): string | null {
   const ts = extractGuestData((raw ?? {}) as Record<string, unknown>).reservationTs;
   return ts ? new Date(ts * 1000).toISOString() : null;
 }
-import { invalidateDataCache, revintCacheKey, leaderboardCacheKey } from "../../src/lib/data-cache";
+import { invalidateDataCache, revintCacheKey, leaderboardCacheKey, couponsCacheKey } from "../../src/lib/data-cache";
 
 function getDb() {
   return createClient(
@@ -256,7 +256,7 @@ export default async function handler(req: Request) {
 
   // Fresh bookings/derived metrics for this tenant -> drop cached reads so the
   // next dashboard request recomputes. Best-effort; never fails the sync.
-  await invalidateDataCache(revintCacheKey(tenantId), leaderboardCacheKey());
+  await invalidateDataCache(revintCacheKey(tenantId), leaderboardCacheKey(), couponsCacheKey(tenantId));
 
   return new Response("OK");
 }

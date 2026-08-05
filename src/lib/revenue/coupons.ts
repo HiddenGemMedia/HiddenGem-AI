@@ -1,0 +1,209 @@
+// Coupon usage, extracted from the booking payloads the PMS syncs already
+// store. Three providers expose it today:
+//   - Hostaway:   raw_data.reservationCouponId (an ID; resolved to the coupon
+//                 name via GET /v1/coupons with the client's own credentials)
+//   - Uplisting:  raw_data.booking_discounts[] / booking_promotions[] (named)
+//   - Hospitable: raw_data.financials.guest.discounts[] (labelled, cents)
+// Everything is read from our own database except the one Hostaway lookup;
+// nothing is written back to any PMS. Fails soft to null on any error.
+
+import { getServiceClient } from "@/lib/supabase/service";
+import { decryptCredentials } from "@/lib/crypto/credentials";
+import { pmsFetch } from "@/lib/pms/safe-fetch";
+import { cachedJson, couponsCacheKey } from "@/lib/data-cache";
+
+const COUPONS_TTL_SECONDS = 6 * 60 * 60; // invalidated on PMS sync anyway
+
+const REVENUE_STATUSES = new Set([
+  "confirmed", "checked_in", "checked_out", "closed", "booked", "reserved",
+]);
+
+export type CouponUsage = {
+  code: string;
+  uses: number;
+  revenue: number;          // total_revenue across bookings that used it
+  discountTotal: number | null; // summed discount amount where the PMS provides it
+  lastUsed: string | null;  // most recent booked_at (or check_in fallback)
+};
+
+export type CouponReport = {
+  provider: string;
+  coupons: CouponUsage[];
+  bookingsWithCoupon: number;
+  bookingsScanned: number;
+  note?: string;
+};
+
+type Row = {
+  status: string | null;
+  check_in: string | null;
+  booked_at: string | null;
+  total_revenue: number | null;
+  hostaway_coupon: string | null;
+  uplisting_discounts: Array<{ name?: string; amount?: number }> | null;
+  uplisting_promotions: Array<{ name?: string; amount?: number }> | null;
+  hospitable_discounts: Array<{ label?: string; amount?: number }> | null;
+};
+
+async function resolveHostawayCouponNames(tenantId: string): Promise<Map<string, string>> {
+  const map = new Map<string, string>();
+  try {
+    const db = getServiceClient();
+    const { data: conn } = await db.from("pms_connections")
+      .select("credentials")
+      .eq("tenant_id", tenantId).eq("provider", "hostaway").eq("is_active", true)
+      .limit(1).maybeSingle();
+    if (!conn?.credentials) return map;
+    // Credentials are stored snake_case (account_id / client_secret); older
+    // rows may carry the adapter-facing camelCase names. Accept both.
+    const creds = await decryptCredentials(conn.credentials) as Record<string, string | undefined>;
+    const clientId = creds.account_id ?? creds.accountId;
+    const clientSecret = creds.client_secret ?? creds.apiKey ?? creds.api_key;
+    if (!clientId || !clientSecret) return map;
+
+    const tokenRes = await pmsFetch("https://api.hostaway.com/v1/accessTokens", {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "client_credentials",
+        client_id: clientId,
+        client_secret: clientSecret,
+        scope: "general",
+      }),
+    });
+    if (!tokenRes.ok) return map;
+    const { access_token } = await tokenRes.json();
+
+    // A booking's reservationCouponId is the PK of a reservationCoupons record
+    // (which carries couponName directly), NOT a coupons.id - the direct
+    // /v1/coupons list does not match. Page the usage records instead.
+    const LIMIT = 500;
+    for (let offset = 0, pages = 0; pages < 40; pages++, offset += LIMIT) {
+      const res = await pmsFetch(`https://api.hostaway.com/v1/reservationCoupons?limit=${LIMIT}&offset=${offset}`, {
+        headers: { Authorization: `Bearer ${access_token}` },
+      });
+      if (!res.ok) break;
+      const body = await res.json();
+      const rows = (body?.result ?? []) as Array<Record<string, unknown>>;
+      for (const c of rows) {
+        const id = String(c.id ?? "");
+        const name = String(c.couponName ?? "").trim();
+        if (id && name) map.set(id, name);
+      }
+      if (rows.length < LIMIT) break;
+    }
+  } catch {
+    /* resolution is best-effort; unresolved IDs display as #id */
+  }
+  return map;
+}
+
+async function computeCouponReport(tenantId: string): Promise<CouponReport | null> {
+  const db = getServiceClient();
+
+  const { data: conn } = await db.from("pms_connections")
+    .select("provider")
+    .eq("tenant_id", tenantId).eq("is_active", true)
+    .limit(1).maybeSingle();
+  if (!conn) return null;
+
+  // Narrow JSON-path projection so we never pull full raw_data payloads.
+  const select = [
+    "status", "check_in", "booked_at", "total_revenue",
+    "hostaway_coupon:raw_data->>reservationCouponId",
+    "uplisting_discounts:raw_data->booking_discounts",
+    "uplisting_promotions:raw_data->booking_promotions",
+    "hospitable_discounts:raw_data->financials->guest->discounts",
+  ].join(",");
+
+  const rows: Row[] = [];
+  let offset = 0;
+  for (;;) {
+    const { data, error } = await db.from("pms_bookings")
+      .select(select)
+      .eq("tenant_id", tenantId)
+      .order("id", { ascending: true })
+      .range(offset, offset + 999);
+    if (error) throw new Error(error.message);
+    rows.push(...((data ?? []) as unknown as Row[]));
+    if (!data || data.length < 1000) break;
+    offset += 1000;
+  }
+
+  type Acc = { uses: number; revenue: number; discount: number; hasDiscount: boolean; lastUsed: string | null };
+  const acc = new Map<string, Acc>();
+  const bump = (key: string, row: Row, discount: number | null) => {
+    const a = acc.get(key) ?? { uses: 0, revenue: 0, discount: 0, hasDiscount: false, lastUsed: null };
+    a.uses += 1;
+    a.revenue += Number(row.total_revenue) || 0;
+    if (discount !== null && Number.isFinite(discount)) { a.discount += Math.abs(discount); a.hasDiscount = true; }
+    const used = row.booked_at ?? row.check_in;
+    if (used && (!a.lastUsed || used > a.lastUsed)) a.lastUsed = used;
+    acc.set(key, a);
+  };
+
+  let withCoupon = 0;
+  const hostawayIds = new Set<string>();
+
+  for (const r of rows) {
+    if (!REVENUE_STATUSES.has((r.status ?? "").toLowerCase())) continue;
+    let hit = false;
+
+    if (r.hostaway_coupon) {
+      hit = true;
+      hostawayIds.add(r.hostaway_coupon);
+      bump(`hostaway:${r.hostaway_coupon}`, r, null);
+    }
+    for (const d of [...(r.uplisting_discounts ?? []), ...(r.uplisting_promotions ?? [])]) {
+      if (d?.name) { hit = true; bump(`name:${d.name}`, r, Number(d.amount) || null); }
+    }
+    for (const d of r.hospitable_discounts ?? []) {
+      // Hospitable financial amounts are integer cents
+      if (d?.label) { hit = true; bump(`name:${d.label}`, r, d.amount != null ? Number(d.amount) / 100 : null); }
+    }
+    if (hit) withCoupon += 1;
+  }
+
+  // Resolve Hostaway IDs to names in one pass (best-effort)
+  let note: string | undefined;
+  let names = new Map<string, string>();
+  if (hostawayIds.size > 0) {
+    names = await resolveHostawayCouponNames(tenantId);
+    if (names.size === 0) note = "Hostaway coupon names could not be resolved; showing coupon IDs.";
+  }
+
+  // Hostaway keys are per-USAGE ids (unique per booking), so after resolving
+  // them to code names, merge rows that share the same display code.
+  const merged = new Map<string, Acc>();
+  for (const [key, a] of acc.entries()) {
+    const code = key.startsWith("hostaway:")
+      ? (names.get(key.slice("hostaway:".length)) ?? `#${key.slice("hostaway:".length)}`)
+      : key.slice("name:".length);
+    const m = merged.get(code) ?? { uses: 0, revenue: 0, discount: 0, hasDiscount: false, lastUsed: null };
+    m.uses += a.uses;
+    m.revenue += a.revenue;
+    if (a.hasDiscount) { m.discount += a.discount; m.hasDiscount = true; }
+    if (a.lastUsed && (!m.lastUsed || a.lastUsed > m.lastUsed)) m.lastUsed = a.lastUsed;
+    merged.set(code, m);
+  }
+
+  const coupons: CouponUsage[] = [...merged.entries()].map(([code, a]) => ({
+    code,
+    uses: a.uses,
+    revenue: Math.round(a.revenue),
+    discountTotal: a.hasDiscount ? Math.round(a.discount * 100) / 100 : null,
+    lastUsed: a.lastUsed ? a.lastUsed.slice(0, 10) : null,
+  })).sort((x, y) => y.uses - x.uses);
+
+  return { provider: conn.provider, coupons, bookingsWithCoupon: withCoupon, bookingsScanned: rows.length, note };
+}
+
+/** Cached coupon report; invalidated when a PMS sync completes. Null = error/none. */
+export async function getCouponReport(tenantId: string): Promise<CouponReport | null> {
+  try {
+    const { value } = await cachedJson(couponsCacheKey(tenantId), COUPONS_TTL_SECONDS, () => computeCouponReport(tenantId));
+    return value;
+  } catch {
+    return null;
+  }
+}

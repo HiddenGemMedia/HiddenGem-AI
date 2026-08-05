@@ -3,7 +3,7 @@ import { validateApiKey } from "@/lib/api/auth";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 import { invalidatePropertyCache } from "@/lib/pms/property-filter";
-import { invalidateDataCache, revintCacheKey, leaderboardCacheKey } from "@/lib/data-cache";
+import { invalidateDataCache, revintCacheKey, leaderboardCacheKey, couponsCacheKey } from "@/lib/data-cache";
 import { displayPropertyName } from "@/lib/pms/property-name";
 import { extractGuestData } from "@/lib/meta/guest-data";
 
@@ -236,7 +236,7 @@ export async function POST(req: NextRequest) {
       }
       invalidatePropertyCache(tenantId); // new properties may have been synced
       // Fresh bookings -> drop cached reads so they recompute immediately
-      await invalidateDataCache(revintCacheKey(tenantId), leaderboardCacheKey());
+      await invalidateDataCache(revintCacheKey(tenantId), leaderboardCacheKey(), couponsCacheKey(tenantId));
       await dispatchWebhook(tenantId, "sync.pms.finished", { properties: totalProperties, bookings: totalBookings }).catch(() => {});
     });
   }

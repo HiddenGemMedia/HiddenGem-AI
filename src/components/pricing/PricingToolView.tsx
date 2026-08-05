@@ -107,6 +107,16 @@ type SignalData = {
   weekStart: string | null;
 };
 
+// Coupon usage extracted from PMS booking payloads (cached server-side,
+// refreshed when the PMS syncs). Hidden when the provider exposes none.
+type CouponReport = {
+  provider: string | null;
+  coupons: Array<{ code: string; uses: number; revenue: number; discountTotal: number | null; lastUsed: string | null }>;
+  bookingsWithCoupon: number;
+  bookingsScanned: number;
+  note?: string;
+};
+
 // Jarvis's written weekly read (LLM-generated server-side, cached ~24h per
 // client). Fetched separately so the page never waits on the model.
 type JarvisRead = {
@@ -132,6 +142,21 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
   const [signal, setSignal] = useState<SignalData | null>(null);
   const [jarvisRead, setJarvisRead] = useState<JarvisRead | null>(null);
   const [jarvisLoading, setJarvisLoading] = useState(false);
+  const [couponReport, setCouponReport] = useState<CouponReport | null>(null);
+  const [couponsOpen, setCouponsOpen] = useState(false);
+
+  // Coupon usage loads independently too - first uncached load can page a
+  // large bookings table server-side.
+  useEffect(() => {
+    if (!clientId) return;
+    setCouponReport(null); setCouponsOpen(false);
+    const ac = new AbortController();
+    fetch(`/api/v1/clients/${clientId}/coupons`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
+      .then((r) => r.json())
+      .then((j) => setCouponReport(j?.coupons?.length ? j : null))
+      .catch(() => setCouponReport(null));
+    return () => ac.abort();
+  }, [clientId]);
 
   // Jarvis's read loads independently of the page data - the model call can
   // take seconds on a cache miss and must never block the occupancy table.
@@ -305,6 +330,55 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                     )}
                   </>
                 )}
+              </div>
+            )}
+          </section>
+        )}
+
+        {/* Coupon usage - extracted from PMS booking payloads; hidden when none */}
+        {couponReport && (
+          <section className="mt-4 rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+            <button
+              type="button"
+              onClick={() => setCouponsOpen((v) => !v)}
+              className="flex w-full items-center gap-2.5 text-left"
+            >
+              <span className="text-[13px] font-bold tracking-[-0.01em] text-slate-900">Coupon usage</span>
+              <span className="rounded-full bg-[#f0f5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#2f66e5]">
+                {couponReport.bookingsWithCoupon} bookings · {couponReport.coupons.length} codes
+              </span>
+              <span className="ml-auto text-slate-400">
+                {couponsOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
+              </span>
+            </button>
+            {couponsOpen && (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-[12.5px]">
+                  <thead>
+                    <tr className="border-b border-[#e6edf7] text-left text-[10px] font-bold uppercase tracking-[0.09em] text-slate-500">
+                      <th className="py-1.5 pr-3">Code</th>
+                      <th className="py-1.5 pr-3">Uses</th>
+                      <th className="py-1.5 pr-3">Booking revenue</th>
+                      <th className="py-1.5 pr-3">Discount given</th>
+                      <th className="py-1.5">Last used</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {couponReport.coupons.slice(0, 25).map((c) => (
+                      <tr key={c.code} className="border-b border-[#f1f5fb]">
+                        <td className="py-1.5 pr-3 font-semibold text-slate-800">{c.code}</td>
+                        <td className="py-1.5 pr-3 tabular-nums text-slate-700">{c.uses}</td>
+                        <td className="py-1.5 pr-3 tabular-nums text-slate-700">{$n(c.revenue)}</td>
+                        <td className="py-1.5 pr-3 tabular-nums text-slate-500">{c.discountTotal != null ? $n(c.discountTotal) : "-"}</td>
+                        <td className="py-1.5 tabular-nums text-slate-500">{c.lastUsed ?? "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  Booking revenue is the total value of stays that used the code, not incremental revenue.
+                  {couponReport.note ? ` ${couponReport.note}` : ""}
+                </p>
               </div>
             )}
           </section>
