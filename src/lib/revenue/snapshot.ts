@@ -1,4 +1,4 @@
-// Revenue Signal: weekly snapshot computation. Reads pms_bookings and
+// Revenue Intelligence: weekly snapshot computation. Reads pms_bookings and
 // meta_ad_insights "as of now" and upserts one row per tenant per week into
 // revenue_snapshots. Booking rules (status allowlist, direct-vs-OTA, property
 // inclusion) are identical to revenue intelligence so the two never disagree.

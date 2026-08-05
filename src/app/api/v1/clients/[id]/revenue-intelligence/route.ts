@@ -28,7 +28,7 @@ export async function GET(
         .eq("is_active", true)
         .limit(1)
         .maybeSingle(),
-      // Weekly Revenue Signal (verdict + evidence). Fails soft to null until
+      // Weekly Revenue Intelligence verdict (+ evidence). Fails soft to null until
       // migration 00069 is applied and snapshots start accumulating.
       getRevenueSignal(id),
     ]);

@@ -4,7 +4,7 @@ import { getRevenueSignal } from "@/lib/revenue/signal-service";
 export const getRevenueIntelligenceTool = {
   name: "get_revenue_intelligence",
   description:
-    "Retrieve comprehensive revenue intelligence: 24-month trend (12 past + 12 projected), ADR, RevPAR, occupancy, year-over-year growth, lost revenue opportunity, per-property breakdown, and best/worst months. Use for strategic revenue questions, forecasting, YoY comparisons, or identifying which properties have the most open nights to fill. Use focus='signal' for the weekly Revenue Signal verdict (raise price / refresh creative / hold) with its week-over-week evidence - the right tool for 'should we raise prices?' questions.",
+    "Retrieve comprehensive revenue intelligence: 24-month trend (12 past + 12 projected), ADR, RevPAR, occupancy, year-over-year growth, lost revenue opportunity, per-property breakdown, and best/worst months. Use for strategic revenue questions, forecasting, YoY comparisons, or identifying which properties have the most open nights to fill. Use focus='signal' for the weekly Revenue Intelligence verdict (raise price / refresh creative / hold) with its week-over-week evidence - the right tool for 'should we raise prices?' questions.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -30,7 +30,7 @@ export async function executeGetRevenueIntelligence(
     const signal = await getRevenueSignal(tenantId);
     return signal ?? {
       signal: null,
-      note: "Revenue Signal has no weekly snapshots yet for this client. Snapshots are collected every Monday; the first verdict needs three weeks of history.",
+      note: "Revenue Intelligence has no weekly snapshots yet for this client. Snapshots are collected every Monday; the first verdict needs three weeks of history.",
     };
   }
 

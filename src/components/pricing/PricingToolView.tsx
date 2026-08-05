@@ -95,7 +95,7 @@ function summaryForWindow(properties: PropertyData[], windowKey: WindowKey) {
 
 // ── component ──────────────────────────────────────────────────────────────
 
-// Weekly Revenue Signal (verdict + evidence) - shape produced by
+// Weekly Revenue Intelligence verdict (+ evidence) - shape produced by
 // src/lib/revenue/signals.ts and delivered on the same revenue-intelligence
 // response. Null until snapshots exist (migration 00069 + the Monday cron).
 type SignalData = {
@@ -239,7 +239,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
           <p className="mt-1 text-[13px] text-slate-600">Upcoming occupancy and projected direct booking revenue over the next 30, 60, and 90 days.</p>
         </section>
 
-        {/* Weekly Revenue Signal - verdict + week-over-week evidence */}
+        {/* Weekly Revenue Intelligence verdict + week-over-week evidence */}
         {signal && (
           <section className="mt-4 rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
             <div className="flex flex-wrap items-center gap-2.5">
@@ -252,7 +252,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                 </span>
               )}
               <span className="ml-auto text-[11px] text-slate-400">
-                Revenue Signal{signal.weekStart ? ` · week of ${signal.weekStart}` : ""}
+                Weekly verdict{signal.weekStart ? ` · week of ${signal.weekStart}` : ""}
               </span>
             </div>
             <p className="mt-2 text-[13px] leading-relaxed text-slate-700">{signal.headline}</p>

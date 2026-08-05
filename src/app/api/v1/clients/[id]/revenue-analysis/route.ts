@@ -4,7 +4,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 import { getRevenueSignal } from "@/lib/revenue/signal-service";
 import { cachedJson, revAnalysisCacheKey } from "@/lib/data-cache";
 
-// Jarvis's read of the weekly Revenue Signal, written for the Revenue
+// Jarvis's read of the weekly Revenue Intelligence verdict, written for the Revenue
 // Intelligence page. Grounded EXCLUSIVELY in the snapshot numbers we hand it -
 // same zero-hallucination rule as the chat. Cached ~24h per tenant and
 // invalidated by the Monday snapshot cron, so the LLM runs roughly once per

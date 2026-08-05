@@ -1,4 +1,4 @@
-// Revenue Signal: read side. Loads the last few weekly snapshots for a tenant
+// Revenue Intelligence: read side. Loads the last few weekly snapshots for a tenant
 // and runs the pure decision rule. Fails soft to null so a missing table (the
 // migration is applied by hand) or any read error can never break the
 // revenue-intelligence route, the Pricing page, or the chat tool.

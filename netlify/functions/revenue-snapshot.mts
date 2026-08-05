@@ -12,7 +12,7 @@ function getDb() {
   );
 }
 
-// Revenue Signal: one snapshot row per PMS-connected tenant per week. Runs
+// Revenue Intelligence: one snapshot row per PMS-connected tenant per week. Runs
 // Mondays after the 4-hour PMS/Meta syncs, so it captures settled data. A
 // failed tenant never aborts the fleet; re-runs are idempotent (upsert on
 // tenant_id + week_start). If migration 00069 has not been applied yet, every

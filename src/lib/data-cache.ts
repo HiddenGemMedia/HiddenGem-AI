@@ -56,7 +56,7 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export function revintCacheKey(tenantId: string): string {
   return `revint:${tenantId}`;
 }
-/** Jarvis's written read of the weekly Revenue Signal - regenerated when the
+/** Jarvis's written read of the weekly Revenue Intelligence verdict - regenerated when the
  *  Monday snapshot lands (the cron invalidates this key), cached ~24h so the
  *  LLM runs about once per tenant per week, not per page view. */
 export function revAnalysisCacheKey(tenantId: string): string {

@@ -1,4 +1,4 @@
-// Revenue Signal: the decision rule. A small pure function - no DB, no AI, no
+// Revenue Intelligence: the weekly decision rule. A small pure function - no DB, no AI, no
 // I/O - that reads the last few weekly snapshots and produces one verdict with
 // the evidence behind it. Every verdict is reproducible from its inputs.
 //
