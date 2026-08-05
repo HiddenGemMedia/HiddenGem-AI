@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { getRevenueIntelligence } from "@/lib/pms/revenue-intelligence";
 import { getServiceClient } from "@/lib/supabase/service";
 import { cachedJson, revintCacheKey, DATA_CACHE_TTL_SECONDS } from "@/lib/data-cache";
+import { getRevenueSignal } from "@/lib/revenue/signal-service";
 
 export const maxDuration = 30;
 
@@ -19,7 +20,7 @@ export async function GET(
   // this key, so a hit is exactly as fresh as a live read. TTL is the ceiling.
   const { value, cache } = await cachedJson(revintCacheKey(id), DATA_CACHE_TTL_SECONDS, async () => {
     const db = getServiceClient();
-    const [data, { data: pmsConn }] = await Promise.all([
+    const [data, { data: pmsConn }, signal] = await Promise.all([
       getRevenueIntelligence(id),
       db.from("pms_connections")
         .select("last_sync_at")
@@ -27,8 +28,11 @@ export async function GET(
         .eq("is_active", true)
         .limit(1)
         .maybeSingle(),
+      // Weekly Revenue Signal (verdict + evidence). Fails soft to null until
+      // migration 00069 is applied and snapshots start accumulating.
+      getRevenueSignal(id),
     ]);
-    return { ...data, lastSyncedAt: pmsConn?.last_sync_at ?? null };
+    return { ...data, lastSyncedAt: pmsConn?.last_sync_at ?? null, signal };
   });
   return NextResponse.json(value, { headers: { "X-Data-Cache": cache } });
 }

@@ -6,6 +6,14 @@ import { displayPropertyName } from "../../src/lib/pms/property-name";
 import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
 import { sanitizeSyncError } from "../../src/lib/pms/sanitize-error";
+import { extractGuestData } from "../../src/lib/meta/guest-data";
+
+// Booking-created timestamp, normalized across per-PMS field names by the same
+// extractor CAPI uses. Feeds lead-time and pickup metrics in revenue_snapshots.
+function bookedAtIso(raw: unknown): string | null {
+  const ts = extractGuestData((raw ?? {}) as Record<string, unknown>).reservationTs;
+  return ts ? new Date(ts * 1000).toISOString() : null;
+}
 import { invalidateDataCache, revintCacheKey, leaderboardCacheKey } from "../../src/lib/data-cache";
 
 function getDb() {
@@ -159,13 +167,33 @@ export default async function handler(req: Request) {
             guests: b.guests,
             total_revenue: b.totalRevenue,
             platform: b.platform,
+            booked_at: bookedAtIso(b.rawData),
             raw_data: b.rawData as unknown as import("../../src/types/database").Json,
             synced_at: bookingSyncedAt,
           }));
+        // booked_at (migration 00069) may not exist yet in prod - migrations are
+        // applied by hand. If the column is missing, retry the chunk without it
+        // so a not-yet-run migration can never break the booking sync (same
+        // fallback pattern as capi_enabled).
+        let bookedAtSupported = true;
         for (let i = 0; i < bookingRows.length; i += 100) {
-          await db
+          const chunk = bookingRows.slice(i, i + 100);
+          const payload = bookedAtSupported ? chunk : chunk.map(({ booked_at: _drop, ...r }) => r);
+          let { error: upErr } = await db
             .from("pms_bookings")
-            .upsert(bookingRows.slice(i, i + 100), { onConflict: "property_id,external_id" });
+            .upsert(payload, { onConflict: "property_id,external_id" });
+          if (upErr && bookedAtSupported && /booked_at/i.test(upErr.message)) {
+            bookedAtSupported = false;
+            console.warn("[pms-sync-bg] booked_at column missing (migration 00069 not applied) - retrying without it");
+            ({ error: upErr } = await db
+              .from("pms_bookings")
+              .upsert(chunk.map(({ booked_at: _drop, ...r }) => r), { onConflict: "property_id,external_id" }));
+          }
+          // Any unrecovered failure must THROW: the per-connection catch marks the
+          // sync errored and last_sync_at is NOT advanced, so the incremental
+          // window is preserved and cleanupRelocatedBookings (which deletes old
+          // rows of relocated bookings) never runs against unwritten data.
+          if (upErr) throw new Error(`booking upsert failed: ${upErr.message}`);
         }
         const staleRemoved = await cleanupRelocatedBookings(db, tenantId, bookingRows, bookingSyncedAt);
         if (staleRemoved > 0) {

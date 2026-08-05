@@ -61,6 +61,8 @@
 # at run_hour and delivered to the task owner's email.)
 [functions."ops-scheduled"]
   schedule = "0 * * * *"
+[functions."revenue-snapshot"]
+  schedule = "30 10 * * 1"
 
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6

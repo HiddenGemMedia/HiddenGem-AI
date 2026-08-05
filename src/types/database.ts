@@ -1819,6 +1819,7 @@ export type Database = {
       }
       pms_bookings: {
         Row: {
+          booked_at: string | null
           capi_sent_at: string | null
           capi_status: string | null
           check_in: string | null
@@ -1837,6 +1838,7 @@ export type Database = {
           total_revenue: number | null
         }
         Insert: {
+          booked_at?: string | null
           capi_sent_at?: string | null
           capi_status?: string | null
           check_in?: string | null
@@ -1855,6 +1857,7 @@ export type Database = {
           total_revenue?: number | null
         }
         Update: {
+          booked_at?: string | null
           capi_sent_at?: string | null
           capi_status?: string | null
           check_in?: string | null
@@ -2082,6 +2085,104 @@ export type Database = {
           updated_at?: string
         }
         Relationships: []
+      }
+      revenue_snapshots: {
+        Row: {
+          alos: number | null
+          avg_booking_value: number | null
+          cancellations_fwd: number | null
+          cpb: number | null
+          cpb_pct_abv: number | null
+          created_at: string
+          direct_share_pct: number | null
+          id: string
+          lead_share_0_30: number | null
+          lead_share_31_60: number | null
+          lead_share_61_90: number | null
+          meta_cpm_7d: number | null
+          meta_ctr_7d: number | null
+          meta_frequency_7d: number | null
+          meta_purchases_7d: number | null
+          meta_spend_7d: number | null
+          occ_0_30: number | null
+          occ_31_60: number | null
+          occ_61_90: number | null
+          open_nights_0_30: number | null
+          open_nights_31_60: number | null
+          open_nights_61_90: number | null
+          pickup_bookings_7d: number | null
+          pickup_nights_7d: number | null
+          realized_adr: number | null
+          tenant_id: string
+          week_start: string
+        }
+        Insert: {
+          alos?: number | null
+          avg_booking_value?: number | null
+          cancellations_fwd?: number | null
+          cpb?: number | null
+          cpb_pct_abv?: number | null
+          created_at?: string
+          direct_share_pct?: number | null
+          id?: string
+          lead_share_0_30?: number | null
+          lead_share_31_60?: number | null
+          lead_share_61_90?: number | null
+          meta_cpm_7d?: number | null
+          meta_ctr_7d?: number | null
+          meta_frequency_7d?: number | null
+          meta_purchases_7d?: number | null
+          meta_spend_7d?: number | null
+          occ_0_30?: number | null
+          occ_31_60?: number | null
+          occ_61_90?: number | null
+          open_nights_0_30?: number | null
+          open_nights_31_60?: number | null
+          open_nights_61_90?: number | null
+          pickup_bookings_7d?: number | null
+          pickup_nights_7d?: number | null
+          realized_adr?: number | null
+          tenant_id: string
+          week_start: string
+        }
+        Update: {
+          alos?: number | null
+          avg_booking_value?: number | null
+          cancellations_fwd?: number | null
+          cpb?: number | null
+          cpb_pct_abv?: number | null
+          created_at?: string
+          direct_share_pct?: number | null
+          id?: string
+          lead_share_0_30?: number | null
+          lead_share_31_60?: number | null
+          lead_share_61_90?: number | null
+          meta_cpm_7d?: number | null
+          meta_ctr_7d?: number | null
+          meta_frequency_7d?: number | null
+          meta_purchases_7d?: number | null
+          meta_spend_7d?: number | null
+          occ_0_30?: number | null
+          occ_31_60?: number | null
+          occ_61_90?: number | null
+          open_nights_0_30?: number | null
+          open_nights_31_60?: number | null
+          open_nights_61_90?: number | null
+          pickup_bookings_7d?: number | null
+          pickup_nights_7d?: number | null
+          realized_adr?: number | null
+          tenant_id?: string
+          week_start?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "revenue_snapshots_tenant_id_fkey"
+            columns: ["tenant_id"]
+            isOneToOne: false
+            referencedRelation: "tenants"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       tenants: {
         Row: {

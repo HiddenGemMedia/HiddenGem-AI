@@ -1,16 +1,17 @@
 import { getRevenueIntelligence } from "@/lib/pms/revenue-intelligence";
+import { getRevenueSignal } from "@/lib/revenue/signal-service";
 
 export const getRevenueIntelligenceTool = {
   name: "get_revenue_intelligence",
   description:
-    "Retrieve comprehensive revenue intelligence: 24-month trend (12 past + 12 projected), ADR, RevPAR, occupancy, year-over-year growth, lost revenue opportunity, per-property breakdown, and best/worst months. Use for strategic revenue questions, forecasting, YoY comparisons, or identifying which properties have the most open nights to fill.",
+    "Retrieve comprehensive revenue intelligence: 24-month trend (12 past + 12 projected), ADR, RevPAR, occupancy, year-over-year growth, lost revenue opportunity, per-property breakdown, and best/worst months. Use for strategic revenue questions, forecasting, YoY comparisons, or identifying which properties have the most open nights to fill. Use focus='signal' for the weekly Revenue Signal verdict (raise price / refresh creative / hold) with its week-over-week evidence - the right tool for 'should we raise prices?' questions.",
   input_schema: {
     type: "object" as const,
     properties: {
       focus: {
         type: "string",
-        enum: ["summary", "trend", "properties", "forecast", "all"],
-        description: "Which section to focus on. 'summary' = KPIs only. 'trend' = monthly revenue chart. 'properties' = per-property breakdown. 'forecast' = next 12 months. 'all' = everything (default).",
+        enum: ["summary", "trend", "properties", "forecast", "signal", "all"],
+        description: "Which section to focus on. 'summary' = KPIs only. 'trend' = monthly revenue chart. 'properties' = per-property breakdown. 'forecast' = next 12 months. 'signal' = the weekly raise-price/refresh-creative/hold verdict with evidence. 'all' = everything (default).",
       },
     },
     required: [],
@@ -21,8 +22,19 @@ export async function executeGetRevenueIntelligence(
   tenantId: string,
   input: { focus?: string }
 ) {
-  const data = await getRevenueIntelligence(tenantId);
   const focus = input.focus ?? "all";
+
+  // The signal is snapshot-based, not live-computed - answer it without the
+  // heavy live recompute. Null means the snapshot table has no history yet.
+  if (focus === "signal") {
+    const signal = await getRevenueSignal(tenantId);
+    return signal ?? {
+      signal: null,
+      note: "Revenue Signal has no weekly snapshots yet for this client. Snapshots are collected every Monday; the first verdict needs three weeks of history.",
+    };
+  }
+
+  const data = await getRevenueIntelligence(tenantId);
 
   if (focus === "summary") return { summary: data.summary, bestMonth: data.bestMonth, worstMonth: data.worstMonth };
   if (focus === "trend") return { monthlyTrend: data.monthlyTrend };
@@ -40,5 +52,6 @@ export async function executeGetRevenueIntelligence(
     propertyBreakdown: data.propertyBreakdown,
     bestMonth: data.bestMonth,
     worstMonth: data.worstMonth,
+    signal: await getRevenueSignal(tenantId),
   };
 }

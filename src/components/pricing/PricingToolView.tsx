@@ -95,12 +95,32 @@ function summaryForWindow(properties: PropertyData[], windowKey: WindowKey) {
 
 // ── component ──────────────────────────────────────────────────────────────
 
+// Weekly Revenue Signal (verdict + evidence) - shape produced by
+// src/lib/revenue/signals.ts and delivered on the same revenue-intelligence
+// response. Null until snapshots exist (migration 00069 + the Monday cron).
+type SignalData = {
+  status: "raise_price" | "refresh_creative" | "hold" | "insufficient_history";
+  confidence: "high" | "medium" | "low";
+  headline: string;
+  evidence: Array<{ label: string; path: number[]; unit: string; direction: "up" | "down" | "flat" }>;
+  weeksOfHistory: number;
+  weekStart: string | null;
+};
+
+const SIGNAL_STYLES: Record<SignalData["status"], { label: string; pill: string }> = {
+  raise_price:          { label: "Raise price",        pill: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+  refresh_creative:     { label: "Refresh creative",   pill: "bg-amber-50 text-amber-700 border-amber-200" },
+  hold:                 { label: "Hold",               pill: "bg-slate-100 text-slate-600 border-slate-200" },
+  insufficient_history: { label: "Collecting history", pill: "bg-blue-50 text-blue-700 border-blue-200" },
+};
+
 export default function PricingToolView({ clientId, clientName }: { clientId: string; clientName: string }) {
   void clientName;
   const [properties, setProperties] = useState<PropertyData[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
+  const [signal, setSignal] = useState<SignalData | null>(null);
 
   const [activeWindow, setActiveWindow] = useState<WindowKey>("30");
   const [filterState, setFilterState] = useState<"ALL" | "HIGH" | "LOW">("ALL");
@@ -120,6 +140,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
         if (!j || j.error) throw new Error(j?.error ?? "Failed to load");
         setProperties(j.propertyBreakdown ?? []);
         if (j.lastSyncedAt) setLastSyncedAt(j.lastSyncedAt);
+        setSignal(j.signal ?? null);
       })
       .catch((e) => { if (e.name !== "AbortError") setError(e.message); })
       .finally(() => setLoading(false));
@@ -192,6 +213,40 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
           </div>
           <p className="mt-1 text-[13px] text-slate-600">Upcoming occupancy and projected direct booking revenue over the next 30, 60, and 90 days.</p>
         </section>
+
+        {/* Weekly Revenue Signal - verdict + week-over-week evidence */}
+        {signal && (
+          <section className="mt-4 rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <span className={`rounded-full border px-3 py-1 text-[11px] font-bold uppercase tracking-[0.08em] ${SIGNAL_STYLES[signal.status].pill}`}>
+                {SIGNAL_STYLES[signal.status].label}
+              </span>
+              {signal.status !== "insufficient_history" && (
+                <span className="text-[10px] font-bold uppercase tracking-[0.11em] text-slate-400">
+                  {signal.confidence} confidence
+                </span>
+              )}
+              <span className="ml-auto text-[11px] text-slate-400">
+                Revenue Signal{signal.weekStart ? ` · week of ${signal.weekStart}` : ""}
+              </span>
+            </div>
+            <p className="mt-2 text-[13px] leading-relaxed text-slate-700">{signal.headline}</p>
+            {signal.evidence.length > 0 && (
+              <div className="mt-3 flex flex-wrap gap-2">
+                {signal.evidence.map((ev) => (
+                  <div key={ev.label} className="rounded-[10px] border border-[#dbe6f3] bg-[#f8fbff] px-3 py-1.5">
+                    <span className="text-[10px] font-bold uppercase tracking-[0.09em] text-slate-500">{ev.label}</span>
+                    <span className={`ml-2 text-[12px] font-semibold tabular-nums ${
+                      ev.direction === "up" ? "text-emerald-600" : ev.direction === "down" ? "text-red-500" : "text-slate-600"
+                    }`}>
+                      {ev.path.map((v) => `${ev.unit === "$" ? "$" : ""}${v}${ev.unit === "%" ? "%" : ev.unit === "x" ? "x" : ""}`).join(" → ")}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
 
         {/* Summary + window tabs */}
         <section className="mt-4 rounded-[18px] border border-[#dbe6f3] bg-white px-5 py-5 shadow-[0_8px_24px_rgba(15,23,42,0.06)]">
