@@ -56,6 +56,12 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
 export function revintCacheKey(tenantId: string): string {
   return `revint:${tenantId}`;
 }
+/** Jarvis's written read of the weekly Revenue Signal - regenerated when the
+ *  Monday snapshot lands (the cron invalidates this key), cached ~24h so the
+ *  LLM runs about once per tenant per week, not per page view. */
+export function revAnalysisCacheKey(tenantId: string): string {
+  return `revanalysis:${tenantId}`;
+}
 /** Keyed by current UTC month so the last-completed-month window rolls over instantly. */
 export function leaderboardCacheKey(now = new Date()): string {
   const m = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;

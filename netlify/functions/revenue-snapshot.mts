@@ -2,7 +2,7 @@ import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../src/types/database";
 import { computeAndStoreSnapshot, weekStartOf } from "../../src/lib/revenue/snapshot";
-import { invalidateDataCache, revintCacheKey } from "../../src/lib/data-cache";
+import { invalidateDataCache, revintCacheKey, revAnalysisCacheKey } from "../../src/lib/data-cache";
 
 function getDb() {
   return createClient<Database>(
@@ -40,9 +40,10 @@ export default async function handler() {
       const res = await computeAndStoreSnapshot(db, tenantId, week);
       if (res.stored) {
         stored++;
-        // New snapshot changes what the cached revenue-intelligence response
-        // returns (the signal block), so drop that tenant's key. Best-effort.
-        await invalidateDataCache(revintCacheKey(tenantId));
+        // New snapshot changes the cached revenue-intelligence response (signal
+        // block) AND makes Jarvis's cached weekly read stale - drop both keys so
+        // the next page view recomputes and rewrites them. Best-effort.
+        await invalidateDataCache(revintCacheKey(tenantId), revAnalysisCacheKey(tenantId));
       } else {
         skipped++;
         console.log(`[revenue-snapshot] tenant ${tenantId} skipped: ${res.reason}`);

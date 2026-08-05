@@ -107,6 +107,15 @@ type SignalData = {
   weekStart: string | null;
 };
 
+// Jarvis's written weekly read (LLM-generated server-side, cached ~24h per
+// client). Fetched separately so the page never waits on the model.
+type JarvisRead = {
+  headline: string;
+  narrative: string;
+  actions: Array<{ title: string; detail: string }>;
+  watch: string;
+};
+
 const SIGNAL_STYLES: Record<SignalData["status"], { label: string; pill: string }> = {
   raise_price:          { label: "Raise price",        pill: "bg-emerald-50 text-emerald-700 border-emerald-200" },
   refresh_creative:     { label: "Refresh creative",   pill: "bg-amber-50 text-amber-700 border-amber-200" },
@@ -121,6 +130,22 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
   const [error, setError] = useState<string | null>(null);
   const [lastSyncedAt, setLastSyncedAt] = useState<string | null>(null);
   const [signal, setSignal] = useState<SignalData | null>(null);
+  const [jarvisRead, setJarvisRead] = useState<JarvisRead | null>(null);
+  const [jarvisLoading, setJarvisLoading] = useState(false);
+
+  // Jarvis's read loads independently of the page data - the model call can
+  // take seconds on a cache miss and must never block the occupancy table.
+  useEffect(() => {
+    if (!clientId) return;
+    setJarvisRead(null); setJarvisLoading(true);
+    const ac = new AbortController();
+    fetch(`/api/v1/clients/${clientId}/revenue-analysis`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
+      .then((r) => r.json())
+      .then((j) => setJarvisRead(j?.analysis ?? null))
+      .catch(() => setJarvisRead(null))
+      .finally(() => setJarvisLoading(false));
+    return () => ac.abort();
+  }, [clientId]);
 
   const [activeWindow, setActiveWindow] = useState<WindowKey>("30");
   const [filterState, setFilterState] = useState<"ALL" | "HIGH" | "LOW">("ALL");
@@ -243,6 +268,43 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                     </span>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* Jarvis's read - the analyst narrative under the verdict */}
+            {(jarvisLoading || jarvisRead) && (
+              <div className="mt-4 rounded-[12px] border border-[#e4dcf7] bg-[#faf8ff] px-4 py-3.5">
+                <div className="flex items-center gap-2">
+                  <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#7c4df3] text-[10px] font-bold text-white">J</span>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.1em] text-[#6b46c1]">Jarvis&apos;s read</span>
+                </div>
+                {jarvisLoading && !jarvisRead ? (
+                  <div className="mt-2.5 space-y-2">
+                    <div className="h-3 w-3/4 animate-pulse rounded bg-[#ece5fa]" />
+                    <div className="h-3 w-full animate-pulse rounded bg-[#ece5fa]" />
+                    <div className="h-3 w-2/3 animate-pulse rounded bg-[#ece5fa]" />
+                  </div>
+                ) : jarvisRead && (
+                  <>
+                    <p className="mt-2 text-[13.5px] font-semibold tracking-[-0.01em] text-slate-900">{jarvisRead.headline}</p>
+                    <p className="mt-1 text-[12.5px] leading-relaxed text-slate-700">{jarvisRead.narrative}</p>
+                    {jarvisRead.actions.length > 0 && (
+                      <ul className="mt-2.5 space-y-1.5">
+                        {jarvisRead.actions.map((a) => (
+                          <li key={a.title} className="flex gap-2 text-[12.5px] leading-snug">
+                            <span className="mt-[7px] h-1 w-1 shrink-0 rounded-full bg-[#7c4df3]" />
+                            <span><b className="text-slate-800">{a.title}.</b> <span className="text-slate-600">{a.detail}</span></span>
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    {jarvisRead.watch && (
+                      <p className="mt-2.5 text-[11.5px] text-slate-500">
+                        <span className="font-bold uppercase tracking-[0.08em] text-[#6b46c1]">Watch:</span> {jarvisRead.watch}
+                      </p>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </section>
