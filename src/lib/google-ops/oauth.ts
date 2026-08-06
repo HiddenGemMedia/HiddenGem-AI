@@ -86,9 +86,16 @@ export async function saveOpsTokens(
   }
 }
 
-// Resolve which connection to act with: the requester's own, falling back to
-// the owner's, then any connected account (keeps org-wide automations working
-// when a task owner hasn't connected Google).
+// Resolve which connection to act with.
+//
+// STRICT when a user is named: a request on behalf of a specific person uses
+// THAT person's connection or fails with a clear "connect Google" error. It
+// must never fall back to someone else's account - that serves one teammate's
+// calendar/email/files to another as if they were their own (this actually
+// happened: Jarvis read the owner's calendar and told AnhTuan it was his).
+//
+// The owner-then-anyone fallback survives ONLY for calls with no user at all
+// (legacy system flows with no requester context).
 const FALLBACK_OWNER = "leshan@hiddengem.media";
 
 async function resolveTokenRow(userEmail?: string | null) {
@@ -96,12 +103,10 @@ async function resolveTokenRow(userEmail?: string | null) {
   const email = norm(userEmail);
   if (email) {
     const { data } = await db.from("ops_google_tokens").select("*").eq("user_email", email).maybeSingle();
-    if (data) return data;
+    return data ?? null; // strict: no fallback for a named user
   }
-  if (email !== FALLBACK_OWNER) {
-    const { data } = await db.from("ops_google_tokens").select("*").eq("user_email", FALLBACK_OWNER).maybeSingle();
-    if (data) return data;
-  }
+  const { data: owner } = await db.from("ops_google_tokens").select("*").eq("user_email", FALLBACK_OWNER).maybeSingle();
+  if (owner) return owner;
   const { data } = await db.from("ops_google_tokens").select("*").order("created_at").limit(1).maybeSingle();
   return data ?? null;
 }
@@ -112,7 +117,7 @@ export async function getValidOpsToken(userEmail?: string | null): Promise<strin
   if (!data) {
     throw new Error(
       userEmail
-        ? `Google isn't connected for ${userEmail} (and no fallback account is connected). Connect Google on the /agents page.`
+        ? `Google isn't connected for ${userEmail} - they need to connect Google on the /agents page before I can read or act on their account.`
         : "No Google account connected. Connect Google on the /agents page."
     );
   }
