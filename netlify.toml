@@ -65,10 +65,10 @@
   schedule = "30 10 * * 1"
 
 # Jarvis Asana due-ticket alerts - hourly sweep; posts to Google Chat only
-# between 9AM-5PM ET (runtime gate), only when something NEW is due, and only
+# between 9:30AM-5PM ET (runtime gate), only when something NEW is due, and only
 # once the space's Jarvis webhook is configured in app_config.
 [functions."asana-due-alerts"]
-  schedule = "7 * * * *"
+  schedule = "37 * * * *"
 
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6

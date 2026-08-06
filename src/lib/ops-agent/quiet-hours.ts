@@ -1,25 +1,27 @@
 // Gate for AUTOMATED outbound messages (alerts, digests, autonomous pings):
-// they only go out between 9:00 AM and 5:00 PM America/New_York. Interactive
+// they only go out between 9:30 AM and 5:00 PM America/New_York. Interactive
 // replies are exempt - a human asked and is waiting for the answer.
 // NOTE: relative imports only - bundled into Netlify scheduled functions.
 
 const ALERT_TIMEZONE = "America/New_York";
-const WINDOW_START_HOUR = 9; // inclusive - 9:00 AM
-const WINDOW_END_HOUR = 17; // exclusive - 5:00 PM
+const WINDOW_START_MINUTES = 9 * 60 + 30; // inclusive - 9:30 AM
+const WINDOW_END_MINUTES = 17 * 60; // exclusive - 5:00 PM
 
-/** Hour of day (0-23) in the alert timezone. */
-export function alertWindowHour(now: Date = new Date()): number {
-  const h = new Intl.DateTimeFormat("en-US", {
+/** Minutes since midnight (0-1439) in the alert timezone. */
+export function alertWindowMinutes(now: Date = new Date()): number {
+  const parts = new Intl.DateTimeFormat("en-US", {
     timeZone: ALERT_TIMEZONE,
     hour: "2-digit",
+    minute: "2-digit",
     hourCycle: "h23",
-  })
-    .formatToParts(now)
-    .find((p) => p.type === "hour")?.value;
-  return Number(h);
+  }).formatToParts(now);
+  const hour = Number(parts.find((p) => p.type === "hour")?.value);
+  const minute = Number(parts.find((p) => p.type === "minute")?.value);
+  if (!Number.isFinite(hour) || !Number.isFinite(minute)) return NaN;
+  return hour * 60 + minute;
 }
 
 export function isWithinAlertWindow(now: Date = new Date()): boolean {
-  const hour = alertWindowHour(now);
-  return Number.isFinite(hour) && hour >= WINDOW_START_HOUR && hour < WINDOW_END_HOUR;
+  const m = alertWindowMinutes(now);
+  return Number.isFinite(m) && m >= WINDOW_START_MINUTES && m < WINDOW_END_MINUTES;
 }
