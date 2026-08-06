@@ -65,7 +65,7 @@
   schedule = "30 10 * * 1"
 
 # Jarvis Asana due-ticket alerts - hourly sweep; posts to Google Chat only
-# between 9:30AM-5PM ET (runtime gate), only when something NEW is due, and only
+# between 9:30AM-4:30PM ET (runtime gate), only when something NEW is due, and only
 # once the space's Jarvis webhook is configured in app_config.
 [functions."asana-due-alerts"]
   schedule = "37 * * * *"

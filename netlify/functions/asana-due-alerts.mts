@@ -6,7 +6,7 @@ import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
 // for a scheduled function's 30s cap). Same stub->background pattern as pms-sync.
 export default async function handler() {
   if (!isWithinAlertWindow()) {
-    console.log("[asana-due-alerts] outside 9:30AM-5PM ET window - not dispatching");
+    console.log("[asana-due-alerts] outside 9:30AM-4:30PM ET window - not dispatching");
     return;
   }
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;

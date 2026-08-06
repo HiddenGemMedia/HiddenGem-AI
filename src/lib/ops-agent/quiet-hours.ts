@@ -1,11 +1,11 @@
 // Gate for AUTOMATED outbound messages (alerts, digests, autonomous pings):
-// they only go out between 9:30 AM and 5:00 PM America/New_York. Interactive
+// they only go out between 9:30 AM and 4:30 PM America/New_York. Interactive
 // replies are exempt - a human asked and is waiting for the answer.
 // NOTE: relative imports only - bundled into Netlify scheduled functions.
 
 const ALERT_TIMEZONE = "America/New_York";
 const WINDOW_START_MINUTES = 9 * 60 + 30; // inclusive - 9:30 AM
-const WINDOW_END_MINUTES = 17 * 60; // exclusive - 5:00 PM
+const WINDOW_END_MINUTES = 16 * 60 + 30; // exclusive - 4:30 PM
 
 /** Minutes since midnight (0-1439) in the alert timezone. */
 export function alertWindowMinutes(now: Date = new Date()): number {

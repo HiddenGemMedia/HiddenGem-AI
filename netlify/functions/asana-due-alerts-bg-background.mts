@@ -17,7 +17,7 @@ import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
 // SHOWN in the message are marked alerted - overflow drains in later runs.
 //
 // Hard rules:
-// - Quiet hours: nothing posts outside 9:30AM-5PM America/New_York. Checked in
+// - Quiet hours: nothing posts outside 9:30AM-4:30PM America/New_York. Checked in
 //   the scheduled stub AND here; out-of-window runs exit WITHOUT marking
 //   anything alerted, so the first in-window run delivers.
 // - Silent until configured: no webhook in app_config -> no-op (per Leshan:
@@ -44,7 +44,7 @@ export default async function handler(req: Request) {
     return new Response("Unauthorized", { status: 401 });
   }
   if (!isWithinAlertWindow()) {
-    console.log("[asana-due-alerts-bg] outside 9:30AM-5PM ET window - skipping (nothing marked alerted)");
+    console.log("[asana-due-alerts-bg] outside 9:30AM-4:30PM ET window - skipping (nothing marked alerted)");
     return new Response("OK");
   }
   if (!asanaConfigured()) {
