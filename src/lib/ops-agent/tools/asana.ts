@@ -24,6 +24,86 @@ const NOT_CONFIGURED = {
 
 const TASK_FIELDS = "name,notes,due_on,due_at,completed,assignee.name,assignee.email,permalink_url,projects.name";
 
+// ── Per-requester visibility ──────────────────────────────────────────────────
+// The tools run on ONE access token, so the raw API shows everything that
+// account can see - including private boards. Jarvis must instead honor Asana's
+// own visibility model for WHOEVER is asking (ctx.user): public projects for
+// everyone, team-private for that team's members, members-only ("private") for
+// project members. Tasks living solely on invisible boards are filtered out,
+// and writes to invisible boards are refused. No requester = most restrictive.
+
+const VIS_CACHE_MS = 5 * 60 * 1000;
+let _usersByEmail: { at: number; map: Map<string, string> } | null = null;
+async function requesterGid(email?: string | null): Promise<string | null> {
+  if (!email) return null;
+  if (!_usersByEmail || Date.now() - _usersByEmail.at > VIS_CACHE_MS) {
+    const ws = await getWorkspaceGid();
+    const users = await asanaGetAll(`/workspaces/${ws}/users?opt_fields=email&limit=100`);
+    _usersByEmail = {
+      at: Date.now(),
+      map: new Map(users.filter((u) => u.email).map((u) => [String(u.email).toLowerCase(), String(u.gid)])),
+    };
+  }
+  return _usersByEmail.map.get(email.trim().toLowerCase()) ?? null;
+}
+
+const _memberCache = new Map<string, { at: number; gids: Set<string> }>();
+async function memberGids(kind: "project" | "team", gid: string): Promise<Set<string>> {
+  const key = `${kind}:${gid}`;
+  const hit = _memberCache.get(key);
+  if (hit && Date.now() - hit.at < VIS_CACHE_MS) return hit.gids;
+  let gids = new Set<string>();
+  if (kind === "project") {
+    const res = await asanaFetch(`/projects/${gid}?opt_fields=members.gid`);
+    if (res.ok) gids = new Set(((res.body?.data?.members ?? []) as Array<{ gid: string }>).map((m) => String(m.gid)));
+  } else {
+    const rows = await asanaGetAll(`/teams/${gid}/users?opt_fields=name&limit=100`);
+    gids = new Set(rows.map((u) => String(u.gid)));
+  }
+  _memberCache.set(key, { at: Date.now(), gids });
+  return gids;
+}
+
+type ProjectVis = { gid: string; privacy: string; teamGid: string | null };
+
+async function projectVisibleTo(p: ProjectVis, reqGid: string | null): Promise<boolean> {
+  if (p.privacy === "public_to_workspace" || p.privacy === "public") return true;
+  if (!reqGid) return false;
+  if (p.privacy === "private_to_team") {
+    return p.teamGid ? (await memberGids("team", p.teamGid)).has(reqGid) : false;
+  }
+  return (await memberGids("project", p.gid)).has(reqGid); // "private"
+}
+
+async function projectVisById(projectGid: string): Promise<ProjectVis | null> {
+  const res = await asanaFetch(`/projects/${projectGid}?opt_fields=privacy_setting,team.gid`);
+  if (!res.ok) return null;
+  const d = res.body?.data;
+  return { gid: projectGid, privacy: String(d?.privacy_setting ?? "public_to_workspace"), teamGid: d?.team?.gid ? String(d.team.gid) : null };
+}
+
+/** Whether the requester may see a task, given the projects it belongs to.
+ *  Project-less tasks (My Tasks only) are visible ONLY to their assignee. */
+async function taskVisibleTo(
+  taskProjects: Array<{ gid: string }> | undefined,
+  assigneeEmail: string | null | undefined,
+  requesterEmail: string | null | undefined,
+  visByGid: Map<string, ProjectVis>,
+  reqGid: string | null
+): Promise<boolean> {
+  const projects = taskProjects ?? [];
+  if (projects.length === 0) {
+    return !!assigneeEmail && !!requesterEmail && assigneeEmail.toLowerCase() === requesterEmail.toLowerCase();
+  }
+  for (const p of projects) {
+    const vis = visByGid.get(String(p.gid)) ?? (await projectVisById(String(p.gid)));
+    if (vis && (await projectVisibleTo(vis, reqGid))) return true;
+  }
+  return false;
+}
+
+const NOT_VISIBLE = { configured: true, error: "That board is private in Asana - only its members can view or change it through me." };
+
 // ── Browse: projects / sections / users ───────────────────────────────────────
 
 export const asanaBrowseTool: Tool = {
@@ -40,16 +120,23 @@ export const asanaBrowseTool: Tool = {
   },
 };
 
-export async function executeAsanaBrowse(input: Record<string, unknown>) {
+export async function executeAsanaBrowse(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   if (!asanaConfigured()) return NOT_CONFIGURED;
   try {
     const what = input.what as string;
+    const reqGid = await requesterGid(ctx.user?.email);
     if (what === "projects") {
-      const projects = await listActiveProjects();
-      return { configured: true, projects, count: projects.length };
+      const all = await listActiveProjects();
+      const visible: Array<{ gid: string; name: string }> = [];
+      for (const p of all) {
+        if (await projectVisibleTo(p, reqGid)) visible.push({ gid: p.gid, name: p.name });
+      }
+      return { configured: true, projects: visible, count: visible.length };
     }
     if (what === "sections") {
       if (!input.project_id) return { configured: true, error: "project_id is required for sections." };
+      const vis = await projectVisById(String(input.project_id));
+      if (!vis || !(await projectVisibleTo(vis, reqGid))) return NOT_VISIBLE;
       const sections = await asanaGetAll(`/projects/${input.project_id}/sections?opt_fields=name&limit=100`);
       return { configured: true, sections: sections.map((s) => ({ gid: s.gid, name: s.name })) };
     }
@@ -83,12 +170,17 @@ export const asanaTasksTool: Tool = {
   },
 };
 
-export async function executeAsanaTasks(input: Record<string, unknown>) {
+export async function executeAsanaTasks(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   if (!asanaConfigured()) return NOT_CONFIGURED;
   try {
+    const reqGid = await requesterGid(ctx.user?.email);
+    const visByGid = new Map((await listActiveProjects()).map((p) => [p.gid, p]));
     if (input.task_gid) {
-      const task = await asanaFetch(`/tasks/${input.task_gid}?opt_fields=${TASK_FIELDS}`);
+      const task = await asanaFetch(`/tasks/${input.task_gid}?opt_fields=${TASK_FIELDS},projects.gid`);
       if (!task.ok) return { configured: true, error: asanaError(task) };
+      if (!(await taskVisibleTo(task.body?.data?.projects, task.body?.data?.assignee?.email, ctx.user?.email, visByGid, reqGid))) {
+        return NOT_VISIBLE;
+      }
       const stories = await asanaFetch(
         `/tasks/${input.task_gid}/stories?opt_fields=type,text,created_by.name,created_at&limit=100`
       );
@@ -107,6 +199,8 @@ export async function executeAsanaTasks(input: Record<string, unknown>) {
 
     const completedFilter = input.include_completed ? "" : "&completed_since=now";
     if (input.project_id) {
+      const vis = visByGid.get(String(input.project_id)) ?? (await projectVisById(String(input.project_id)));
+      if (!vis || !(await projectVisibleTo(vis, reqGid))) return NOT_VISIBLE;
       const tasks = await asanaGetAll(
         `/projects/${input.project_id}/tasks?opt_fields=${TASK_FIELDS}&limit=100${completedFilter}`
       );
@@ -115,10 +209,15 @@ export async function executeAsanaTasks(input: Record<string, unknown>) {
     if (input.assignee) {
       const ws = await getWorkspaceGid();
       const assignee = encodeURIComponent(String(input.assignee));
-      const tasks = await asanaGetAll(
-        `/tasks?assignee=${assignee}&workspace=${ws}&opt_fields=${TASK_FIELDS}&limit=100${completedFilter}`
+      const raw = await asanaGetAll(
+        `/tasks?assignee=${assignee}&workspace=${ws}&opt_fields=${TASK_FIELDS},projects.gid&limit=100${completedFilter}`
       );
-      return { configured: true, tasks, count: tasks.length };
+      const tasks = [];
+      for (const t of raw) {
+        if (await taskVisibleTo(t.projects, t.assignee?.email, ctx.user?.email, visByGid, reqGid)) tasks.push(t);
+      }
+      const hidden = raw.length - tasks.length;
+      return { configured: true, tasks, count: tasks.length, note: hidden > 0 ? `${hidden} task(s) on private boards were omitted.` : undefined };
     }
 
     // 0 is a legitimate horizon ("only overdue + due today"), so no falsy default.
@@ -126,7 +225,11 @@ export async function executeAsanaTasks(input: Record<string, unknown>) {
     const daysAhead = Number.isFinite(n) ? Math.max(0, Math.min(30, n)) : 1;
     // The chat surface replies synchronously (~26s cap) - bound the sweep and
     // say so when the result is partial rather than timing out the reply.
-    const { tasks: due, truncated } = await listDueTasks(daysAhead, { deadlineMs: 8000 });
+    const { tasks: swept, truncated } = await listDueTasks(daysAhead, { deadlineMs: 8000 });
+    const due = [];
+    for (const t of swept) {
+      if (await taskVisibleTo(t.projectGids.map((gid) => ({ gid })), t.assignee?.email, ctx.user?.email, visByGid, reqGid)) due.push(t);
+    }
     return {
       configured: true,
       truncated: truncated || undefined,
@@ -242,6 +345,14 @@ export async function performAsanaCreate(p: Record<string, unknown>) {
 export async function executeAsanaCreateTask(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   if (!asanaConfigured()) return NOT_CONFIGURED;
   if (!input.name) return { configured: true, error: "name is required." };
+  if (input.project_id) {
+    const vis = await projectVisById(String(input.project_id));
+    if (!vis || !(await projectVisibleTo(vis, await requesterGid(ctx.user?.email)))) return NOT_VISIBLE;
+  } else if (!input.assignee && ctx.user?.email) {
+    // No project = the task lands in someone's My Tasks. That someone is the
+    // REQUESTER, not the token owner.
+    input = { ...input, assignee: ctx.user.email };
+  }
   const details = describeFields(input, ["assignee", "due_on", "project_id", "section_id"]);
   const gated = await gateWrite(
     ctx,
@@ -296,6 +407,12 @@ export async function performAsanaUpdate(p: Record<string, unknown>) {
 export async function executeAsanaUpdateTask(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   if (!asanaConfigured()) return NOT_CONFIGURED;
   if (!input.task_gid) return { configured: true, error: "task_gid is required." };
+  {
+    const t = await asanaFetch(`/tasks/${input.task_gid}?opt_fields=projects.gid,assignee.email`);
+    if (t.ok && !(await taskVisibleTo(t.body?.data?.projects, t.body?.data?.assignee?.email, ctx.user?.email, new Map(), await requesterGid(ctx.user?.email)))) {
+      return NOT_VISIBLE;
+    }
+  }
   const changes = describeFields(input, ["name", "notes", "due_on", "assignee", "completed"]);
   const gated = await gateWrite(
     ctx,
@@ -338,6 +455,12 @@ export async function performAsanaComment(p: Record<string, unknown>) {
 export async function executeAsanaComment(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   if (!asanaConfigured()) return NOT_CONFIGURED;
   if (!input.task_gid || !input.text) return { configured: true, error: "task_gid and text are required." };
+  {
+    const t = await asanaFetch(`/tasks/${input.task_gid}?opt_fields=projects.gid,assignee.email`);
+    if (t.ok && !(await taskVisibleTo(t.body?.data?.projects, t.body?.data?.assignee?.email, ctx.user?.email, new Map(), await requesterGid(ctx.user?.email)))) {
+      return NOT_VISIBLE;
+    }
+  }
   const gated = await gateWrite(ctx, input, "asana_comment", `Asana: comment on ${input.task_gid}: ${String(input.text).slice(0, 60)}`);
   if (gated) return gated;
   try {

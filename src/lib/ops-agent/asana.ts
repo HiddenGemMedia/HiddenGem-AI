@@ -19,7 +19,7 @@ export type AsanaTask = {
 };
 
 export type DueKind = "overdue" | "due_today" | "due_soon";
-export type DueTask = AsanaTask & { kind: DueKind; dueDate: string };
+export type DueTask = AsanaTask & { kind: DueKind; dueDate: string; projectGids: string[] };
 
 export function asanaConfigured(): boolean {
   return !!process.env.ASANA_ACCESS_TOKEN;
@@ -109,10 +109,23 @@ export async function asanaGetAll(path: string, maxPages = 20): Promise<any[]> {
   return out;
 }
 
-export async function listActiveProjects(): Promise<Array<{ gid: string; name: string }>> {
+export type AsanaProjectMeta = {
+  gid: string;
+  name: string;
+  /** "public_to_workspace" | "public" | "private_to_team" | "private" */
+  privacy: string;
+  teamGid: string | null;
+};
+
+export async function listActiveProjects(): Promise<AsanaProjectMeta[]> {
   const ws = await getWorkspaceGid();
-  const rows = await asanaGetAll(`/workspaces/${ws}/projects?archived=false&opt_fields=name&limit=100`);
-  return rows.map((p) => ({ gid: String(p.gid), name: String(p.name ?? "") }));
+  const rows = await asanaGetAll(`/workspaces/${ws}/projects?archived=false&opt_fields=name,privacy_setting,team.gid&limit=100`);
+  return rows.map((p) => ({
+    gid: String(p.gid),
+    name: String(p.name ?? ""),
+    privacy: String(p.privacy_setting ?? "public_to_workspace"),
+    teamGid: p.team?.gid ? String(p.team.gid) : null,
+  }));
 }
 
 /** Today's date (YYYY-MM-DD) in America/New_York - due dates are compared in the team's timezone. */
@@ -174,7 +187,9 @@ export async function listDueTasks(
   const horizon = addDays(today, daysAhead);
   const oldestOverdue =
     opts.overdueLookbackDays !== undefined ? addDays(today, -Math.abs(opts.overdueLookbackDays)) : null;
-  const projects = await listActiveProjects();
+  // Members-only ("private") boards never enter the sweep: its results feed
+  // alerts posted to a shared space and chat answers to any teammate.
+  const projects = (await listActiveProjects()).filter((p) => p.privacy !== "private");
 
   let truncated = false;
   const seen = new Map<string, DueTask>();
@@ -190,17 +205,21 @@ export async function listDueTasks(
         asanaGetAll(`/projects/${project.gid}/tasks?completed_since=now&opt_fields=${fields}&limit=100`)
       )
     );
-    for (const tasks of batches) {
+    const batchProjects = projects.slice(i, i + CONCURRENCY);
+    batches.forEach((tasks, bi) => {
+      const projectGid = batchProjects[bi].gid;
       for (const t of tasks) {
-        if (t.completed || seen.has(String(t.gid))) continue;
+        const existing = seen.get(String(t.gid));
+        if (existing) { existing.projectGids.push(projectGid); continue; } // multi-homed
+        if (t.completed) continue;
         const dueDate: string | null = t.due_on ?? (t.due_at ? nyDateOf(String(t.due_at)) : null);
         if (!dueDate) continue;
         const kind = classifyDue(dueDate, today, horizon);
         if (!kind) continue;
         if (kind === "overdue" && oldestOverdue && dueDate < oldestOverdue) continue;
-        seen.set(String(t.gid), { ...(t as AsanaTask), gid: String(t.gid), kind, dueDate });
+        seen.set(String(t.gid), { ...(t as AsanaTask), gid: String(t.gid), kind, dueDate, projectGids: [projectGid] });
       }
-    }
+    });
   }
   // Most urgent first: overdue (oldest first), then due today, then due soon
   const order: Record<DueKind, number> = { overdue: 0, due_today: 1, due_soon: 2 };

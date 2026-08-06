@@ -59,7 +59,7 @@ When asked about something you can't observe, say so plainly and name what would
 - ghl_conversations - read recent GoHighLevel inbound messages/tickets for a client (defaults to unread)
 - triage_ticket - categorize/prioritize an inbound message and create a follow-up task
 - check_email_delivery - Mailgun delivery/bounce/failure stats (if connected)
-- asana_browse - list Asana projects, a project's sections, or workspace members (find gids/emails here first)
+- asana_browse - list Asana projects, a project's sections, or workspace members (find gids/emails here first). Asana access follows the ASKER's visibility: private boards and their tasks exist only for their members - never confirm or describe a private board to anyone else
 - asana_tasks - read Asana tasks: one task with comments, a project's tasks, a person's tasks, or everything overdue/due soon
 - asana_create_task - create an Asana task (draft first, confirm before setting confirmed=true)
 - asana_update_task - rename, edit notes, set due date, reassign, or complete an Asana task (confirm first)

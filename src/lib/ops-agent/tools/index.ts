@@ -64,8 +64,8 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "check_domain":           return executeCheckDomain(input);
     case "check_vendor_status":    return executeCheckVendorStatus(input);
     case "check_email_delivery":   return executeCheckEmailDelivery(input);
-    case "asana_browse":           return executeAsanaBrowse(input);
-    case "asana_tasks":            return executeAsanaTasks(input);
+    case "asana_browse":           return executeAsanaBrowse(input, ctx);
+    case "asana_tasks":            return executeAsanaTasks(input, ctx);
     case "asana_create_task":      return executeAsanaCreateTask(input, ctx);
     case "asana_update_task":      return executeAsanaUpdateTask(input, ctx);
     case "asana_comment":          return executeAsanaComment(input, ctx);
