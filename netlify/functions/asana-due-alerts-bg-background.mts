@@ -6,14 +6,14 @@ import { buildAlertMessage } from "../../src/lib/ops-agent/asana-alert-format";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
 import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
 
-// Jarvis's Asana due-ticket alerts: hourly sweep for tickets that are overdue
-// (within the last OVERDUE_LOOKBACK_DAYS), due today, or due tomorrow. Posts
-// ONE bundled message to the configured Chat space via its Jarvis webhook -
-// and only when there is something NEW to say. The ledger dedupes on
+// Jarvis's Asana upcoming-ticket alerts: hourly sweep for tickets due today or
+// due tomorrow (per Leshan: UPCOMING tickets only - the overdue backlog never
+// alerts; it stays visible on demand via the asana_tasks tool). Posts ONE
+// bundled message to the configured Chat space via its Jarvis webhook - and
+// only when there is something NEW to say. The ledger dedupes on
 // (task, kind, due_date): a rescheduled or recurring task re-alerts for its
-// new deadline, an unchanged one alerts once per kind, and escalation
-// (due_today -> overdue) re-alerts by design. Only tasks actually SHOWN in the
-// message are marked alerted - overflow stays fresh and drains in later runs.
+// new deadline, an unchanged one alerts once per kind. Only tasks actually
+// SHOWN in the message are marked alerted - overflow drains in later runs.
 //
 // Hard rules:
 // - Quiet hours: nothing posts outside 9AM-5PM America/New_York. Checked in
@@ -24,7 +24,8 @@ import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
 // - Webhook URLs and tokens are never logged.
 
 const SPACE_LABEL = process.env.ASANA_ALERTS_SPACE || "Client Websites";
-const OVERDUE_LOOKBACK_DAYS = 14; // older backlog is visible via asana_tasks, not alerts
+// 0 = alert on nothing that is already overdue, only what is coming up.
+const OVERDUE_LOOKBACK_DAYS = 0;
 
 function getDb() {
   return createClient(

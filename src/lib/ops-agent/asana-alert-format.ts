@@ -33,7 +33,7 @@ export function buildAlertMessage(
   fresh: DueTask[],
   mentionByEmail: Map<string, string>
 ): { text: string; shown: DueTask[] } {
-  const lines: string[] = ["*Jarvis - Asana ticket alert*"];
+  const lines: string[] = ["*Jarvis - upcoming Asana tickets*"];
   let total = lines[0].length + 1;
   const shown: DueTask[] = [];
   let stopped = false;
