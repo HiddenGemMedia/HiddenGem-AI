@@ -28,6 +28,7 @@ export const createCalendarEventTool: Tool = {
       end_datetime: { type: "string", description: "ISO 8601" },
       description: { type: "string" },
       attendees: { type: "array", items: { type: "string" }, description: "Email addresses" },
+      confirmed: { type: "boolean", description: "Set true only after the user has confirmed the booking" },
       location: { type: "string" },
       timezone: { type: "string", description: "e.g. America/New_York. Default UTC." },
     },
