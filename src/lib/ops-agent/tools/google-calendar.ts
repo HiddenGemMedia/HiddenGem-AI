@@ -1,5 +1,6 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { listCalendarEvents, createCalendarEvent } from "@/lib/google-ops/calendar";
+import { getOpsDb } from "@/lib/supabase/ops-service";
 import type { OpsRunContext } from "../agent";
 
 export const listCalendarEventsTool: Tool = {
@@ -55,7 +56,31 @@ export async function executeListCalendarEvents(input: Record<string, unknown>, 
 }
 
 export async function executeCreateCalendarEvent(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
-  const tz = (input.timezone as string) ?? "UTC";
+  const tz = (input.timezone as string) ?? "America/New_York";
+  // Same write discipline as email/chat/asana: autonomous runs stage for
+  // approval, interactive runs draft first and execute only on confirmed=true.
+  if (ctx.autonomous) {
+    const { data, error } = await getOpsDb()
+      .from("ops_approvals")
+      .insert({
+        action_type: "create_calendar_event",
+        payload: { ...input, timezone: tz, confirmed: undefined },
+        summary: `Calendar: "${String(input.title).slice(0, 60)}" ${input.start_datetime} - ${input.end_datetime} (${tz})`,
+        source: ctx.source ?? "autonomous",
+      })
+      .select("id")
+      .single();
+    if (error) throw new Error(error.message);
+    return { staged_for_approval: true, approval_id: data.id, note: "Event staged - it will be booked once a human approves it on the agents page." };
+  }
+  if (!input.confirmed) {
+    return {
+      draft: true,
+      title: input.title, start: input.start_datetime, end: input.end_datetime, timezone: tz,
+      attendees: input.attendees ?? [],
+      note: "Draft ready - confirm and I will book it.",
+    };
+  }
   const event = await createCalendarEvent({
     summary: input.title as string,
     description: input.description as string | undefined,

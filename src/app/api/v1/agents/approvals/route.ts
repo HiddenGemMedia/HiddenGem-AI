@@ -61,6 +61,10 @@ export async function POST(req: Request) {
     } else if (approval.action_type === "send_chat_message") {
       const p = approval.payload as { space: string; text: string };
       await sendChatMessage(p.space, p.text, req.headers.get("X-User-Email"));
+    } else if (approval.action_type === "create_calendar_event") {
+      const p = approval.payload as Record<string, unknown>;
+      const { executeCreateCalendarEvent } = await import("@/lib/ops-agent/tools/google-calendar");
+      await executeCreateCalendarEvent({ ...p, confirmed: true }, { user: { email: req.headers.get("X-User-Email") ?? undefined } });
     } else if (approval.action_type === "asana_create_task") {
       await performAsanaCreate(approval.payload as Record<string, unknown>);
     } else if (approval.action_type === "asana_update_task") {
