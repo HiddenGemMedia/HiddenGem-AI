@@ -2092,6 +2092,7 @@ export type Database = {
           avg_booking_value: number | null
           cancellations_fwd: number | null
           coupon_share_pct: number | null
+          reconstructed: boolean
           cpb: number | null
           cpb_pct_abv: number | null
           created_at: string
@@ -2122,6 +2123,7 @@ export type Database = {
           avg_booking_value?: number | null
           cancellations_fwd?: number | null
           coupon_share_pct?: number | null
+          reconstructed?: boolean
           cpb?: number | null
           cpb_pct_abv?: number | null
           created_at?: string
@@ -2152,6 +2154,7 @@ export type Database = {
           avg_booking_value?: number | null
           cancellations_fwd?: number | null
           coupon_share_pct?: number | null
+          reconstructed?: boolean
           cpb?: number | null
           cpb_pct_abv?: number | null
           created_at?: string

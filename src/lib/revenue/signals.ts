@@ -9,6 +9,10 @@
 
 export type SnapshotRow = {
   week_start: string;
+  /** True for rows backfilled as-of a past Monday (migration 00073). Reconstructed
+   *  forward occupancy is slightly UNDERSTATED (post-asOf cancellations invisible),
+   *  more so for older weeks - the rule must not read that gradient as compression. */
+  reconstructed?: boolean;
   occ_0_30: number | null;
   occ_31_60: number | null;
   occ_61_90: number | null;
@@ -56,6 +60,7 @@ export const THRESHOLDS = {
   freqStableMaxRel: 1.2,    // stable requires frequency not up more than 20%
   ctrFatigueDropRel: 0.8,   // fatigue requires CTR down >= 20% relative
   couponShareCaution: 30,   // raise-price confidence drops when >=30% of new bookings are couponed
+  reconstructedOccBiasPts: 2, // extra occ margin required when the window baseline is a reconstructed row
 } as const;
 
 function relDelta(from: number, to: number): number {
@@ -131,11 +136,23 @@ export function computeSignal(snapsAsc: SnapshotRow[], metaConnected: boolean): 
   pushEv("Coupon share of new bookings", coupon, "%");
 
   // ── Conditions ────────────────────────────────────────────────────────────
+  // Reconstructed history is systematically biased (older weeks understate
+  // forward occupancy; meta conversions read matured), so:
+  //  - the occ-compression test needs extra margin when the baseline week is
+  //    reconstructed, or the bias gradient alone could fabricate compression;
+  //  - the lead-share strict-increase path needs at least 2 live rows;
+  //  - action verdicts on windows containing reconstructed rows cap at medium.
+  const baselineReconstructed = !!snaps[0]?.reconstructed;
+  const anyReconstructed = snaps.some((s) => s.reconstructed);
+  const liveRows = snaps.filter((s) => !s.reconstructed).length;
+  const occCompressionPts =
+    THRESHOLDS.compressionOccPts + (baselineReconstructed ? THRESHOLDS.reconstructedOccBiasPts : 0);
+
   const compressing =
     (occ30 && occ90 &&
-      occ30[occ30.length - 1] - occ30[0] >= THRESHOLDS.compressionOccPts &&
+      occ30[occ30.length - 1] - occ30[0] >= occCompressionPts &&
       Math.abs(occ90[occ90.length - 1] - occ90[0]) < THRESHOLDS.farWindowFlatPts) ||
-    (lead30 !== null && lead30.length >= 3 &&
+    (lead30 !== null && lead30.length >= 3 && liveRows >= 2 &&
       lead30.every((v, i) => i === 0 || v > lead30[i - 1]));
 
   const costRising = cpbPct !== null && (
@@ -161,7 +178,7 @@ export function computeSignal(snapsAsc: SnapshotRow[], metaConnected: boolean): 
     return {
       ...base, evidence,
       status: "refresh_creative",
-      confidence: n >= THRESHOLDS.windowSnapshots ? "high" : "medium",
+      confidence: anyReconstructed ? "medium" : (n >= THRESHOLDS.windowSnapshots ? "high" : "medium"),
       headline: compressing
         ? "Ad fatigue detected while the booking window is also compressing. Refresh creative first, then reassess price."
         : "Frequency is climbing while CTR decays. This is ad fatigue, not a demand signal. Do not raise price.",
@@ -173,13 +190,17 @@ export function computeSignal(snapsAsc: SnapshotRow[], metaConnected: boolean): 
     // recent bookings used a coupon, part of the compression is price-assisted.
     const latestCouponShare = coupon ? coupon[coupon.length - 1] : null;
     const discounted = latestCouponShare !== null && latestCouponShare >= THRESHOLDS.couponShareCaution;
+    const capped = discounted || anyReconstructed;
+    const reconNote = anyReconstructed
+      ? " Part of this window is reconstructed history, so treat the trend as directional."
+      : "";
     return {
       ...base, evidence,
       status: "raise_price",
-      confidence: discounted ? "medium" : (n >= THRESHOLDS.windowSnapshots ? "high" : "medium"),
-      headline: discounted
+      confidence: capped ? "medium" : (n >= THRESHOLDS.windowSnapshots ? "high" : "medium"),
+      headline: (discounted
         ? `Booking window compressed while ad metrics held flat, but ${latestCouponShare}% of recent bookings used a coupon - part of the fill is discount-driven, so raise with caution.`
-        : "Booking window compressed while ad metrics held flat. Inventory is the constraint, not the ad account.",
+        : "Booking window compressed while ad metrics held flat. Inventory is the constraint, not the ad account.") + reconNote,
     };
   }
 

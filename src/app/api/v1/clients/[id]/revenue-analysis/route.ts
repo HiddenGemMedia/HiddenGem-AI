@@ -56,7 +56,7 @@ export async function GET(
       const [{ data: tenant }, { data: snaps }, signal] = await Promise.all([
         db.from("tenants").select("name").eq("id", id).maybeSingle(),
         db.from("revenue_snapshots")
-          .select("week_start, occ_0_30, occ_31_60, occ_61_90, open_nights_0_30, open_nights_31_60, open_nights_61_90, pickup_bookings_7d, pickup_nights_7d, lead_share_0_30, lead_share_31_60, lead_share_61_90, realized_adr, avg_booking_value, direct_share_pct, alos, cancellations_fwd, meta_spend_7d, meta_purchases_7d, cpb, cpb_pct_abv, meta_cpm_7d, meta_ctr_7d, meta_frequency_7d, coupon_share_pct")
+          .select("week_start, reconstructed, occ_0_30, occ_31_60, occ_61_90, open_nights_0_30, open_nights_31_60, open_nights_61_90, pickup_bookings_7d, pickup_nights_7d, lead_share_0_30, lead_share_31_60, lead_share_61_90, realized_adr, avg_booking_value, direct_share_pct, alos, cancellations_fwd, meta_spend_7d, meta_purchases_7d, cpb, cpb_pct_abv, meta_cpm_7d, meta_ctr_7d, meta_frequency_7d, coupon_share_pct")
           .eq("tenant_id", id)
           .order("week_start", { ascending: true })
           .limit(8),
@@ -73,6 +73,7 @@ export async function GET(
 
 HARD RULES:
 - Use ONLY the numbers provided. Never invent, extrapolate to unstated dates, or cite outside benchmarks.
+- Weeks marked reconstructed:true are backfilled estimates (history rebuilt from booking timestamps): their forward occupancy runs slightly LOW and their cancellations_fwd is null by design. Treat trends built on them as directional, say so when they anchor a conclusion, and never present a reconstructed week as a live measurement.
 - Reference the operating bands: marketing cost target 10% of booking value, ceiling 15%.
 - Occupancy windows are forward-looking (next 0-30 / 31-60 / 61-90 days). Lead shares describe bookings created in the last 28 days. Meta metrics cover the last 7 days.
 - If there is only one snapshot, say plainly that trend calls need three weeks, and describe the starting position instead. Do not fake a trend.

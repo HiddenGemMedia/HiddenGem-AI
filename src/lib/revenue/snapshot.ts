@@ -78,16 +78,51 @@ async function pageBookings(
 
 const valid = (b: BookingLite) => REVENUE_STATUSES.has((b.status ?? "").toLowerCase());
 
+/**
+ * opts.asOf reconstructs the snapshot AS OF a past date (YYYY-MM-DD, normally a
+ * Monday): every window is anchored there, and bookings are restricted to those
+ * that already existed (booked_at <= asOf 10:30 UTC, mirroring the cron's run
+ * time; bookings with no booked_at are kept - they are 0.5% of rows and almost
+ * all predate any asOf we use). Known, documented approximations:
+ *  - bookings cancelled AFTER asOf are excluded (status is current), so
+ *    reconstructed forward occupancy is slightly UNDERSTATED;
+ *  - cancellations_fwd counts currently-cancelled bookings, so it is slightly
+ *    OVERSTATED for past asOf dates.
+ * Rows written with asOf are marked reconstructed=true. A reconstruction NEVER
+ * overwrites a live-captured (reconstructed=false) row unless opts.overwriteLive
+ * is explicitly true - live rows are ground truth.
+ * opts.store=false computes without writing (used to validate reconstruction
+ * against live-captured rows).
+ */
 export async function computeAndStoreSnapshot(
-  db: Db, tenantId: string, weekStart?: string
-): Promise<{ stored: boolean; reason?: string }> {
-  const week = weekStart ?? weekStartOf();
+  db: Db, tenantId: string, weekStart?: string,
+  opts: { asOf?: string; store?: boolean; overwriteLive?: boolean } = {}
+): Promise<{ stored: boolean; reason?: string; row?: Record<string, unknown> }> {
+  const week = weekStart ?? weekStartOf(opts.asOf ? parseUTC(opts.asOf) : new Date());
+  const asOfTs = opts.asOf ? `${opts.asOf}T10:30:00Z` : null;
+
+  if (opts.asOf && opts.store !== false && opts.overwriteLive !== true) {
+    const { data: existing, error: exErr } = await db.from("revenue_snapshots")
+      .select("reconstructed")
+      .eq("tenant_id", tenantId).eq("week_start", week)
+      .maybeSingle();
+    if (exErr) throw new Error(exErr.message);
+    if (existing && existing.reconstructed === false) {
+      return { stored: false, reason: "live-captured row exists; refusing to overwrite with reconstruction" };
+    }
+  }
 
   const includedIds = await resolvePropertyIds(db, tenantId);
 
-  const today = new Date(); today.setUTCHours(0, 0, 0, 0);
+  const today = opts.asOf ? parseUTC(opts.asOf) : new Date(); today.setUTCHours(0, 0, 0, 0);
   const plus = (days: number) => { const d = new Date(today); d.setUTCDate(d.getUTCDate() + days); return d; };
   const minus = (days: number) => { const d = new Date(today); d.setUTCDate(d.getUTCDate() - days); return d; };
+  // Restrict to bookings that existed at asOf. PostgREST or() keeps null
+  // booked_at rows in (see doc comment above).
+  const existedAtAsOf = (q: unknown) =>
+    asOfTs
+      ? (q as { or: (f: string) => unknown }).or(`booked_at.lte.${asOfTs},booked_at.is.null`)
+      : q;
 
   let propsQ = db.from("pms_properties").select("id").eq("tenant_id", tenantId).eq("is_active", true);
   if (includedIds) propsQ = propsQ.in("id", includedIds);
@@ -99,8 +134,10 @@ export async function computeAndStoreSnapshot(
 
   // ── Forward 90 days: occupancy windows, ALOS ──────────────────────────────
   const fwd = (await pageBookings(db, tenantId, includedIds, (q) =>
-    (q as unknown as { gte: (c: string, v: string) => { lte: (c: string, v: string) => unknown } })
-      .gte("check_out", iso(today)).lte("check_in", iso(plus(90)))
+    existedAtAsOf(
+      (q as unknown as { gte: (c: string, v: string) => { lte: (c: string, v: string) => unknown } })
+        .gte("check_out", iso(today)).lte("check_in", iso(plus(90)))
+    )
   )).filter((b) => valid(b) && propIds.has(b.property_id));
 
   const winDefs: Array<[keyof WindowsAcc, number, number]> = [["w30", 0, 30], ["w60", 30, 60], ["w90", 60, 90]];
@@ -128,9 +165,12 @@ export async function computeAndStoreSnapshot(
   });
 
   // ── Created-recently cohort: pickup, lead-time mix, ABV, direct share ────
-  const created28 = (await pageBookings(db, tenantId, includedIds, (q) =>
-    (q as unknown as { gte: (c: string, v: string) => unknown }).gte("booked_at", minus(28).toISOString())
-  )).filter((b) => valid(b) && propIds.has(b.property_id));
+  const created28 = (await pageBookings(db, tenantId, includedIds, (q) => {
+    const g = (q as unknown as { gte: (c: string, v: string) => { lte: (c: string, v: string) => unknown } })
+      .gte("booked_at", minus(28).toISOString());
+    // lte, matching existedAtAsOf's inclusive "booked_at <= asOf 10:30 UTC" bound
+    return asOfTs ? g.lte("booked_at", asOfTs) : g;
+  })).filter((b) => valid(b) && propIds.has(b.property_id));
 
   const cutoff7 = minus(7).getTime();
   let pickupB = 0, pickupN = 0, couponBookings = 0;
@@ -183,17 +223,31 @@ export async function computeAndStoreSnapshot(
   }
 
   // ── Forward cancellations on the books ────────────────────────────────────
-  let cancQ = db.from("pms_bookings")
-    .select("id", { count: "exact", head: true })
-    .eq("tenant_id", tenantId).eq("status", "cancelled").gte("check_in", iso(today));
-  if (includedIds) cancQ = cancQ.in("property_id", includedIds);
-  const { count: cancelledFwd } = await cancQ;
+  // Not reconstructable as-of a past date (status is CURRENT, so past-asOf runs
+  // would count cancellations that had not happened yet) - store null instead
+  // of a number that is knowably wrong.
+  let cancelledFwd: number | null = null;
+  if (!opts.asOf) {
+    let cancQ = db.from("pms_bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("tenant_id", tenantId).eq("status", "cancelled").gte("check_in", iso(today));
+    if (includedIds) cancQ = cancQ.in("property_id", includedIds);
+    ({ count: cancelledFwd } = await cancQ);
+  }
 
   // ── Meta, last 7 days ─────────────────────────────────────────────────────
-  const { data: meta } = await db.from("meta_ad_insights")
+  let metaQ = db.from("meta_ad_insights")
     .select("spend, conversions, impressions, reach, clicks")
     .eq("tenant_id", tenantId)
     .gte("date_start", iso(minus(7)));
+  // As-of runs cap the window at asOf (.lt). Live runs have no upper bound and
+  // typically INCLUDE a partial asOf-day row: meta-sync (0 */4 UTC) runs before
+  // the 10:30 Monday cron and upserts a few hours of Monday delivery.
+  // Reconstruction therefore slightly understates meta_* vs a live capture, and
+  // conversions read at matured values (Meta restates attribution) - another
+  // reason reconstructed rows must not anchor high-confidence verdicts.
+  if (opts.asOf) metaQ = metaQ.lt("date_start", opts.asOf);
+  const { data: meta } = await metaQ;
   let spend = 0, purchases = 0, impressions = 0, reach = 0, clicks = 0;
   for (const m of meta ?? []) {
     spend += Number(m.spend) || 0;
@@ -220,7 +274,7 @@ export async function computeAndStoreSnapshot(
     direct_share_pct: created28.length > 0 ? r1((directCount / created28.length) * 100) : null,
     coupon_share_pct: created28.length > 0 ? r1((couponBookings / created28.length) * 100) : null,
     alos: fwdBookings > 0 ? r1(fwdNights / fwdBookings) : null,
-    cancellations_fwd: cancelledFwd ?? 0,
+    cancellations_fwd: opts.asOf ? null : (cancelledFwd ?? 0),
     meta_spend_7d: hasMeta ? r2(spend) : null,
     meta_purchases_7d: hasMeta ? purchases : null,
     cpb,
@@ -228,9 +282,12 @@ export async function computeAndStoreSnapshot(
     meta_cpm_7d: hasMeta && impressions > 0 ? r2((spend / impressions) * 1000) : null,
     meta_ctr_7d: hasMeta && impressions > 0 ? r2((clicks / impressions) * 100) : null,
     meta_frequency_7d: hasMeta && reach > 0 ? r2(impressions / reach) : null,
+    reconstructed: !!opts.asOf,
   };
+
+  if (opts.store === false) return { stored: false, reason: "dry run", row };
 
   const { error } = await db.from("revenue_snapshots").upsert(row, { onConflict: "tenant_id,week_start" });
   if (error) throw new Error(error.message);
-  return { stored: true };
+  return { stored: true, row };
 }
