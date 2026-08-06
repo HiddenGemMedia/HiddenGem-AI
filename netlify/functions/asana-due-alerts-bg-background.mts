@@ -1,6 +1,6 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
-import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
+import { isWithinAlertWindow, alertDayStartIso } from "../../src/lib/ops-agent/quiet-hours";
 import { asanaConfigured, listDueTasks } from "../../src/lib/ops-agent/asana";
 import { buildAlertMessage } from "../../src/lib/ops-agent/asana-alert-format";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
@@ -10,8 +10,8 @@ import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
 // Jarvis's Asana upcoming-ticket alerts: hourly sweep for tickets due today or
 // due tomorrow (per Leshan: UPCOMING tickets only - the overdue backlog never
 // alerts; it stays visible on demand via the asana_tasks tool). Posts ONE
-// bundled message to the configured Chat space via its Jarvis webhook - and
-// only when there is something NEW to say. The ledger dedupes on
+// bundled message to the configured Chat space via its Jarvis webhook - AT
+// MOST ONE per day, and only when there is something NEW to say. The ledger dedupes on
 // (task, kind, due_date): a rescheduled or recurring task re-alerts for its
 // new deadline, an unchanged one alerts once per kind. Only tasks actually
 // SHOWN in the message are marked alerted - overflow drains in later runs.
@@ -57,6 +57,21 @@ export default async function handler(req: Request) {
     return new Response("OK");
   }
 
+  // ONE message per day (per Leshan). The ledger stamps alerted_at on every
+  // successful post, so "any row stamped since ET midnight" = already sent
+  // today. Post failures stamp nothing, so the next hourly tick retries.
+  const db = getDb();
+  const { data: sentToday, error: sentErr } = await db
+    .from("asana_alert_ledger")
+    .select("task_gid")
+    .gte("alerted_at", alertDayStartIso())
+    .limit(1);
+  if (sentErr) throw new Error(`daily-limit check failed: ${sentErr.message}`);
+  if ((sentToday ?? []).length > 0) {
+    console.log("[asana-due-alerts-bg] already sent today - staying quiet until tomorrow");
+    return new Response("OK");
+  }
+
   const { tasks: swept, truncated } = await listDueTasks(1, { overdueLookbackDays: OVERDUE_LOOKBACK_DAYS });
   if (truncated) console.warn("[asana-due-alerts-bg] sweep hit its deadline - working from a partial task list");
 
@@ -73,7 +88,6 @@ export default async function handler(req: Request) {
   }
 
   // Ledger: alert once per (task, kind, due_date).
-  const db = getDb();
   const gids = [...new Set(due.map((t) => t.gid))];
   const already = new Set<string>();
   for (let i = 0; i < gids.length; i += 200) {

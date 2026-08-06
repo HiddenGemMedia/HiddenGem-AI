@@ -25,3 +25,15 @@ export function isWithinAlertWindow(now: Date = new Date()): boolean {
   const m = alertWindowMinutes(now);
   return Number.isFinite(m) && m >= WINDOW_START_MINUTES && m < WINDOW_END_MINUTES;
 }
+
+/**
+ * UTC ISO timestamp of the current New York day's midnight - the anchor for
+ * "already sent today" checks. (On the two DST-change days a year this can be
+ * off by an hour around midnight itself; alerts run 9:30-4:30 so it never
+ * affects them.)
+ */
+export function alertDayStartIso(now: Date = new Date()): string {
+  const sinceMidnightMs =
+    alertWindowMinutes(now) * 60000 + now.getUTCSeconds() * 1000 + now.getUTCMilliseconds();
+  return new Date(now.getTime() - sinceMidnightMs).toISOString();
+}
