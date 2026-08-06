@@ -88,7 +88,9 @@
 # ASANA_ACCESS_TOKEN      - (optional) Asana Personal Access Token; enables the Jarvis asana_* tools and the asana-due-alerts sweep
 # ASANA_WORKSPACE_ID      - (optional) Asana workspace gid; auto-detected from the token's first workspace when unset
 # ASANA_ALERTS_SPACE      - (optional) Chat space label for due-ticket alerts (default "Client Websites"); the space's Jarvis
-#                           webhook URL lives in app_config key chat_space_webhooks, so no deploy is needed to add spaces
+#                           webhook URL lives in app_config key chat_space_webhooks, so no deploy is needed to add spaces.
+#                           app_config key asana_alert_config ({"assignee_emails": [...]}) narrows alerts to those assignees;
+#                           empty/missing list = everyone. Changes apply on the next hourly run, no deploy.
 # FIREFLIES_API_KEY       - (optional) Fireflies GraphQL API key; enables Jarvis meeting_actions (meeting summaries & action items)
 # GOOGLE_CHAT_WEBHOOK_URL - (recommended) Google Chat incoming-webhook URL for the security-alert space; the meta-security-monitor
 #                           posts takeover alerts here. Most robust for unattended automation (no OAuth token / space membership).

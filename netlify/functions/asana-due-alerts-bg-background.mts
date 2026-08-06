@@ -4,6 +4,7 @@ import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
 import { asanaConfigured, listDueTasks } from "../../src/lib/ops-agent/asana";
 import { buildAlertMessage } from "../../src/lib/ops-agent/asana-alert-format";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
+import { getAsanaAlertConfig } from "../../src/lib/ops-agent/alert-config";
 import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
 
 // Jarvis's Asana upcoming-ticket alerts: hourly sweep for tickets due today or
@@ -56,10 +57,18 @@ export default async function handler(req: Request) {
     return new Response("OK");
   }
 
-  const { tasks: due, truncated } = await listDueTasks(1, { overdueLookbackDays: OVERDUE_LOOKBACK_DAYS });
+  const { tasks: swept, truncated } = await listDueTasks(1, { overdueLookbackDays: OVERDUE_LOOKBACK_DAYS });
   if (truncated) console.warn("[asana-due-alerts-bg] sweep hit its deadline - working from a partial task list");
+
+  // Focus filter: when asana_alert_config lists assignee emails, only their
+  // tickets alert (currently Leshan, AnhTuan, Brandon, Kyle). Empty = everyone.
+  const { assigneeEmails } = await getAsanaAlertConfig();
+  const due =
+    assigneeEmails.length === 0
+      ? swept
+      : swept.filter((t) => t.assignee?.email && assigneeEmails.includes(t.assignee.email.toLowerCase()));
   if (due.length === 0) {
-    console.log("[asana-due-alerts-bg] nothing due - staying quiet");
+    console.log(`[asana-due-alerts-bg] nothing due${assigneeEmails.length ? " for the focus assignees" : ""} - staying quiet`);
     return new Response("OK");
   }
 
