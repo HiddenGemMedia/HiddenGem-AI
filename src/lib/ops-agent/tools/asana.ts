@@ -196,7 +196,7 @@ export const asanaCreateTaskTool: Tool = {
     properties: {
       name: { type: "string" },
       notes: { type: "string" },
-      project_id: { type: "string", description: "Project gid the task belongs to" },
+      project_id: { type: "string", description: "Project gid the task belongs to. Omitted = the task goes to the assignee's My Tasks (defaults to the connected account) instead of a project board" },
       section_id: { type: "string", description: "Optional section gid within the project" },
       assignee: { type: "string", description: "Email or user gid" },
       due_on: { type: "string", description: "YYYY-MM-DD" },
@@ -208,7 +208,15 @@ export const asanaCreateTaskTool: Tool = {
 
 export async function performAsanaCreate(p: Record<string, unknown>) {
   const data: Record<string, unknown> = { name: p.name, notes: (p.notes as string) ?? "" };
-  if (p.project_id) data.projects = [p.project_id];
+  if (p.project_id) {
+    data.projects = [p.project_id];
+  } else {
+    // Asana requires workspace/parent/projects. A workspace-only task with no
+    // assignee is invisible outside search, so default it to the token owner's
+    // My Tasks rather than letting it vanish.
+    data.workspace = await getWorkspaceGid();
+    if (!p.assignee) data.assignee = "me";
+  }
   if (p.assignee) data.assignee = p.assignee;
   if (p.due_on) {
     if (!DATE_RE.test(String(p.due_on))) throw new Error("due_on must be YYYY-MM-DD");
