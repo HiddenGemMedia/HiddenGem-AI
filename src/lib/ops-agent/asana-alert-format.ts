@@ -33,7 +33,7 @@ function taskLine(t: DueTask, mention: string | null): string {
 // team learns the feature from the message itself. Never repeated.
 const GUIDE_LINES = [
   "_First time seeing this? Quick guide:_",
-  "• I post tickets due today or tomorrow for the focus team, between 9 AM and 5 PM ET - only when something is actually due. Each ticket alerts once per deadline, so no spam.",
+  "• I post tickets due today or tomorrow for the team, between 9 AM and 5 PM ET - only when something is actually due. Each ticket alerts once per deadline, so no spam.",
   "• Ask me things right here: *@Jarvis what's due for me this week* / *what's overdue for AnhTuan*",
   "• Update Asana from chat: *@Jarvis mark <task> complete* / *move <task> to Friday* / *reassign it to Kyle* / *create a task for...*  (I always show the change and ask before saving)",
   "• Send me one message - even just *@Jarvis hi* - so future alerts can @mention you directly instead of just showing your name.",
