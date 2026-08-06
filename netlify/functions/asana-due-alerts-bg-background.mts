@@ -99,7 +99,9 @@ export default async function handler(req: Request) {
     mentions.resolved.forEach((email, i) => mentionByEmail.set(email, tokens[i]));
   }
 
-  const { text, shown } = buildAlertMessage(fresh, mentionByEmail);
+  // Empty ledger = nothing has ever been posted -> include the one-time guide.
+  const { data: anyLedger } = await db.from("asana_alert_ledger").select("task_gid").limit(1);
+  const { text, shown } = buildAlertMessage(fresh, mentionByEmail, { includeGuide: (anyLedger ?? []).length === 0 });
 
   const ok = await postToChatWebhook(webhook, text);
   if (!ok) {
