@@ -9,7 +9,14 @@ import { teamWorkloadTool, executeTeamWorkload } from "./team-workload";
 import { clientHealthTool, executeClientHealth } from "./client-health";
 import { checkWebsiteTool, executeCheckWebsite, checkDomainTool, executeCheckDomain, checkVendorStatusTool, executeCheckVendorStatus } from "./monitoring";
 import { triageTicketTool, executeTriageTicket } from "./triage";
-import { checkEmailDeliveryTool, executeCheckEmailDelivery, asanaTaskTool, executeAsanaTask, meetingActionsTool, executeMeetingActions } from "./integrations";
+import { checkEmailDeliveryTool, executeCheckEmailDelivery, meetingActionsTool, executeMeetingActions } from "./integrations";
+import {
+  asanaBrowseTool, executeAsanaBrowse,
+  asanaTasksTool, executeAsanaTasks,
+  asanaCreateTaskTool, executeAsanaCreateTask,
+  asanaUpdateTaskTool, executeAsanaUpdateTask,
+  asanaCommentTool, executeAsanaComment,
+} from "./asana";
 import { ghlConversationsTool, executeGhlConversations } from "./ghl";
 import { manageSchedulesTool, executeManageSchedules } from "./manage-schedules";
 import { readBrainTool, executeReadBrain } from "./github-brain";
@@ -26,7 +33,11 @@ export const OPS_TOOLS = [
   checkDomainTool,
   checkVendorStatusTool,
   checkEmailDeliveryTool,
-  asanaTaskTool,
+  asanaBrowseTool,
+  asanaTasksTool,
+  asanaCreateTaskTool,
+  asanaUpdateTaskTool,
+  asanaCommentTool,
   meetingActionsTool,
   listCalendarEventsTool,
   createCalendarEventTool,
@@ -53,7 +64,11 @@ export async function executeOpsTool(name: string, input: Record<string, unknown
     case "check_domain":           return executeCheckDomain(input);
     case "check_vendor_status":    return executeCheckVendorStatus(input);
     case "check_email_delivery":   return executeCheckEmailDelivery(input);
-    case "asana_task":             return executeAsanaTask(input);
+    case "asana_browse":           return executeAsanaBrowse(input);
+    case "asana_tasks":            return executeAsanaTasks(input);
+    case "asana_create_task":      return executeAsanaCreateTask(input, ctx);
+    case "asana_update_task":      return executeAsanaUpdateTask(input, ctx);
+    case "asana_comment":          return executeAsanaComment(input, ctx);
     case "meeting_actions":        return executeMeetingActions(input);
     case "list_calendar_events":   return executeListCalendarEvents(input, ctx);
     case "create_calendar_event":  return executeCreateCalendarEvent(input, ctx);

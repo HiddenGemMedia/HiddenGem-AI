@@ -1,6 +1,7 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { listChatSpaces, listChatMessages, sendChatMessage } from "@/lib/google-ops/chat";
 import { getOpsDb } from "@/lib/supabase/ops-service";
+import { resolveMentions } from "../chat-directory";
 import type { OpsRunContext } from "../agent";
 
 export const listChatSpacesTool: Tool = {
@@ -37,6 +38,12 @@ export const sendChatMessageTool: Tool = {
       space: { type: "string", description: "Space ID, e.g. spaces/AAAA1234" },
       space_name: { type: "string", description: "Human-readable space name, for the approval summary" },
       text: { type: "string", description: "Plain text message" },
+      mention_emails: {
+        type: "array",
+        items: { type: "string" },
+        description:
+          "Teammate emails to @mention (ping) so they get notified. Resolves to real Chat mentions for anyone who has messaged Jarvis before; others fall back to plain text.",
+      },
       confirmed: { type: "boolean", description: "Set true only after the user has confirmed sending" },
     },
     required: ["space", "text"],
@@ -54,13 +61,23 @@ export async function executeReadChatMessages(input: Record<string, unknown>, ct
 }
 
 export async function executeSendChatMessage(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
+  // Resolve @mentions up front so drafts, staged approvals, and sends all carry
+  // the final text. Mention ids come from the self-populating chat directory.
+  const mentionEmails = Array.isArray(input.mention_emails) ? (input.mention_emails as string[]) : [];
+  const mentions = await resolveMentions(mentionEmails);
+  const text = mentions.prefix ? `${mentions.prefix} ${input.text as string}` : (input.text as string);
+  const mentionNote =
+    mentions.unresolved.length > 0
+      ? `Not mentionable yet (they need to message Jarvis once so their Chat id is known): ${mentions.unresolved.join(", ")}`
+      : undefined;
+
   // Autonomous runs stage the message for one-click human approval, same as email.
   if (ctx.autonomous) {
     const { data, error } = await getOpsDb()
       .from("ops_approvals")
       .insert({
         action_type: "send_chat_message",
-        payload: { space: input.space, text: input.text },
+        payload: { space: input.space, text },
         summary: `Chat to ${input.space_name ?? input.space}: ${(input.text as string).slice(0, 80)}`,
         source: ctx.source ?? "autonomous",
       })
@@ -70,6 +87,7 @@ export async function executeSendChatMessage(input: Record<string, unknown>, ctx
     return {
       staged_for_approval: true,
       approval_id: data.id,
+      mention_note: mentionNote,
       note: "Message staged - it will send once a human approves it on the agents page.",
     };
   }
@@ -78,10 +96,11 @@ export async function executeSendChatMessage(input: Record<string, unknown>, ctx
     return {
       draft: true,
       space: input.space,
-      text: input.text,
+      text,
+      mention_note: mentionNote,
       note: "Draft ready - confirm by saying 'yes, send it'",
     };
   }
-  await sendChatMessage(input.space as string, input.text as string, ctx.user?.email);
-  return { success: true, sent_to: input.space_name ?? input.space };
+  await sendChatMessage(input.space as string, text, ctx.user?.email);
+  return { success: true, sent_to: input.space_name ?? input.space, mention_note: mentionNote };
 }

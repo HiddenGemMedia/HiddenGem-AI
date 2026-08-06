@@ -3,6 +3,7 @@ import { getOpsDb } from "@/lib/supabase/ops-service";
 import { canUseAgents } from "@/lib/agent-access";
 import { sendOpsEmail } from "@/lib/google-ops/gmail";
 import { sendChatMessage } from "@/lib/google-ops/chat";
+import { performAsanaCreate, performAsanaUpdate, performAsanaComment } from "@/lib/ops-agent/tools/asana";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -60,6 +61,12 @@ export async function POST(req: Request) {
     } else if (approval.action_type === "send_chat_message") {
       const p = approval.payload as { space: string; text: string };
       await sendChatMessage(p.space, p.text, req.headers.get("X-User-Email"));
+    } else if (approval.action_type === "asana_create_task") {
+      await performAsanaCreate(approval.payload as Record<string, unknown>);
+    } else if (approval.action_type === "asana_update_task") {
+      await performAsanaUpdate(approval.payload as Record<string, unknown>);
+    } else if (approval.action_type === "asana_comment") {
+      await performAsanaComment(approval.payload as Record<string, unknown>);
     } else {
       throw new Error(`Unknown action_type: ${approval.action_type}`);
     }

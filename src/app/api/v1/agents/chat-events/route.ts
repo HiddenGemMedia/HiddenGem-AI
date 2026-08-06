@@ -3,6 +3,7 @@ import { OAuth2Client } from "google-auth-library";
 import { canUseAgents } from "@/lib/agent-access";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import { runOpsAgentStream } from "@/lib/ops-agent/agent";
+import { captureChatUser } from "@/lib/ops-agent/chat-directory";
 
 export const runtime = "nodejs";
 // Google Chat expects a synchronous reply within ~30s
@@ -119,7 +120,7 @@ export async function GET() {
 type ChatMessage = {
   text?: string;
   argumentText?: string; // text minus the @Jarvis mention
-  sender?: { email?: string; displayName?: string };
+  sender?: { name?: string; email?: string; displayName?: string };
 };
 
 // Google sends one of two shapes: the classic Chat event (type/message/space)
@@ -128,10 +129,10 @@ type ChatMessage = {
 type ChatEvent = {
   type?: string; // MESSAGE | ADDED_TO_SPACE | REMOVED_FROM_SPACE (classic)
   message?: ChatMessage;
-  user?: { email?: string; displayName?: string };
+  user?: { name?: string; email?: string; displayName?: string };
   space?: { name?: string; displayName?: string };
   chat?: {
-    user?: { email?: string; displayName?: string };
+    user?: { name?: string; email?: string; displayName?: string };
     messagePayload?: { message?: ChatMessage; space?: { name?: string } };
     addedToSpacePayload?: { space?: { name?: string } };
     removedFromSpacePayload?: unknown;
@@ -167,6 +168,12 @@ export async function POST(req: NextRequest) {
   if (event.type === "ADDED_TO_SPACE" || event.chat?.addedToSpacePayload) return reply(WELCOME);
 
   const message = event.chat?.messagePayload?.message ?? (event.type === "MESSAGE" ? event.message : undefined);
+
+  // Every verified event carries the sender's Chat user id + email - capture it
+  // so send_chat_message and the due-ticket alerts can @mention this person.
+  // Fire-and-forget: the directory must never delay or break a reply.
+  void captureChatUser(event.chat?.user ?? event.user ?? message?.sender);
+
   if (!message) {
     await logDebug("unhandled-event", { type: event.type ?? null, keys: Object.keys(event), chatKeys: event.chat ? Object.keys(event.chat) : null });
     return NextResponse.json({});

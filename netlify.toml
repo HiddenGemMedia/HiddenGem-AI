@@ -64,6 +64,12 @@
 [functions."revenue-snapshot"]
   schedule = "30 10 * * 1"
 
+# Jarvis Asana due-ticket alerts - hourly sweep; posts to Google Chat only
+# between 9AM-5PM ET (runtime gate), only when something NEW is due, and only
+# once the space's Jarvis webhook is configured in app_config.
+[functions."asana-due-alerts"]
+  schedule = "7 * * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6
 #                           defaults to claude-opus-4-8 if not set
@@ -79,7 +85,10 @@
 # OPS_MANAGER_EMAIL       - (optional) fallback recipient for scheduled tasks with no owner email;
 #                           per-user tasks deliver to the creator's login email
 # MAILGUN_API_KEY         - (optional) enables Jarvis check_email_delivery; also MAILGUN_DOMAIN, MAILGUN_REGION=us|eu
-# ASANA_ACCESS_TOKEN      - (optional) Asana Personal Access Token; with ASANA_PROJECT_ID enables Jarvis asana_task
+# ASANA_ACCESS_TOKEN      - (optional) Asana Personal Access Token; enables the Jarvis asana_* tools and the asana-due-alerts sweep
+# ASANA_WORKSPACE_ID      - (optional) Asana workspace gid; auto-detected from the token's first workspace when unset
+# ASANA_ALERTS_SPACE      - (optional) Chat space label for due-ticket alerts (default "Client Websites"); the space's Jarvis
+#                           webhook URL lives in app_config key chat_space_webhooks, so no deploy is needed to add spaces
 # FIREFLIES_API_KEY       - (optional) Fireflies GraphQL API key; enables Jarvis meeting_actions (meeting summaries & action items)
 # GOOGLE_CHAT_WEBHOOK_URL - (recommended) Google Chat incoming-webhook URL for the security-alert space; the meta-security-monitor
 #                           posts takeover alerts here. Most robust for unattended automation (no OAuth token / space membership).
