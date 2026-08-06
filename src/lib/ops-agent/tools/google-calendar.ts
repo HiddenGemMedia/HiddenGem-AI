@@ -18,7 +18,7 @@ export const listCalendarEventsTool: Tool = {
 
 export const createCalendarEventTool: Tool = {
   name: "create_calendar_event",
-  description: "Schedule a new meeting or event in Google Calendar.",
+  description: "Schedule a new meeting or event in Google Calendar. Proposed times must fall between 9:00 AM and 5:00 PM Eastern unless the user explicitly requests an outside-hours slot.",
   input_schema: {
     type: "object" as const,
     properties: {
