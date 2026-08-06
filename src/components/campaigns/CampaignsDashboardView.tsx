@@ -582,6 +582,19 @@ const ANALYSIS_ENABLED = false;
 
 export default function CampaignsDashboardView({ clientId, clientName, clientSlug }: Props) {
   const [data, setData] = useState<ApiData | null>(null);
+  // LIVE promo usage from PMS booking payloads - which codes actually convert
+  const [promoCodes, setPromoCodes] = useState<Array<{ code: string; uses: number; revenue: number; lastUsed: string | null }>>([]);
+  const [promoOpen, setPromoOpen] = useState(false);
+  useEffect(() => {
+    if (!clientId) return;
+    setPromoCodes([]); setPromoOpen(false);
+    const ac = new AbortController();
+    fetch(`/api/v1/clients/${clientId}/coupons`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
+      .then((r) => r.json())
+      .then((j) => setPromoCodes(j?.coupons ?? []))
+      .catch(() => {});
+    return () => ac.abort();
+  }, [clientId]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);
   const [syncError, setSyncError] = useState<string | null>(null);
@@ -1200,6 +1213,48 @@ export default function CampaignsDashboardView({ clientId, clientName, clientSlu
             </div>
           </div>
         </header>
+
+        {/* Promo performance - real coupon usage from PMS bookings */}
+        {promoCodes.length > 0 && (
+          <section className="mb-8 rounded-[18px] border border-[rgba(47,102,229,0.14)] bg-white px-5 py-4 shadow-[0_8px_24px_rgba(15,23,42,0.05)]">
+            <button type="button" onClick={() => setPromoOpen((v) => !v)} className="flex w-full items-center gap-2.5 text-left">
+              <span className="text-[13px] font-bold tracking-[-0.01em] text-slate-900">Promo performance</span>
+              <span className="rounded-full bg-[rgba(47,102,229,0.08)] px-2.5 py-0.5 text-[11px] font-semibold text-[var(--brand)]">
+                {promoCodes.reduce((s, c) => s + c.uses, 0)} redemptions · {promoCodes.length} codes
+              </span>
+              <span className="text-[10px] font-bold uppercase tracking-[0.08em] text-emerald-600">Live</span>
+              <span className="ml-auto text-slate-400">{promoOpen ? <ChevronUp size={15} /> : <ChevronDown size={15} />}</span>
+            </button>
+            {promoOpen && (
+              <div className="mt-3 overflow-x-auto">
+                <table className="w-full text-[12.5px]">
+                  <thead>
+                    <tr className="border-b border-slate-100 text-left text-[10px] font-bold uppercase tracking-[0.09em] text-slate-500">
+                      <th className="py-1.5 pr-3">Code</th>
+                      <th className="py-1.5 pr-3">Uses</th>
+                      <th className="py-1.5 pr-3">Booking revenue</th>
+                      <th className="py-1.5">Last used</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {promoCodes.slice(0, 12).map((c) => (
+                      <tr key={c.code} className="border-b border-slate-50">
+                        <td className="py-1.5 pr-3 font-semibold text-slate-800">{c.code}</td>
+                        <td className="py-1.5 pr-3 tabular-nums text-slate-700">{c.uses}</td>
+                        <td className="py-1.5 pr-3 tabular-nums text-slate-700">${c.revenue.toLocaleString()}</td>
+                        <td className="py-1.5 tabular-nums text-slate-500">{c.lastUsed ?? "-"}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+                <p className="mt-2 text-[11px] text-slate-400">
+                  From PMS booking payloads. Booking revenue is the total value of stays that used the code, not incremental revenue.
+                  Channel-specific codes (one code per campaign) make this table a clean attribution source.
+                </p>
+              </div>
+            )}
+          </section>
+        )}
 
         {/* KPI cards + charts */}
         <section className="mb-10">

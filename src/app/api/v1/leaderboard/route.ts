@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { classifyEmailTheme, aggregateThemes } from "@/lib/email/themes";
 import { canSeeLeaderboard } from "@/lib/internal-access";
-import { cachedJson, leaderboardCacheKey, DATA_CACHE_TTL_SECONDS } from "@/lib/data-cache";
+import { cachedJson, leaderboardCacheKey, DATA_CACHE_TTL_SECONDS, peekJson, couponsCacheKey } from "@/lib/data-cache";
+import type { CouponReport } from "@/lib/revenue/coupons";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -94,6 +95,27 @@ async function computeLeaderboard() {
   if (tErr) throw new Error(tErr.message);
   if (rErr) throw new Error(rErr.message);
 
+  // Fleet-wide top promo codes, read ONLY from warm per-tenant caches (the PMS
+  // sync re-warms them each cycle). A cold compute per tenant here would be far
+  // too slow, so cold tenants are simply absent until their next sync.
+  const couponPeeks = await Promise.all(
+    (tenants ?? []).map((t) => peekJson<CouponReport>(couponsCacheKey(t.id)))
+  );
+  const couponAgg = new Map<string, { uses: number; revenue: number; clients: number }>();
+  for (const rep of couponPeeks) {
+    if (!rep?.coupons) continue;
+    for (const c of rep.coupons) {
+      if (c.code.startsWith("#")) continue; // unresolved Hostaway ids
+      const a = couponAgg.get(c.code) ?? { uses: 0, revenue: 0, clients: 0 };
+      a.uses += c.uses; a.revenue += c.revenue; a.clients += 1;
+      couponAgg.set(c.code, a);
+    }
+  }
+  const topCoupons = [...couponAgg.entries()]
+    .map(([code, a]) => ({ code, ...a }))
+    .sort((a, b) => b.uses - a.uses)
+    .slice(0, 8);
+
   // Email open-rate / CTR per tenant (averaged across their campaigns)
   const emailByTenant = new Map<string, { open: number; ctr: number }>();
   {
@@ -180,7 +202,7 @@ async function computeLeaderboard() {
   const tenantsWithData = (tenants ?? []).filter((t) => byTenant.has(t.id));
 
   if (tenantsWithData.length === 0) {
-    return { clients: [], subjectLines, themes, latestMonth, source: "ads_roi" };
+    return { clients: [], subjectLines, themes, topCoupons, latestMonth, source: "ads_roi" };
   }
 
   // Compute maxes for normalisation
@@ -222,5 +244,5 @@ async function computeLeaderboard() {
     })
     .sort((a, b) => b.score - a.score);
 
-  return { clients, subjectLines, themes, latestMonth, source: "ads_roi" };
+  return { clients, subjectLines, themes, topCoupons, latestMonth, source: "ads_roi" };
 }

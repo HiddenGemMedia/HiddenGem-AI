@@ -5,6 +5,7 @@ import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-bo
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { extractGuestData } from "@/lib/meta/guest-data";
 import { upsertGhlContact, setGhlContactSource, GhlAuthError, type GhlBookingContact } from "@/lib/ghl/write";
+import { resolveHostawayCouponNames, couponCodeFromRaw } from "@/lib/revenue/coupons";
 import { ghlFetch } from "@/lib/ghl/read-only";
 import { isSuperPlus } from "@/lib/roles";
 
@@ -113,6 +114,12 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     // representative whose dates/revenue/property populate the contact — newest
     // stay wins, deterministically (no upsert race, no oldest-overwrites-newest).
     // Every other booking for that email is a duplicate we still dequeue.
+    // Coupon codes ride along as a GHL custom field (coupon_code) so the team
+    // can segment guests by promo. Hostaway stores an id, so resolve the
+    // id->name map once per run; best-effort, never blocks the push.
+    const needsHostawayNames = direct.some((b) => (b.raw_data ?? {} as Record<string, unknown>).reservationCouponId != null);
+    const hostawayNames = needsHostawayNames ? await resolveHostawayCouponNames(id).catch(() => new Map<string, string>()) : new Map<string, string>();
+
     type Group = { key: string; contact: GhlBookingContact; repId: string; dupIds: string[] };
     const groups = new Map<string, Group>();
     const noEmailIds: string[] = [];
@@ -138,6 +145,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
           bookingDate: tsToYmd(g.reservationTs),
           revenue: b.total_revenue ?? undefined,
           bookingReference: b.external_id || undefined,
+          couponCode: couponCodeFromRaw(b.raw_data, hostawayNames),
         },
       });
     }

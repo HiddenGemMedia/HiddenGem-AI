@@ -36,13 +36,6 @@ const abandonData = [
   { name: "Taberg Falls Loft – 1 night",  client: "Taberg Falls",    value: 1840, count: 5  },
 ];
 
-const promoData = [
-  { code: "HIDDEN15",  desc: "ToF Email Promo",    uses: 28, revenue: 24640, max: 40 },
-  { code: "GIVEAWAY10",desc: "Giveaway Campaign",  uses: 19, revenue: 14820, max: 40 },
-  { code: "EARLYBIRD", desc: "Lead Magnet",         uses: 14, revenue: 12320, max: 40 },
-  { code: "SUMMER20",  desc: "Retarget Offer",      uses: 9,  revenue: 9900,  max: 40 },
-];
-
 const surveyData = [
   { label: "Meta Ad",           pct: 42, color: INDIGO  },
   { label: "Instagram Organic", pct: 21, color: PURPLE  },
@@ -105,11 +98,15 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
   // The other panels below are clearly-labeled illustrative samples - their
   // data pipelines do not exist yet (see DYNAMIC_DATA_GAPS.md).
   const [data, setData] = useState<TrackingData | null>(null);
+  // LIVE coupon usage - extracted from PMS booking payloads (see /coupons route)
+  const [coupons, setCoupons] = useState<Array<{ code: string; uses: number; revenue: number; lastUsed: string | null }>>([]);
   useEffect(() => {
     if (!clientId) return;
     const ac = new AbortController();
     fetch(`/api/v1/clients/${clientId}/tracking`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
       .then(r => r.json()).then(d => { if (!ac.signal.aborted) setData(d); }).catch(() => {});
+    fetch(`/api/v1/clients/${clientId}/coupons`, { headers: { "X-Dashboard-Session": "1" }, signal: ac.signal })
+      .then(r => r.json()).then(j => { if (!ac.signal.aborted) setCoupons(j?.coupons ?? []); }).catch(() => {});
     return () => ac.abort();
   }, [clientId]);
   const ads = data?.ads;
@@ -184,7 +181,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
         {/* Live vs. sample disclaimer */}
         <div style={{ display: "flex", alignItems: "flex-start", gap: 10, background: "#fff7ed", border: "1px solid #fed7aa", borderRadius: 12, padding: "12px 16px", marginBottom: 16, fontSize: 12.5, color: "#9a3412", lineHeight: 1.5 }}>
           <span style={{ fontSize: 14 }}>⚠️</span>
-          <span><b>Live data:</b> the ROAS summary, CAPI Events, and Channel panels read from the database (ads_roi + booking data) and refresh on each sync. <b>All other panels are illustrative samples</b> — their sources (web UTM/sessions, journey, abandonment, promo codes, surveys, branded search, budget) aren&apos;t captured yet (see DYNAMIC_DATA_GAPS.md).</span>
+          <span><b>Live data:</b> the ROAS summary, CAPI Events, and Channel panels read from the database (ads_roi + booking data) and refresh on each sync. <b>Promo Code Tracking is now live too</b> - it reads real coupon usage from PMS booking payloads. <b>The remaining panels are illustrative samples</b> — their sources (web UTM/sessions, journey, abandonment, surveys, branded search, budget) aren&apos;t captured yet (see DYNAMIC_DATA_GAPS.md).</span>
         </div>
 
         {/* ROAS Banner — live: ads_roi (latest month) */}
@@ -376,11 +373,15 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(260px, 1fr))", gap: 16, marginBottom: 16 }}>
           <div style={{ background: SURFACE, border: `1px solid ${BORDER}`, borderRadius: 20, overflow: "hidden" }}>
             <div style={{ padding: "20px 20px 12px" }}>
-              <div style={{ fontSize: 13, fontWeight: 800 }}>Promo Code Tracking</div>
-              <div style={{ fontSize: 11, color: MUTED }}>Redemptions & attributed revenue</div>
+              <div style={{ fontSize: 13, fontWeight: 800 }}>Promo Code Tracking <span style={{ fontSize: 9, fontWeight: 700, color: "#059669", background: "#ecfdf5", border: "1px solid #a7f3d0", borderRadius: 5, padding: "2px 6px", marginLeft: 6, verticalAlign: "middle", letterSpacing: 0.5 }}>LIVE</span></div>
+              <div style={{ fontSize: 11, color: MUTED }}>Real redemptions from PMS booking payloads · booking revenue of stays that used the code</div>
             </div>
-            {promoData.map(p => {
-              const pct = Math.round((p.uses / p.max) * 100);
+            {coupons.length === 0 && (
+              <div style={{ padding: "14px 20px 20px", fontSize: 12, color: MUTED }}>No coupon usage found in this client&apos;s PMS data.</div>
+            )}
+            {coupons.slice(0, 6).map(p => {
+              const maxUses = Math.max(...coupons.map(c => c.uses), 1);
+              const pct = Math.round((p.uses / maxUses) * 100);
               return (
                 <div key={p.code} style={{ display: "flex", alignItems: "center", gap: 16, padding: "14px 20px", borderBottom: `1px solid ${BORDER}` }}>
                   <div style={{ fontSize: 13, fontWeight: 600, background: BG, padding: "4px 10px", borderRadius: 7, border: `1px solid ${BORDER}` }}>{p.code}</div>
@@ -388,7 +389,7 @@ export default function TrackingDashboardView({ clientId }: { clientId?: string 
                     <div style={{ height: 7, background: BORDER, borderRadius: 4, overflow: "hidden" }}>
                       <div style={{ height: "100%", width: `${pct}%`, background: INDIGO, borderRadius: 4 }} />
                     </div>
-                    <div style={{ fontSize: 11, color: MUTED, marginTop: 3 }}>{p.desc}</div>
+                    <div style={{ fontSize: 11, color: MUTED, marginTop: 3 }}>{p.lastUsed ? `Last used ${p.lastUsed}` : ""}</div>
                   </div>
                   <div style={{ display: "flex", gap: 16, flexShrink: 0 }}>
                     <div style={{ textAlign: "right" }}>

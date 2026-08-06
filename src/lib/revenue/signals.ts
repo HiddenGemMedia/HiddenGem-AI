@@ -21,6 +21,7 @@ export type SnapshotRow = {
   meta_cpm_7d: number | null;
   meta_ctr_7d: number | null;
   meta_frequency_7d: number | null;
+  coupon_share_pct?: number | null;
 };
 
 export type EvidenceRow = {
@@ -54,6 +55,7 @@ export const THRESHOLDS = {
   freqFatigueRel: 1.25,     // or frequency up >= 25%
   freqStableMaxRel: 1.2,    // stable requires frequency not up more than 20%
   ctrFatigueDropRel: 0.8,   // fatigue requires CTR down >= 20% relative
+  couponShareCaution: 30,   // raise-price confidence drops when >=30% of new bookings are couponed
 } as const;
 
 function relDelta(from: number, to: number): number {
@@ -113,6 +115,7 @@ export function computeSignal(snapsAsc: SnapshotRow[], metaConnected: boolean): 
   const cpm    = series(snaps, (s) => s.meta_cpm_7d);
   const ctr    = series(snaps, (s) => s.meta_ctr_7d);
   const freq   = series(snaps, (s) => s.meta_frequency_7d);
+  const coupon = series(snaps, (s) => s.coupon_share_pct ?? null);
 
   const evidence: EvidenceRow[] = [];
   const pushEv = (label: string, path: number[] | null, unit: EvidenceRow["unit"]) => {
@@ -125,6 +128,7 @@ export function computeSignal(snapsAsc: SnapshotRow[], metaConnected: boolean): 
   pushEv("CPM", cpm, "$");
   pushEv("CTR", ctr, "%");
   pushEv("Frequency", freq, "x");
+  pushEv("Coupon share of new bookings", coupon, "%");
 
   // ── Conditions ────────────────────────────────────────────────────────────
   const compressing =
@@ -165,11 +169,17 @@ export function computeSignal(snapsAsc: SnapshotRow[], metaConnected: boolean): 
   }
 
   if (metaConnected && compressing && costRising && adsStable) {
+    // Discount-driven filling weakens the raise signal: if a large share of the
+    // recent bookings used a coupon, part of the compression is price-assisted.
+    const latestCouponShare = coupon ? coupon[coupon.length - 1] : null;
+    const discounted = latestCouponShare !== null && latestCouponShare >= THRESHOLDS.couponShareCaution;
     return {
       ...base, evidence,
       status: "raise_price",
-      confidence: n >= THRESHOLDS.windowSnapshots ? "high" : "medium",
-      headline: "Booking window compressed while ad metrics held flat. Inventory is the constraint, not the ad account.",
+      confidence: discounted ? "medium" : (n >= THRESHOLDS.windowSnapshots ? "high" : "medium"),
+      headline: discounted
+        ? `Booking window compressed while ad metrics held flat, but ${latestCouponShare}% of recent bookings used a coupon - part of the fill is discount-driven, so raise with caution.`
+        : "Booking window compressed while ad metrics held flat. Inventory is the constraint, not the ad account.",
     };
   }
 

@@ -2,6 +2,7 @@ import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import type { Database } from "../../src/types/database";
 import { computeAndStoreSnapshot, weekStartOf } from "../../src/lib/revenue/snapshot";
+import { getCouponReport } from "../../src/lib/revenue/coupons";
 import { invalidateDataCache, revintCacheKey, revAnalysisCacheKey } from "../../src/lib/data-cache";
 
 function getDb() {
@@ -44,6 +45,9 @@ export default async function handler() {
         // block) AND makes Jarvis's cached weekly read stale - drop both keys so
         // the next page view recomputes and rewrites them. Best-effort.
         await invalidateDataCache(revintCacheKey(tenantId), revAnalysisCacheKey(tenantId));
+        // Re-warm the coupon report (the PMS sync invalidates it; warming here
+        // keeps the leaderboard's fleet-wide peek populated). Best-effort.
+        await getCouponReport(tenantId).catch(() => null);
       } else {
         skipped++;
         console.log(`[revenue-snapshot] tenant ${tenantId} skipped: ${res.reason}`);

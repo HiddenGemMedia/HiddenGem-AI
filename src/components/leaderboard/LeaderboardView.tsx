@@ -22,6 +22,7 @@ function useLeaderboardData() {
   const [clients, setClients] = useState<LBClient[]>([])
   const [subjectLines, setSubjectLines] = useState<SubjectLine[]>([])
   const [themes, setThemes] = useState<ThemeStat[]>([])
+  const [topCoupons, setTopCoupons] = useState<TopCoupon[]>([])
   const [latestMonth, setLatestMonth] = useState<string | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -32,13 +33,14 @@ function useLeaderboardData() {
         setClients(d.clients ?? [])
         setSubjectLines(d.subjectLines ?? [])
         setThemes(d.themes ?? [])
+        setTopCoupons(d.topCoupons ?? [])
         setLatestMonth(d.latestMonth ?? null)
       })
       .catch(() => {})
       .finally(() => setLoading(false))
   }, [])
 
-  return { clients, subjectLines, themes, latestMonth, loading }
+  return { clients, subjectLines, themes, topCoupons, latestMonth, loading }
 }
 
 /* Callback-ref based scroll trigger — works even when element is conditionally rendered.
@@ -83,7 +85,8 @@ const RANK_COLOR  = ['#C9A227', '#8E8E93', '#C77B43']
 const MEDALS      = ['🥇', '🥈', '🥉']
 const PLACE_LABELS= ['1st Place', '2nd Place', '3rd Place']
 
-type EmailTabId = 'open' | 'ctr' | 'sub' | 'theme'
+type EmailTabId = 'open' | 'ctr' | 'sub' | 'theme' | 'promo'
+type TopCoupon = { code: string; uses: number; revenue: number; clients: number }
 
 // Sub-leaderboards are derived from the live `clients` data inside the
 // component (see the derived consts after the data hook). Email "themes" had
@@ -691,7 +694,7 @@ function ThemeRow({ t, i, visible, maxOpen }: { t: { name: string; open: number;
 
 export default function LeaderboardView() {
   useAnimStyles()
-  const { clients, subjectLines, themes, latestMonth, loading } = useLeaderboardData()
+  const { clients, subjectLines, themes, topCoupons, latestMonth, loading } = useLeaderboardData()
 
   // Sub-leaderboards derived from the live clients + subject lines (all DB-backed).
   const EMAIL_OPEN = [...clients].filter(c => c.open > 0).sort((a, b) => b.open - a.open).slice(0, 3)
@@ -877,8 +880,8 @@ export default function LeaderboardView() {
 
           {/* tabs - "Themes" = subject lines classified by keyword theme (see src/lib/email/themes.ts); open/CTR are real */}
           <div style={{ display: 'inline-flex', gap: 4, background: 'rgba(0,0,0,.06)', padding: 4, borderRadius: 14, marginBottom: 36, flexWrap: 'wrap' as const }}>
-            {(['open','ctr','sub','theme'] as EmailTabId[]).map((id) => {
-              const labels: Record<EmailTabId, string> = { open: 'Open Rate', ctr: 'Click-Through', sub: 'Subject Lines', theme: 'Themes' }
+            {(['open','ctr','sub','theme','promo'] as EmailTabId[]).map((id) => {
+              const labels: Record<EmailTabId, string> = { open: 'Open Rate', ctr: 'Click-Through', sub: 'Subject Lines', theme: 'Themes', promo: 'Promo Codes' }
               return (
                 <button key={id} onClick={() => {
                   setActiveTab(id)
@@ -956,6 +959,32 @@ export default function LeaderboardView() {
                         <span style={{ fontSize: 12.5, color: '#6E6E73' }}>{s.ctr}% CTR</span>
                         {s.theme && <span style={{ fontSize: 10, fontWeight: 700, letterSpacing: .5, textTransform: 'uppercase' as const, background: '#F5F5F7', padding: '3px 9px', borderRadius: 5, color: '#6E6E73' }}>{s.theme}</span>}
                       </div>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+            {activeTab === 'promo' && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 12, maxWidth: 680 }}>
+                {topCoupons.length === 0 && (
+                  <p style={{ fontSize: 14, color: '#6E6E73' }}>
+                    Promo data warms up as client PMS syncs run - check back after the next sync cycle.
+                  </p>
+                )}
+                {topCoupons.map((c, i) => (
+                  <div key={c.code} style={{ display: 'flex', alignItems: 'center', gap: 14, background: '#fff', border: '1px solid rgba(0,0,0,.07)', borderRadius: 16, padding: '14px 18px', boxShadow: '0 4px 16px rgba(0,0,0,.05)' }}>
+                    <div style={{ width: 36, height: 36, borderRadius: '50%', flexShrink: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 14, fontWeight: 800, background: i === 0 ? '#FFD60A' : i === 1 ? '#E5E5EA' : i === 2 ? '#F4D7BD' : 'rgba(0,0,0,.06)', color: i === 0 ? '#7A5C00' : i === 2 ? '#9A5A22' : '#6E6E73' }}>{i + 1}</div>
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: '-.01em' }}>{c.code}</div>
+                      <div style={{ fontSize: 12, color: '#6E6E73' }}>{c.clients} client{c.clients === 1 ? '' : 's'}</div>
+                    </div>
+                    <div style={{ textAlign: 'right', flexShrink: 0 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700 }}>{c.uses}</div>
+                      <div style={{ fontSize: 11, color: '#6E6E73' }}>uses</div>
+                    </div>
+                    <div style={{ textAlign: 'right', flexShrink: 0, minWidth: 90 }}>
+                      <div style={{ fontSize: 15, fontWeight: 700, color: '#1E9E51' }}>${c.revenue.toLocaleString()}</div>
+                      <div style={{ fontSize: 11, color: '#6E6E73' }}>booking revenue</div>
                     </div>
                   </div>
                 ))}

@@ -4,13 +4,14 @@
 //                 name via GET /v1/coupons with the client's own credentials)
 //   - Uplisting:  raw_data.booking_discounts[] / booking_promotions[] (named)
 //   - Hospitable: raw_data.financials.guest.discounts[] (labelled, cents)
+// NOTE: relative imports only - bundled into the Netlify weekly cron.
 // Everything is read from our own database except the one Hostaway lookup;
 // nothing is written back to any PMS. Fails soft to null on any error.
 
-import { getServiceClient } from "@/lib/supabase/service";
-import { decryptCredentials } from "@/lib/crypto/credentials";
-import { pmsFetch } from "@/lib/pms/safe-fetch";
-import { cachedJson, couponsCacheKey } from "@/lib/data-cache";
+import { getServiceClient } from "../supabase/service";
+import { decryptCredentials } from "../crypto/credentials";
+import { pmsFetch } from "../pms/safe-fetch";
+import { cachedJson, couponsCacheKey } from "../data-cache";
 
 const COUPONS_TTL_SECONDS = 6 * 60 * 60; // invalidated on PMS sync anyway
 
@@ -45,7 +46,7 @@ type Row = {
   hospitable_discounts: Array<{ label?: string; amount?: number }> | null;
 };
 
-async function resolveHostawayCouponNames(tenantId: string): Promise<Map<string, string>> {
+export async function resolveHostawayCouponNames(tenantId: string): Promise<Map<string, string>> {
   const map = new Map<string, string>();
   try {
     const db = getServiceClient();
@@ -206,4 +207,20 @@ export async function getCouponReport(tenantId: string): Promise<CouponReport | 
   } catch {
     return null;
   }
+}
+
+/** Coupon name straight off a booking's raw payload (Uplisting/Hospitable name
+ *  it directly; Hostaway needs the resolved id->name map from
+ *  resolveHostawayCouponNames). Returns undefined when the booking used none. */
+export function couponCodeFromRaw(
+  raw: Record<string, unknown> | null | undefined,
+  hostawayNames?: Map<string, string>
+): string | undefined {
+  const r = raw ?? {};
+  const hostawayId = r.reservationCouponId != null ? String(r.reservationCouponId) : "";
+  if (hostawayId) return hostawayNames?.get(hostawayId) ?? undefined;
+  const up = (r.booking_discounts as Array<{ name?: string }> | undefined)?.find((d) => d?.name)?.name;
+  if (up) return up;
+  const fin = (r.financials as { guest?: { discounts?: Array<{ label?: string }> } } | undefined)?.guest?.discounts?.find((d) => d?.label)?.label;
+  return fin || undefined;
 }

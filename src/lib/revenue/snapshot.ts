@@ -39,7 +39,15 @@ type BookingLite = {
   id: string; property_id: string; status: string | null; platform: string | null;
   check_in: string | null; check_out: string | null; total_revenue: number | null;
   booked_at: string | null;
+  hostaway_coupon?: string | null;
+  uplisting_discounts?: Array<{ name?: string }> | null;
+  hospitable_discounts?: Array<{ label?: string }> | null;
 };
+
+const hasCoupon = (b: BookingLite) =>
+  !!b.hostaway_coupon ||
+  (b.uplisting_discounts ?? []).some((d) => d?.name) ||
+  (b.hospitable_discounts ?? []).some((d) => d?.label);
 
 async function pageBookings(
   db: Db, tenantId: string, includedIds: string[] | null,
@@ -51,7 +59,7 @@ async function pageBookings(
   // Loop pages of 1000 until a short page (PostgREST caps at 1000 per request).
   for (;;) {
     let q = db.from("pms_bookings")
-      .select("id, property_id, status, platform, check_in, check_out, total_revenue, booked_at")
+      .select("id, property_id, status, platform, check_in, check_out, total_revenue, booked_at, hostaway_coupon:raw_data->>reservationCouponId, uplisting_discounts:raw_data->booking_discounts, hospitable_discounts:raw_data->financials->guest->discounts")
       .eq("tenant_id", tenantId)
       .order("id", { ascending: true })
       .range(offset, offset + 999);
@@ -125,13 +133,14 @@ export async function computeAndStoreSnapshot(
   )).filter((b) => valid(b) && propIds.has(b.property_id));
 
   const cutoff7 = minus(7).getTime();
-  let pickupB = 0, pickupN = 0;
+  let pickupB = 0, pickupN = 0, couponBookings = 0;
   const leadBuckets = [0, 0, 0]; // <30 / 30-60 / >60 days
   let leadTotal = 0;
   const directValues: number[] = [];
   let directCount = 0;
 
   for (const b of created28) {
+    if (hasCoupon(b)) couponBookings += 1;
     const bookedAt = b.booked_at ? new Date(b.booked_at) : null;
     if (!bookedAt) continue;
     const nights = b.check_in && b.check_out ? nightsBetween(parseUTC(b.check_in), parseUTC(b.check_out)) : 0;
@@ -209,6 +218,7 @@ export async function computeAndStoreSnapshot(
     realized_adr: realNights > 0 ? r2(realRev / realNights) : null,
     avg_booking_value: avgBookingValue,
     direct_share_pct: created28.length > 0 ? r1((directCount / created28.length) * 100) : null,
+    coupon_share_pct: created28.length > 0 ? r1((couponBookings / created28.length) * 100) : null,
     alos: fwdBookings > 0 ? r1(fwdNights / fwdBookings) : null,
     cancellations_fwd: cancelledFwd ?? 0,
     meta_spend_7d: hasMeta ? r2(spend) : null,

@@ -105,6 +105,22 @@ export async function cachedJson<T>(
 }
 
 /**
+ * Read a cached value WITHOUT computing on miss. For surfaces that aggregate
+ * many tenants (the leaderboard) where a cold compute per tenant would be far
+ * too slow - the weekly cron warms these keys instead.
+ */
+export async function peekJson<T>(key: string): Promise<T | null> {
+  const r = redis();
+  if (!r) return null;
+  try {
+    const hit = await withTimeout(r.get<T>(PREFIX + key), 1200);
+    return hit ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Delete cache keys (call after a sync writes new data, or after an admin
  * action that changes what a cached read would return). Best-effort and
  * time-boxed - a failure here can never break the calling sync; the TTL

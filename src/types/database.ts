@@ -2091,6 +2091,7 @@ export type Database = {
           alos: number | null
           avg_booking_value: number | null
           cancellations_fwd: number | null
+          coupon_share_pct: number | null
           cpb: number | null
           cpb_pct_abv: number | null
           created_at: string
@@ -2120,6 +2121,7 @@ export type Database = {
           alos?: number | null
           avg_booking_value?: number | null
           cancellations_fwd?: number | null
+          coupon_share_pct?: number | null
           cpb?: number | null
           cpb_pct_abv?: number | null
           created_at?: string
@@ -2149,6 +2151,7 @@ export type Database = {
           alos?: number | null
           avg_booking_value?: number | null
           cancellations_fwd?: number | null
+          coupon_share_pct?: number | null
           cpb?: number | null
           cpb_pct_abv?: number | null
           created_at?: string
