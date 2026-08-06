@@ -164,6 +164,78 @@ export function classifyDue(dueDate: string, today: string, horizon: string): Du
   return null;
 }
 
+export type QuietTask = AsanaTask & {
+  /** Whole days since the task was last modified (comments bump modified_at). */
+  quietDays: number;
+  /** Carries a tag containing "waiting" (e.g. "Waiting on 3rd Party"). */
+  waitingTag: boolean;
+  dueDate: string | null;
+  projectGids: string[];
+};
+
+/**
+ * Sweep for tasks that have gone QUIET: incomplete, assigned to one of
+ * `assigneeEmails`, relevant (overdue, due within `dueHorizonDays`, or tagged
+ * waiting-on-3rd-party), and untouched for `quietDays`+ days. Feeds the
+ * update-nudge system so AMs stop hand-chasing statuses. Private boards are
+ * excluded (results post to a shared space).
+ */
+export async function listQuietTasks(opts: {
+  assigneeEmails: string[];
+  quietDays?: number;
+  dueHorizonDays?: number;
+  now?: Date;
+}): Promise<{ tasks: QuietTask[]; truncated: boolean }> {
+  const now = opts.now ?? new Date();
+  const quietThreshold = opts.quietDays ?? 5;
+  const today = nyToday(now);
+  const horizon = addDays(today, opts.dueHorizonDays ?? 14);
+  const emails = new Set(opts.assigneeEmails.map((e) => e.toLowerCase()));
+  if (emails.size === 0) return { tasks: [], truncated: false };
+
+  const projects = (await listActiveProjects()).filter((p) => p.privacy !== "private");
+  const seen = new Map<string, QuietTask>();
+  let truncated = false;
+  const fields = "name,due_on,due_at,completed,assignee.name,assignee.email,permalink_url,modified_at,tags.name";
+  const CONCURRENCY = 6;
+  for (let i = 0; i < projects.length; i += CONCURRENCY) {
+    const batchProjects = projects.slice(i, i + CONCURRENCY);
+    let batches: unknown[][];
+    try {
+      batches = await Promise.all(
+        batchProjects.map((p) => asanaGetAll(`/projects/${p.gid}/tasks?completed_since=now&opt_fields=${fields}&limit=100`))
+      );
+    } catch {
+      truncated = true; // a failed page must read as "incomplete sweep", never "all caught up"
+      continue;
+    }
+    batches.forEach((tasks, bi) => {
+      const projectGid = batchProjects[bi].gid;
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      for (const t of tasks as any[]) {
+        const existing = seen.get(String(t.gid));
+        if (existing) { existing.projectGids.push(projectGid); continue; }
+        if (t.completed) continue;
+        const email = t.assignee?.email?.toLowerCase();
+        if (!email || !emails.has(email)) continue;
+        const waitingTag = ((t.tags ?? []) as Array<{ name?: string }>).some((tag) => /waiting/i.test(tag?.name ?? ""));
+        const dueDate: string | null = t.due_on ?? (t.due_at ? nyDateOf(String(t.due_at)) : null);
+        const relevant = waitingTag || (dueDate !== null && dueDate <= horizon);
+        if (!relevant) continue;
+        const modified = t.modified_at ? new Date(String(t.modified_at)).getTime() : NaN;
+        const quietDays = Number.isFinite(modified) ? Math.floor((now.getTime() - modified) / 86400000) : 0;
+        if (quietDays < quietThreshold) continue;
+        seen.set(String(t.gid), { ...(t as AsanaTask), gid: String(t.gid), quietDays, waitingTag, dueDate, projectGids: [projectGid] });
+      }
+    });
+  }
+  // Most chase-worthy first: waiting-on-3rd-party, then quietest
+  const tasks = [...seen.values()].sort((a, b) =>
+    Number(b.waitingTag) - Number(a.waitingTag) || b.quietDays - a.quietDays
+  );
+  return { tasks, truncated };
+}
+
 /**
  * Sweep every active project for incomplete tasks that are overdue, due today,
  * or due within `daysAhead` days (NY time). Multi-homed tasks are deduped by gid.

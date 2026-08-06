@@ -70,6 +70,11 @@
 [functions."asana-due-alerts"]
   schedule = "37 * * * *"
 
+# Quiet-ticket follow-up nudges (per Gillian): Mon/Thu, one bundled message max,
+# 7-day per-ticket cooldown, caps 3/person + 12/message - anti-nag by construction.
+[functions."update-nudges"]
+  schedule = "7 15,17 * * 1,4"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6
 #                           defaults to claude-opus-4-8 if not set

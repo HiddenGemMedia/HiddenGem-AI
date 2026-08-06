@@ -1,0 +1,28 @@
+import type { Config } from "@netlify/functions";
+import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
+
+// Scheduled stub for the quiet-ticket follow-up nudges (Mon/Thu). The sweep
+// lives in update-nudges-bg-background (15-minute background limit); this stub
+// just dispatches. Two ticks per nudge day: the second is a retry that no-ops
+// when the first succeeded (the worker's daily ledger check).
+export default async function handler() {
+  if (!isWithinAlertWindow()) {
+    console.log("[update-nudges] outside 9:30AM-4:30PM ET window - not dispatching");
+    return;
+  }
+  const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;
+  const secret = process.env.CRON_SECRET;
+  if (!baseUrl || !secret) {
+    console.error("[update-nudges] Missing URL or CRON_SECRET env vars");
+    return;
+  }
+  const res = await fetch(`${baseUrl}/.netlify/functions/update-nudges-bg-background`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${secret}` },
+  });
+  console.log(`[update-nudges] dispatched, status=${res.status}`);
+}
+
+export const config: Config = {
+  schedule: "7 15,17 * * 1,4", // Mon & Thu, 15:07 + 17:07 UTC (retry tick); worker gates ET day/window/daily-limit
+};
