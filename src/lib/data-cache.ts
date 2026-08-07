@@ -67,6 +67,10 @@ export function revAnalysisCacheKey(tenantId: string): string {
 export function couponsCacheKey(tenantId: string): string {
   return `coupons:${tenantId}`;
 }
+/** Price suggestions per tenant - invalidated when a PMS sync completes. */
+export function pricingCacheKey(tenantId: string): string {
+  return `pricing:${tenantId}`;
+}
 /** Keyed by current UTC month so the last-completed-month window rolls over instantly. */
 export function leaderboardCacheKey(now = new Date()): string {
   const m = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}-01`;

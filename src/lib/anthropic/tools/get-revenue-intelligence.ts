@@ -35,6 +35,37 @@ export async function executeGetRevenueIntelligence(
     };
   }
 
+  if (focus === "pricing") {
+    const { getPricingReport } = await import("@/lib/revenue/pricing-service");
+    const report = await getPricingReport(tenantId);
+    if (!report) return { error: "Pricing suggestions unavailable right now." };
+    return {
+
+
+      pricing: report,
+
+
+      notes: [
+
+
+        "Suggestions are nightly-rate ranges in USD for the next 4 weekends (Fri+Sat), anchored in this client's own realized rates and booking pace.",
+
+
+        "position=hold_promo means: do not cut price; consider a targeted promotion instead.",
+
+
+        "NEVER state a price without the band/pace evidence; if position=insufficient, say there is not enough history.",
+
+
+      ],
+
+
+    };
+
+
+  }
+
+
   if (focus === "coupons") {
     const report = await getCouponReport(tenantId);
     if (!report) return { coupons: null, note: "No coupon data available for this client (no active PMS connection or the report failed)." };

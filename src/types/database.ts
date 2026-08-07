@@ -2086,6 +2086,54 @@ export type Database = {
         }
         Relationships: []
       }
+      price_suggestions: {
+        Row: {
+          id: string
+          tenant_id: string
+          property_id: string
+          target_start: string
+          target_end: string
+          band: Json
+          pace: Json
+          suggestion_low: number | null
+          suggestion_high: number | null
+          position: string
+          confidence: string
+          reasons: Json
+          created_at: string
+        }
+        Insert: {
+          id?: string
+          tenant_id: string
+          property_id: string
+          target_start: string
+          target_end: string
+          band: Json
+          pace: Json
+          suggestion_low?: number | null
+          suggestion_high?: number | null
+          position: string
+          confidence: string
+          reasons?: Json
+          created_at?: string
+        }
+        Update: {
+          id?: string
+          tenant_id?: string
+          property_id?: string
+          target_start?: string
+          target_end?: string
+          band?: Json
+          pace?: Json
+          suggestion_low?: number | null
+          suggestion_high?: number | null
+          position?: string
+          confidence?: string
+          reasons?: Json
+          created_at?: string
+        }
+        Relationships: []
+      }
       revenue_snapshots: {
         Row: {
           alos: number | null

@@ -7,7 +7,7 @@ import type { PMSProvider } from "../../src/lib/pms/adapter";
 import { decryptCredentials } from "../../src/lib/crypto/credentials";
 import { sanitizeSyncError } from "../../src/lib/pms/sanitize-error";
 import { extractGuestData } from "../../src/lib/meta/guest-data";
-import { invalidateDataCache, revintCacheKey, leaderboardCacheKey, couponsCacheKey } from "../../src/lib/data-cache";
+import { invalidateDataCache, revintCacheKey, leaderboardCacheKey, couponsCacheKey, pricingCacheKey } from "../../src/lib/data-cache";
 import { getCouponReport } from "../../src/lib/revenue/coupons";
 
 // Booking-created timestamp, normalized across per-PMS field names by the same
@@ -257,7 +257,7 @@ export default async function handler(req: Request) {
 
   // Fresh bookings/derived metrics for this tenant -> drop cached reads so the
   // next dashboard request recomputes. Best-effort; never fails the sync.
-  await invalidateDataCache(revintCacheKey(tenantId), leaderboardCacheKey(), couponsCacheKey(tenantId));
+  await invalidateDataCache(revintCacheKey(tenantId), leaderboardCacheKey(), couponsCacheKey(tenantId), pricingCacheKey(tenantId));
   // Re-warm the coupon report so the leaderboard's fleet-wide peek stays
   // populated between syncs. Best-effort; never fails the sync.
   await getCouponReport(tenantId).catch(() => null);
