@@ -84,8 +84,12 @@ async function projectVisibleTo(p: ProjectVis, reqGid: string | null): Promise<b
   return set.has(reqGid);
 }
 
-async function projectVisById(projectGid: string): Promise<ProjectVis | null> {
+/** "forbidden" = the INTEGRATION ACCOUNT cannot reach this project at all
+ *  (403/404) - permanent until someone adds that account to the board.
+ *  null = transient failure (retry may help). */
+async function projectVisById(projectGid: string): Promise<ProjectVis | "forbidden" | null> {
   const res = await asanaFetch(`/projects/${projectGid}?opt_fields=privacy_setting,team.gid`);
+  if (res.status === 403 || res.status === 404) return "forbidden";
   if (!res.ok) return null;
   const d = res.body?.data;
   return { gid: projectGid, privacy: String(d?.privacy_setting ?? "public_to_workspace"), teamGid: d?.team?.gid ? String(d.team.gid) : null };
@@ -106,7 +110,9 @@ async function taskVisibleTo(
   }
   let sawUnknown = false;
   for (const p of projects) {
-    const vis = visByGid.get(String(p.gid)) ?? (await projectVisById(String(p.gid)));
+    const visRaw = visByGid.get(String(p.gid)) ?? (await projectVisById(String(p.gid)));
+    if (visRaw === "forbidden") continue;
+    const vis = visRaw;
     if (!vis) { sawUnknown = true; continue; }
     const v = await projectVisibleTo(vis, reqGid);
     if (v === true) return true;
@@ -117,6 +123,7 @@ async function taskVisibleTo(
 
 const NOT_VISIBLE = { configured: true, error: "That board is private in Asana - only its members can view or change it through me." };
 const VIS_UNKNOWN = { configured: true, error: "I could not verify your access to that board just now (Asana API hiccup) - try again in a moment." };
+const TOKEN_UNREACHABLE = { configured: true, error: "That board is not shared with the account this integration connects through, so I cannot reach it for ANYONE - retrying will not help. A member of the board must add the integration account to it (ask Leshan which account that is)." };
 
 // ── Browse: projects / sections / users ───────────────────────────────────────
 
@@ -156,7 +163,8 @@ export async function executeAsanaBrowse(input: Record<string, unknown>, ctx: Op
     if (what === "sections") {
       if (!input.project_id) return { configured: true, error: "project_id is required for sections." };
       const vis = await projectVisById(String(input.project_id));
-      const vres = vis ? await projectVisibleTo(vis, reqGid) : "unknown";
+      const vres = vis === "forbidden" ? "forbidden" : vis ? await projectVisibleTo(vis, reqGid) : "unknown";
+      if (vres === "forbidden") return TOKEN_UNREACHABLE;
       if (vres === "unknown") return VIS_UNKNOWN;
       if (!vres) return NOT_VISIBLE;
       const sections = await asanaGetAll(`/projects/${input.project_id}/sections?opt_fields=name&limit=100`);
@@ -229,7 +237,8 @@ export async function executeAsanaTasks(input: Record<string, unknown>, ctx: Ops
     const completedFilter = input.include_completed ? "" : "&completed_since=now";
     if (input.project_id) {
       const vis = visByGid.get(String(input.project_id)) ?? (await projectVisById(String(input.project_id)));
-      const vres = vis ? await projectVisibleTo(vis, reqGid) : "unknown";
+      const vres = vis === "forbidden" ? "forbidden" : vis ? await projectVisibleTo(vis, reqGid) : "unknown";
+      if (vres === "forbidden") return TOKEN_UNREACHABLE;
       if (vres === "unknown") return VIS_UNKNOWN;
       if (!vres) return NOT_VISIBLE;
       const tasks = await asanaGetAll(
@@ -390,7 +399,8 @@ export async function executeAsanaCreateTask(input: Record<string, unknown>, ctx
   if (!input.name) return { configured: true, error: "name is required." };
   if (input.project_id) {
     const vis = await projectVisById(String(input.project_id));
-    const vres = vis ? await projectVisibleTo(vis, await requesterGid(ctx.user?.email)) : "unknown";
+    const vres = vis === "forbidden" ? "forbidden" : vis ? await projectVisibleTo(vis, await requesterGid(ctx.user?.email)) : "unknown";
+    if (vres === "forbidden") return TOKEN_UNREACHABLE;
     if (vres === "unknown") return VIS_UNKNOWN;
     if (!vres) return NOT_VISIBLE;
   } else if (!input.assignee && ctx.user?.email) {
