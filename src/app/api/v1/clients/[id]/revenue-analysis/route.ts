@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import Anthropic from "@anthropic-ai/sdk";
+import { getDirectiveSection } from "@/lib/anthropic/response-directive";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getRevenueSignal } from "@/lib/revenue/signal-service";
 import { cachedJson, revAnalysisCacheKey } from "@/lib/data-cache";
@@ -66,10 +67,11 @@ export async function GET(
       if (!snaps?.length) return { analysis: null as Analysis | null, reason: "no snapshots yet" };
 
       const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+      const directiveSuffix = await getDirectiveSection();
       const message = await anthropic.messages.create({
-        model: process.env.CLAUDE_MODEL ?? "claude-opus-4-8",
+        model: process.env.CLAUDE_MODEL ?? "claude-opus-5",
         max_tokens: 900,
-        system: `You are Jarvis, the Marketing Analyst built into HiddenGem AI, managed by HiddenGem Media. You write a short weekly revenue read for the internal team.
+        system: directiveSuffix + `You are Jarvis, the Marketing Analyst built into HiddenGem AI, managed by HiddenGem Media. You write a short weekly revenue read for the internal team.
 
 HARD RULES:
 - Use ONLY the numbers provided. Never invent, extrapolate to unstated dates, or cite outside benchmarks.

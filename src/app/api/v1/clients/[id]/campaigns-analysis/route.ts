@@ -1,3 +1,4 @@
+import { getDirectiveSection } from "@/lib/anthropic/response-directive";
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import Anthropic from "@anthropic-ai/sdk";
@@ -222,10 +223,11 @@ export async function GET(
   });
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+  const directiveSuffix = await getDirectiveSection();
   const message = await anthropic.messages.create({
-    model: process.env.CLAUDE_MODEL ?? "claude-opus-4-8",
+    model: process.env.CLAUDE_MODEL ?? "claude-opus-5",
     max_tokens: 2500,
-    system: SYSTEM_PROMPT,
+    system: directiveSuffix + SYSTEM_PROMPT,
     messages: [{ role: "user", content: userMessage }],
   });
 

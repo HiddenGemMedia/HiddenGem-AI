@@ -41,7 +41,7 @@ function buildUserContent(text: string, attachments: AgentAttachment[] = []): Me
 const MAX_TOOL_ITERATIONS = 10;
 // Set CLAUDE_MODEL in Netlify environment variables to change the model without redeploying.
 // e.g. claude-opus-4-8 | claude-sonnet-4-6
-const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-4-8";
+const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5";
 const GHL_MCP_BETA = "mcp-client-2025-11-20" as const;
 
 function isMcpConnectionError(err: unknown): boolean {
