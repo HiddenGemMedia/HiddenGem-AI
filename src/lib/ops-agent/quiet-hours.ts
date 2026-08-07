@@ -1,6 +1,7 @@
 // Gate for AUTOMATED outbound messages (alerts, digests, autonomous pings):
-// they only go out between 9:30 AM and 4:30 PM America/New_York. Interactive
-// replies are exempt - a human asked and is waiting for the answer.
+// they only go out on WEEKDAYS between 9:30 AM and 4:30 PM America/New_York
+// (per Leshan 2026-08-07: no weekend alerts). Interactive replies are exempt -
+// a human asked and is waiting for the answer.
 // NOTE: relative imports only - bundled into Netlify scheduled functions.
 
 const ALERT_TIMEZONE = "America/New_York";
@@ -21,7 +22,13 @@ export function alertWindowMinutes(now: Date = new Date()): number {
   return hour * 60 + minute;
 }
 
+/** Weekday name in the alert timezone, e.g. "Sat". */
+export function alertWeekday(now: Date = new Date()): string {
+  return new Intl.DateTimeFormat("en-US", { timeZone: ALERT_TIMEZONE, weekday: "short" }).format(now);
+}
+
 export function isWithinAlertWindow(now: Date = new Date()): boolean {
+  if (["Sat", "Sun"].includes(alertWeekday(now))) return false;
   const m = alertWindowMinutes(now);
   return Number.isFinite(m) && m >= WINDOW_START_MINUTES && m < WINDOW_END_MINUTES;
 }
