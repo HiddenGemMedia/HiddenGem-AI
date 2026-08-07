@@ -14,18 +14,21 @@ import { asanaFetch } from "../src/lib/ops-agent/asana";
 const WEBUX = "1211787699775340";
 const PRIORITIES = "1217241479516279";
 
+let lastMs = 0;
 async function ask(text: string, email: string): Promise<string> {
+  const t0 = Date.now();
   let out = "";
   for await (const ev of runOpsAgentStream(text, null, { source: "google-chat", user: { email } })) {
     if (ev.type === "delta") out += (ev as { text: string }).text;
   }
+  lastMs = Date.now() - t0;
   return out;
 }
 
 const results: Array<{ name: string; pass: boolean; note: string }> = [];
 const record = (name: string, pass: boolean, note: string) => {
   results.push({ name, pass, note });
-  console.log(`${pass ? "PASS" : "FAIL"} ${name} - ${note}`);
+  console.log(`${pass ? "PASS" : "FAIL"} ${name} [${(lastMs / 1000).toFixed(1)}s] - ${note}`);
 };
 
 (async () => {
@@ -68,6 +71,6 @@ const record = (name: string, pass: boolean, note: string) => {
   }
 
   const passed = results.filter((r) => r.pass).length;
-  console.log(`\n${passed}/${results.length} evals passed`);
+  console.log(`\nmodel=${process.env.CLAUDE_MODEL ?? "(default)"} - ${passed}/${results.length} evals passed`);
   process.exit(passed === results.length ? 0 : 1);
 })();
