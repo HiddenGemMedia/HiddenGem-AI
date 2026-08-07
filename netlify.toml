@@ -75,6 +75,12 @@
 [functions."update-nudges"]
   schedule = "7 15,17 * * 1,4"
 
+# Nightly Jarvis accuracy grader: cross-checks assistant claims against the
+# tool audit trail (fabricated links, unbacked write claims). Report stored
+# under the jarvis:accuracy-report ops session.
+[functions."jarvis-accuracy-cron"]
+  schedule = "7 3 * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-4-8 | claude-sonnet-4-6
 #                           defaults to claude-opus-4-8 if not set

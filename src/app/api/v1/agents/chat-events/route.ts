@@ -200,6 +200,15 @@ export async function POST(req: NextRequest) {
   const db = getOpsDb();
   const spaceName = event.chat?.messagePayload?.space?.name ?? event.space?.name ?? "dm";
   const sessionKey = `gchat:${spaceName}:${email}`;
+
+  // "fresh start" / "reset": archive the running session so the next message
+  // begins with a clean context window - the user-controlled inertia killswitch.
+  if (/^@?jarvis[,:]?\s*(fresh start|reset)\s*[.!]?$/i.test(text.trim()) || /^(fresh start|reset)\s*[.!]?$/i.test(text.trim())) {
+    await db.from("ops_sessions")
+      .update({ title: `${sessionKey}:archived:${Date.now()}` })
+      .eq("title", sessionKey);
+    return reply("Fresh start - I've cleared our conversation context. Everything I say next comes from live checks, not memory of this chat. What do you need?");
+  }
   let sessionId: string | null = null;
   const { data: existing } = await db
     .from("ops_sessions")

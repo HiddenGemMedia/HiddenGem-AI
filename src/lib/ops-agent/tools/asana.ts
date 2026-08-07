@@ -391,7 +391,17 @@ export async function performAsanaCreate(p: Record<string, unknown>) {
     });
     if (!move.ok) sectionMoveError = `Task created, but moving it into the section failed: ${asanaError(move)}`;
   }
-  return { gid, name: res.body?.data?.name, url: res.body?.data?.permalink_url, section_move_error: sectionMoveError };
+  // Read-back verification: the caller gets PROOF the task persisted, fetched
+  // fresh - a write that cannot be read back is reported as unverified.
+  let verified: Record<string, unknown> | null = null;
+  if (gid) {
+    const back = await asanaFetch(`/tasks/${gid}?opt_fields=name,permalink_url,due_on,assignee.email,projects.name`);
+    if (back.ok) {
+      const d = back.body?.data;
+      verified = { gid: d?.gid, name: d?.name, url: d?.permalink_url, due_on: d?.due_on, assignee: d?.assignee?.email, boards: (d?.projects ?? []).map((p: { name?: string }) => p.name) };
+    }
+  }
+  return { gid, name: res.body?.data?.name, url: res.body?.data?.permalink_url, section_move_error: sectionMoveError, verified, verification_note: verified ? "Read back from Asana after writing - safe to report as created, quote the url from verified." : "WARNING: could not read the task back after creating - report as UNVERIFIED." };
 }
 
 export async function executeAsanaCreateTask(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
@@ -471,7 +481,13 @@ export async function performAsanaUpdate(p: Record<string, unknown>) {
     if (!move.ok) throw new Error(`Move to project failed: ${asanaError(move)}`);
     movedTo = String(p.add_to_project_id);
   }
-  return { gid: (t?.gid as string) ?? p.task_gid, name: t?.name, completed: t?.completed, due_on: t?.due_on, url: t?.permalink_url, moved_to_project: movedTo };
+  const back = await asanaFetch(`/tasks/${p.task_gid}?opt_fields=name,permalink_url,due_on,completed,assignee.email,projects.name`);
+  const verified = back.ok ? {
+    gid: back.body?.data?.gid, name: back.body?.data?.name, url: back.body?.data?.permalink_url,
+    due_on: back.body?.data?.due_on, completed: back.body?.data?.completed,
+    assignee: back.body?.data?.assignee?.email, boards: (back.body?.data?.projects ?? []).map((pr: { name?: string }) => pr.name),
+  } : null;
+  return { gid: (t?.gid as string) ?? p.task_gid, name: t?.name, completed: t?.completed, due_on: t?.due_on, url: t?.permalink_url, moved_to_project: movedTo, verified, verification_note: verified ? "Read back from Asana after writing - quote url/fields from verified." : "WARNING: could not read the task back after updating - report as UNVERIFIED." };
 }
 
 export async function executeAsanaUpdateTask(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
