@@ -301,13 +301,20 @@ async function gateWrite(
       .single();
     if (error) throw new Error(error.message);
     return {
+      executed: false,
       staged_for_approval: true,
       approval_id: data.id,
-      note: "Asana write staged - it will run once a human approves it on the agents page.",
+      warning: "NOTHING HAS BEEN WRITTEN TO ASANA YET. The action is staged for human approval on the agents page. Do not tell the user it was created or updated.",
     };
   }
   if (!input.confirmed) {
-    return { draft: true, action: actionType, details: { ...input, confirmed: undefined }, note: "Draft ready - confirm to apply." };
+    return {
+      executed: false,
+      draft: true,
+      action: actionType,
+      details: { ...input, confirmed: undefined },
+      warning: "NOTHING HAS BEEN WRITTEN TO ASANA YET. This is only a draft. Show it to the user, get their approval, then call again with confirmed=true. Never report a draft as created or updated.",
+    };
   }
   return null;
 }

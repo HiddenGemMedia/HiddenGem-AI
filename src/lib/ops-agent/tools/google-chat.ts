@@ -94,11 +94,12 @@ export async function executeSendChatMessage(input: Record<string, unknown>, ctx
 
   if (!input.confirmed) {
     return {
+      executed: false,
       draft: true,
       space: input.space,
       text,
       mention_note: mentionNote,
-      note: "Draft ready - confirm by saying 'yes, send it'",
+      warning: "NOTHING HAS BEEN SENT YET. This is only a draft - show it, get approval, then call again with confirmed=true. Never report a draft as sent.",
     };
   }
   await sendChatMessage(input.space as string, text, ctx.user?.email);

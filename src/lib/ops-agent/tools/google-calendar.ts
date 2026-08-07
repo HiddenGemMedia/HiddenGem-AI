@@ -72,14 +72,15 @@ export async function executeCreateCalendarEvent(input: Record<string, unknown>,
       .select("id")
       .single();
     if (error) throw new Error(error.message);
-    return { staged_for_approval: true, approval_id: data.id, note: "Event staged - it will be booked once a human approves it on the agents page." };
+    return { executed: false, staged_for_approval: true, approval_id: data.id, warning: "NOTHING HAS BEEN BOOKED YET - the event is staged for human approval on the agents page. Do not tell the user it was booked." };
   }
   if (!input.confirmed) {
     return {
+      executed: false,
       draft: true,
       title: input.title, start: input.start_datetime, end: input.end_datetime, timezone: tz,
       attendees: input.attendees ?? [],
-      note: "Draft ready - confirm and I will book it.",
+      warning: "NOTHING HAS BEEN BOOKED YET. This is only a draft - show it, get approval, then call again with confirmed=true. Never report a draft as booked.",
     };
   }
   const event = await createCalendarEvent({
