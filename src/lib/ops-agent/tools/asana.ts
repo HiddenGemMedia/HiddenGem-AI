@@ -165,7 +165,12 @@ export async function executeAsanaBrowse(input: Record<string, unknown>, ctx: Op
     if (what === "users") {
       const ws = await getWorkspaceGid();
       const users = await asanaGetAll(`/workspaces/${ws}/users?opt_fields=name,email&limit=100`);
-      return { configured: true, users: users.map((u) => ({ gid: u.gid, name: u.name, email: u.email })) };
+      const me = await asanaFetch("/users/me?opt_fields=name,email");
+      return {
+        configured: true,
+        connected_as: me.ok ? { name: me.body?.data?.name, email: me.body?.data?.email, note: "The integration authenticates as this account, but every request is access-checked against the PERSON asking - their board visibility, not this account's." } : undefined,
+        users: users.map((u) => ({ gid: u.gid, name: u.name, email: u.email })),
+      };
     }
     return { configured: true, error: `Unknown what: ${what}` };
   } catch (err) {
@@ -243,7 +248,12 @@ export async function executeAsanaTasks(input: Record<string, unknown>, ctx: Ops
         if ((await taskVisibleTo(t.projects, t.assignee?.email, ctx.user?.email, visByGid, reqGid)) === true) tasks.push(t);
       }
       const hidden = raw.length - tasks.length;
-      return { configured: true, tasks, count: tasks.length, note: hidden > 0 ? `${hidden} task(s) on private boards were omitted.` : undefined };
+      return {
+        configured: true, tasks, count: tasks.length,
+        note: hidden > 0
+          ? `${hidden} of ${raw.length} tasks live on boards outside YOUR visibility and were omitted. This is about those tasks' boards only - it says NOTHING about your access to any board you ask about directly; check a specific board with project_id.`
+          : undefined,
+      };
     }
 
     // 0 is a legitimate horizon ("only overdue + due today"), so no falsy default.
