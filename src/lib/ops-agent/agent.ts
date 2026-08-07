@@ -11,7 +11,7 @@ function getAnthropic() {
   return _anthropic;
 }
 
-const MODEL = process.env.CLAUDE_MODEL ?? "claude-sonnet-4-6";
+const MODEL = process.env.CLAUDE_MODEL ?? "claude-sonnet-5";
 const MAX_ITERATIONS = 10;
 
 export type OpsStreamEvent =
@@ -57,6 +57,7 @@ export async function* runOpsAgentStream(
     .from("ops_messages")
     .select("role, content")
     .eq("session_id", sid)
+    .in("role", ["user", "assistant"])
     .order("created_at", { ascending: false })
     .limit(HISTORY_WINDOW);
 
@@ -151,12 +152,24 @@ This execution was triggered automatically (scheduled task or system event). Beh
           toolBlocks.map(async (block) => {
             try {
               const result = await executeOpsTool(block.name, block.input as Record<string, unknown>, ctx);
+              // Forensic audit trail (role "tool" is excluded from the replay
+              // window): lets us reconstruct exactly what ran and what came
+              // back when someone reports "Jarvis said X". Fire-and-forget.
+              void db.from("ops_messages").insert({
+                session_id: sid, role: "tool",
+                content: JSON.stringify({ tool: block.name, input: block.input, result }).slice(0, 8000),
+              }).then(() => {}, () => {});
               return { type: "tool_result" as const, tool_use_id: block.id, content: JSON.stringify(result) };
             } catch (err) {
+              const msg = err instanceof Error ? err.message : "Unknown error";
+              void db.from("ops_messages").insert({
+                session_id: sid, role: "tool",
+                content: JSON.stringify({ tool: block.name, input: block.input, error: msg }).slice(0, 8000),
+              }).then(() => {}, () => {});
               return {
                 type: "tool_result" as const,
                 tool_use_id: block.id,
-                content: `Error: ${err instanceof Error ? err.message : "Unknown error"}`,
+                content: `Error: ${msg}`,
                 is_error: true,
               };
             }
