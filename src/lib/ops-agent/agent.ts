@@ -47,14 +47,22 @@ export async function* runOpsAgentStream(
     sid = session!.id;
   }
 
-  // Load history
+  // Load history - RECENT WINDOW ONLY. Replaying a whole long session lets
+  // stale conclusions outweigh fresh tool results (conversational inertia:
+  // Jarvis kept "confirming" a board was private after the underlying bug was
+  // fixed, because six old wrong assertions were re-fed every turn). Full
+  // history stays in the DB; the model sees the last HISTORY_WINDOW messages.
+  const HISTORY_WINDOW = 20;
   const { data: history } = await db
     .from("ops_messages")
     .select("role, content")
     .eq("session_id", sid)
-    .order("created_at", { ascending: true });
+    .order("created_at", { ascending: false })
+    .limit(HISTORY_WINDOW);
 
-  const messages: MessageParam[] = (history ?? []).map((m) => ({
+  const ordered = (history ?? []).slice().reverse();
+  while (ordered.length && ordered[0].role !== "user") ordered.shift(); // window must start on a user turn
+  const messages: MessageParam[] = ordered.map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
   }));

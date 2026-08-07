@@ -53,6 +53,15 @@ export const OPS_TOOLS = [
 ];
 
 export async function executeOpsTool(name: string, input: Record<string, unknown>, ctx: OpsRunContext = {}): Promise<unknown> {
+  const result = await executeOpsToolInner(name, input, ctx);
+  // Stamp when this result was fetched so the model can tell a live check from
+  // one made minutes ago earlier in the conversation.
+  return result && typeof result === "object" && !Array.isArray(result)
+    ? { ...(result as Record<string, unknown>), checked_at: new Date().toISOString() }
+    : result;
+}
+
+async function executeOpsToolInner(name: string, input: Record<string, unknown>, ctx: OpsRunContext = {}): Promise<unknown> {
   switch (name) {
     case "manage_tasks":           return executeManageTasks(input, ctx);
     case "manage_schedules":       return executeManageSchedules(input, ctx);
