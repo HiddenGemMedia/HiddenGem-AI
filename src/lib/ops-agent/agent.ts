@@ -11,7 +11,7 @@ function getAnthropic() {
   return _anthropic;
 }
 
-const MODEL = process.env.CLAUDE_MODEL ?? "claude-sonnet-5";
+const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5";
 const MAX_ITERATIONS = 10;
 
 export type OpsStreamEvent =
