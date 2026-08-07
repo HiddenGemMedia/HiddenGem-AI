@@ -487,7 +487,8 @@ export async function executeAsanaUpdateTask(input: Record<string, unknown>, ctx
   }
   if (input.add_to_project_id) {
     const vis = await projectVisById(String(input.add_to_project_id));
-    const vres = vis ? await projectVisibleTo(vis, await requesterGid(ctx.user?.email)) : "unknown";
+    const vres = vis === "forbidden" ? "forbidden" : vis ? await projectVisibleTo(vis, await requesterGid(ctx.user?.email)) : "unknown";
+    if (vres === "forbidden") return TOKEN_UNREACHABLE;
     if (vres === "unknown") return VIS_UNKNOWN;
     if (!vres) return NOT_VISIBLE;
   }
