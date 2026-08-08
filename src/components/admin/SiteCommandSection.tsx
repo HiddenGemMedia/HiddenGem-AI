@@ -320,15 +320,15 @@ export default function SiteCommandSection() {
 
       {/* Fleet table (>=md); scrolls inside its own card when squeezed */}
       <div className="hidden overflow-x-auto rounded-xl border border-[rgba(211,223,244,0.92)] bg-white md:block">
-        <table className="w-full min-w-[880px] border-collapse text-left">
+        <table className="w-full min-w-[720px] border-collapse text-left">
           <thead>
             <tr className="border-b border-[rgba(211,223,244,0.6)] text-[11px] font-semibold uppercase tracking-wide text-slate-500">
               <th className="px-4 py-3">Site</th>
-              <th className="px-3 py-3">Checks</th>
-              <th className="px-3 py-3">Uptime 24h</th>
-              <th className="px-3 py-3">Last deploy</th>
-              <th className="px-3 py-3">SSL / Domain</th>
-              <th className="px-3 py-3 text-right">Actions</th>
+              <th className="px-2.5 py-3">Checks</th>
+              <th className="px-2.5 py-3">Uptime 24h</th>
+              <th className="px-2.5 py-3">Last deploy</th>
+              <th className="hidden px-2.5 py-3 lg:table-cell">SSL / Domain</th>
+              <th className="px-2.5 py-3 text-right">Actions</th>
             </tr>
           </thead>
           <tbody>
@@ -365,7 +365,7 @@ export default function SiteCommandSection() {
                       {detailLoading === s.id && <RefreshCw size={13} className="animate-spin text-slate-300" />}
                     </div>
                   </td>
-                  <td className="px-3 py-3.5">
+                  <td className="px-2.5 py-3.5">
                     {!l ? <span className="text-[12px] text-slate-500">no checks yet</span> : (
                       <div className="flex items-center gap-1">
                         {FLOW_LABELS.map(({ key, short, long }) => {
@@ -379,31 +379,31 @@ export default function SiteCommandSection() {
                       </div>
                     )}
                   </td>
-                  <td className="px-3 py-3.5">
+                  <td className="px-2.5 py-3.5">
                     <span className="text-[13px] font-semibold tabular-nums text-slate-800">{s.uptime24h !== null ? `${s.uptime24h}%` : "-"}</span>
                     <span className="ml-1 text-[12px] text-slate-500">{l?.latency_ms ? `${l.latency_ms}ms` : ""}</span>
                   </td>
-                  <td className="px-3 py-3.5">
+                  <td className="px-2.5 py-3.5">
                     <div className="text-[13px] font-medium" style={{ color: (live?.deploy_state ?? l?.deploy_state) === "error" ? "#dc2626" : "#334155" }}>
                       {(live?.deploy_state ?? l?.deploy_state) ?? "-"} · {relTime(live?.deploy_at ?? l?.deploy_at)}
                     </div>
-                    <p className="max-w-[220px] truncate text-[12px] text-slate-500">
+                    <p className="hidden max-w-[220px] truncate text-[12px] text-slate-500 xl:block">
                       {live?.deploy_title ?? ""}{live?.deploy_committer ? ` — ${live.deploy_committer}` : ""}
                     </p>
                   </td>
-                  <td className="px-3 py-3.5">
+                  <td className="hidden px-2.5 py-3.5 lg:table-cell">
                     <span className="text-[13px] tabular-nums text-slate-700">
                       {l?.ssl_days_left != null ? `${l.ssl_days_left}d` : "-"} / {l?.domain_days_left != null ? `${l.domain_days_left}d` : "-"}
                     </span>
                   </td>
-                  <td className="px-3 py-3.5" onClick={(e) => e.stopPropagation()}>
+                  <td className="px-2.5 py-3.5" onClick={(e) => e.stopPropagation()}>
                     <div className="flex items-center justify-end gap-1">
                       <button onClick={() => void setHidden(s, !s.hidden)} title={s.hidden ? "Unhide" : "Hide"} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]">
                         {s.hidden ? <Eye size={15} /> : <EyeOff size={15} />}
                       </button>
-                      <a href={s.url} target="_blank" rel="noreferrer" title="Open site" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]"><ExternalLink size={15} /></a>
-                      {s.repo_url && <a href={s.repo_url} target="_blank" rel="noreferrer" title="Repo" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]"><GitBranch size={15} /></a>}
-                      <a href={`https://app.netlify.com/sites/${s.slug ?? s.name}`} target="_blank" rel="noreferrer" title="Netlify" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]"><Globe size={15} /></a>
+                      <a href={s.url} target="_blank" rel="noreferrer" title="Open site" className="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5] xl:flex"><ExternalLink size={15} /></a>
+                      {s.repo_url && <a href={s.repo_url} target="_blank" rel="noreferrer" title="Repo" className="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5] xl:flex"><GitBranch size={15} /></a>}
+                      <a href={`https://app.netlify.com/sites/${s.slug ?? s.name}`} target="_blank" rel="noreferrer" title="Netlify" className="hidden h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5] xl:flex"><Globe size={15} /></a>
                       <button onClick={() => void redeploy(s)} disabled={busy === s.id} className="ml-1 h-8 rounded-lg bg-[#2f66e5] px-3 text-[12px] font-semibold text-white hover:bg-[#1f54cf] disabled:opacity-50">
                         {busy === s.id ? "..." : "Redeploy"}
                       </button>
