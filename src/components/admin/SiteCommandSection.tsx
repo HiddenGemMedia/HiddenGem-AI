@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Globe, RefreshCw, ExternalLink, GitBranch, Eye, EyeOff, X, ArrowUpRight, Clock, ShieldCheck, Camera } from "lucide-react";
+import { Globe, RefreshCw, ExternalLink, GitBranch, Eye, EyeOff, X, ArrowUpRight, Clock, ShieldCheck, Camera, Search } from "lucide-react";
 
 // Site Command: MainWP-style fleet console for the AI websites.
 // Layout follows the Sentinel brief: KPI tiles answer "am I okay?" first,
@@ -167,6 +167,7 @@ export default function SiteCommandSection() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
+  const [query, setQuery] = useState("");
   const [msg, setMsg] = useState<{ text: string; kind: "ok" | "error" } | null>(null);
   const [detail, setDetail] = useState<Detail | null>(null);
   const [detailLoading, setDetailLoading] = useState<string | null>(null);
@@ -266,7 +267,14 @@ export default function SiteCommandSection() {
     null
   );
   const hiddenCount = fleet.filter((s) => s.hidden).length;
-  const visibleFleet = fleet.filter((s) => showHidden || !s.hidden);
+  // An active search looks across EVERYTHING, hidden included - searching for
+  // a site and finding nothing because it is collapsed would mislead.
+  const q = query.trim().toLowerCase();
+  const visibleFleet = fleet.filter((s) =>
+    q
+      ? `${s.name} ${s.slug ?? ""} ${s.url}`.toLowerCase().includes(q)
+      : showHidden || !s.hidden
+  );
   const clientSites = fleet.filter((s) => !s.is_platform && !s.hidden);
   const issues = clientSites.filter((s) => !siteIsHealthy(s));
   const latencies = clientSites.map((s) => s.latest?.latency_ms).filter((n): n is number => typeof n === "number");
@@ -305,7 +313,24 @@ export default function SiteCommandSection() {
             )}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="relative">
+            <Search size={14} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }}
+              placeholder="Search sites..."
+              aria-label="Search sites"
+              className="h-11 w-44 rounded-lg border border-[rgba(193,209,236,1)] bg-white pl-9 pr-8 text-[14px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus-visible:border-[#2f66e5] focus-visible:ring-2 focus-visible:ring-[#2f66e5]/20 md:h-9 md:w-52 md:text-sm"
+            />
+            {query && (
+              <button onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-400 hover:text-slate-700">
+                <X size={13} />
+              </button>
+            )}
+          </div>
           {hiddenCount > 0 && (
             <button onClick={() => setShowHidden((v) => !v)} className="flex h-11 items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 text-sm font-medium text-slate-700 hover:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5] md:h-9">
               {showHidden ? <EyeOff size={14} /> : <Eye size={14} />} {showHidden ? "Hide hidden" : `Show hidden (${hiddenCount})`}
@@ -354,6 +379,13 @@ export default function SiteCommandSection() {
                 <td colSpan={6} className="px-4 py-4"><div className="h-5 animate-pulse rounded bg-slate-100" /></td>
               </tr>
             ))}
+            {!loading && visibleFleet.length === 0 && (
+              <tr>
+                <td colSpan={6} className="px-4 py-8 text-center text-[13px] text-slate-500">
+                  {q ? `No sites match "${query.trim()}".` : "No sites yet."}
+                </td>
+              </tr>
+            )}
             {!loading && visibleFleet.map((s) => {
               const l = s.latest;
               const healthy = siteIsHealthy(s);
@@ -438,6 +470,11 @@ export default function SiteCommandSection() {
         {loading && Array.from({ length: 3 }).map((_, i) => (
           <div key={i} className="h-24 animate-pulse rounded-xl border border-[rgba(211,223,244,0.92)] bg-slate-50" />
         ))}
+        {!loading && visibleFleet.length === 0 && (
+          <p className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white p-6 text-center text-[14px] text-slate-500">
+            {q ? `No sites match "${query.trim()}".` : "No sites yet."}
+          </p>
+        )}
         {!loading && visibleFleet.map((s) => {
           const l = s.latest;
           const healthy = siteIsHealthy(s);
