@@ -6,8 +6,9 @@ import {
   Key, Plus, Trash2, Eye, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
   Target, RefreshCw, RotateCcw, LogOut, Users, Home, Zap,
-  MessageSquare,
+  MessageSquare, Globe,
 } from "lucide-react";
+import SiteCommandSection from "./SiteCommandSection";
 import { cn } from "@/lib/utils";
 
 // Robust clipboard - falls back to execCommand for non-HTTPS / unfocused windows
@@ -780,7 +781,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const [showCreate, setShowCreate] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "ghlres" | "chat" | "agents" | "perms">("keys");
+  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "sites" | "ghlres" | "chat" | "agents" | "perms">("keys");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -849,6 +850,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const tabs = [
     { id: "keys" as const, label: "API Keys", icon: Key },
     { id: "capi" as const, label: "Meta CAPI", icon: Target },
+    { id: "sites" as const, label: "Site Command", icon: Globe },
     ...(isSuper ? [
       // Writes to a client's CRM — kept to super-admin+ like the other privileged tabs.
       { id: "ghlres" as const, label: "GHL Reservations", icon: Zap },
@@ -1021,6 +1023,8 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
         )}
 
         {activeTab === "capi" && <CapiSection tenants={capiTenants} />}
+
+        {activeTab === "sites" && <SiteCommandSection />}
 
         {isSuper && activeTab === "ghlres" && <GhlReservationsSection />}
 

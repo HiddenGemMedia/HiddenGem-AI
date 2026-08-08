@@ -20,6 +20,7 @@ import {
 import { ghlConversationsTool, executeGhlConversations } from "./ghl";
 import { manageSchedulesTool, executeManageSchedules } from "./manage-schedules";
 import { readBrainTool, executeReadBrain } from "./github-brain";
+import { siteHealthTool, executeSiteHealth } from "./site-command";
 import type { OpsRunContext } from "../agent";
 
 export const OPS_TOOLS = [
@@ -30,6 +31,7 @@ export const OPS_TOOLS = [
   ghlConversationsTool,
   triageTicketTool,
   checkWebsiteTool,
+  siteHealthTool,
   checkDomainTool,
   checkVendorStatusTool,
   checkEmailDeliveryTool,
@@ -70,6 +72,7 @@ async function executeOpsToolInner(name: string, input: Record<string, unknown>,
     case "ghl_conversations":      return executeGhlConversations(input);
     case "triage_ticket":          return executeTriageTicket(input);
     case "check_website":          return executeCheckWebsite(input);
+    case "site_health":            return executeSiteHealth(input);
     case "check_domain":           return executeCheckDomain(input);
     case "check_vendor_status":    return executeCheckVendorStatus(input);
     case "check_email_delivery":   return executeCheckEmailDelivery(input);

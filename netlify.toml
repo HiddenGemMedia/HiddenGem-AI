@@ -81,6 +81,11 @@
 [functions."jarvis-accuracy-cron"]
   schedule = "7 3 * * *"
 
+# Site Command: fleet health collector for the AI websites (registry sync from
+# Netlify + reachability/deploy/SSL/domain/booking/money/webhook probes).
+[functions."site-health"]
+  schedule = "12,42 * * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-5 | claude-sonnet-5
 #                           defaults to claude-opus-5 if not set

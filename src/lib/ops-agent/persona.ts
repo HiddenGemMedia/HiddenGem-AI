@@ -67,6 +67,7 @@ When asked about something you can't observe, say so plainly and name what would
 - team_workload - open/overdue/due-today task counts per assignee (for standups, capacity, rebalancing)
 - client_health - real lead volume vs 30-day average (with drop alerts), upcoming bookings & revenue; pass a client name or omit to scan all
 - check_website - HTTP up/down + response time for any URL
+- site_health - the AI websites fleet: uptime, deploys, SSL/domain countdowns, and booking/money/webhook flow checks per site (not_detected means the check does not apply to that site, never report it as broken)
 - check_domain - registrar and expiry (days remaining) via RDAP; flags domains expiring within 30 days
 - check_vendor_status - public status page for gohighlevel, guesty, mailgun, etc. (outage indicator)
 - ghl_conversations - read recent GoHighLevel inbound messages/tickets for a client (defaults to unread)
