@@ -98,6 +98,13 @@ function siteIsHealthy(s: Site): boolean {
   return httpOk && deployOk && flowsOk && certsOk;
 }
 
+/** Minutes until the next collector sweep (cron at :12 and :42). */
+function nextSweepMins(): number {
+  const m = new Date().getMinutes();
+  for (const t of [12, 42, 72]) if (t > m) return t - m;
+  return 12;
+}
+
 function relTime(iso: string | null | undefined): string {
   if (!iso) return "-";
   const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
@@ -223,6 +230,10 @@ export default function SiteCommandSection() {
     }
   };
 
+  const lastSnapshotIso = fleet.reduce<string | null>(
+    (max, s) => (s.latest?.checked_at && (!max || s.latest.checked_at > max) ? s.latest.checked_at : max),
+    null
+  );
   const hiddenCount = fleet.filter((s) => s.hidden).length;
   const visibleFleet = fleet.filter((s) => showHidden || !s.hidden);
   const clientSites = fleet.filter((s) => !s.is_platform && !s.hidden);
@@ -250,6 +261,11 @@ export default function SiteCommandSection() {
             {loading ? "Loading fleet..." : issues.length === 0
               ? `${clientSites.length} sites - all green`
               : `${clientSites.length} sites - ${issues.length} need attention`}
+            {!loading && lastSnapshotIso && (
+              <span title={new Date(lastSnapshotIso).toLocaleString()}>
+                {` · snapshot ${relTime(lastSnapshotIso)} · next in ~${nextSweepMins()}m`}
+              </span>
+            )}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -427,7 +443,7 @@ export default function SiteCommandSection() {
             {/* Drawer header */}
             <div className="flex items-center justify-between border-b border-[rgba(211,223,244,0.6)] px-5 py-4">
               <div className="flex min-w-0 items-center gap-3">
-                <StatusDot healthy={siteIsHealthy(detail.site)} unknown={!detail.latest} size={10} />
+                <StatusDot healthy={siteIsHealthy({ ...detail.site, latest: detail.latest })} unknown={!detail.latest} size={10} />
                 <div className="min-w-0">
                   <h3 className="truncate text-[16px] font-bold text-slate-900">{detail.site.name}</h3>
                   <p className="truncate text-[12px] text-slate-500">
