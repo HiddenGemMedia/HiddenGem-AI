@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { Globe, RefreshCw, ExternalLink, GitBranch } from "lucide-react";
+import { Globe, RefreshCw, ExternalLink, GitBranch, Eye, EyeOff } from "lucide-react";
 
 // Site Command: MainWP-style fleet health for the AI websites.
 // Data comes from /api/v1/admin/sites (collector runs every 30 min).
@@ -25,6 +25,7 @@ type Site = {
   id: string;
   name: string;
   slug: string | null;
+  hidden: boolean;
   url: string;
   repo_url: string | null;
   is_platform: boolean;
@@ -64,6 +65,7 @@ export default function SiteCommandSection() {
   const [fleet, setFleet] = useState<Site[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
+  const [showHidden, setShowHidden] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -94,7 +96,18 @@ export default function SiteCommandSection() {
     setTimeout(() => setMsg(null), 5000);
   };
 
-  const clientSites = fleet.filter((s) => !s.is_platform);
+  const setHidden = async (site: Site, hidden: boolean) => {
+    await fetch("/api/v1/admin/sites", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+      body: JSON.stringify({ action: "set_hidden", site_id: site.id, hidden }),
+    }).catch(() => null);
+    void load();
+  };
+
+  const hiddenCount = fleet.filter((s) => s.hidden).length;
+  const visibleFleet = fleet.filter((s) => showHidden || !s.hidden);
+  const clientSites = fleet.filter((s) => !s.is_platform && !s.hidden);
   const issues = clientSites.filter((s) => !siteIsHealthy(s));
 
   return (
@@ -108,14 +121,21 @@ export default function SiteCommandSection() {
               : `${clientSites.length} sites - ${issues.length} need attention`}
           </p>
         </div>
-        <button onClick={() => void load()} className="flex items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-[#f8fbff]">
-          <RefreshCw size={14} /> Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {hiddenCount > 0 && (
+            <button onClick={() => setShowHidden((v) => !v)} className="flex items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-[#f8fbff]">
+              {showHidden ? <EyeOff size={14} /> : <Eye size={14} />} {showHidden ? "Hide hidden" : `Show hidden (${hiddenCount})`}
+            </button>
+          )}
+          <button onClick={() => void load()} className="flex items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-[#f8fbff]">
+            <RefreshCw size={14} /> Refresh
+          </button>
+        </div>
       </div>
       {msg && <div className="mb-3 rounded-lg bg-[#eef4fd] px-3 py-2 text-sm text-[#1f54cf]">{msg}</div>}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {fleet.map((s) => {
+        {visibleFleet.map((s) => {
           const l = s.latest;
           const healthy = siteIsHealthy(s);
           return (
@@ -125,8 +145,12 @@ export default function SiteCommandSection() {
                   <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ background: !l ? "#94a3b8" : healthy ? "#30d158" : "#dc2626" }} />
                   <span className="truncate text-sm font-bold text-slate-900">{s.name}</span>
                   {s.is_platform && <span className="rounded-full bg-[#f5f5f7] px-2 py-0.5 text-[10px] font-semibold text-slate-500">platform</span>}
+                  {s.hidden && <span className="rounded-full bg-[#fdf6e9] px-2 py-0.5 text-[10px] font-semibold text-[#c98a2e]">hidden</span>}
                 </div>
                 <div className="flex items-center gap-1.5">
+                  <button onClick={() => void setHidden(s, !s.hidden)} title={s.hidden ? "Unhide from dashboard" : "Hide from dashboard"} className="text-slate-400 hover:text-[#2f66e5]">
+                    {s.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
+                  </button>
                   <a href={s.url} target="_blank" rel="noreferrer" title="Open site" className="text-slate-400 hover:text-[#2f66e5]"><ExternalLink size={14} /></a>
                   {s.repo_url && <a href={s.repo_url} target="_blank" rel="noreferrer" title="Repo" className="text-slate-400 hover:text-[#2f66e5]"><GitBranch size={14} /></a>}
                   <a href={`https://app.netlify.com/sites/${s.slug ?? s.name}`} target="_blank" rel="noreferrer" title="Netlify" className="text-slate-400 hover:text-[#2f66e5]"><Globe size={14} /></a>

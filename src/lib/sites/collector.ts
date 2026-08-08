@@ -193,11 +193,23 @@ export async function probeSite(url: string): Promise<SiteProbe> {
     moneyFlow = httpStatus ? "broken" : "not_detected";
   }
 
-  // 5. Webhooks
-  const [stripeWebhook, pmsWebhook] = await Promise.all([
-    probeWebhook(base, "/api/stripe/webhook"),
-    probeWebhook(base, "/api/hostaway/webhook"),
-  ]);
+  // 5. Webhooks. Each site integrates ITS client's PMS, so the PMS webhook
+  // path differs per site - try every known provider path; first hit wins.
+  const PMS_WEBHOOK_PATHS = [
+    "/api/hostaway/webhook", "/api/guesty/webhook", "/api/hospitable/webhook",
+    "/api/uplisting/webhook", "/api/ownerrez/webhook", "/api/hostfully/webhook",
+    "/api/lodgify/webhook", "/api/pms/webhook",
+  ];
+  const stripeWebhook = await probeWebhook(base, "/api/stripe/webhook");
+  let pmsWebhook: "verifying" | "broken" | "not_detected" = "not_detected";
+  for (const path of PMS_WEBHOOK_PATHS) {
+    const state = await probeWebhook(base, path);
+    if (state !== "not_detected") {
+      pmsWebhook = state;
+      notes.push(`pms webhook: ${path} (${state})`);
+      break;
+    }
+  }
 
   return { httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain, bookingFlow, moneyFlow, stripeWebhook, pmsWebhook, notes };
 }

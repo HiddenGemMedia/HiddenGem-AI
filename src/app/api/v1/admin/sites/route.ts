@@ -42,11 +42,16 @@ export async function GET(req: NextRequest) {
 
 export async function POST(req: NextRequest) {
   if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  const body = (await req.json().catch(() => ({}))) as { action?: string; site_id?: string };
-  if (body.action !== "redeploy" || !body.site_id) {
-    return NextResponse.json({ error: "action=redeploy and site_id required" }, { status: 400 });
+  const body = (await req.json().catch(() => ({}))) as { action?: string; site_id?: string; hidden?: boolean };
+  if (!body.site_id || !["redeploy", "set_hidden"].includes(body.action ?? "")) {
+    return NextResponse.json({ error: "action (redeploy|set_hidden) and site_id required" }, { status: 400 });
   }
   const db = getOpsDb();
+  if (body.action === "set_hidden") {
+    const { error } = await db.from("managed_sites").update({ hidden: !!body.hidden }).eq("id", body.site_id);
+    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    return NextResponse.json({ updated: true, hidden: !!body.hidden });
+  }
   const { data: site } = await db.from("managed_sites").select("netlify_site_id, name").eq("id", body.site_id).maybeSingle();
   if (!site) return NextResponse.json({ error: "Unknown site" }, { status: 404 });
   const ok = await triggerRedeploy(site.netlify_site_id);

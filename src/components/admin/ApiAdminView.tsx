@@ -850,14 +850,14 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const tabs = [
     { id: "keys" as const, label: "API Keys", icon: Key },
     { id: "capi" as const, label: "Meta CAPI", icon: Target },
-    { id: "sites" as const, label: "Site Command", icon: Globe },
     ...(isSuper ? [
       // Writes to a client's CRM — kept to super-admin+ like the other privileged tabs.
       { id: "ghlres" as const, label: "GHL Reservations", icon: Zap },
       { id: "chat" as const, label: "Chat Access", icon: MessageSquare },
       { id: "agents" as const, label: "Agent Access", icon: Shield },
-      { id: "perms" as const, label: "Permissions", icon: Users },
     ] : []),
+    { id: "sites" as const, label: "Site Command", icon: Globe },
+    ...(isSuper ? [{ id: "perms" as const, label: "Permissions", icon: Users }] : []),
   ];
 
   return (
