@@ -1,6 +1,6 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
-import { listNetlifySites, probeSite, type SiteProbe } from "../../src/lib/sites/collector";
+import { listNetlifySites, probeSite, type SiteProbe, type ProbeRoutes } from "../../src/lib/sites/collector";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
 
 type PrevSnapshot = {
@@ -63,12 +63,15 @@ export default async function handler(req: Request) {
         { netlify_site_id: s.id, slug: s.slug, name: s.name, url: s.url, repo_url: s.repoUrl, is_platform: PLATFORM_SITES.has(s.slug), last_seen: new Date().toISOString() },
         { onConflict: "netlify_site_id" }
       )
-      .select("id, hidden, last_alerted_conditions")
+      .select("id, hidden, last_alerted_conditions, probe_routes")
       .single();
     if (error || !row) { console.error(`[site-health] registry upsert failed for ${s.name}: ${error?.message}`); continue; }
 
     try {
-      const p = await probeSite(s.url);
+      const p = await probeSite(s.url, (row.probe_routes as ProbeRoutes | null) ?? {});
+      if (JSON.stringify(p.probeRoutes) !== JSON.stringify(row.probe_routes ?? {})) {
+        await db.from("managed_sites").update({ probe_routes: p.probeRoutes }).eq("id", row.id);
+      }
       const { data: prev } = await db
         .from("site_health")
         .select("http_status, booking_flow, money_flow, stripe_webhook, pms_webhook")

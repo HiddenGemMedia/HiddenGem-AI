@@ -3,18 +3,35 @@
 //   - HTTP reachability + latency on the real domain
 //   - Netlify deploy state (failed builds surface immediately)
 //   - SSL certificate + domain expiry countdowns
-//   - BOOKING FLOW: the template's /api/stays + /api/quote endpoints
+//   - BOOKING FLOW: listings + quote/booking endpoints
 //   - MONEY FLOW: checkout surface exposes Stripe (payment-intent route alive)
-//   - WEBHOOKS: /api/stripe/webhook and /api/hostaway/webhook must REJECT an
-//     unsigned POST (4xx) - proof the route exists and verifies signatures.
-//     (A 404 means not present; 5xx means present but broken.)
-// Fleet is not uniform (template generations differ), so probes distinguish
-// ok / broken / not_detected - "not on this template yet" is never an alarm.
+//   - WEBHOOKS: Stripe + PMS webhook routes must REJECT an unsigned POST
+//     (4xx) - proof the route exists and verifies signatures.
+//
+// The fleet is not uniform (template generations differ), so routes are
+// DISCOVERED, not assumed: each flow has a candidate list mined from the
+// actual site repos, the first conclusive route wins, and the discovery is
+// cached per site (managed_sites.probe_routes) so steady-state runs probe one
+// route per flow. A cached route that starts 404ing (template change) or a
+// flow with no route (rescanned daily) triggers a fresh scan.
+// not_detected still means "this template has no such route" - never an alarm.
 // NOTE: relative imports only - bundled into Netlify scheduled functions.
 
 import * as tls from "node:tls";
 
 export type FlowState = "ok" | "broken" | "not_detected";
+export type WebhookState = "verifying" | "broken" | "not_detected";
+
+/** Cached per-site route discovery (managed_sites.probe_routes). */
+export type ProbeRoutes = {
+  listings?: string;
+  action?: string; // quote / book / checkout
+  money?: string;
+  stripe_webhook?: string;
+  pms_webhook?: string;
+  scanned_at?: string;
+};
+
 export type SiteProbe = {
   httpStatus: number | null;
   latencyMs: number | null;
@@ -22,9 +39,11 @@ export type SiteProbe = {
   domainDaysLeft: number | null;
   bookingFlow: FlowState;
   moneyFlow: FlowState;
-  stripeWebhook: "verifying" | "broken" | "not_detected";
-  pmsWebhook: "verifying" | "broken" | "not_detected";
+  stripeWebhook: WebhookState;
+  pmsWebhook: WebhookState;
   notes: string[];
+  /** Updated discovery to persist back to managed_sites.probe_routes. */
+  probeRoutes: ProbeRoutes;
 };
 
 export type NetlifySite = {
@@ -40,6 +59,19 @@ export type NetlifySite = {
 };
 
 const TIMEOUT_MS = 12000;
+const RESCAN_MISSING_MS = 24 * 60 * 60 * 1000; // flows with no route: rescan daily
+
+// Candidate routes per flow, mined from the fleet's repos (hostaway, guesty,
+// boom and static template generations). Order matters: most common first.
+const LISTING_ROUTES = ["/api/stays", "/api/guesty/listings", "/api/listings", "/api/properties"];
+const ACTION_ROUTES = ["/api/quote", "/api/guesty/quote", "/api/book", "/api/checkout"];
+const MONEY_ROUTES = ["/api/stripe/payment-intent", "/api/payments/intent"];
+const PMS_PROVIDERS = ["hostaway", "guesty", "hospitable", "uplisting", "ownerrez", "hostfully", "lodgify", "boom"];
+const PMS_WEBHOOK_ROUTES = [
+  ...PMS_PROVIDERS.map((p) => `/api/${p}/webhook`),
+  ...PMS_PROVIDERS.map((p) => `/api/webhooks/${p}`),
+  "/api/pms/webhook",
+];
 
 async function timedFetch(url: string, init?: RequestInit): Promise<Response> {
   return fetch(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS), redirect: "follow" });
@@ -109,29 +141,73 @@ async function domainDaysLeft(hostname: string): Promise<number | null> {
   }
 }
 
-/** Unsigned POST to a webhook route: 4xx = route exists and rejects (healthy),
- *  404 = not on this template, 5xx = present but erroring, null = unreachable. */
-async function probeWebhook(base: string, path: string): Promise<"verifying" | "broken" | "not_detected"> {
+type RouteHit = { status: number; bodyText: string };
+
+/** 404/405 = route absent (keep scanning); anything else is conclusive. */
+async function hitRoute(base: string, path: string, method: "GET" | "POST"): Promise<RouteHit | null> {
   try {
-    const res = await timedFetch(`${base}${path}`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: "{}",
-    });
-    if (res.status === 404 || res.status === 405) return "not_detected";
-    if (res.status >= 400 && res.status < 500) return "verifying";
-    if (res.status >= 500) return "broken";
-    // 2xx on an UNSIGNED webhook post means it is NOT verifying signatures
-    return "broken";
+    const res = await timedFetch(`${base}${path}`, method === "POST"
+      ? { method, headers: { "Content-Type": "application/json" }, body: "{}" }
+      : { method });
+    const bodyText = await res.text().catch(() => "");
+    if (res.status === 404 || res.status === 405) return null;
+    return { status: res.status, bodyText };
   } catch {
-    return "broken";
+    return null; // unreachable route counts as absent; home probe covers outages
   }
 }
 
-export async function probeSite(url: string): Promise<SiteProbe> {
+/** First array of items anywhere at the top level of a JSON body. */
+function extractList(bodyText: string): unknown[] | null {
+  try {
+    const j: unknown = JSON.parse(bodyText);
+    if (Array.isArray(j)) return j;
+    if (j && typeof j === "object") {
+      const arr = Object.values(j).find(Array.isArray);
+      if (arr) return arr as unknown[];
+    }
+  } catch { /* not JSON */ }
+  return null;
+}
+
+/** Probe the cached route first; scan candidates on cache miss/expiry. */
+async function resolveRoute(
+  base: string,
+  cachedPath: string | undefined,
+  candidates: string[],
+  method: "GET" | "POST",
+  scanMissing: boolean
+): Promise<{ path: string; hit: RouteHit } | null> {
+  if (cachedPath) {
+    const hit = await hitRoute(base, cachedPath, method);
+    if (hit) return { path: cachedPath, hit };
+    // cached route vanished (template change) - fall through to a fresh scan
+  }
+  if (!cachedPath && !scanMissing) return null;
+  for (const path of candidates) {
+    if (path === cachedPath) continue;
+    const hit = await hitRoute(base, path, method);
+    if (hit) return { path, hit };
+  }
+  return null;
+}
+
+/** Unsigned junk must be REJECTED (4xx). A 5xx whose body says "unconfigured"
+ *  means the route exists but the integration is not set up - informational,
+ *  not an alarm. */
+function classifyWebhook(hit: RouteHit): WebhookState | "unconfigured" {
+  if (hit.status >= 400 && hit.status < 500) return "verifying";
+  if (hit.status >= 500) return hit.bodyText.includes("unconfigured") ? "unconfigured" : "broken";
+  return "broken"; // 2xx on an UNSIGNED webhook post = not verifying signatures
+}
+
+export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<SiteProbe> {
   const notes: string[] = [];
   const base = url.replace(/\/$/, "");
   const hostname = new URL(base).hostname;
+  const scannedAt = cached.scanned_at ? new Date(cached.scanned_at).getTime() : 0;
+  const scanMissing = Date.now() - scannedAt > RESCAN_MISSING_MS;
+  const routes: ProbeRoutes = { scanned_at: scanMissing ? new Date().toISOString() : cached.scanned_at };
 
   // 1. Reachability + latency
   let httpStatus: number | null = null;
@@ -148,68 +224,83 @@ export async function probeSite(url: string): Promise<SiteProbe> {
   // 2. SSL + domain in parallel
   const [ssl, domain] = await Promise.all([sslDaysLeft(hostname), domainDaysLeft(hostname)]);
 
-  // 3. Booking flow: listings then a quote-shaped call
+  // Site not serving: flow states would all read as absent, which is noise,
+  // and a scan now would wrongly drop the cached route discovery. Keep the
+  // cache untouched and let the outage speak for itself.
+  if (!httpStatus || httpStatus >= 500) {
+    notes.push("flow checks skipped - site not serving");
+    return {
+      httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain,
+      bookingFlow: "not_detected", moneyFlow: "not_detected",
+      stripeWebhook: "not_detected", pmsWebhook: "not_detected",
+      notes, probeRoutes: cached,
+    };
+  }
+
+  // 3. Booking flow: a listings route (real inventory served) and/or a
+  // quote/book/checkout route (must validate junk input with a 4xx).
   let bookingFlow: FlowState = "not_detected";
-  try {
-    const stays = await timedFetch(`${base}/api/stays`);
-    if (stays.ok) {
-      const body = await stays.json().catch(() => null);
-      const list = Array.isArray(body) ? body : (body as { stays?: unknown[] } | null)?.stays;
-      if (Array.isArray(list) && list.length > 0) {
-        bookingFlow = "ok";
-        notes.push(`booking: ${list.length} listing(s) served`);
-      } else {
-        bookingFlow = "broken";
-        notes.push("booking: /api/stays returned no listings");
-      }
-    } else if (stays.status !== 404) {
+  let firstListingRef: string | null = null;
+  const listings = await resolveRoute(base, cached.listings, LISTING_ROUTES, "GET", scanMissing);
+  if (listings) {
+    routes.listings = listings.path;
+    const list = listings.hit.status < 400 ? extractList(listings.hit.bodyText) : null;
+    if (list && list.length > 0) {
+      bookingFlow = "ok";
+      notes.push(`booking: ${list.length} listing(s) via ${listings.path}`);
+      const first = list[0] as Record<string, unknown> | null;
+      const ref = first?.slug ?? first?.id ?? first?._id ?? first?.listingId;
+      if (ref && (typeof ref === "string" || typeof ref === "number")) firstListingRef = String(ref);
+    } else {
       bookingFlow = "broken";
-      notes.push(`booking: /api/stays ${stays.status}`);
+      notes.push(`booking: ${listings.path} ${listings.hit.status >= 400 ? listings.hit.status : "returned no listings"}`);
     }
-  } catch {
-    bookingFlow = httpStatus ? "broken" : "not_detected";
   }
-  // quote endpoint responsiveness (invalid input should yield 4xx, not 5xx)
-  if (bookingFlow !== "not_detected") {
-    try {
-      const q = await timedFetch(`${base}/api/quote`, {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-      });
-      if (q.status >= 500) { bookingFlow = "broken"; notes.push(`booking: /api/quote ${q.status}`); }
-    } catch { /* quote probe is advisory */ }
+  const action = await resolveRoute(base, cached.action, ACTION_ROUTES, "POST", scanMissing);
+  if (action) {
+    routes.action = action.path;
+    if (action.hit.status >= 500) {
+      bookingFlow = "broken";
+      notes.push(`booking: ${action.path} ${action.hit.status}`);
+    } else if (!listings) {
+      bookingFlow = "ok";
+      notes.push(`booking: no listings API on this template; ${action.path} responds and validates`);
+    }
   }
 
-  // 4. Money flow: payment-intent route must exist and validate (4xx on junk)
+  // 4. Money flow: payment route must exist and validate (4xx on junk)
   let moneyFlow: FlowState = "not_detected";
-  try {
-    const pi = await timedFetch(`${base}/api/stripe/payment-intent`, {
-      method: "POST", headers: { "Content-Type": "application/json" }, body: "{}",
-    });
-    if (pi.status === 404 || pi.status === 405) moneyFlow = "not_detected";
-    else if (pi.status >= 400 && pi.status < 500) moneyFlow = "ok";
-    else if (pi.status >= 500) { moneyFlow = "broken"; notes.push(`money: payment-intent ${pi.status}`); }
-    else moneyFlow = "broken"; // 2xx on junk input = not validating
-  } catch {
-    moneyFlow = httpStatus ? "broken" : "not_detected";
+  const money = await resolveRoute(base, cached.money, MONEY_ROUTES, "POST", scanMissing);
+  if (money) {
+    routes.money = money.path;
+    if (money.hit.status >= 500) { moneyFlow = "broken"; notes.push(`money: ${money.path} ${money.hit.status}`); }
+    else if (money.hit.status >= 400) moneyFlow = "ok";
+    else { moneyFlow = "broken"; notes.push(`money: ${money.path} accepted junk input`); }
   }
 
-  // 5. Webhooks. Each site integrates ITS client's PMS, so the PMS webhook
-  // path differs per site - try every known provider path; first hit wins.
-  const PMS_WEBHOOK_PATHS = [
-    "/api/hostaway/webhook", "/api/guesty/webhook", "/api/hospitable/webhook",
-    "/api/uplisting/webhook", "/api/ownerrez/webhook", "/api/hostfully/webhook",
-    "/api/lodgify/webhook", "/api/pms/webhook",
-  ];
-  const stripeWebhook = await probeWebhook(base, "/api/stripe/webhook");
-  let pmsWebhook: "verifying" | "broken" | "not_detected" = "not_detected";
-  for (const path of PMS_WEBHOOK_PATHS) {
-    const state = await probeWebhook(base, path);
-    if (state !== "not_detected") {
-      pmsWebhook = state;
-      notes.push(`pms webhook: ${path} (${state})`);
-      break;
-    }
+  // 5. Webhooks. Stripe is /api/stripe/webhook on most templates; the hostaway
+  // generation nests it per listing, so a real listing ref becomes a candidate.
+  const stripeCandidates = ["/api/stripe/webhook"];
+  if (firstListingRef) stripeCandidates.push(`/api/stripe/webhook/${firstListingRef}`);
+  let stripeWebhook: WebhookState = "not_detected";
+  const stripeHit = await resolveRoute(base, cached.stripe_webhook, stripeCandidates, "POST", scanMissing);
+  if (stripeHit) {
+    routes.stripe_webhook = stripeHit.path;
+    const state = classifyWebhook(stripeHit.hit);
+    if (state === "unconfigured") notes.push(`stripe webhook: ${stripeHit.path} present but integration unconfigured`);
+    else stripeWebhook = state;
+    if (state === "broken") notes.push(`stripe webhook: ${stripeHit.path} ${stripeHit.hit.status}`);
   }
 
-  return { httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain, bookingFlow, moneyFlow, stripeWebhook, pmsWebhook, notes };
+  let pmsWebhook: WebhookState = "not_detected";
+  const pmsHit = await resolveRoute(base, cached.pms_webhook, PMS_WEBHOOK_ROUTES, "POST", scanMissing);
+  if (pmsHit) {
+    routes.pms_webhook = pmsHit.path;
+    const state = classifyWebhook(pmsHit.hit);
+    if (state === "unconfigured") notes.push(`pms webhook: ${pmsHit.path} present but integration unconfigured`);
+    else pmsWebhook = state;
+    notes.push(`pms webhook: ${pmsHit.path} (${state})`);
+  }
+
+  return { httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain, bookingFlow, moneyFlow, stripeWebhook, pmsWebhook, notes, probeRoutes: routes };
 }
