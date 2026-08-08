@@ -118,12 +118,17 @@ export default async function handler(req: Request) {
     if (changed.length > 0) {
       const webhook = await getChatWebhook(process.env.ASANA_ALERTS_SPACE || "Client Websites");
       if (webhook) {
+        // Readability (per Leshan): stacked card per site - bold name line,
+        // one short bullet per fact. Never comma-chain conditions.
         const lines = ["*Jarvis - website health update*"];
         for (const c of changed) {
+          lines.push("");
           if (c.conditions.length > 0) {
-            lines.push(`🔴 <${c.url}|${c.name}>: ${c.conditions.join(", ")}`);
+            lines.push(`🔴 *<${c.url}|${c.name}>*`);
+            for (const cond of c.conditions) lines.push(`• ${cond}`);
           } else {
-            lines.push(`🟢 <${c.url}|${c.name}>: recovered - all checks green`);
+            lines.push(`🟢 *<${c.url}|${c.name}>*`);
+            lines.push("• recovered - all checks green");
           }
         }
         const ok = await postToChatWebhook(webhook, lines.join("\n"));
