@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { isAdminPlus } from "@/lib/roles";
 import { getOpsDb } from "@/lib/supabase/ops-service";
-import { triggerRedeploy, listNetlifySites, listSiteDeploys } from "@/lib/sites/collector";
+import { triggerRedeploy, listNetlifySites, listSiteDeploys, getNetlifySite, type NetlifySite } from "@/lib/sites/collector";
 
 // Site Command: fleet health for the AI websites (admin dashboard).
 // GET                  -> registry + latest snapshot + 24h uptime per site,
@@ -45,22 +45,26 @@ export async function GET(req: NextRequest) {
       latest,
       uptime24h: checks.length ? Math.round((up / checks.length) * 1000) / 10 : null,
       checks24h: checks.length,
-      live: l ? {
-        screenshot_url: l.screenshotUrl,
-        domain_aliases: l.domainAliases,
-        ssl_status: l.sslStatus,
-        framework: l.framework,
-        deploy_state: l.deployState,
-        deploy_at: l.deployAt,
-        deploy_branch: l.deployBranch,
-        deploy_title: l.deployTitle,
-        deploy_committer: l.deployCommitter,
-        deploy_duration_sec: l.deployDurationSec,
-        deploy_error: l.deployErrorMessage,
-      } : null,
+      live: l ? liveShape(l) : null,
     };
   });
   return NextResponse.json({ fleet });
+}
+
+function liveShape(l: NetlifySite) {
+  return {
+    screenshot_url: l.screenshotUrl,
+    domain_aliases: l.domainAliases,
+    ssl_status: l.sslStatus,
+    framework: l.framework,
+    deploy_state: l.deployState,
+    deploy_at: l.deployAt,
+    deploy_branch: l.deployBranch,
+    deploy_title: l.deployTitle,
+    deploy_committer: l.deployCommitter,
+    deploy_duration_sec: l.deployDurationSec,
+    deploy_error: l.deployErrorMessage,
+  };
 }
 
 async function siteDetail(siteId: string) {
@@ -69,12 +73,13 @@ async function siteDetail(siteId: string) {
   if (!site) return NextResponse.json({ error: "Unknown site" }, { status: 404 });
 
   const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-  const [deploys, { data: history }] = await Promise.all([
+  const [deploys, { data: history }, liveSite] = await Promise.all([
     listSiteDeploys(site.netlify_site_id, 8).catch(() => []),
     db.from("site_health")
       .select("checked_at, http_status, latency_ms, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, notes")
       .eq("site_id", siteId).gte("checked_at", weekAgo)
       .order("checked_at", { ascending: false }).limit(400),
+    getNetlifySite(site.netlify_site_id).catch(() => null),
   ]);
 
   const checks = (history ?? []) as Array<{ checked_at: string; http_status: number | null; latency_ms: number | null; [k: string]: unknown }>;
@@ -82,7 +87,7 @@ async function siteDetail(siteId: string) {
   const dayAgo = Date.now() - 24 * 3600 * 1000;
   const day = checks.filter((c) => new Date(c.checked_at).getTime() >= dayAgo);
   return NextResponse.json({
-    site,
+    site: { ...site, live: liveSite ? liveShape(liveSite) : null },
     deploys,
     latest: checks[0] ?? null,
     uptime24h: day.length ? Math.round((day.filter(ok).length / day.length) * 1000) / 10 : null,

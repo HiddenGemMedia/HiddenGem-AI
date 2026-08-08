@@ -108,12 +108,15 @@ export async function listNetlifySites(): Promise<NetlifySite[]> {
   });
   if (!res.ok) throw new Error(`Netlify API ${res.status}`);
   const sites = (await res.json()) as Array<Record<string, unknown>>;
-  return sites.map((s) => {
-    const url = String((s.custom_domain ? `https://${s.custom_domain}` : s.ssl_url ?? s.url) ?? "");
-    let host = String(s.name);
-    try { host = new URL(url).hostname; } catch { /* keep slug */ }
-    const pub = (s.published_deploy as Record<string, unknown> | null) ?? {};
-    return {
+  return sites.map(mapNetlifySite);
+}
+
+function mapNetlifySite(s: Record<string, unknown>): NetlifySite {
+  const url = String((s.custom_domain ? `https://${s.custom_domain}` : s.ssl_url ?? s.url) ?? "");
+  let host = String(s.name);
+  try { host = new URL(url).hostname; } catch { /* keep slug */ }
+  const pub = (s.published_deploy as Record<string, unknown> | null) ?? {};
+  return {
     id: String(s.id),
     slug: String(s.name),
     name: host,
@@ -130,8 +133,18 @@ export async function listNetlifySites(): Promise<NetlifySite[]> {
     deployCommitter: (pub.committer as string | null) ?? null,
     deployDurationSec: typeof pub.deploy_time === "number" ? pub.deploy_time : null,
     deployErrorMessage: (pub.error_message as string | null) ?? null,
-    };
+  };
+}
+
+/** One site, live from Netlify (screenshot, aliases, deploy detail). */
+export async function getNetlifySite(netlifySiteId: string): Promise<NetlifySite | null> {
+  const token = process.env.NETLIFY_ACCESS_TOKEN;
+  if (!token) return null;
+  const res = await timedFetch(`https://api.netlify.com/api/v1/sites/${netlifySiteId}`, {
+    headers: { Authorization: `Bearer ${token}` },
   });
+  if (!res.ok) return null;
+  return mapNetlifySite((await res.json()) as Record<string, unknown>);
 }
 
 /** Recent deploy history for one site (newest first). */
