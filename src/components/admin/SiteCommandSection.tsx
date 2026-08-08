@@ -1,10 +1,13 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
-import { Globe, RefreshCw, ExternalLink, GitBranch, Eye, EyeOff } from "lucide-react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { Globe, RefreshCw, ExternalLink, GitBranch, Eye, EyeOff, X, ArrowUpRight, Clock, ShieldCheck, Camera } from "lucide-react";
 
-// Site Command: MainWP-style fleet health for the AI websites.
-// Data comes from /api/v1/admin/sites (collector runs every 30 min).
+// Site Command: MainWP-style fleet console for the AI websites.
+// Layout follows the Sentinel brief: KPI tiles answer "am I okay?" first,
+// a calm bordered table handles triage, and a slide-over drawer carries the
+// full Netlify picture (screenshot, deploy history, pulse) per site.
+// Data: /api/v1/admin/sites (collector runs every 30 min + live Netlify merge).
 
 type Latest = {
   checked_at: string;
@@ -21,6 +24,20 @@ type Latest = {
   notes: string[];
 } | null;
 
+type Live = {
+  screenshot_url: string | null;
+  domain_aliases: string[];
+  ssl_status: string | null;
+  framework: string | null;
+  deploy_state: string | null;
+  deploy_at: string | null;
+  deploy_branch: string | null;
+  deploy_title: string | null;
+  deploy_committer: string | null;
+  deploy_duration_sec: number | null;
+  deploy_error: string | null;
+} | null;
+
 type Site = {
   id: string;
   name: string;
@@ -30,36 +47,82 @@ type Site = {
   repo_url: string | null;
   is_platform: boolean;
   latest: Latest;
+  live: Live;
   uptime24h: number | null;
   checks24h: number;
+};
+
+type Deploy = {
+  id: string;
+  state: string;
+  branch: string | null;
+  title: string | null;
+  committer: string | null;
+  durationSec: number | null;
+  errorMessage: string | null;
+  createdAt: string | null;
+};
+
+type Detail = {
+  site: Site;
+  deploys: Deploy[];
+  latest: Latest;
+  uptime24h: number | null;
+  uptime7d: number | null;
+  pulse: Array<{ t: string; ok: boolean; ms: number | null }>;
+  avgLatencyMs: number | null;
 };
 
 const FLOW_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   ok: { bg: "#e7f6ec", fg: "#16a34a", label: "OK" },
   verifying: { bg: "#e7f6ec", fg: "#16a34a", label: "Verifying" },
-  unconfigured: { bg: "#fdf6e9", fg: "#c98a2e", label: "Unconfigured" },
+  unconfigured: { bg: "#fdf6e9", fg: "#a16207", label: "Unconfigured" },
   broken: { bg: "#fdecec", fg: "#dc2626", label: "Broken" },
   not_detected: { bg: "#f5f5f7", fg: "#6e6e73", label: "n/a" },
 };
 
-function Flow({ label, state }: { label: string; state: string | null | undefined }) {
-  const s = FLOW_STYLE[state ?? "not_detected"] ?? FLOW_STYLE.not_detected;
-  return (
-    <div className="flex items-center justify-between text-[12px]">
-      <span className="text-slate-500">{label}</span>
-      <span className="rounded-full px-2 py-0.5 font-semibold" style={{ background: s.bg, color: s.fg }}>{s.label}</span>
-    </div>
-  );
-}
+const FLOW_LABELS: Array<{ key: "booking_flow" | "money_flow" | "stripe_webhook" | "pms_webhook"; short: string; long: string }> = [
+  { key: "booking_flow", short: "B", long: "Booking flow" },
+  { key: "money_flow", short: "M", long: "Money flow" },
+  { key: "stripe_webhook", short: "S", long: "Stripe webhook" },
+  { key: "pms_webhook", short: "P", long: "PMS webhook" },
+];
 
 function siteIsHealthy(s: Site): boolean {
   const l = s.latest;
   if (!l) return false;
   const httpOk = (l.http_status ?? 0) >= 200 && (l.http_status ?? 0) < 400;
-  const deployOk = l.deploy_state !== "error";
+  const deployOk = (s.live?.deploy_state ?? l.deploy_state) !== "error";
   const flowsOk = ![l.booking_flow, l.money_flow, l.stripe_webhook, l.pms_webhook].includes("broken");
   const certsOk = (l.ssl_days_left ?? 99) > 14 && (l.domain_days_left ?? 99) > 30;
   return httpOk && deployOk && flowsOk && certsOk;
+}
+
+function relTime(iso: string | null | undefined): string {
+  if (!iso) return "-";
+  const mins = Math.round((Date.now() - new Date(iso).getTime()) / 60000);
+  if (mins < 1) return "just now";
+  if (mins < 60) return `${mins}m ago`;
+  if (mins < 24 * 60) return `${Math.round(mins / 60)}h ago`;
+  return new Date(iso).toLocaleDateString("en-US", { month: "short", day: "numeric" });
+}
+
+function StatusDot({ healthy, unknown, size = 8 }: { healthy: boolean; unknown?: boolean; size?: number }) {
+  return (
+    <span
+      className="inline-block flex-shrink-0 rounded-full"
+      style={{ width: size, height: size, background: unknown ? "#94a3b8" : healthy ? "#30d158" : "#dc2626", boxShadow: unknown ? "none" : `0 0 0 3px ${healthy ? "rgba(48,209,88,0.15)" : "rgba(220,38,38,0.12)"}` }}
+    />
+  );
+}
+
+function FlowPill({ state, label }: { state: string | null | undefined; label?: string }) {
+  const s = FLOW_STYLE[state ?? "not_detected"] ?? FLOW_STYLE.not_detected;
+  return (
+    <span className="rounded-full px-2 py-0.5 text-[11px] font-semibold" style={{ background: s.bg, color: s.fg }}>
+      {label ? `${label} ` : ""}{s.label}
+    </span>
+  );
 }
 
 export default function SiteCommandSection() {
@@ -67,10 +130,19 @@ export default function SiteCommandSection() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
-  const [msg, setMsg] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ text: string; kind: "ok" | "error" } | null>(null);
+  const [detail, setDetail] = useState<Detail | null>(null);
+  const [detailLoading, setDetailLoading] = useState<string | null>(null);
+  const [drawerIn, setDrawerIn] = useState(false);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const returnFocusRef = useRef<HTMLElement | null>(null);
+
+  const toast = useCallback((text: string, kind: "ok" | "error") => {
+    setMsg({ text, kind });
+    setTimeout(() => setMsg(null), 5000);
+  }, []);
 
   const load = useCallback(async () => {
-    setLoading(true);
     try {
       const res = await fetch("/api/v1/admin/sites", { headers: { "X-Dashboard-Session": "1" } });
       const j = await res.json();
@@ -79,6 +151,46 @@ export default function SiteCommandSection() {
     setLoading(false);
   }, []);
   useEffect(() => { void load(); }, [load]);
+
+  const openDetail = useCallback(async (site: Site) => {
+    returnFocusRef.current = document.activeElement as HTMLElement | null;
+    setDetailLoading(site.id);
+    try {
+      const res = await fetch(`/api/v1/admin/sites?site_id=${site.id}&detail=1`, { headers: { "X-Dashboard-Session": "1" } });
+      const j = await res.json();
+      if (j.site) setDetail(j);
+    } catch { /* keep list view */ }
+    setDetailLoading(null);
+  }, []);
+
+  useEffect(() => {
+    if (!detail) return;
+    // Entrance: next frame so the closed position paints first (200ms slide).
+    const raf = requestAnimationFrame(() => setDrawerIn(true));
+    const focusables = () =>
+      Array.from(panelRef.current?.querySelectorAll<HTMLElement>('a[href], button:not([disabled]), [tabindex]:not([tabindex="-1"])') ?? []);
+    panelRef.current?.querySelector<HTMLElement>("[data-drawer-close]")?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") { setDetail(null); return; }
+      if (e.key !== "Tab") return;
+      const list = focusables();
+      if (!list.length) return;
+      const first = list[0], last = list[list.length - 1];
+      const active = document.activeElement as HTMLElement | null;
+      if (!panelRef.current?.contains(active)) { e.preventDefault(); first.focus(); return; }
+      if (e.shiftKey && active === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && active === last) { e.preventDefault(); first.focus(); }
+    };
+    window.addEventListener("keydown", onKey);
+    document.body.style.overflow = "hidden";
+    return () => {
+      cancelAnimationFrame(raf);
+      setDrawerIn(false);
+      window.removeEventListener("keydown", onKey);
+      document.body.style.overflow = "";
+      returnFocusRef.current?.focus?.();
+    };
+  }, [detail]);
 
   const redeploy = async (site: Site) => {
     if (!window.confirm(`Trigger a fresh build + deploy of ${site.name}?`)) return;
@@ -89,31 +201,49 @@ export default function SiteCommandSection() {
         headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
         body: JSON.stringify({ action: "redeploy", site_id: site.id }),
       });
-      setMsg(res.ok ? `Redeploy triggered for ${site.name}` : `Redeploy failed for ${site.name}`);
+      if (res.ok) toast(`Redeploy triggered for ${site.name}`, "ok");
+      else toast(`Redeploy failed for ${site.name}`, "error");
     } catch {
-      setMsg(`Redeploy failed for ${site.name}`);
+      toast(`Redeploy failed for ${site.name}`, "error");
     }
     setBusy(null);
-    setTimeout(() => setMsg(null), 5000);
   };
 
+  // Optimistic: flip locally first, reconcile in the background.
   const setHidden = async (site: Site, hidden: boolean) => {
-    await fetch("/api/v1/admin/sites", {
+    setFleet((f) => f.map((s) => (s.id === site.id ? { ...s, hidden } : s)));
+    const res = await fetch("/api/v1/admin/sites", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
       body: JSON.stringify({ action: "set_hidden", site_id: site.id, hidden }),
     }).catch(() => null);
-    void load();
+    if (!res?.ok) {
+      setFleet((f) => f.map((s) => (s.id === site.id ? { ...s, hidden: !hidden } : s)));
+      toast(`Could not ${hidden ? "hide" : "unhide"} ${site.name}`, "error");
+    }
   };
 
   const hiddenCount = fleet.filter((s) => s.hidden).length;
   const visibleFleet = fleet.filter((s) => showHidden || !s.hidden);
   const clientSites = fleet.filter((s) => !s.is_platform && !s.hidden);
   const issues = clientSites.filter((s) => !siteIsHealthy(s));
+  const latencies = clientSites.map((s) => s.latest?.latency_ms).filter((n): n is number => typeof n === "number");
+  const avgLatency = latencies.length ? Math.round(latencies.reduce((a, b) => a + b, 0) / latencies.length) : null;
+  const avgUptime = clientSites.length
+    ? Math.round(clientSites.reduce((a, s) => a + (s.uptime24h ?? 0), 0) / clientSites.length * 10) / 10
+    : null;
+
+  const kpis = [
+    { label: "Client sites", value: loading ? "-" : String(clientSites.length), sub: hiddenCount ? `${hiddenCount} hidden` : "all visible" },
+    { label: "Need attention", value: loading ? "-" : String(issues.length), sub: issues.length ? issues.map((s) => s.name).join(", ") : "all green", alert: issues.length > 0 },
+    { label: "Uptime 24h", value: loading || avgUptime === null ? "-" : `${avgUptime}%`, sub: "fleet average" },
+    { label: "Response", value: loading || avgLatency === null ? "-" : `${avgLatency}ms`, sub: "latest checks" },
+  ];
 
   return (
     <div>
-      <div className="mb-4 flex items-center justify-between">
+      {/* Header */}
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-lg font-bold text-slate-900">Site Command</h2>
           <p className="text-sm text-slate-500">
@@ -124,79 +254,304 @@ export default function SiteCommandSection() {
         </div>
         <div className="flex items-center gap-2">
           {hiddenCount > 0 && (
-            <button onClick={() => setShowHidden((v) => !v)} className="flex items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-[#f8fbff]">
+            <button onClick={() => setShowHidden((v) => !v)} className="flex h-11 items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 text-sm font-medium text-slate-700 hover:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5] md:h-9">
               {showHidden ? <EyeOff size={14} /> : <Eye size={14} />} {showHidden ? "Hide hidden" : `Show hidden (${hiddenCount})`}
             </button>
           )}
-          <button onClick={() => void load()} className="flex items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-[#f8fbff]">
+          <button onClick={() => void load()} className="flex h-11 items-center gap-2 rounded-lg border border-[rgba(193,209,236,1)] bg-white px-3 text-sm font-medium text-slate-700 hover:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5] md:h-9">
             <RefreshCw size={14} /> Refresh
           </button>
         </div>
       </div>
-      {msg && <div className="mb-3 rounded-lg bg-[#eef4fd] px-3 py-2 text-sm text-[#1f54cf]">{msg}</div>}
+      <div role="status" aria-live="polite">
+        {msg && (
+          <div className={`mb-3 rounded-lg px-3 py-2 text-sm ${msg.kind === "error" ? "bg-[#fdecec] text-[#b91c1c]" : "bg-[#eef4fd] text-[#1f54cf]"}`}>
+            {msg.text}
+          </div>
+        )}
+      </div>
 
-      <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-        {visibleFleet.map((s) => {
+      {/* KPI tiles */}
+      <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+        {kpis.map((k) => (
+          <div key={k.label} className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white p-4">
+            <p className="text-[12px] font-medium text-slate-500">{k.label}</p>
+            <p className="mt-1 text-[26px] font-semibold leading-8 tabular-nums" style={{ color: k.alert ? "#dc2626" : "#0f172a" }}>{k.value}</p>
+            <p className="mt-0.5 truncate text-[12px] text-slate-500">{k.sub}</p>
+          </div>
+        ))}
+      </div>
+
+      {/* Fleet table (>=md); scrolls inside its own card when squeezed */}
+      <div className="hidden overflow-x-auto rounded-xl border border-[rgba(211,223,244,0.92)] bg-white md:block">
+        <table className="w-full min-w-[880px] border-collapse text-left">
+          <thead>
+            <tr className="border-b border-[rgba(211,223,244,0.6)] text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+              <th className="px-4 py-3">Site</th>
+              <th className="px-3 py-3">Checks</th>
+              <th className="px-3 py-3">Uptime 24h</th>
+              <th className="px-3 py-3">Last deploy</th>
+              <th className="px-3 py-3">SSL / Domain</th>
+              <th className="px-3 py-3 text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {loading && Array.from({ length: 4 }).map((_, i) => (
+              <tr key={i} className="border-b border-[rgba(211,223,244,0.4)]">
+                <td colSpan={6} className="px-4 py-4"><div className="h-5 animate-pulse rounded bg-slate-100" /></td>
+              </tr>
+            ))}
+            {!loading && visibleFleet.map((s) => {
+              const l = s.latest;
+              const healthy = siteIsHealthy(s);
+              const live = s.live;
+              return (
+                <tr
+                  key={s.id}
+                  onClick={() => void openDetail(s)}
+                  onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); void openDetail(s); } }}
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`Open ${s.name} details`}
+                  className="cursor-pointer border-b border-[rgba(211,223,244,0.4)] transition-colors last:border-0 hover:bg-[#f8fbff] focus-visible:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f66e5]"
+                >
+                  <td className="px-4 py-3.5">
+                    <div className="flex items-center gap-3">
+                      <StatusDot healthy={healthy} unknown={!l} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2">
+                          <span className="truncate text-[14px] font-semibold text-slate-900">{s.name}</span>
+                          {s.is_platform && <span className="rounded-full bg-[#f5f5f7] px-2 py-0.5 text-[10px] font-semibold text-slate-500">platform</span>}
+                          {s.hidden && <span className="rounded-full bg-[#fdf6e9] px-2 py-0.5 text-[10px] font-semibold text-[#c98a2e]">hidden</span>}
+                        </div>
+                        <p className="truncate text-[12px] text-slate-500">{s.url.replace(/^https?:\/\//, "")}{live?.framework ? ` · ${live.framework}` : ""}</p>
+                      </div>
+                      {detailLoading === s.id && <RefreshCw size={13} className="animate-spin text-slate-300" />}
+                    </div>
+                  </td>
+                  <td className="px-3 py-3.5">
+                    {!l ? <span className="text-[12px] text-slate-500">no checks yet</span> : (
+                      <div className="flex items-center gap-1">
+                        {FLOW_LABELS.map(({ key, short, long }) => {
+                          const st = FLOW_STYLE[(l[key] as string) ?? "not_detected"] ?? FLOW_STYLE.not_detected;
+                          return (
+                            <span key={key} title={`${long}: ${st.label}`} className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold" style={{ background: st.bg, color: st.fg }}>
+                              {short}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
+                  <td className="px-3 py-3.5">
+                    <span className="text-[13px] font-semibold tabular-nums text-slate-800">{s.uptime24h !== null ? `${s.uptime24h}%` : "-"}</span>
+                    <span className="ml-1 text-[12px] text-slate-500">{l?.latency_ms ? `${l.latency_ms}ms` : ""}</span>
+                  </td>
+                  <td className="px-3 py-3.5">
+                    <div className="text-[13px] font-medium" style={{ color: (live?.deploy_state ?? l?.deploy_state) === "error" ? "#dc2626" : "#334155" }}>
+                      {(live?.deploy_state ?? l?.deploy_state) ?? "-"} · {relTime(live?.deploy_at ?? l?.deploy_at)}
+                    </div>
+                    <p className="max-w-[220px] truncate text-[12px] text-slate-500">
+                      {live?.deploy_title ?? ""}{live?.deploy_committer ? ` — ${live.deploy_committer}` : ""}
+                    </p>
+                  </td>
+                  <td className="px-3 py-3.5">
+                    <span className="text-[13px] tabular-nums text-slate-700">
+                      {l?.ssl_days_left != null ? `${l.ssl_days_left}d` : "-"} / {l?.domain_days_left != null ? `${l.domain_days_left}d` : "-"}
+                    </span>
+                  </td>
+                  <td className="px-3 py-3.5" onClick={(e) => e.stopPropagation()}>
+                    <div className="flex items-center justify-end gap-1">
+                      <button onClick={() => void setHidden(s, !s.hidden)} title={s.hidden ? "Unhide" : "Hide"} className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]">
+                        {s.hidden ? <Eye size={15} /> : <EyeOff size={15} />}
+                      </button>
+                      <a href={s.url} target="_blank" rel="noreferrer" title="Open site" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]"><ExternalLink size={15} /></a>
+                      {s.repo_url && <a href={s.repo_url} target="_blank" rel="noreferrer" title="Repo" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]"><GitBranch size={15} /></a>}
+                      <a href={`https://app.netlify.com/sites/${s.slug ?? s.name}`} target="_blank" rel="noreferrer" title="Netlify" className="flex h-8 w-8 items-center justify-center rounded-lg text-slate-400 hover:bg-[#eef4fd] hover:text-[#2f66e5]"><Globe size={15} /></a>
+                      <button onClick={() => void redeploy(s)} disabled={busy === s.id} className="ml-1 h-8 rounded-lg bg-[#2f66e5] px-3 text-[12px] font-semibold text-white hover:bg-[#1f54cf] disabled:opacity-50">
+                        {busy === s.id ? "..." : "Redeploy"}
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
+
+      {/* Mobile cards (<md) */}
+      <div className="space-y-3 md:hidden">
+        {loading && Array.from({ length: 3 }).map((_, i) => (
+          <div key={i} className="h-24 animate-pulse rounded-xl border border-[rgba(211,223,244,0.92)] bg-slate-50" />
+        ))}
+        {!loading && visibleFleet.map((s) => {
           const l = s.latest;
           const healthy = siteIsHealthy(s);
           return (
-            <div key={s.id} className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white p-4 shadow-[0_8px_22px_rgba(15,23,42,0.04)]">
-              <div className="mb-2 flex items-center justify-between">
-                <div className="flex min-w-0 items-center gap-2">
-                  <span className="h-2.5 w-2.5 flex-shrink-0 rounded-full" style={{ background: !l ? "#94a3b8" : healthy ? "#30d158" : "#dc2626" }} />
-                  <span className="truncate text-sm font-bold text-slate-900">{s.name}</span>
-                  {s.is_platform && <span className="rounded-full bg-[#f5f5f7] px-2 py-0.5 text-[10px] font-semibold text-slate-500">platform</span>}
+            <button key={s.id} onClick={() => void openDetail(s)} className="block w-full rounded-xl border border-[rgba(211,223,244,0.92)] bg-white p-4 text-left">
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <StatusDot healthy={healthy} unknown={!l} />
+                  <span className="truncate text-[16px] font-semibold text-slate-900">{s.name}</span>
                   {s.hidden && <span className="rounded-full bg-[#fdf6e9] px-2 py-0.5 text-[10px] font-semibold text-[#c98a2e]">hidden</span>}
                 </div>
-                <div className="flex items-center gap-1.5">
-                  <button onClick={() => void setHidden(s, !s.hidden)} title={s.hidden ? "Unhide from dashboard" : "Hide from dashboard"} className="text-slate-400 hover:text-[#2f66e5]">
-                    {s.hidden ? <Eye size={14} /> : <EyeOff size={14} />}
-                  </button>
-                  <a href={s.url} target="_blank" rel="noreferrer" title="Open site" className="text-slate-400 hover:text-[#2f66e5]"><ExternalLink size={14} /></a>
-                  {s.repo_url && <a href={s.repo_url} target="_blank" rel="noreferrer" title="Repo" className="text-slate-400 hover:text-[#2f66e5]"><GitBranch size={14} /></a>}
-                  <a href={`https://app.netlify.com/sites/${s.slug ?? s.name}`} target="_blank" rel="noreferrer" title="Netlify" className="text-slate-400 hover:text-[#2f66e5]"><Globe size={14} /></a>
-                </div>
+                <ArrowUpRight size={16} className="flex-shrink-0 text-slate-300" />
               </div>
-
-              {!l ? (
-                <p className="text-xs text-slate-400">No checks yet - the collector runs every 30 minutes.</p>
-              ) : (
-                <div className="space-y-1.5">
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="text-slate-500">Uptime 24h</span>
-                    <span className="font-semibold text-slate-800">{s.uptime24h !== null ? `${s.uptime24h}%` : "-"} <span className="font-normal text-slate-400">({s.checks24h} checks{l.latency_ms ? `, ${l.latency_ms}ms` : ""})</span></span>
-                  </div>
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="text-slate-500">Last deploy</span>
-                    <span className={`font-semibold ${l.deploy_state === "error" ? "text-[#dc2626]" : "text-slate-800"}`}>
-                      {l.deploy_state ?? "-"}{l.deploy_at ? ` · ${new Date(l.deploy_at).toLocaleDateString("en-US", { month: "short", day: "numeric" })}` : ""}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-[12px]">
-                    <span className="text-slate-500">SSL / domain</span>
-                    <span className="font-semibold text-slate-800">
-                      {l.ssl_days_left !== null ? `${l.ssl_days_left}d` : "-"} / {l.domain_days_left !== null ? `${l.domain_days_left}d` : "-"}
-                    </span>
-                  </div>
-                  <div className="my-2 border-t border-[rgba(211,223,244,0.6)]" />
-                  <Flow label="Booking flow" state={l.booking_flow} />
-                  <Flow label="Money flow" state={l.money_flow} />
-                  <Flow label="Stripe webhook" state={l.stripe_webhook} />
-                  <Flow label="PMS webhook" state={l.pms_webhook} />
+              <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-1 text-[14px] text-slate-500">
+                <span className="tabular-nums">{s.uptime24h !== null ? `${s.uptime24h}% uptime` : "no checks yet"}</span>
+                <span>{(s.live?.deploy_state ?? l?.deploy_state) ?? "-"} · {relTime(s.live?.deploy_at ?? l?.deploy_at)}</span>
+                <span className="tabular-nums">SSL {l?.ssl_days_left != null ? `${l.ssl_days_left}d` : "-"}</span>
+              </div>
+              {l && (
+                <div className="mt-2.5 flex items-center gap-1.5">
+                  {FLOW_LABELS.map(({ key, long }) => <FlowPill key={key} state={l[key] as string} label={long.split(" ")[0]} />)}
                 </div>
               )}
-
-              <button
-                onClick={() => void redeploy(s)}
-                disabled={busy === s.id}
-                className="mt-3 w-full rounded-lg bg-[#2f66e5] px-3 py-1.5 text-sm font-semibold text-white hover:bg-[#1f54cf] disabled:opacity-50"
-              >
-                {busy === s.id ? "Triggering..." : "Redeploy"}
-              </button>
-            </div>
+            </button>
           );
         })}
       </div>
+
+      {/* Detail drawer */}
+      {detail && (
+        <div className="fixed inset-0 z-50" role="dialog" aria-modal="true" aria-label={`${detail.site.name} details`}>
+          <div
+            className={`absolute inset-0 bg-slate-900/30 backdrop-blur-[2px] transition-opacity duration-200 motion-reduce:transition-none ${drawerIn ? "opacity-100" : "opacity-0"}`}
+            onClick={() => setDetail(null)}
+          />
+          <div
+            ref={panelRef}
+            className={`absolute inset-y-0 right-0 flex w-full max-w-[560px] flex-col bg-white shadow-2xl transition-transform duration-200 ease-out motion-reduce:transition-none ${drawerIn ? "translate-x-0" : "translate-x-full motion-reduce:translate-x-0"}`}
+          >
+            {/* Drawer header */}
+            <div className="flex items-center justify-between border-b border-[rgba(211,223,244,0.6)] px-5 py-4">
+              <div className="flex min-w-0 items-center gap-3">
+                <StatusDot healthy={siteIsHealthy(detail.site)} unknown={!detail.latest} size={10} />
+                <div className="min-w-0">
+                  <h3 className="truncate text-[16px] font-bold text-slate-900">{detail.site.name}</h3>
+                  <p className="truncate text-[12px] text-slate-500">
+                    checked {relTime(detail.latest?.checked_at)}{detail.site.live?.framework ? ` · ${detail.site.live.framework}` : ""}
+                  </p>
+                </div>
+              </div>
+              <div className="flex items-center gap-2">
+                <button onClick={() => void redeploy(detail.site)} disabled={busy === detail.site.id} className="h-11 rounded-lg bg-[#2f66e5] px-4 text-[13px] font-semibold text-white hover:bg-[#1f54cf] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#2f66e5] disabled:opacity-50">
+                  {busy === detail.site.id ? "Triggering..." : "Redeploy"}
+                </button>
+                <button data-drawer-close onClick={() => setDetail(null)} aria-label="Close" className="flex h-11 w-11 items-center justify-center rounded-lg text-slate-400 hover:bg-slate-50 hover:text-slate-700 focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5]">
+                  <X size={18} />
+                </button>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-5 py-5">
+              {/* Screenshot */}
+              <div className="overflow-hidden rounded-xl border border-[rgba(211,223,244,0.92)] bg-[#f8fbff]">
+                {detail.site.live?.screenshot_url ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={detail.site.live.screenshot_url} alt={`${detail.site.name} screenshot`} loading="lazy" decoding="async" className="aspect-video w-full object-cover object-top" />
+                ) : (
+                  <div className="flex aspect-video w-full items-center justify-center text-slate-300"><Camera size={28} /></div>
+                )}
+              </div>
+
+              {/* Pulse strip: last 48 checks, oldest -> newest */}
+              {detail.pulse.length > 0 && (
+                <div className="mt-5">
+                  <div className="mb-1.5 flex items-center justify-between text-[12px] text-slate-500">
+                    <span className="font-medium">Last {detail.pulse.length} checks</span>
+                    <span>older → newer</span>
+                  </div>
+                  <div
+                    className="flex h-8 items-end gap-[2px]"
+                    role="img"
+                    aria-label={`${detail.pulse.filter((p) => p.ok).length} of ${detail.pulse.length} checks passed`}
+                  >
+                    {[...detail.pulse].reverse().map((p, i) => (
+                      <span key={i} title={`${new Date(p.t).toLocaleString()} · ${p.ok ? `${p.ms ?? "-"}ms` : "down"}`} className="flex-1 rounded-sm" style={{ height: p.ok ? "100%" : "45%", background: p.ok ? "#30d158" : "#dc2626", opacity: p.ok ? 0.85 : 1 }} />
+                    ))}
+                  </div>
+                </div>
+              )}
+
+              {/* Stats grid */}
+              <div className="mt-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+                {[
+                  { icon: Clock, label: "Uptime 24h", value: detail.uptime24h !== null ? `${detail.uptime24h}%` : "-" },
+                  { icon: Clock, label: "Uptime 7d", value: detail.uptime7d !== null ? `${detail.uptime7d}%` : "-" },
+                  { icon: ArrowUpRight, label: "Avg response", value: detail.avgLatencyMs !== null ? `${detail.avgLatencyMs}ms` : "-" },
+                  { icon: ShieldCheck, label: "SSL / Domain", value: `${detail.latest?.ssl_days_left ?? "-"}d / ${detail.latest?.domain_days_left ?? "-"}d` },
+                ].map((t) => (
+                  <div key={t.label} className="rounded-xl border border-[rgba(211,223,244,0.92)] p-3">
+                    <p className="text-[11px] font-medium text-slate-500">{t.label}</p>
+                    <p className="mt-0.5 text-[16px] font-semibold tabular-nums text-slate-900">{t.value}</p>
+                  </div>
+                ))}
+              </div>
+
+              {/* Flows */}
+              <h4 className="mb-2 mt-6 text-[13px] font-semibold text-slate-900">Health checks</h4>
+              <div className="space-y-2 rounded-xl border border-[rgba(211,223,244,0.92)] p-4">
+                {FLOW_LABELS.map(({ key, long }) => (
+                  <div key={key} className="flex items-center justify-between">
+                    <span className="text-[13px] text-slate-600">{long}</span>
+                    <FlowPill state={detail.latest?.[key] as string | null} />
+                  </div>
+                ))}
+                {(detail.latest?.notes?.length ?? 0) > 0 && (
+                  <div className="mt-2 border-t border-[rgba(211,223,244,0.6)] pt-2.5">
+                    {detail.latest!.notes.map((n, i) => <p key={i} className="text-[12px] leading-5 text-slate-500">{n}</p>)}
+                  </div>
+                )}
+              </div>
+
+              {/* Deploy history */}
+              <h4 className="mb-2 mt-6 text-[13px] font-semibold text-slate-900">Recent deploys</h4>
+              <div className="divide-y divide-[rgba(211,223,244,0.6)] rounded-xl border border-[rgba(211,223,244,0.92)]">
+                {detail.deploys.length === 0 && <p className="p-4 text-[13px] text-slate-500">No deploy history available.</p>}
+                {detail.deploys.map((d) => (
+                  <div key={d.id} className="p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <StatusDot healthy={d.state === "ready"} unknown={!["ready", "error"].includes(d.state)} size={7} />
+                        <span className="truncate text-[13px] font-medium text-slate-800">{d.title ?? d.state}</span>
+                      </div>
+                      <span className="flex-shrink-0 text-[12px] tabular-nums text-slate-500">{relTime(d.createdAt)}</span>
+                    </div>
+                    <p className="mt-0.5 pl-[15px] text-[12px] text-slate-500">
+                      {d.state}{d.branch ? ` · ${d.branch}` : ""}{d.committer ? ` · ${d.committer}` : ""}{d.durationSec ? ` · ${d.durationSec}s` : ""}
+                    </p>
+                    {d.errorMessage && (
+                      <pre className="mt-2 max-h-24 overflow-auto whitespace-pre-wrap rounded-lg bg-[#fdecec] p-2.5 text-[11px] leading-4 text-[#b91c1c]">{d.errorMessage}</pre>
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              {/* Domains + links */}
+              <h4 className="mb-2 mt-6 text-[13px] font-semibold text-slate-900">Domains & links</h4>
+              <div className="rounded-xl border border-[rgba(211,223,244,0.92)] p-4">
+                <div className="flex flex-wrap gap-1.5">
+                  <span className="rounded-full bg-[#eef4fd] px-2.5 py-1 text-[12px] font-medium text-[#1f54cf]">{detail.site.url.replace(/^https?:\/\//, "")}</span>
+                  {(detail.site.live?.domain_aliases ?? []).map((a) => (
+                    <span key={a} className="rounded-full bg-[#f5f5f7] px-2.5 py-1 text-[12px] font-medium text-slate-500">{a}</span>
+                  ))}
+                </div>
+                {detail.site.live?.ssl_status && <p className="mt-2 text-[12px] text-slate-500">SSL status: {detail.site.live.ssl_status}</p>}
+                <div className="mt-3 flex flex-wrap gap-2 border-t border-[rgba(211,223,244,0.6)] pt-3">
+                  <a href={detail.site.url} target="_blank" rel="noreferrer" className="flex h-11 items-center gap-1.5 rounded-lg border border-[rgba(193,209,236,1)] px-3.5 text-[13px] font-medium text-slate-700 hover:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5]"><ExternalLink size={14} /> Open site</a>
+                  {detail.site.repo_url && <a href={detail.site.repo_url} target="_blank" rel="noreferrer" className="flex h-11 items-center gap-1.5 rounded-lg border border-[rgba(193,209,236,1)] px-3.5 text-[13px] font-medium text-slate-700 hover:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5]"><GitBranch size={14} /> Repository</a>}
+                  <a href={`https://app.netlify.com/sites/${detail.site.slug ?? detail.site.name}`} target="_blank" rel="noreferrer" className="flex h-11 items-center gap-1.5 rounded-lg border border-[rgba(193,209,236,1)] px-3.5 text-[13px] font-medium text-slate-700 hover:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5]"><Globe size={14} /> Netlify console</a>
+                  <button onClick={() => { void setHidden(detail.site, !detail.site.hidden); setDetail(null); }} className="flex h-11 items-center gap-1.5 rounded-lg border border-[rgba(193,209,236,1)] px-3.5 text-[13px] font-medium text-slate-700 hover:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:outline-[#2f66e5]">
+                    {detail.site.hidden ? <><Eye size={14} /> Unhide</> : <><EyeOff size={14} /> Hide from dashboard</>}
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

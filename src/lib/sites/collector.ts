@@ -58,6 +58,27 @@ export type NetlifySite = {
   repoUrl: string | null;
   deployState: string;
   deployAt: string | null;
+  screenshotUrl: string | null;
+  domainAliases: string[];
+  sslStatus: string | null;
+  framework: string | null;
+  deployBranch: string | null;
+  /** First line of the deploy's commit message. */
+  deployTitle: string | null;
+  deployCommitter: string | null;
+  deployDurationSec: number | null;
+  deployErrorMessage: string | null;
+};
+
+export type NetlifyDeploy = {
+  id: string;
+  state: string;
+  branch: string | null;
+  title: string | null;
+  committer: string | null;
+  durationSec: number | null;
+  errorMessage: string | null;
+  createdAt: string | null;
 };
 
 const TIMEOUT_MS = 12000;
@@ -91,16 +112,47 @@ export async function listNetlifySites(): Promise<NetlifySite[]> {
     const url = String((s.custom_domain ? `https://${s.custom_domain}` : s.ssl_url ?? s.url) ?? "");
     let host = String(s.name);
     try { host = new URL(url).hostname; } catch { /* keep slug */ }
+    const pub = (s.published_deploy as Record<string, unknown> | null) ?? {};
     return {
     id: String(s.id),
     slug: String(s.name),
     name: host,
     url,
     repoUrl: (s.build_settings as { repo_url?: string } | null)?.repo_url ?? null,
-    deployState: String((s.published_deploy as { state?: string } | null)?.state ?? "unknown"),
-    deployAt: (s.published_deploy as { published_at?: string } | null)?.published_at ?? null,
+    deployState: String(pub.state ?? "unknown"),
+    deployAt: (pub.published_at as string | null) ?? null,
+    screenshotUrl: (s.screenshot_url as string | null) ?? null,
+    domainAliases: Array.isArray(s.domain_aliases) ? (s.domain_aliases as string[]) : [],
+    sslStatus: (s.ssl_status as string | null) ?? null,
+    framework: (pub.framework as string | null) ?? null,
+    deployBranch: (pub.branch as string | null) ?? null,
+    deployTitle: typeof pub.title === "string" ? pub.title.split("\n")[0] : null,
+    deployCommitter: (pub.committer as string | null) ?? null,
+    deployDurationSec: typeof pub.deploy_time === "number" ? pub.deploy_time : null,
+    deployErrorMessage: (pub.error_message as string | null) ?? null,
     };
   });
+}
+
+/** Recent deploy history for one site (newest first). */
+export async function listSiteDeploys(netlifySiteId: string, count = 8): Promise<NetlifyDeploy[]> {
+  const token = process.env.NETLIFY_ACCESS_TOKEN;
+  if (!token) throw new Error("NETLIFY_ACCESS_TOKEN not configured");
+  const res = await timedFetch(`https://api.netlify.com/api/v1/sites/${netlifySiteId}/deploys?per_page=${count}`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) throw new Error(`Netlify API ${res.status}`);
+  const deploys = (await res.json()) as Array<Record<string, unknown>>;
+  return deploys.map((d) => ({
+    id: String(d.id),
+    state: String(d.state ?? "unknown"),
+    branch: (d.branch as string | null) ?? null,
+    title: typeof d.title === "string" ? d.title.split("\n")[0] : null,
+    committer: (d.committer as string | null) ?? null,
+    durationSec: typeof d.deploy_time === "number" ? d.deploy_time : null,
+    errorMessage: (d.error_message as string | null) ?? null,
+    createdAt: (d.created_at as string | null) ?? null,
+  }));
 }
 
 /** Trigger a rebuild+deploy of a site's latest commit. */
