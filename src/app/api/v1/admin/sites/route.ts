@@ -93,6 +93,13 @@ async function siteDetail(siteId: string) {
 
   const checks = (history ?? []) as Array<{ checked_at: string; http_status: number | null; latency_ms: number | null; [k: string]: unknown }>;
   const ok = (c: { http_status: number | null }) => (c.http_status ?? 0) >= 200 && (c.http_status ?? 0) < 400;
+  // Full health of one snapshot - mirrors the dashboard's siteIsHealthy so the
+  // pulse strip can never show green while the status dot is red.
+  const fullyHealthy = (c: Record<string, unknown>) =>
+    ok(c as { http_status: number | null }) &&
+    ![c.booking_flow, c.money_flow, c.stripe_webhook, c.pms_webhook].includes("broken") &&
+    (!c.db_status || c.db_status === "ACTIVE_HEALTHY") &&
+    ((c.ssl_days_left as number | null) ?? 99) > 14 && ((c.domain_days_left as number | null) ?? 99) > 30;
   const dayAgo = Date.now() - 24 * 3600 * 1000;
   const day = checks.filter((c) => new Date(c.checked_at).getTime() >= dayAgo);
   return NextResponse.json({
@@ -101,8 +108,13 @@ async function siteDetail(siteId: string) {
     latest: checks[0] ?? null,
     uptime24h: day.length ? Math.round((day.filter(ok).length / day.length) * 1000) / 10 : null,
     uptime7d: checks.length ? Math.round((checks.filter(ok).length / checks.length) * 1000) / 10 : null,
-    // newest-first strip of the last 48 checks for the drawer's pulse bar
-    pulse: checks.slice(0, 48).map((c) => ({ t: c.checked_at, ok: ok(c), ms: c.latency_ms })),
+    // newest-first strip of the last 48 checks for the drawer's pulse bar:
+    // ok = everything passed, issues = up but something broken, down = unreachable
+    pulse: checks.slice(0, 48).map((c) => ({
+      t: c.checked_at,
+      ms: c.latency_ms,
+      state: !ok(c) ? "down" : fullyHealthy(c) ? "ok" : "issues",
+    })),
     avgLatencyMs: day.length ? Math.round(day.reduce((a, c) => a + (c.latency_ms ?? 0), 0) / day.length) : null,
   });
 }

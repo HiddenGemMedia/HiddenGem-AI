@@ -70,7 +70,7 @@ type Detail = {
   latest: Latest;
   uptime24h: number | null;
   uptime7d: number | null;
-  pulse: Array<{ t: string; ok: boolean; ms: number | null }>;
+  pulse: Array<{ t: string; ms: number | null; state: "ok" | "issues" | "down" }>;
   avgLatencyMs: number | null;
 };
 
@@ -502,12 +502,22 @@ export default function SiteCommandSection() {
                   <div
                     className="flex h-8 items-end gap-[2px]"
                     role="img"
-                    aria-label={`${detail.pulse.filter((p) => p.ok).length} of ${detail.pulse.length} checks passed`}
+                    aria-label={`${detail.pulse.filter((p) => p.state === "ok").length} of ${detail.pulse.length} checks fully healthy`}
                   >
-                    {[...detail.pulse].reverse().map((p, i) => (
-                      <span key={i} title={`${new Date(p.t).toLocaleString()} · ${p.ok ? `${p.ms ?? "-"}ms` : "down"}`} className="flex-1 rounded-sm" style={{ height: p.ok ? "100%" : "45%", background: p.ok ? "#30d158" : "#dc2626", opacity: p.ok ? 0.85 : 1 }} />
-                    ))}
+                    {[...detail.pulse].reverse().map((p, i) => {
+                      const c = p.state === "ok" ? { bg: "#30d158", h: "100%", word: "all checks passed" }
+                        : p.state === "issues" ? { bg: "#f59e0b", h: "100%", word: "up, but something broken" }
+                        : { bg: "#dc2626", h: "45%", word: "site down" };
+                      return (
+                        <span key={i} title={`${new Date(p.t).toLocaleString()} · ${p.ms != null ? `${p.ms}ms · ` : ""}${c.word}`} className="flex-1 rounded-sm" style={{ height: c.h, background: c.bg, opacity: p.state === "ok" ? 0.85 : 1 }} />
+                      );
+                    })}
                   </div>
+                  {detail.pulse.some((p) => p.state !== "ok") && (
+                    <p className="mt-1.5 text-[12px] text-slate-500">
+                      <span className="font-semibold" style={{ color: "#a16207" }}>Amber</span> = site up but a check failing · <span className="font-semibold text-[#dc2626]">red</span> = site unreachable
+                    </p>
+                  )}
                 </div>
               )}
 
