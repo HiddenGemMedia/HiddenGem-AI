@@ -1,7 +1,6 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { listNetlifySites, probeSite, type SiteProbe } from "../../src/lib/sites/collector";
-import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
 
 type PrevSnapshot = {
@@ -105,9 +104,11 @@ export default async function handler(req: Request) {
 
   // ── Site alerts: transition-based, unhidden sites only ────────────────────
   // A message fires when a site's red-condition set CHANGES since the last
-  // alert (new break or recovery). In-window only; outside the window nothing
-  // is marked, so the first weekday-morning run delivers the catch-up.
-  if (isWithinAlertWindow()) {
+  // alert (new break or recovery). Site outages are urgent, so these post ANY
+  // time, ANY day (per Leshan 2026-08-08) - unlike Asana alerts, which keep
+  // the weekday 9:30-4:30 ET window. The transition dedupe still guarantees
+  // one message per break and one per recovery, never repeats.
+  {
     const changed = alertCandidates.filter(
       (c) => JSON.stringify([...c.conditions].sort()) !== JSON.stringify([...c.previous].sort())
     );
