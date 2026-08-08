@@ -37,6 +37,7 @@ type Site = {
 const FLOW_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   ok: { bg: "#e7f6ec", fg: "#16a34a", label: "OK" },
   verifying: { bg: "#e7f6ec", fg: "#16a34a", label: "Verifying" },
+  unconfigured: { bg: "#fdf6e9", fg: "#c98a2e", label: "Unconfigured" },
   broken: { bg: "#fdecec", fg: "#dc2626", label: "Broken" },
   not_detected: { bg: "#f5f5f7", fg: "#6e6e73", label: "n/a" },
 };

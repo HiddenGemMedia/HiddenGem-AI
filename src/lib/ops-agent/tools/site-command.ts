@@ -41,5 +41,5 @@ export async function executeSiteHealth(input: Record<string, unknown>) {
       .eq("site_id", s.id).order("checked_at", { ascending: false }).limit(1).maybeSingle();
     out.push({ name: s.name, url: s.url, is_platform: s.is_platform, ...(s.hidden ? { hidden: true } : {}), latest: latest ?? "no checks yet" });
   }
-  return { sites: out, note: "States: ok/verifying healthy; broken needs attention; not_detected means the check does not apply to that site's template generation - it is not a failure." };
+  return { sites: out, note: "States: ok/verifying healthy; broken needs attention; unconfigured means the route exists but its integration is not set up (worth flagging, not an outage); not_detected means the check does not apply to that site's template generation - it is not a failure." };
 }

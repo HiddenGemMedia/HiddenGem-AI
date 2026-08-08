@@ -20,7 +20,9 @@
 import * as tls from "node:tls";
 
 export type FlowState = "ok" | "broken" | "not_detected";
-export type WebhookState = "verifying" | "broken" | "not_detected";
+// unconfigured: the route exists but its integration is not set up - shown
+// amber on the dashboard, never alerted as a break.
+export type WebhookState = "verifying" | "unconfigured" | "broken" | "not_detected";
 
 /** Cached per-site route discovery (managed_sites.probe_routes). */
 export type ProbeRoutes = {
@@ -195,7 +197,7 @@ async function resolveRoute(
 /** Unsigned junk must be REJECTED (4xx). A 5xx whose body says "unconfigured"
  *  means the route exists but the integration is not set up - informational,
  *  not an alarm. */
-function classifyWebhook(hit: RouteHit): WebhookState | "unconfigured" {
+function classifyWebhook(hit: RouteHit): WebhookState {
   if (hit.status >= 400 && hit.status < 500) return "verifying";
   if (hit.status >= 500) return hit.bodyText.includes("unconfigured") ? "unconfigured" : "broken";
   return "broken"; // 2xx on an UNSIGNED webhook post = not verifying signatures
@@ -286,20 +288,17 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   const stripeHit = await resolveRoute(base, cached.stripe_webhook, stripeCandidates, "POST", scanMissing);
   if (stripeHit) {
     routes.stripe_webhook = stripeHit.path;
-    const state = classifyWebhook(stripeHit.hit);
-    if (state === "unconfigured") notes.push(`stripe webhook: ${stripeHit.path} present but integration unconfigured`);
-    else stripeWebhook = state;
-    if (state === "broken") notes.push(`stripe webhook: ${stripeHit.path} ${stripeHit.hit.status}`);
+    stripeWebhook = classifyWebhook(stripeHit.hit);
+    if (stripeWebhook === "unconfigured") notes.push(`stripe webhook: ${stripeHit.path} present but integration unconfigured`);
+    if (stripeWebhook === "broken") notes.push(`stripe webhook: ${stripeHit.path} ${stripeHit.hit.status}`);
   }
 
   let pmsWebhook: WebhookState = "not_detected";
   const pmsHit = await resolveRoute(base, cached.pms_webhook, PMS_WEBHOOK_ROUTES, "POST", scanMissing);
   if (pmsHit) {
     routes.pms_webhook = pmsHit.path;
-    const state = classifyWebhook(pmsHit.hit);
-    if (state === "unconfigured") notes.push(`pms webhook: ${pmsHit.path} present but integration unconfigured`);
-    else pmsWebhook = state;
-    notes.push(`pms webhook: ${pmsHit.path} (${state})`);
+    pmsWebhook = classifyWebhook(pmsHit.hit);
+    notes.push(`pms webhook: ${pmsHit.path} (${pmsWebhook})`);
   }
 
   return { httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain, bookingFlow, moneyFlow, stripeWebhook, pmsWebhook, notes, probeRoutes: routes };
