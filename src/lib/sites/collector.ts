@@ -287,10 +287,19 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   let stripeWebhook: WebhookState = "not_detected";
   const stripeHit = await resolveRoute(base, cached.stripe_webhook, stripeCandidates, "POST", scanMissing);
   if (stripeHit) {
-    routes.stripe_webhook = stripeHit.path;
     stripeWebhook = classifyWebhook(stripeHit.hit);
-    if (stripeWebhook === "unconfigured") notes.push(`stripe webhook: ${stripeHit.path} present but integration unconfigured`);
-    if (stripeWebhook === "broken") notes.push(`stripe webhook: ${stripeHit.path} ${stripeHit.hit.status}`);
+    const guessedRef = firstListingRef !== null && stripeHit.path === `/api/stripe/webhook/${firstListingRef}` && stripeHit.path !== cached.stripe_webhook;
+    if (stripeWebhook === "unconfigured" && guessedRef) {
+      // A guessed per-listing ref cannot distinguish "unknown listing" from a
+      // real config gap (flohom answers unconfigured for both). Report absent
+      // rather than a false amber; a verified ref can be seeded in the cache.
+      stripeWebhook = "not_detected";
+      notes.push(`stripe webhook: per-listing route at ${stripeHit.path} but not externally verifiable (listing ids are not public)`);
+    } else {
+      routes.stripe_webhook = stripeHit.path;
+      if (stripeWebhook === "unconfigured") notes.push(`stripe webhook: ${stripeHit.path} present but integration unconfigured`);
+      if (stripeWebhook === "broken") notes.push(`stripe webhook: ${stripeHit.path} ${stripeHit.hit.status}`);
+    }
   }
 
   let pmsWebhook: WebhookState = "not_detected";
