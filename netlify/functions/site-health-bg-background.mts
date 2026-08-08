@@ -1,6 +1,35 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
-import { listNetlifySites, probeSite } from "../../src/lib/sites/collector";
+import { listNetlifySites, probeSite, type SiteProbe } from "../../src/lib/sites/collector";
+import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
+import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
+
+type PrevSnapshot = {
+  http_status: number | null;
+  booking_flow: string | null;
+  money_flow: string | null;
+  stripe_webhook: string | null;
+  pms_webhook: string | null;
+} | null;
+
+/** Red conditions for a snapshot. Stable keys - the dedupe compares sets.
+ *  Volatile conditions (unreachable, broken flows) must hold on TWO
+ *  consecutive checks before they count - a single cold-start blip never
+ *  produces a red-then-recovered message pair. */
+function redConditions(p: SiteProbe, deployState: string, prev: PrevSnapshot): string[] {
+  const c: string[] = [];
+  const downNow = !p.httpStatus || p.httpStatus >= 500;
+  const downPrev = prev ? !prev.http_status || prev.http_status >= 500 : false;
+  if (downNow && downPrev) c.push("site unreachable");
+  if (deployState === "error") c.push("deploy failed");
+  if (p.sslDaysLeft !== null && p.sslDaysLeft <= 14) c.push(`SSL expires in ${p.sslDaysLeft}d`);
+  if (p.domainDaysLeft !== null && p.domainDaysLeft <= 30) c.push(`domain expires in ${p.domainDaysLeft}d`);
+  if (p.bookingFlow === "broken" && prev?.booking_flow === "broken") c.push("booking flow broken");
+  if (p.moneyFlow === "broken" && prev?.money_flow === "broken") c.push("money flow broken");
+  if (p.stripeWebhook === "broken" && prev?.stripe_webhook === "broken") c.push("Stripe webhook broken");
+  if (p.pmsWebhook === "broken" && prev?.pms_webhook === "broken") c.push("PMS webhook broken");
+  return c;
+}
 
 // Site Command collector: syncs the fleet registry from the Netlify API and
 // snapshots each site's health (reachability, deploys, SSL/domain, booking,
@@ -24,6 +53,8 @@ export default async function handler(req: Request) {
   const db = getDb();
   const sites = await listNetlifySites();
   console.log(`[site-health] ${sites.length} sites from Netlify`);
+  type AlertCandidate = { siteId: string; name: string; url: string; conditions: string[]; previous: string[] };
+  const alertCandidates: AlertCandidate[] = [];
 
   for (const s of sites) {
     if (!s.url) continue;
@@ -33,12 +64,19 @@ export default async function handler(req: Request) {
         { netlify_site_id: s.id, slug: s.slug, name: s.name, url: s.url, repo_url: s.repoUrl, is_platform: PLATFORM_SITES.has(s.slug), last_seen: new Date().toISOString() },
         { onConflict: "netlify_site_id" }
       )
-      .select("id")
+      .select("id, hidden, last_alerted_conditions")
       .single();
     if (error || !row) { console.error(`[site-health] registry upsert failed for ${s.name}: ${error?.message}`); continue; }
 
     try {
       const p = await probeSite(s.url);
+      const { data: prev } = await db
+        .from("site_health")
+        .select("http_status, booking_flow, money_flow, stripe_webhook, pms_webhook")
+        .eq("site_id", row.id)
+        .order("checked_at", { ascending: false })
+        .limit(1)
+        .maybeSingle();
       const { error: insErr } = await db.from("site_health").insert({
         site_id: row.id,
         http_status: p.httpStatus, latency_ms: p.latencyMs,
@@ -50,8 +88,50 @@ export default async function handler(req: Request) {
       });
       if (insErr) console.error(`[site-health] snapshot insert failed for ${s.name}: ${insErr.message}`);
       else console.log(`[site-health] ${s.name}: http=${p.httpStatus} booking=${p.bookingFlow} money=${p.moneyFlow} stripeWh=${p.stripeWebhook}`);
+
+      // Alerts cover ONLY unhidden client sites (per Leshan): hidden and
+      // platform sites keep collecting history but never page this channel.
+      if (!row.hidden && !PLATFORM_SITES.has(s.slug)) {
+        alertCandidates.push({
+          siteId: row.id, name: s.name, url: s.url,
+          conditions: redConditions(p, s.deployState, prev ?? null),
+          previous: (row.last_alerted_conditions as string[] | null) ?? [],
+        });
+      }
     } catch (e) {
       console.error(`[site-health] probe failed for ${s.name}:`, e instanceof Error ? e.message : e);
+    }
+  }
+
+  // ── Site alerts: transition-based, unhidden sites only ────────────────────
+  // A message fires when a site's red-condition set CHANGES since the last
+  // alert (new break or recovery). In-window only; outside the window nothing
+  // is marked, so the first weekday-morning run delivers the catch-up.
+  if (isWithinAlertWindow()) {
+    const changed = alertCandidates.filter(
+      (c) => JSON.stringify([...c.conditions].sort()) !== JSON.stringify([...c.previous].sort())
+    );
+    if (changed.length > 0) {
+      const webhook = await getChatWebhook(process.env.ASANA_ALERTS_SPACE || "Client Websites");
+      if (webhook) {
+        const lines = ["*Jarvis - website health update*"];
+        for (const c of changed) {
+          if (c.conditions.length > 0) {
+            lines.push(`🔴 <${c.url}|${c.name}>: ${c.conditions.join(", ")}`);
+          } else {
+            lines.push(`🟢 <${c.url}|${c.name}>: recovered - all checks green`);
+          }
+        }
+        const ok = await postToChatWebhook(webhook, lines.join("\n"));
+        if (ok) {
+          for (const c of changed) {
+            await db.from("managed_sites").update({ last_alerted_conditions: c.conditions }).eq("id", c.siteId);
+          }
+          console.log(`[site-health] alerted ${changed.length} site state change(s)`);
+        } else {
+          console.error("[site-health] alert post failed - state not marked, next run retries");
+        }
+      }
     }
   }
 
