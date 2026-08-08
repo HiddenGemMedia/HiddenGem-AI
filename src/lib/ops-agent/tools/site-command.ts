@@ -37,7 +37,7 @@ export async function executeSiteHealth(input: Record<string, unknown>) {
   const out = [];
   for (const s of filtered) {
     const { data: latest } = await db.from("site_health")
-      .select("checked_at, http_status, latency_ms, deploy_state, deploy_at, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, notes")
+      .select("checked_at, http_status, latency_ms, deploy_state, deploy_at, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, db_status, notes")
       .eq("site_id", s.id).order("checked_at", { ascending: false }).limit(1).maybeSingle();
     out.push({ name: s.name, url: s.url, is_platform: s.is_platform, ...(s.hidden ? { hidden: true } : {}), latest: latest ?? "no checks yet" });
   }

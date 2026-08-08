@@ -21,6 +21,7 @@ type Latest = {
   money_flow: string | null;
   stripe_webhook: string | null;
   pms_webhook: string | null;
+  db_status: string | null;
   notes: string[];
 } | null;
 
@@ -81,12 +82,22 @@ const FLOW_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   not_detected: { bg: "#f5f5f7", fg: "#6e6e73", label: "n/a" },
 };
 
-const FLOW_LABELS: Array<{ key: "booking_flow" | "money_flow" | "stripe_webhook" | "pms_webhook"; short: string; long: string }> = [
+type FlowKey = "booking_flow" | "money_flow" | "stripe_webhook" | "pms_webhook" | "db_status";
+const FLOW_LABELS: Array<{ key: FlowKey; short: string; long: string }> = [
   { key: "booking_flow", short: "B", long: "Booking flow" },
   { key: "money_flow", short: "M", long: "Money flow" },
   { key: "stripe_webhook", short: "S", long: "Stripe webhook" },
   { key: "pms_webhook", short: "P", long: "PMS webhook" },
+  { key: "db_status", short: "D", long: "Database" },
 ];
+
+/** Normalize a check value to a FLOW_STYLE state. db_status carries Supabase
+ *  project statuses (ACTIVE_HEALTHY etc.) rather than flow states. */
+function flowOf(l: NonNullable<Latest>, key: FlowKey): string {
+  const v = l[key];
+  if (key === "db_status") return !v ? "not_detected" : v === "ACTIVE_HEALTHY" ? "ok" : "broken";
+  return v ?? "not_detected";
+}
 
 function siteIsHealthy(s: Site): boolean {
   const l = s.latest;
@@ -94,8 +105,9 @@ function siteIsHealthy(s: Site): boolean {
   const httpOk = (l.http_status ?? 0) >= 200 && (l.http_status ?? 0) < 400;
   const deployOk = (s.live?.deploy_state ?? l.deploy_state) !== "error";
   const flowsOk = ![l.booking_flow, l.money_flow, l.stripe_webhook, l.pms_webhook].includes("broken");
+  const dbOk = !l.db_status || l.db_status === "ACTIVE_HEALTHY";
   const certsOk = (l.ssl_days_left ?? 99) > 14 && (l.domain_days_left ?? 99) > 30;
-  return httpOk && deployOk && flowsOk && certsOk;
+  return httpOk && deployOk && flowsOk && dbOk && certsOk;
 }
 
 /** Minutes until the next collector sweep (cron at :12 and :42). */
@@ -357,7 +369,7 @@ export default function SiteCommandSection() {
                     {!l ? <span className="text-[12px] text-slate-500">no checks yet</span> : (
                       <div className="flex items-center gap-1">
                         {FLOW_LABELS.map(({ key, short, long }) => {
-                          const st = FLOW_STYLE[(l[key] as string) ?? "not_detected"] ?? FLOW_STYLE.not_detected;
+                          const st = FLOW_STYLE[flowOf(l, key)] ?? FLOW_STYLE.not_detected;
                           return (
                             <span key={key} title={`${long}: ${st.label}`} className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold" style={{ background: st.bg, color: st.fg }}>
                               {short}
@@ -429,7 +441,7 @@ export default function SiteCommandSection() {
               </div>
               {l && (
                 <div className="mt-2.5 flex items-center gap-1.5">
-                  {FLOW_LABELS.map(({ key, long }) => <FlowPill key={key} state={l[key] as string} label={long.split(" ")[0]} />)}
+                  {FLOW_LABELS.map(({ key, long }) => <FlowPill key={key} state={flowOf(l, key)} label={long.split(" ")[0]} />)}
                 </div>
               )}
             </button>
@@ -519,8 +531,13 @@ export default function SiteCommandSection() {
               <div className="space-y-2 rounded-xl border border-[rgba(211,223,244,0.92)] p-4">
                 {FLOW_LABELS.map(({ key, long }) => (
                   <div key={key} className="flex items-center justify-between">
-                    <span className="text-[13px] text-slate-600">{long}</span>
-                    <FlowPill state={detail.latest?.[key] as string | null} />
+                    <span className="text-[13px] text-slate-600">
+                      {long}
+                      {key === "db_status" && detail.latest?.db_status && detail.latest.db_status !== "ACTIVE_HEALTHY" && (
+                        <span className="ml-1.5 text-[11px] text-[#b91c1c]">{detail.latest.db_status.toLowerCase().replace(/_/g, " ")}</span>
+                      )}
+                    </span>
+                    <FlowPill state={detail.latest ? flowOf(detail.latest, key) : null} />
                   </div>
                 ))}
                 {(detail.latest?.notes?.length ?? 0) > 0 && (

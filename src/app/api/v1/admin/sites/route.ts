@@ -30,7 +30,7 @@ export async function GET(req: NextRequest) {
 
   const [{ data: sites, error }, { data: recent }, live, dbHealth] = await Promise.all([
     db.from("managed_sites").select("*").order("is_platform").order("name"),
-    db.from("site_health").select("site_id, checked_at, http_status, latency_ms, deploy_state, deploy_at, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, notes")
+    db.from("site_health").select("site_id, checked_at, http_status, latency_ms, deploy_state, deploy_at, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, db_status, notes")
       .gte("checked_at", new Date(Date.now() - 24 * 3600 * 1000).toISOString())
       .order("checked_at", { ascending: false }),
     // Live Netlify enrichment is best-effort: the fleet renders without it.
@@ -85,7 +85,7 @@ async function siteDetail(siteId: string) {
   const [deploys, { data: history }, liveSite] = await Promise.all([
     listSiteDeploys(site.netlify_site_id, 8).catch(() => []),
     db.from("site_health")
-      .select("checked_at, http_status, latency_ms, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, notes")
+      .select("checked_at, http_status, latency_ms, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, db_status, notes")
       .eq("site_id", siteId).gte("checked_at", weekAgo)
       .order("checked_at", { ascending: false }).limit(400),
     getNetlifySite(site.netlify_site_id).catch(() => null),
