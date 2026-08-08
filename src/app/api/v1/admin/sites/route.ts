@@ -76,19 +76,61 @@ function liveShape(l: NetlifySite) {
   };
 }
 
+// Aggregate database detail, strictly read-only: names, counts and sizes -
+// never guest rows. One SQL round-trip via the Management API.
+const DB_DETAIL_SQL = `select
+  current_setting('server_version') as version,
+  pg_database_size(current_database())::bigint as size_bytes,
+  (select count(*)::int from pg_stat_user_tables) as table_count,
+  (select coalesce(json_agg(t), '[]'::json) from (
+     select relname as name, n_live_tup::bigint as rows, pg_total_relation_size(relid)::bigint as bytes
+     from pg_stat_user_tables
+     order by pg_total_relation_size(relid) desc
+     limit 25
+  ) t) as tables`;
+
+async function fetchDbDetail(ref: string) {
+  const token = process.env.SUPABASE_ACCESS_TOKEN;
+  if (!token) return null;
+  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
+  const [projRes, queryRes] = await Promise.all([
+    fetch(`https://api.supabase.com/v1/projects/${ref}`, { headers, signal: AbortSignal.timeout(10000) }),
+    fetch(`https://api.supabase.com/v1/projects/${ref}/database/query`, {
+      method: "POST", headers, signal: AbortSignal.timeout(15000),
+      body: JSON.stringify({ query: DB_DETAIL_SQL }),
+    }),
+  ]);
+  if (!queryRes.ok) return null;
+  const proj = projRes.ok ? ((await projRes.json()) as { name?: string; region?: string }) : {};
+  const rows = (await queryRes.json()) as Array<Record<string, unknown>>;
+  const d = Array.isArray(rows) ? rows[0] : null;
+  if (!d) return null;
+  return {
+    project_name: proj.name ?? null,
+    region: proj.region ?? null,
+    version: (d.version as string | null) ?? null,
+    size_bytes: Number(d.size_bytes) || 0,
+    table_count: Number(d.table_count) || 0,
+    tables: ((d.tables as Array<Record<string, unknown>>) ?? []).map((t) => ({
+      name: String(t.name), rows: Number(t.rows) || 0, bytes: Number(t.bytes) || 0,
+    })),
+  };
+}
+
 async function siteDetail(siteId: string) {
   const db = getOpsDb();
   const { data: site } = await db.from("managed_sites").select("*").eq("id", siteId).maybeSingle();
   if (!site) return NextResponse.json({ error: "Unknown site" }, { status: 404 });
 
   const weekAgo = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
-  const [deploys, { data: history }, liveSite] = await Promise.all([
+  const [deploys, { data: history }, liveSite, dbDetail] = await Promise.all([
     listSiteDeploys(site.netlify_site_id, 8).catch(() => []),
     db.from("site_health")
       .select("checked_at, http_status, latency_ms, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, db_status, notes")
       .eq("site_id", siteId).gte("checked_at", weekAgo)
       .order("checked_at", { ascending: false }).limit(400),
     getNetlifySite(site.netlify_site_id).catch(() => null),
+    site.supabase_ref ? fetchDbDetail(site.supabase_ref).catch(() => null) : Promise.resolve(null),
   ]);
 
   const checks = (history ?? []) as Array<{ checked_at: string; http_status: number | null; latency_ms: number | null; [k: string]: unknown }>;
@@ -104,6 +146,7 @@ async function siteDetail(siteId: string) {
   const day = checks.filter((c) => new Date(c.checked_at).getTime() >= dayAgo);
   return NextResponse.json({
     site: { ...site, live: liveSite ? liveShape(liveSite) : null },
+    database: dbDetail,
     deploys,
     latest: checks[0] ?? null,
     uptime24h: day.length ? Math.round((day.filter(ok).length / day.length) * 1000) / 10 : null,

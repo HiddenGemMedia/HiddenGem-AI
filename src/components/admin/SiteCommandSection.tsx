@@ -64,8 +64,18 @@ type Deploy = {
   createdAt: string | null;
 };
 
+type DbDetail = {
+  project_name: string | null;
+  region: string | null;
+  version: string | null;
+  size_bytes: number;
+  table_count: number;
+  tables: Array<{ name: string; rows: number; bytes: number }>;
+} | null;
+
 type Detail = {
   site: Site;
+  database: DbDetail;
   deploys: Deploy[];
   latest: Latest;
   uptime24h: number | null;
@@ -73,6 +83,13 @@ type Detail = {
   pulse: Array<{ t: string; ms: number | null; state: "ok" | "issues" | "down" }>;
   avgLatencyMs: number | null;
 };
+
+function prettyBytes(n: number): string {
+  if (n >= 1073741824) return `${(n / 1073741824).toFixed(1)} GB`;
+  if (n >= 1048576) return `${(n / 1048576).toFixed(1)} MB`;
+  if (n >= 1024) return `${(n / 1024).toFixed(0)} KB`;
+  return `${n} B`;
+}
 
 const FLOW_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   ok: { bg: "#e7f6ec", fg: "#16a34a", label: "OK" },
@@ -556,6 +573,62 @@ export default function SiteCommandSection() {
                   </div>
                 )}
               </div>
+
+              {/* Database */}
+              {detail.database && (
+                <>
+                  <div className="mb-2 mt-6 flex items-center justify-between">
+                    <h4 className="text-[13px] font-semibold text-slate-900">Database</h4>
+                    <span className="text-[12px] text-slate-500">
+                      {detail.database.project_name ?? "Supabase"}{detail.database.region ? ` · ${detail.database.region}` : ""}
+                    </span>
+                  </div>
+                  <div className="rounded-xl border border-[rgba(211,223,244,0.92)] p-4">
+                    <div className="grid grid-cols-3 gap-3">
+                      {[
+                        { label: "Size", value: prettyBytes(detail.database.size_bytes) },
+                        { label: "Tables", value: String(detail.database.table_count) },
+                        { label: "Postgres", value: detail.database.version ?? "-" },
+                      ].map((t) => (
+                        <div key={t.label} className="rounded-lg bg-[#f8fbff] px-3 py-2.5">
+                          <p className="text-[11px] font-medium text-slate-500">{t.label}</p>
+                          <p className="mt-0.5 text-[15px] font-semibold tabular-nums text-slate-900">{t.value}</p>
+                        </div>
+                      ))}
+                    </div>
+                    {detail.database.tables.length > 0 && (
+                      <div className="mt-3 max-h-72 overflow-y-auto">
+                        <div className="mb-1 flex items-center justify-between px-2 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                          <span>Table</span>
+                          <span className="flex gap-6"><span>Rows</span><span className="w-16 text-right">Size</span></span>
+                        </div>
+                        <div className="space-y-0.5">
+                          {detail.database.tables.map((t) => {
+                            const maxBytes = detail.database!.tables[0]?.bytes || 1;
+                            return (
+                              <div key={t.name} className="relative overflow-hidden rounded-md">
+                                <div className="absolute inset-y-0 left-0 bg-[#eef4fd]" style={{ width: `${Math.max(2, (t.bytes / maxBytes) * 100)}%` }} />
+                                <div className="relative flex items-center justify-between px-2 py-1.5">
+                                  <span className="truncate pr-3 font-mono text-[12px] text-slate-700">{t.name}</span>
+                                  <span className="flex flex-shrink-0 gap-6 text-[12px] tabular-nums text-slate-600">
+                                    <span>{t.rows.toLocaleString()}</span>
+                                    <span className="w-16 text-right">{prettyBytes(t.bytes)}</span>
+                                  </span>
+                                </div>
+                              </div>
+                            );
+                          })}
+                        </div>
+                        {detail.database.table_count > detail.database.tables.length && (
+                          <p className="mt-2 px-2 text-[12px] text-slate-500">
+                            Top {detail.database.tables.length} of {detail.database.table_count} tables by size.
+                          </p>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </>
+              )}
 
               {/* Deploy history */}
               <h4 className="mb-2 mt-6 text-[13px] font-semibold text-slate-900">Recent deploys</h4>
