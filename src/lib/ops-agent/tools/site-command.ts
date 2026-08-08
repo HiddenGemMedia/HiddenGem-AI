@@ -22,8 +22,8 @@ export async function executeSiteHealth(input: Record<string, unknown>) {
   const { data: sites, error } = await db.from("managed_sites").select("*").order("name");
   if (error) return { error: error.message };
   const needle = String(input.site_name ?? "").toLowerCase().replace(/[^a-z0-9]/g, "");
-  const filtered = (sites ?? []).filter((s: { name: string }) =>
-    !needle || s.name.toLowerCase().replace(/[^a-z0-9]/g, "").includes(needle));
+  const filtered = (sites ?? []).filter((s: { name: string; slug?: string | null }) =>
+    !needle || `${s.name} ${s.slug ?? ""}`.toLowerCase().replace(/[^a-z0-9]/g, "").includes(needle));
   if (!filtered.length) return { error: `No managed site matching "${input.site_name}". Known sites: ${(sites ?? []).map((s: { name: string }) => s.name).join(", ")}` };
 
   const out = [];

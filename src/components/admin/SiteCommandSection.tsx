@@ -24,6 +24,7 @@ type Latest = {
 type Site = {
   id: string;
   name: string;
+  slug: string | null;
   url: string;
   repo_url: string | null;
   is_platform: boolean;
@@ -128,7 +129,7 @@ export default function SiteCommandSection() {
                 <div className="flex items-center gap-1.5">
                   <a href={s.url} target="_blank" rel="noreferrer" title="Open site" className="text-slate-400 hover:text-[#2f66e5]"><ExternalLink size={14} /></a>
                   {s.repo_url && <a href={s.repo_url} target="_blank" rel="noreferrer" title="Repo" className="text-slate-400 hover:text-[#2f66e5]"><GitBranch size={14} /></a>}
-                  <a href={`https://app.netlify.com/sites/${s.name}`} target="_blank" rel="noreferrer" title="Netlify" className="text-slate-400 hover:text-[#2f66e5]"><Globe size={14} /></a>
+                  <a href={`https://app.netlify.com/sites/${s.slug ?? s.name}`} target="_blank" rel="noreferrer" title="Netlify" className="text-slate-400 hover:text-[#2f66e5]"><Globe size={14} /></a>
                 </div>
               </div>
 

@@ -30,7 +30,7 @@ export default async function handler(req: Request) {
     const { data: row, error } = await db
       .from("managed_sites")
       .upsert(
-        { netlify_site_id: s.id, name: s.name, url: s.url, repo_url: s.repoUrl, is_platform: PLATFORM_SITES.has(s.name), last_seen: new Date().toISOString() },
+        { netlify_site_id: s.id, slug: s.slug, name: s.name, url: s.url, repo_url: s.repoUrl, is_platform: PLATFORM_SITES.has(s.slug), last_seen: new Date().toISOString() },
         { onConflict: "netlify_site_id" }
       )
       .select("id")

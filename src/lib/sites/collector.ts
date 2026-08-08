@@ -29,6 +29,9 @@ export type SiteProbe = {
 
 export type NetlifySite = {
   id: string;
+  /** Netlify site slug (console URLs). */
+  slug: string;
+  /** Display name: the primary domain. */
   name: string;
   url: string;
   repoUrl: string | null;
@@ -50,14 +53,20 @@ export async function listNetlifySites(): Promise<NetlifySite[]> {
   });
   if (!res.ok) throw new Error(`Netlify API ${res.status}`);
   const sites = (await res.json()) as Array<Record<string, unknown>>;
-  return sites.map((s) => ({
+  return sites.map((s) => {
+    const url = String((s.custom_domain ? `https://${s.custom_domain}` : s.ssl_url ?? s.url) ?? "");
+    let host = String(s.name);
+    try { host = new URL(url).hostname; } catch { /* keep slug */ }
+    return {
     id: String(s.id),
-    name: String(s.name),
-    url: String((s.custom_domain ? `https://${s.custom_domain}` : s.ssl_url ?? s.url) ?? ""),
+    slug: String(s.name),
+    name: host,
+    url,
     repoUrl: (s.build_settings as { repo_url?: string } | null)?.repo_url ?? null,
     deployState: String((s.published_deploy as { state?: string } | null)?.state ?? "unknown"),
     deployAt: (s.published_deploy as { published_at?: string } | null)?.published_at ?? null,
-  }));
+    };
+  });
 }
 
 /** Trigger a rebuild+deploy of a site's latest commit. */
