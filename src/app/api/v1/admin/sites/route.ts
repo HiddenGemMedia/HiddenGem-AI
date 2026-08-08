@@ -20,13 +20,22 @@ export async function GET(req: NextRequest) {
   const siteId = req.nextUrl.searchParams.get("site_id");
   if (siteId && req.nextUrl.searchParams.get("detail") === "1") return siteDetail(siteId);
 
-  const [{ data: sites, error }, { data: recent }, live] = await Promise.all([
+  // Database health: a real timed round-trip through the same client the
+  // whole platform uses - reachability + query speed, no extra credentials.
+  const dbPing = (async () => {
+    const t0 = Date.now();
+    const { error: pingErr } = await db.from("app_config").select("key").limit(1);
+    return { ok: !pingErr, latency_ms: pingErr ? null : Date.now() - t0 };
+  })();
+
+  const [{ data: sites, error }, { data: recent }, live, dbHealth] = await Promise.all([
     db.from("managed_sites").select("*").order("is_platform").order("name"),
     db.from("site_health").select("site_id, checked_at, http_status, latency_ms, deploy_state, deploy_at, ssl_days_left, domain_days_left, booking_flow, money_flow, stripe_webhook, pms_webhook, notes")
       .gte("checked_at", new Date(Date.now() - 24 * 3600 * 1000).toISOString())
       .order("checked_at", { ascending: false }),
     // Live Netlify enrichment is best-effort: the fleet renders without it.
     listNetlifySites().catch(() => []),
+    dbPing,
   ]);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
 
@@ -48,7 +57,7 @@ export async function GET(req: NextRequest) {
       live: l ? liveShape(l) : null,
     };
   });
-  return NextResponse.json({ fleet });
+  return NextResponse.json({ fleet, db: dbHealth });
 }
 
 function liveShape(l: NetlifySite) {

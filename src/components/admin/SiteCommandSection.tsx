@@ -134,6 +134,7 @@ function FlowPill({ state, label }: { state: string | null | undefined; label?: 
 
 export default function SiteCommandSection() {
   const [fleet, setFleet] = useState<Site[]>([]);
+  const [dbHealth, setDbHealth] = useState<{ ok: boolean; latency_ms: number | null } | null>(null);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [showHidden, setShowHidden] = useState(false);
@@ -154,6 +155,7 @@ export default function SiteCommandSection() {
       const res = await fetch("/api/v1/admin/sites", { headers: { "X-Dashboard-Session": "1" } });
       const j = await res.json();
       setFleet(j.fleet ?? []);
+      setDbHealth(j.db ?? null);
     } catch { /* leave as-is */ }
     setLoading(false);
   }, []);
@@ -249,6 +251,12 @@ export default function SiteCommandSection() {
     { label: "Need attention", value: loading ? "-" : String(issues.length), sub: issues.length ? issues.map((s) => s.name).join(", ") : "all green", alert: issues.length > 0 },
     { label: "Uptime 24h", value: loading || avgUptime === null ? "-" : `${avgUptime}%`, sub: "fleet average" },
     { label: "Response", value: loading || avgLatency === null ? "-" : `${avgLatency}ms`, sub: "latest checks" },
+    {
+      label: "Database",
+      value: loading ? "-" : dbHealth?.ok && dbHealth.latency_ms !== null ? `${dbHealth.latency_ms}ms` : dbHealth ? "down" : "-",
+      sub: dbHealth ? (dbHealth.ok ? "Supabase - reachable" : "Supabase - unreachable") : "no reading",
+      alert: dbHealth ? !dbHealth.ok : false,
+    },
   ];
 
   return (
@@ -288,7 +296,7 @@ export default function SiteCommandSection() {
       </div>
 
       {/* KPI tiles */}
-      <div className="mb-5 grid grid-cols-2 gap-3 xl:grid-cols-4">
+      <div className="mb-5 grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-5">
         {kpis.map((k) => (
           <div key={k.label} className="rounded-xl border border-[rgba(211,223,244,0.92)] bg-white p-4">
             <p className="text-[12px] font-medium text-slate-500">{k.label}</p>
