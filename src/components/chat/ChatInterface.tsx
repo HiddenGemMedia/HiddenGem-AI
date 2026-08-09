@@ -410,12 +410,10 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         search_web: "Searching the web...",
       };
 
-      // The server persists the finished reply even when the connection dies
-      // mid-stream, so a dropped stream is recoverable: poll the conversation
-      // until the assistant message appears.
-      const recoverPersistedReply = async (convId: string | null | undefined) => {
-        if (!convId || !selectedClient) return null;
-        for (let attempt = 0; attempt < 6; attempt++) {
+      // The user message persists before streaming starts and finished replies
+      // persist even if the connection dies, so a dropped stream is recoverable.
+      const pollForReply = async (convId: string, attempts: number, intervalMs: number) => {
+        for (let attempt = 0; attempt < attempts; attempt++) {
           try {
             const r = await fetch(
               `/api/v1/conversations/${convId}/messages?tenant_id=${selectedClient.id}`,
@@ -427,9 +425,32 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
               if (list.length > 0 && list[list.length - 1].role === "assistant") return list;
             }
           } catch { /* keep polling */ }
-          await new Promise((res) => setTimeout(res, 4000));
+          await new Promise((res) => setTimeout(res, intervalMs));
         }
         return null;
+      };
+
+      // Two-stage recovery. Stage 1: brief poll in case the original run
+      // survived the dropped connection. Stage 2: the edge runtime kills long
+      // multi-tool runs entirely - hand the conversation to the background
+      // runner (15 min budget) and wait patiently for the finished reply.
+      const recoverPersistedReply = async (convId: string | null | undefined) => {
+        if (!convId || !selectedClient) return null;
+        setActiveTool("Reconnecting...");
+        const quick = await pollForReply(convId, 3, 3000);
+        if (quick) return quick;
+        try {
+          const kick = await fetch("/api/v1/chat/continue", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1" },
+            body: JSON.stringify({ tenant_id: selectedClient.id, conversation_id: convId }),
+          });
+          if (!kick.ok && kick.status !== 202) return null;
+        } catch {
+          return null;
+        }
+        setActiveTool("Jarvis is still working on your answer...");
+        return pollForReply(convId, 45, 5000); // up to ~4 minutes
       };
 
       try {
