@@ -103,6 +103,10 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
   const [streamingMessage, setStreamingMessage] = useState<string | null>(null);
   const [activeTool, setActiveTool] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState(false);
+  // Honest progress while Jarvis works: elapsed seconds + how many data
+  // sources it has consulted, so long answers explain themselves in the UI.
+  const [elapsedSec, setElapsedSec] = useState(0);
+  const [sourcesUsed, setSourcesUsed] = useState(0);
   const [leftNavOpen, setLeftNavOpen] = useState(true);
   const [historyOpen, setHistoryOpen] = useState(false);
   const initialHistorySet = useRef(false);
@@ -393,6 +397,10 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       setMessages((prev) => [...prev, userMsg]);
       setIsLoading(true);
       setStreamingMessage("");
+      setElapsedSec(0);
+      setSourcesUsed(0);
+      const startedAt = Date.now();
+      const elapsedTimer = setInterval(() => setElapsedSec(Math.round((Date.now() - startedAt) / 1000)), 1000);
 
       const TOOL_LABELS: Record<string, string> = {
         search_knowledge_base: "Searching knowledge base...",
@@ -525,6 +533,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
                   newConversationId = evt.conversation_id;
                 } else if (evt.type === "tool_start") {
                   setActiveTool(TOOL_LABELS[evt.name] ?? `Using ${evt.name}...`);
+                  setSourcesUsed((n) => n + 1);
                 } else if (evt.type === "delta") {
                   setActiveTool(null);
                   fullContent += evt.text;
@@ -601,6 +610,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
           },
         ]);
       } finally {
+        clearInterval(elapsedTimer);
         setStreamingMessage(null);
         setActiveTool(null);
         setIsLoading(false);
@@ -804,8 +814,18 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
                 />
               )}
               {activeTool && (
-                <div className="flex justify-start py-2">
+                <div className="flex flex-col items-start gap-1.5 py-2">
                   <ToolActivityIndicator activity={activeTool} />
+                  {elapsedSec >= 15 && (
+                    <p className="pl-1 text-[12px] text-slate-500">
+                      {sourcesUsed > 0 ? `${sourcesUsed} data source${sourcesUsed === 1 ? "" : "s"} consulted · ` : ""}
+                      {elapsedSec}s elapsed
+                      {elapsedSec >= 25 &&
+                        (activeTool.includes("still working")
+                          ? " · heavy analysis runs 2-4 minutes total - your answer will arrive"
+                          : " · cross-source analysis like this usually takes 1-3 minutes")}
+                    </p>
+                  )}
                 </div>
               )}
               <div ref={messagesEndRef} />
