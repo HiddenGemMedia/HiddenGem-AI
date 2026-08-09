@@ -1,15 +1,16 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isSuperPlus } from "@/lib/roles";
+import { isAdminPlus } from "@/lib/roles";
 import { listChatAccess, setChatAccess, removeChatAccess } from "@/lib/chat-access";
 
-// Chat access management is super-admin-and-up only (mirrors agent-access)
+// Chat access management is admin-and-up (per Leshan 2026-08-09: admin tier
+// = API Keys, Chat Access, Site Command). Agent access stays super-only.
 export async function GET(req: NextRequest) {
-  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   return NextResponse.json({ access: await listChatAccess() });
 }
 
 export async function POST(req: NextRequest) {
-  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const { email, allowed } = await req.json();
   if (!email?.trim() || !email.includes("@")) {
     return NextResponse.json({ error: "A valid email is required" }, { status: 400 });
@@ -19,7 +20,7 @@ export async function POST(req: NextRequest) {
 }
 
 export async function DELETE(req: NextRequest) {
-  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const email = req.nextUrl.searchParams.get("email");
   if (!email) return NextResponse.json({ error: "email required" }, { status: 400 });
   await removeChatAccess(email);

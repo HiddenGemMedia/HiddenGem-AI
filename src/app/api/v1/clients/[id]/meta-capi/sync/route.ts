@@ -5,7 +5,7 @@ import { decryptToken } from "@/lib/crypto/credentials";
 import { createHash } from "crypto";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { extractGuestData } from "@/lib/meta/guest-data";
-import { isAdminPlus } from "@/lib/roles";
+import { isSuperPlus } from "@/lib/roles";
 
 const GRAPH_VERSION = "v19.0";
 
@@ -15,7 +15,7 @@ export const runtime = "nodejs";
 export const maxDuration = 60;
 
 // Netlify scheduler (meta-capi-sync.mts) authenticates with the CRON_SECRET
-// Bearer header but carries no X-User-Email, so isAdminPlus alone would 401 it.
+// Bearer header but carries no X-User-Email, so isSuperPlus alone would 401 it.
 function isCronCaller(req: NextRequest) {
   const secret = process.env.CRON_SECRET;
   return !!secret && req.headers.get("authorization") === `Bearer ${secret}`;
@@ -68,7 +68,7 @@ async function stampBookings(
 
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   // Sends are irreversible - require admin+ (or the internal scheduler)
-  if (!isCronCaller(req) && !(await isAdminPlus(req))) {
+  if (!isCronCaller(req) && !(await isSuperPlus(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 

@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
-import { isAdminPlus } from "@/lib/roles";
+import { isSuperPlus } from "@/lib/roles";
 import { getServiceClient } from "@/lib/supabase/service";
 
 // admin, super_admin, or owner (or the ADMIN_SECRET script bypass)
 // GET - list pixel assignments and PMS-connected tenant IDs
 export async function GET(req: NextRequest) {
-  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   const db = getServiceClient();
   // capi_enabled (migration 00065) is applied by hand - if the column isn't
   // there yet, fall back to the legacy select (all clients render as enabled,
@@ -53,7 +53,7 @@ export async function GET(req: NextRequest) {
 // PATCH - flip the per-client CAPI kill switch (capi_enabled). Only ever
 // touches that one column, so the pixel/ad-account assignment is untouched.
 export async function PATCH(req: NextRequest) {
-  if (!(await isAdminPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  if (!(await isSuperPlus(req))) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   let body: { tenant_id?: string; capi_enabled?: boolean };
   try {
     body = await req.json();

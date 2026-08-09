@@ -2,7 +2,7 @@
 //
 //   owner       - OWNER_EMAIL, hardcoded; cannot be deleted or demoted
 //   super_admin - full access: every admin tab, agent access, role management
-//   admin       - API Keys and Meta CAPI tabs only
+//   admin       - API Keys, Chat Access and Site Command tabs
 //
 // Identity always comes from the verified X-User-Email header set by the
 // middleware from the Google/Supabase session - never from user input.

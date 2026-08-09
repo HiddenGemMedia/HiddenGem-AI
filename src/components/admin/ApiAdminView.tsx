@@ -847,15 +847,18 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const filtered = keys.filter(k => !filter || k.name.toLowerCase().includes(filter.toLowerCase()) || k.tenant_name.toLowerCase().includes(filter.toLowerCase()));
 
   // Admins see API Keys + Meta CAPI; super admins also manage agents + roles
+  // Admin tier: API Keys, Chat Access, Site Command (per Leshan 2026-08-09).
+  // Everything else - Meta CAPI, GHL Reservations, Agent Access, Permissions -
+  // is super-admin+.
   const tabs = [
     { id: "keys" as const, label: "API Keys", icon: Key },
-    { id: "capi" as const, label: "Meta CAPI", icon: Target },
     ...(isSuper ? [
+      { id: "capi" as const, label: "Meta CAPI", icon: Target },
       // Writes to a client's CRM — kept to super-admin+ like the other privileged tabs.
       { id: "ghlres" as const, label: "GHL Reservations", icon: Zap },
-      { id: "chat" as const, label: "Chat Access", icon: MessageSquare },
-      { id: "agents" as const, label: "Agent Access", icon: Shield },
     ] : []),
+    { id: "chat" as const, label: "Chat Access", icon: MessageSquare },
+    ...(isSuper ? [{ id: "agents" as const, label: "Agent Access", icon: Shield }] : []),
     { id: "sites" as const, label: "Site Command", icon: Globe },
     ...(isSuper ? [{ id: "perms" as const, label: "Permissions", icon: Users }] : []),
   ];
@@ -1022,13 +1025,13 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
           </div>
         )}
 
-        {activeTab === "capi" && <CapiSection tenants={capiTenants} />}
+        {isSuper && activeTab === "capi" && <CapiSection tenants={capiTenants} />}
 
         {activeTab === "sites" && <SiteCommandSection />}
 
         {isSuper && activeTab === "ghlres" && <GhlReservationsSection />}
 
-        {isSuper && activeTab === "chat" && <ChatAccessSection />}
+        {activeTab === "chat" && <ChatAccessSection />}
 
         {isSuper && activeTab === "agents" && <AgentAccessSection />}
 
