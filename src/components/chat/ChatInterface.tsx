@@ -271,6 +271,14 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       }).catch(() => {});
   }, [selectedClient?.id]);
 
+  // Tracking exists only for flohom: switching clients while on it left the
+  // view stuck - chat content rendered via fall-through but the input bar
+  // (gated on activeView === "chat") never did. Snap back like the other views.
+  const trackingAvailable = selectedClient?.slug === "flohom" && canTracking;
+  useEffect(() => {
+    if (!trackingAvailable) setActiveView((v) => (v === "tracking" ? "chat" : v));
+  }, [trackingAvailable]);
+
   const handleNewConversation = useCallback(() => {
     setSelectedConversationId(null);
     setMessages([]);
@@ -602,16 +610,20 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
       "Conversation")
     : "New conversation";
 
+  // Render from a normalized view so a stale state value can never desync
+  // the content from its chrome (input bar, title) - not even for one frame.
+  const view = activeView === "tracking" && !trackingAvailable ? "chat" : activeView;
+
   const headerTitle =
-    activeView === "performance" ? "Performance" :
-    activeView === "email" ? "Email Performance" :
-    activeView === "knowledge" ? "Knowledge Base" :
-    activeView === "pricing" ? "Pricing Tool" :
-    activeView === "campaigns" ? "Campaigns" :
-    activeView === "pms" ? "PMS Data" :
-    activeView === "tracking" ? "Tracking" :
+    view === "performance" ? "Performance" :
+    view === "email" ? "Email Performance" :
+    view === "knowledge" ? "Knowledge Base" :
+    view === "pricing" ? "Pricing Tool" :
+    view === "campaigns" ? "Campaigns" :
+    view === "pms" ? "PMS Data" :
+    view === "tracking" ? "Tracking" :
     currentTitle;
-  const showHistory = activeView === "chat" && canChat;
+  const showHistory = view === "chat" && canChat;
 
   return (
     <div
@@ -730,21 +742,21 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
 
         {/* Messages */}
         <div ref={mainScrollRef} className="flex-1 overflow-y-auto bg-transparent">
-          {activeView === "leaderboard" && canLeaderboard ? (
+          {view === "leaderboard" && canLeaderboard ? (
             <LeaderboardView />
-          ) : activeView === "performance" ? (
+          ) : view === "performance" ? (
             <PerformanceDashboardView clientName={selectedClient?.name ?? "Client"} clientId={selectedClient?.id ?? ""} />
-          ) : activeView === "email" ? (
+          ) : view === "email" ? (
             <EmailPerformanceDashboardView clientName={selectedClient?.name ?? ""} clientId={selectedClient?.id} emailSheetClient={selectedClient?.email_sheet_client} />
-          ) : activeView === "knowledge" && selectedClient ? (
+          ) : view === "knowledge" && selectedClient ? (
             <KnowledgeBaseView clientId={selectedClient.id} clientName={selectedClient.name} onDocsChange={(count) => setHasKnowledgeBase(count > 0)} />
-          ) : activeView === "pricing" && selectedClient ? (
+          ) : view === "pricing" && selectedClient ? (
             <PricingToolView clientId={selectedClient.id} clientName={selectedClient.name} />
-          ) : activeView === "campaigns" && selectedClient ? (
+          ) : view === "campaigns" && selectedClient ? (
             <CampaignsDashboardView clientId={selectedClient.id} clientName={selectedClient.name} clientSlug={selectedClient.slug} />
-          ) : activeView === "pms" ? (
+          ) : view === "pms" ? (
             <PMSDashboardView clientId={selectedClient?.id} clientName={selectedClient?.name} />
-          ) : activeView === "tracking" && selectedClient?.slug === "flohom" && canTracking ? (
+          ) : view === "tracking" && trackingAvailable ? (
             <TrackingDashboardView clientId={selectedClient?.id} />
           ) : !canChat ? (
             <ChatComingSoon />
@@ -781,7 +793,7 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         </div>
 
         {/* Input - hidden entirely while chat access is off (Coming soon) */}
-        {activeView === "chat" && canChat ? (
+        {view === "chat" && canChat ? (
           <div className="mx-auto w-full max-w-3xl border-t border-[var(--border)] px-4 pt-4" style={{ paddingBottom: "max(1.5rem, env(safe-area-inset-bottom))" }}>
             {voiceOutputEnabled && (
               <div className="mb-2 flex items-center justify-between gap-2 rounded-xl bg-[rgba(47,102,229,0.06)] border border-[rgba(47,102,229,0.15)] px-3 py-2">
