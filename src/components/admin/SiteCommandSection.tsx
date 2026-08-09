@@ -400,18 +400,21 @@ export default function SiteCommandSection() {
                   aria-label={`Open ${s.name} details`}
                   className="cursor-pointer border-b border-[rgba(211,223,244,0.4)] transition-colors last:border-0 hover:bg-[#f8fbff] focus-visible:bg-[#f8fbff] focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#2f66e5]"
                 >
-                  <td className="px-4 py-3.5">
-                    <div className="flex items-center gap-3">
+                  {/* w-full max-w-0: this column absorbs leftover width and
+                      truncates - without it, long names + badges inflate the
+                      table past its card and cut off the Actions column */}
+                  <td className="w-full max-w-0 px-4 py-3.5">
+                    <div className="flex min-w-0 items-center gap-3">
                       <StatusDot healthy={healthy} unknown={!l} />
-                      <div className="min-w-0">
-                        <div className="flex items-center gap-2">
-                          <span className="truncate text-[14px] font-semibold text-slate-900">{s.name}</span>
-                          {s.is_platform && <span className="rounded-full bg-[#f5f5f7] px-2 py-0.5 text-[10px] font-semibold text-slate-500">platform</span>}
-                          {s.hidden && <span className="rounded-full bg-[#fdf6e9] px-2 py-0.5 text-[10px] font-semibold text-[#c98a2e]">hidden</span>}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex min-w-0 items-center gap-2">
+                          <span title={s.name} className="truncate text-[14px] font-semibold text-slate-900">{s.name}</span>
+                          {s.is_platform && <span className="flex-shrink-0 rounded-full bg-[#f5f5f7] px-2 py-0.5 text-[10px] font-semibold text-slate-500">platform</span>}
+                          {s.hidden && <span className="flex-shrink-0 rounded-full bg-[#fdf6e9] px-2 py-0.5 text-[10px] font-semibold text-[#c98a2e]">hidden</span>}
                         </div>
                         <p className="truncate text-[12px] text-slate-500">{s.url.replace(/^https?:\/\//, "")}{live?.framework ? ` · ${live.framework}` : ""}</p>
                       </div>
-                      {detailLoading === s.id && <RefreshCw size={13} className="animate-spin text-slate-300" />}
+                      {detailLoading === s.id && <RefreshCw size={13} className="flex-shrink-0 animate-spin text-slate-300" />}
                     </div>
                   </td>
                   <td className="px-2.5 py-3.5">
