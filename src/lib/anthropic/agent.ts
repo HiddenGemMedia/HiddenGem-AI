@@ -39,6 +39,11 @@ function buildUserContent(text: string, attachments: AgentAttachment[] = []): Me
 }
 
 const MAX_TOOL_ITERATIONS = 10;
+// Opus 5 thinks internally by default and its thinking tokens count against
+// max_tokens. 4096 let long reasoning starve the visible answer, truncating
+// replies mid-sentence. 16k gives thinking + a full report room to coexist.
+const MAX_OUTPUT_TOKENS = 16000;
+const TRUNCATION_NOTE = "\n\n*[This answer hit its length limit - say \"continue\" for the rest.]*";
 // Set CLAUDE_MODEL in Netlify environment variables to change the model without redeploying.
 // e.g. claude-opus-4-8 | claude-sonnet-4-6
 const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5";
@@ -141,7 +146,7 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
       response = ghlMcpServer
         ? await getAnthropic().beta.messages.create({
             model: MODEL,
-            max_tokens: 4096,
+            max_tokens: MAX_OUTPUT_TOKENS,
             system: systemBlocks,
             tools: [
               ...ALL_TOOLS as BetaToolUnion[],
@@ -151,13 +156,13 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
             betas: [GHL_MCP_BETA],
             messages: messages as BetaMessageParam[],
           })
-        : await getAnthropic().messages.create({
+        : await getAnthropic().messages.stream({
             model: MODEL,
-            max_tokens: 4096,
+            max_tokens: MAX_OUTPUT_TOKENS,
             system: systemBlocks,
             tools: ALL_TOOLS,
             messages,
-          });
+          }).finalMessage();
     } catch (err) {
       if (ghlMcpServer && isMcpConnectionError(err)) {
         console.warn("[agent] GHL MCP unreachable, falling back to direct API");
@@ -170,17 +175,21 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
 
     totalInputTokens += response.usage.input_tokens;
     totalOutputTokens += response.usage.output_tokens;
+    // Accumulate visible text from EVERY iteration - intro lines emitted
+    // before tool calls are part of the reply, not just the final message.
+    for (const b of response.content) {
+      if (b.type === "text") finalContent += (b as { text: string }).text;
+    }
+    messages.push({ role: "assistant", content: response.content as MessageParam["content"] });
 
-    if (response.stop_reason === "end_turn") {
-      const textBlock = response.content.find((b) => b.type === "text");
-      finalContent = textBlock?.type === "text" ? textBlock.text : "";
-      messages.push({ role: "assistant", content: response.content as MessageParam["content"] });
+    if (response.stop_reason === "end_turn") break;
+
+    if (response.stop_reason === "max_tokens") {
+      finalContent += TRUNCATION_NOTE;
       break;
     }
 
     if (response.stop_reason === "tool_use") {
-      messages.push({ role: "assistant", content: response.content as MessageParam["content"] });
-
       type ToolUseBlock = { type: "tool_use"; id: string; name: string; input: unknown };
       const localToolBlocks = (response.content as Array<{ type: string }>).filter(
         (b): b is ToolUseBlock => b.type === "tool_use"
@@ -333,7 +342,7 @@ export async function* runAgentStream(
       const stream = ghlMcpServer
         ? getAnthropic().beta.messages.stream({
             model: MODEL,
-            max_tokens: 4096,
+            max_tokens: MAX_OUTPUT_TOKENS,
             system: streamSystem,
             tools: dbEnabled
               ? [
@@ -347,7 +356,7 @@ export async function* runAgentStream(
           })
         : getAnthropic().messages.stream({
             model: MODEL,
-            max_tokens: 4096,
+            max_tokens: MAX_OUTPUT_TOKENS,
             system: streamSystem,
             tools: dbEnabled ? ALL_TOOLS : [],
             messages,
@@ -377,6 +386,12 @@ export async function* runAgentStream(
       messages.push({ role: "assistant", content: assistantContent as MessageParam["content"] });
 
       if (finalMessage.stop_reason === "end_turn") break;
+
+      if (finalMessage.stop_reason === "max_tokens") {
+        fullContent += TRUNCATION_NOTE;
+        yield { type: "delta", text: TRUNCATION_NOTE };
+        break;
+      }
 
       if (finalMessage.stop_reason === "tool_use" && dbEnabled) {
         type ToolUseBlock = { type: "tool_use"; id: string; name: string; input: unknown };

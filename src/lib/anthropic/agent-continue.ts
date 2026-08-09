@@ -13,6 +13,10 @@ import type { MessageParam } from "@anthropic-ai/sdk/resources";
 
 const MAX_TOOL_ITERATIONS = 10;
 const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5";
+// Mirrors agent.ts: Opus 5's internal thinking counts against max_tokens, so
+// the budget must fit thinking plus a full report.
+const MAX_OUTPUT_TOKENS = 16000;
+const TRUNCATION_NOTE = "\n\n*[This answer hit its length limit - say \"continue\" for the rest.]*";
 
 export type ContinueResult = "done" | "already_answered" | "nothing_to_continue";
 
@@ -52,18 +56,24 @@ export async function runAgentContinue(tenantId: string, conversationId: string)
 
   while (iterations < MAX_TOOL_ITERATIONS) {
     iterations++;
-    const res = await anthropic.messages.create({
+    // .stream().finalMessage() instead of .create(): the SDK rejects large
+    // non-streaming generations, and 16k-token replies are exactly the point.
+    const res = await anthropic.messages.stream({
       model: MODEL,
-      max_tokens: 4096,
+      max_tokens: MAX_OUTPUT_TOKENS,
       system,
       tools: ALL_TOOLS,
       messages,
-    });
+    }).finalMessage();
     inputTokens += res.usage.input_tokens;
     outputTokens += res.usage.output_tokens;
     for (const b of res.content) if (b.type === "text") fullContent += b.text;
     messages.push({ role: "assistant", content: res.content as MessageParam["content"] });
 
+    if (res.stop_reason === "max_tokens") {
+      fullContent += TRUNCATION_NOTE;
+      break;
+    }
     if (res.stop_reason !== "tool_use") break;
     const toolBlocks = res.content.filter((b): b is Anthropic.ToolUseBlock => b.type === "tool_use");
     if (!toolBlocks.length) break;
