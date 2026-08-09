@@ -392,6 +392,36 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         query_meta_ads: "Fetching Meta Ads data...",
         get_performance_metrics: "Calculating performance metrics...",
         get_audience_assets: "Loading audience assets...",
+        get_pricing_data: "Analyzing occupancy and pricing...",
+        get_revenue_intelligence: "Reading revenue intelligence...",
+        get_campaign_roi: "Calculating campaign ROI...",
+        get_email_performance: "Fetching email performance...",
+        query_ghl_contacts: "Looking up CRM contacts...",
+        read_brain: "Consulting the brain...",
+        save_memory: "Saving a note...",
+        search_web: "Searching the web...",
+      };
+
+      // The server persists the finished reply even when the connection dies
+      // mid-stream, so a dropped stream is recoverable: poll the conversation
+      // until the assistant message appears.
+      const recoverPersistedReply = async (convId: string | null | undefined) => {
+        if (!convId || !selectedClient) return null;
+        for (let attempt = 0; attempt < 6; attempt++) {
+          try {
+            const r = await fetch(
+              `/api/v1/conversations/${convId}/messages?tenant_id=${selectedClient.id}`,
+              { headers: { "X-Dashboard-Session": "1" } }
+            );
+            if (r.ok) {
+              const j = await r.json();
+              const list = (j.data ?? []) as Array<{ id: string; role: "user" | "assistant"; content: string; created_at: string }>;
+              if (list.length > 0 && list[list.length - 1].role === "assistant") return list;
+            }
+          } catch { /* keep polling */ }
+          await new Promise((res) => setTimeout(res, 4000));
+        }
+        return null;
       };
 
       try {
@@ -425,36 +455,93 @@ export default function ChatInterface({ initialClients, isAuthenticated, authErr
         let buffer = "";
         let fullContent = "";
         let newConversationId = selectedConversationId;
+        let gotDone = false;
 
-        while (true) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          buffer += dec.decode(value, { stream: true });
+        // Watchdog: server heartbeats arrive every 10s, so 45s of total
+        // silence means the stream is dead - without this, reader.read()
+        // blocks forever and the UI spins indefinitely.
+        const IDLE_MS = 45000;
+        const readWithWatchdog = async () => {
+          let timer: ReturnType<typeof setTimeout> | undefined;
+          const idle = new Promise<never>((_, reject) => {
+            timer = setTimeout(() => reject(new Error("STREAM_IDLE")), IDLE_MS);
+          });
+          try {
+            return await Promise.race([reader.read(), idle]);
+          } finally {
+            clearTimeout(timer);
+          }
+        };
 
-          const lines = buffer.split("\n");
-          buffer = lines.pop() ?? "";
+        const applyRecovered = (list: Array<{ id: string; role: "user" | "assistant"; content: string; created_at: string }>, convId: string) => {
+          setMessages(list.map((m) => ({ id: m.id, role: m.role, content: m.content, created_at: m.created_at })));
+          setLastAssistantMessage(list[list.length - 1].content);
+          if (!selectedConversationId) setSelectedConversationId(convId);
+        };
 
-          for (const line of lines) {
-            if (!line.startsWith("data: ")) continue;
-            try {
-              const evt = JSON.parse(line.slice(6));
-              if (evt.type === "tool_start") {
-                setActiveTool(TOOL_LABELS[evt.name] ?? `Using ${evt.name}...`);
-              } else if (evt.type === "delta") {
-                setActiveTool(null);
-                fullContent += evt.text;
-                setStreamingMessage(fullContent);
-              } else if (evt.type === "done") {
-                newConversationId = evt.conversation_id;
-              } else if (evt.type === "error") {
-                throw new Error(evt.message ?? "Unknown error from server");
+        try {
+          while (true) {
+            const { done, value } = await readWithWatchdog();
+            if (done) break;
+            buffer += dec.decode(value, { stream: true });
+
+            const lines = buffer.split("\n");
+            buffer = lines.pop() ?? "";
+
+            for (const line of lines) {
+              if (!line.startsWith("data: ")) continue;
+              try {
+                const evt = JSON.parse(line.slice(6));
+                if (evt.type === "start") {
+                  newConversationId = evt.conversation_id;
+                } else if (evt.type === "tool_start") {
+                  setActiveTool(TOOL_LABELS[evt.name] ?? `Using ${evt.name}...`);
+                } else if (evt.type === "delta") {
+                  setActiveTool(null);
+                  fullContent += evt.text;
+                  setStreamingMessage(fullContent);
+                } else if (evt.type === "done") {
+                  gotDone = true;
+                  newConversationId = evt.conversation_id;
+                } else if (evt.type === "error") {
+                  throw new Error(evt.message ?? "Unknown error from server");
+                }
+              } catch (parseErr) {
+                // Re-throw real errors; swallow JSON parse failures on partial lines
+                if (parseErr instanceof SyntaxError) continue;
+                throw parseErr;
               }
-            } catch (parseErr) {
-              // Re-throw real errors; swallow JSON parse failures on partial lines
-              if (parseErr instanceof SyntaxError) continue;
-              throw parseErr;
             }
           }
+        } catch (streamErr) {
+          // The transport died mid-reply. The server keeps generating and
+          // persists the answer, so try to recover it before surfacing an error.
+          reader.cancel().catch(() => {});
+          setActiveTool(null);
+          setStreamingMessage(null);
+          const recovered = await recoverPersistedReply(newConversationId);
+          if (recovered && newConversationId) {
+            applyRecovered(recovered, newConversationId);
+            return;
+          }
+          if (streamErr instanceof Error && streamErr.message === "STREAM_IDLE") {
+            throw new Error("The connection stalled and the reply could not be recovered. Please try again.");
+          }
+          throw streamErr;
+        }
+
+        // Stream closed cleanly but without a done event (edge cut us off at
+        // the end) - the persisted copy is authoritative if we can get it.
+        if (!gotDone) {
+          const recovered = await recoverPersistedReply(newConversationId);
+          if (recovered && newConversationId) {
+            applyRecovered(recovered, newConversationId);
+            return;
+          }
+          if (!fullContent) {
+            throw new Error("The connection dropped before the reply arrived. Please try again.");
+          }
+          // fall through: render the partial content we did receive
         }
 
         setLastAssistantMessage(fullContent);

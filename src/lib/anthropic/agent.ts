@@ -256,7 +256,10 @@ export async function runAgent(opts: AgentRunOptions): Promise<AgentRunResult> {
 export async function* runAgentStream(
   opts: AgentRunOptions
 ): AsyncGenerator<
-  { type: "tool_start"; name: string } | { type: "delta"; text: string } | { type: "done"; conversationId: string; inputTokens: number; outputTokens: number }
+  | { type: "start"; conversationId: string }
+  | { type: "tool_start"; name: string }
+  | { type: "delta"; text: string }
+  | { type: "done"; conversationId: string; inputTokens: number; outputTokens: number }
 > {
   const dbEnabled = isSupabaseConfigured();
   const db = dbEnabled ? getServiceClient() : null;
@@ -277,6 +280,10 @@ export async function* runAgentStream(
   } else {
     conversationId = conversationId ?? crypto.randomUUID();
   }
+
+  // Announce the conversation id BEFORE any slow work: if the stream dies
+  // mid-run, the client uses this id to recover the persisted reply.
+  yield { type: "start", conversationId: conversationId as string };
 
   // Load history before inserting the current message so it doesn't appear twice.
   // Mirrors the order in runAgent (non-streaming).

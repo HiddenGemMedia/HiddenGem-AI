@@ -79,15 +79,35 @@ export async function POST(req: NextRequest) {
     const stream = new ReadableStream({
       async start(controller) {
         const enc = new TextEncoder();
+        let closed = false;
 
         const send = (data: Record<string, unknown>) => {
-          controller.enqueue(enc.encode(`data: ${JSON.stringify(data)}\n\n`));
+          if (closed) return;
+          try {
+            controller.enqueue(enc.encode(`data: ${JSON.stringify(data)}\n\n`));
+          } catch {
+            closed = true; // client went away - keep the agent running so the reply persists
+          }
         };
+
+        // SSE comment heartbeat: tool runs and model spin-up produce silent
+        // gaps long enough for proxies to kill an idle connection, which left
+        // the UI spinning forever. A comment every 10s keeps the pipe warm.
+        const heartbeat = setInterval(() => {
+          if (closed) return;
+          try {
+            controller.enqueue(enc.encode(": hb\n\n"));
+          } catch {
+            closed = true;
+          }
+        }, 10000);
 
         try {
           let conversationId = "";
           for await (const event of runAgentStream(agentOpts)) {
-            if (event.type === "tool_start") {
+            if (event.type === "start") {
+              send({ type: "start", conversation_id: event.conversationId });
+            } else if (event.type === "tool_start") {
               send({ type: "tool_start", name: event.name });
             } else if (event.type === "delta") {
               send({ type: "delta", text: event.text });
@@ -112,7 +132,9 @@ export async function POST(req: NextRequest) {
         } catch (err) {
           send({ type: "error", message: friendlyError(err) });
         } finally {
-          controller.close();
+          clearInterval(heartbeat);
+          closed = true;
+          try { controller.close(); } catch { /* already closed */ }
         }
       },
     });
