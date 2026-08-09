@@ -323,7 +323,7 @@ export default function SiteCommandSection() {
               onKeyDown={(e) => { if (e.key === "Escape") setQuery(""); }}
               placeholder="Search sites..."
               aria-label="Search sites"
-              className="h-11 w-44 rounded-lg border border-[rgba(193,209,236,1)] bg-white pl-9 pr-8 text-[14px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus-visible:border-[#2f66e5] focus-visible:ring-2 focus-visible:ring-[#2f66e5]/20 md:h-9 md:w-52 md:text-sm"
+              className="h-11 w-44 rounded-lg border border-[rgba(193,209,236,1)] bg-white pl-9 pr-8 text-[14px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus-visible:border-[#2f66e5] focus-visible:ring-2 focus-visible:ring-[#2f66e5]/20 md:h-9 md:w-52 md:text-sm [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button onClick={() => setQuery("")} aria-label="Clear search" className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded text-slate-400 hover:text-slate-700">
