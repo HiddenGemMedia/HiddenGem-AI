@@ -75,16 +75,15 @@ export default async function handler() {
         .filter(c => c.sentTimestamp && c.id) // skip unsent/draft campaigns and any row without a GHL id (campaign_id is NOT NULL)
         .map((c) => {
           const dateSent = new Date(c.sentTimestamp as number).toISOString().split("T")[0];
-          const isJuly2026Plus = dateSent >= "2026-07-01";
           const clickRate = (c.clickRate as number) ?? null;
           const openRate  = (c.openRate  as number) ?? null;
-          const ctr  = isJuly2026Plus && clickRate != null ? parseFloat(clickRate.toFixed(2)) : undefined;
-          const ctor = isJuly2026Plus && clickRate != null && openRate ? parseFloat((clickRate / openRate * 100).toFixed(2)) : undefined;
+          const ctr  = clickRate != null ? parseFloat(clickRate.toFixed(2)) : undefined;
+          const ctor = clickRate != null && openRate ? parseFloat((clickRate / openRate * 100).toFixed(2)) : undefined;
           const SEGMENT_MAP: Record<string, string> = { RE: "Recent Engagers", AC: "All Contacts", PG: "Past Guests" };
           // Require an explicit delimiter ("... | RE" or "... (AC)") AND a known
           // segment key - otherwise a name ending in an unrelated acronym would
           // get a bogus segment.
-          const abbrev = isJuly2026Plus ? (c.name as string)?.match(/[|(]\s*([A-Z]{2,4})\s*\)?\s*$/)?.[1] : undefined;
+          const abbrev = (c.name as string)?.match(/[|(]\s*([A-Z]{2,4})\s*\)?\s*$/)?.[1];
           const audience_segment = abbrev && SEGMENT_MAP[abbrev] ? SEGMENT_MAP[abbrev] : undefined;
           return {
             tenant_id:        conn.tenant_id,

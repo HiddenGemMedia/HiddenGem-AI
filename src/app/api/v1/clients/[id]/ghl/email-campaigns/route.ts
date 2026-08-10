@@ -54,6 +54,9 @@ export async function GET(
       replyRate:       r.reply_rate,
       previewUrl:      r.email_link,
       templateType:    r.template_type,
+      audienceSegment: r.audience_segment ?? null,
+      ctr:             r.ctr ?? null,
+      ctor:            r.ctor ?? null,
     }));
     return NextResponse.json(
       { locationId: filtered[0].location_id, count: campaigns.length, campaigns, source: "db", syncedAt: filtered[0].synced_at },
