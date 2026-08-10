@@ -2,6 +2,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { REVENUE_STATUSES } from "@/lib/pms/statuses";
+import { classifyChannel } from "@/lib/meta/direct-booking-platforms";
 
 /**
  * Daily occupancy/revenue computed live from pms_bookings, scoped to the
@@ -194,12 +195,29 @@ export async function executeGetPmsData(
         return acc;
       }, {});
 
+      // Pre-computed direct/OTA split so the answer never depends on the model
+      // guessing which raw channel labels are OTAs. Direct = everything that is
+      // not an OTA; owner stays are excluded from both.
+      const split = { direct: { bookings: 0, revenue: 0 }, ota: { bookings: 0, revenue: 0 }, owner: { bookings: 0, revenue: 0 } };
+      for (const b of allBookings) {
+        const bucket = split[classifyChannel(b.platform)];
+        bucket.bookings += 1;
+        bucket.revenue += b.total_revenue ?? 0;
+      }
+      for (const k of Object.keys(split) as Array<keyof typeof split>) {
+        split[k].revenue = Math.round(split[k].revenue * 100) / 100;
+      }
+      const guestBookings = split.direct.bookings + split.ota.bookings;
+
       return {
         note: "Each booking's full revenue is attributed to its check-in date (the 'occupancy' data_type pro-rates revenue per night instead, so monthly totals can differ slightly between the two).",
         period: { start, end },
         total_revenue: Math.round(totalRevenue * 100) / 100,
         booking_count: allBookings.length,
         by_platform: byPlatform,
+        channel_split: split,
+        direct_share_pct: guestBookings > 0 ? Math.round((split.direct.bookings / guestBookings) * 1000) / 10 : null,
+        channel_split_note: "Authoritative direct-vs-OTA counts - use these, do not re-classify by_platform yourself. direct = every channel that is not an OTA (client website, booking engine, phone, manual, per-property site names). owner = owner stays and calendar blocks, excluded from direct_share_pct.",
       };
     }
 

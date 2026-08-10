@@ -2,22 +2,31 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { REVENUE_STATUSES } from "@/lib/pms/statuses";
 import { canSeeTracking } from "@/lib/internal-access";
+import { classifyChannel } from "@/lib/meta/direct-booking-platforms";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }
 
 // Normalize the many raw PMS `platform` spellings into a handful of channels.
+// Direct-vs-OTA comes from the shared classifier so this panel agrees with
+// revenue intelligence, the ROI export and CAPI: direct is EVERYTHING that is
+// not an OTA (team rule 2026-08-09). Previously this allowlisted a few direct
+// spellings and dumped the rest into "Other", undercounting Direct by 4,651
+// bookings / $4.67M fleet-wide - per-client site names like "Shawnee Forest
+// Cabins" and every Hostfully channel were the bulk of it.
 function normalizeChannel(platform: string | null | undefined): string {
+  const channel = classifyChannel(platform);
+  if (channel === "owner") return "Owner blocks"; // not guest bookings
+  if (channel === "direct") return "Direct";
   const p = (platform ?? "").toLowerCase();
-  if (!p) return "Unknown";
   if (/airbnb/.test(p)) return "Airbnb";
-  if (/vrbo|homeaway/.test(p)) return "VRBO";
-  if (/booking\.?com/.test(p)) return "Booking.com";
+  if (/vrbo|homeaway|home_away/.test(p)) return "VRBO";
+  if (/booking/.test(p)) return "Booking.com";
   if (/expedia/.test(p)) return "Expedia";
-  if (/direct|website|bookingengine|be-?api|manual/.test(p)) return "Direct";
-  if (/str-?import|import|uploaded/.test(p)) return "Imported";
-  return "Other";
+  if (/google/.test(p)) return "Google";
+  if (/import/.test(p)) return "Imported (OTA)";
+  return "Other OTA";
 }
 
 // Real Tracking data: only the two panels that have a genuine source today.

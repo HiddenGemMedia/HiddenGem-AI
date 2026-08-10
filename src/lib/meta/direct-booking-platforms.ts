@@ -1,12 +1,26 @@
 /**
- * Known OTA / non-direct booking platform names across all PMS providers.
- * Bookings from these sources are excluded from Meta CAPI because:
- * - The guest booked on the OTA platform, not the direct booking site
- * - They never interacted with the Meta pixel on the client's website
- * - There is no valid Meta attribution window for these bookings
+ * Canonical booking-channel classification. Single source of truth - revenue
+ * intelligence, revenue snapshots, the ROI generator/export, Meta CAPI, the
+ * GHL push, the Tracking dashboard and Jarvis all classify through here so a
+ * "direct booking" means the same thing everywhere.
  *
- * Add new OTA values here as they appear from new PMS integrations.
- * All comparisons should be case-insensitive.
+ * The rule (set by the team 2026-08-09): DIRECT is everything that is not an
+ * OTA. PMS adapters pass channel labels through verbatim and every PMS invents
+ * its own spellings (Guesty "airbnb2", Hostaway "Booking.com", Beds24 "BE-API",
+ * Hostfully "HOSTFULLY_UI", plus per-client website names like "Shawnee Forest
+ * Cabins"), so direct labels cannot be allowlisted. Only OTAs are enumerated;
+ * anything unrecognized - including a blank channel - counts as direct.
+ *
+ * Owner stays and owner blocks are a third category: not OTA, but not guest
+ * bookings either, so they are excluded from direct counts rather than
+ * silently inflating them.
+ */
+
+export type BookingChannel = "direct" | "ota" | "owner";
+
+/**
+ * Known OTA platform names, used only for the coarse Supabase pre-filter below.
+ * The authoritative classification is classifyChannel().
  */
 export const OTA_PLATFORMS = [
   // Airbnb
@@ -33,54 +47,92 @@ export const OTA_PLATFORMS = [
 export const OTA_PLATFORM_FILTER = `(${OTA_PLATFORMS.join(",")})`;
 
 /**
- * Supabase .or() filter that keeps direct bookings (platform IS NULL or not an OTA).
- * NULL platform = no channel set = direct booking.
+ * Supabase .or() filter that keeps candidate direct bookings (platform IS NULL
+ * or not an obvious OTA). NULL platform = no channel set = direct booking.
  * Use as: query.or(DIRECT_BOOKING_OR_FILTER)
  *
- * NOTE: this is a case-sensitive exact-match PRE-filter (PostgREST cannot do
- * case-insensitive not-in). Wherever booking rows are actually fetched, apply
- * isDirectPlatform() on top of it as the authoritative check - it catches the
- * case/spelling variants each PMS invents for the same channel.
+ * NOTE: deliberately PERMISSIVE. It is a case-sensitive exact-match pre-filter
+ * (PostgREST cannot do case-insensitive not-in), so it lets through spelling
+ * variants and owner stays. Wherever booking rows are actually fetched, apply
+ * isDirectPlatform() on top of it as the authoritative check.
  */
 export const DIRECT_BOOKING_OR_FILTER = `platform.is.null,platform.not.in.${OTA_PLATFORM_FILTER}`;
 
 /**
- * Canonical direct-vs-OTA classifier. PMS adapters pass channel labels through
- * verbatim (Guesty says "airbnb2", Hostaway "Booking.com", Beds24 "BE-API",
- * others "direct", "websites", "bookingengine", ...), so direct labels vary
- * per PMS and cannot be allowlisted. Instead: case-insensitive OTA substring
- * patterns; anything unrecognized (or with no channel at all) counts as direct.
- *
- * Keep this the single source of truth - revenue-intelligence, Meta CAPI and
- * the ROI export must all agree on what "direct" means.
+ * Strip case and punctuation so one rule covers every spelling a PMS invents:
+ * "home_away" / "HomeAway" / "Home Away" all collapse to "homeaway", and
+ * "import-STR" / "STR-Import" collapse to "importstr" / "strimport".
+ * Ignoring this is how "home_away" and "import-STR" leaked into direct revenue.
  */
-const OTA_SUBSTRINGS = [
+function squash(s: string): string {
+  return s.toLowerCase().replace(/[^a-z0-9]/g, "");
+}
+
+/** Distinctive OTA brand fragments - safe to match anywhere in the label. */
+const OTA_FRAGMENTS = [
   "airbnb",
   "vrbo",
   "homeaway",
-  "vacationrentals",
-  "booking.com",
+  "vacationrentals",   // "VacationRentals", "Google Vacation Rentals"
   "bookingcom",
-  "booking_dot_com", // Hostfully enum style (e.g. DIRECT_BOOKING_DOT_COM)
+  "bookingdotcom",     // Hostfully enum style (DIRECT_BOOKING_DOT_COM)
   "expedia",
-  "hotels.com",
+  "hotelscom",
   "tripadvisor",
   "flipkey",
   "agoda",
-  "marriott",
-  "str-import",   // bulk import of OTA data
-  "uploaded_",    // uploaded_vrbo, uploaded_airbnb, ...
-  "google_vacation_rentals",
+  "marriott",          // homesVillasByMarriott
+  "strimport",         // "STR-Import"
+  "importstr",         // "import-STR" - same thing, reversed
+  "uploaded",          // uploaded_vrbo, uploaded_airbnb, ...
+  // Smaller third-party marketplaces (team decision 2026-08-09: these are OTAs -
+  // the guest booked off-site and never touched the client's website or pixel)
+  "whimstay",
+  "glampinghub",
+  "thirdhome",
+  "blueground",
+  "nestpick",
+  "capitalone",        // Capital One Travel
 ];
-// Labels too generic for substring matching ("google" must not be a substring
-// rule so a hypothetical direct label mentioning it isn't swallowed, and
-// "booking" as a substring would wrongly catch direct booking-engine labels
-// like "bookingengine" - Hospitable reports Booking.com as exactly "booking").
-const OTA_EXACT = new Set(["google", "booking"]);
 
+/**
+ * Labels too generic to match as fragments. "google" must not be a fragment or
+ * a direct label mentioning it gets swallowed; "booking" as a fragment would
+ * wrongly catch direct booking-engine labels like "bookingengine" (Hospitable
+ * reports Booking.com as exactly "booking"); "import" alone is a bulk channel
+ * import, same family as import-STR.
+ */
+const OTA_EXACT = new Set(["google", "booking", "import", "partner", "partnerical", "ical"]);
+
+/**
+ * Short brand names that are real words - matched on word boundaries so
+ * "Wander" is an OTA but "Wanderin Star Farms" (a client's own site) is not,
+ * and "Hopper web/app" is an OTA but "Grasshopper Cabin" is not.
+ */
+const OTA_WORDS = [/\bwander\b/, /\bhopper\b/];
+
+/** Owner stays and calendar blocks - not guest bookings at all. */
+const OWNER_EXACT = new Set(["owner", "ownerguest", "ownerblock", "ownerstay", "ownerstays"]);
+
+/** Authoritative channel classification for a raw PMS platform label. */
+export function classifyChannel(platform: string | null | undefined): BookingChannel {
+  if (!platform || !platform.trim()) return "direct"; // no channel recorded = direct booking
+  const lower = platform.trim().toLowerCase();
+  const flat = squash(lower);
+  if (!flat) return "direct";
+  if (OWNER_EXACT.has(flat)) return "owner";
+  if (OTA_EXACT.has(flat)) return "ota";
+  if (OTA_FRAGMENTS.some((ota) => flat.includes(ota))) return "ota";
+  if (OTA_WORDS.some((re) => re.test(lower))) return "ota";
+  return "direct";
+}
+
+/** True when the booking counts toward direct bookings (not OTA, not an owner stay). */
 export function isDirectPlatform(platform: string | null | undefined): boolean {
-  if (!platform) return true; // no channel recorded = direct booking
-  const p = platform.trim().toLowerCase();
-  if (OTA_EXACT.has(p)) return false;
-  return !OTA_SUBSTRINGS.some((ota) => p.includes(ota));
+  return classifyChannel(platform) === "direct";
+}
+
+/** True for owner stays / calendar blocks - excluded from booking totals entirely. */
+export function isOwnerStay(platform: string | null | undefined): boolean {
+  return classifyChannel(platform) === "owner";
 }

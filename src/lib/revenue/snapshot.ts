@@ -8,7 +8,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/database";
 import { resolvePropertyIds } from "../pms/property-filter";
-import { isDirectPlatform } from "../meta/direct-booking-platforms";
+import { isDirectPlatform, isOwnerStay } from "../meta/direct-booking-platforms";
 
 type Db = SupabaseClient<Database>;
 
@@ -150,7 +150,9 @@ export async function computeAndStoreSnapshot(
     const s = parseUTC(b.check_in), e = parseUTC(b.check_out);
     const total = nightsBetween(s, e);
     if (total <= 0) continue;
-    fwdNights += total; fwdBookings += 1;
+    // Owner stays still block the calendar (they count toward booked nights)
+    // but they are not guest bookings, so they stay out of ALOS.
+    if (!isOwnerStay(b.platform)) { fwdNights += total; fwdBookings += 1; }
     for (const [key, fromD, toD] of winDefs) {
       const winStart = plus(fromD), winEnd = plus(toD);
       const overlap = Math.min(winEnd.getTime(), e.getTime()) - Math.max(winStart.getTime(), s.getTime());
@@ -172,6 +174,11 @@ export async function computeAndStoreSnapshot(
     return asOfTs ? g.lte("booked_at", asOfTs) : g;
   })).filter((b) => valid(b) && propIds.has(b.property_id));
 
+  // Guest bookings only: owner stays and calendar blocks are not bookings, so
+  // they never enter pickup, lead-time mix, direct share or coupon share
+  // (team decision 2026-08-09 - they were inflating counts by ~1,000 fleet-wide).
+  const guestCreated28 = created28.filter((b) => !isOwnerStay(b.platform));
+
   const cutoff7 = minus(7).getTime();
   let pickupB = 0, pickupN = 0, couponBookings = 0;
   const leadBuckets = [0, 0, 0]; // <30 / 30-60 / >60 days
@@ -179,7 +186,7 @@ export async function computeAndStoreSnapshot(
   const directValues: number[] = [];
   let directCount = 0;
 
-  for (const b of created28) {
+  for (const b of guestCreated28) {
     if (hasCoupon(b)) couponBookings += 1;
     const bookedAt = b.booked_at ? new Date(b.booked_at) : null;
     if (!bookedAt) continue;
@@ -271,8 +278,8 @@ export async function computeAndStoreSnapshot(
     lead_share_61_90: hasLead ? r1((leadBuckets[2] / leadTotal) * 100) : null,
     realized_adr: realNights > 0 ? r2(realRev / realNights) : null,
     avg_booking_value: avgBookingValue,
-    direct_share_pct: created28.length > 0 ? r1((directCount / created28.length) * 100) : null,
-    coupon_share_pct: created28.length > 0 ? r1((couponBookings / created28.length) * 100) : null,
+    direct_share_pct: guestCreated28.length > 0 ? r1((directCount / guestCreated28.length) * 100) : null,
+    coupon_share_pct: guestCreated28.length > 0 ? r1((couponBookings / guestCreated28.length) * 100) : null,
     alos: fwdBookings > 0 ? r1(fwdNights / fwdBookings) : null,
     cancellations_fwd: opts.asOf ? null : (cancelledFwd ?? 0),
     meta_spend_7d: hasMeta ? r2(spend) : null,
