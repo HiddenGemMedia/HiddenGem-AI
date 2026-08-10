@@ -31,6 +31,14 @@ export async function POST(req: NextRequest) {
   if (!name?.trim() || !slug?.trim()) {
     return NextResponse.json({ error: "Name and slug are required" }, { status: 400 });
   }
+  // Same guard as the update route: the delete dialog's confirmation phrase
+  // ("Delete <client name>") must never be storable as a client name.
+  if (/^\s*delete\s+/i.test(name)) {
+    return NextResponse.json(
+      { error: 'A client name cannot start with "Delete". That phrase is what the delete dialog asks you to type to confirm - it looks like it was pasted into the name field by mistake.' },
+      { status: 400 }
+    );
+  }
 
   const db = getServiceClient();
   const { data, error } = await db

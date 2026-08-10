@@ -16,6 +16,20 @@ export async function PUT(
   const { id } = await params;
   const { name, slug, system_prompt, is_active, email_sheet_client, performance_sheet_gid, pms_property_filter, pms_included_property_ids } = await req.json();
 
+  // The delete dialog asks the user to type "Delete <client name>" to confirm.
+  // That phrase was once pasted into the name field and saved, leaving a live
+  // client called "Delete Apple Mountain Resort". A name is never legitimately
+  // a delete confirmation, so refuse it rather than store it.
+  if (typeof name === "string" && /^\s*delete\s+/i.test(name)) {
+    return NextResponse.json(
+      { error: 'A client name cannot start with "Delete". That phrase is what the delete dialog asks you to type to confirm - it looks like it was pasted into the name field by mistake.' },
+      { status: 400 }
+    );
+  }
+  if (typeof name === "string" && !name.trim()) {
+    return NextResponse.json({ error: "Client name cannot be empty." }, { status: 400 });
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   type TenantUpdate = Record<string, any>;
   const updates: TenantUpdate = {};

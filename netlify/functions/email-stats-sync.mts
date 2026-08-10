@@ -126,15 +126,41 @@ export default async function handler() {
 
       // Upsert on (tenant_id, campaign_id) - a FULL unique constraint on the
       // dedicated ghl_email_campaigns table (see migration 00068).
-      const { error: upsertErr } = await db
-        .from("ghl_email_campaigns")
-        .upsert(deduped, { onConflict: "tenant_id,campaign_id" });
+      //
+      // Split by whether the row carries the derived columns (ctr/ctor/
+      // audience_segment). Omitting a key protects it in a SINGLE-row upsert,
+      // but PostgREST normalizes a BATCH to the union of all keys and writes
+      // NULL wherever a row lacks one - so one tagged campaign in the batch
+      // silently blanked the saved segment and CTOR of every untagged one
+      // (verified against the live table). Sending homogeneous batches keeps
+      // those columns out of the statement entirely when nothing derived them,
+      // so ON CONFLICT DO UPDATE cannot touch them.
+      const DERIVED = ["ctr", "ctor", "audience_segment"] as const;
+      const carries = (r: Record<string, unknown>) => DERIVED.some((k) => k in r);
+      const withDerived = deduped.filter((r) => carries(r as Record<string, unknown>));
+      const withoutDerived = deduped
+        .filter((r) => !carries(r as Record<string, unknown>))
+        // Normalize so every row in this batch has the identical key set.
+        .map((r) => {
+          const c = { ...(r as Record<string, unknown>) };
+          for (const k of DERIVED) delete c[k];
+          return c;
+        });
+
+      let upsertErr: { message: string } | null = null;
+      for (const batch of [withDerived, withoutDerived]) {
+        if (!batch.length) continue;
+        const { error } = await db
+          .from("ghl_email_campaigns")
+          .upsert(batch as typeof deduped, { onConflict: "tenant_id,campaign_id" });
+        if (error) { upsertErr = error; break; }
+      }
 
       if (upsertErr) {
         console.error(`[email-stats-sync] Upsert error for tenant ${conn.tenant_id}:`, upsertErr.message);
         totalErrors++;
       } else {
-        console.log(`[email-stats-sync] Upserted ${deduped.length} campaigns for tenant ${conn.tenant_id}`);
+        console.log(`[email-stats-sync] Upserted ${deduped.length} campaigns for tenant ${conn.tenant_id} (${withDerived.length} with derived fields, ${withoutDerived.length} preserved)`);
         totalUpserted += deduped.length;
       }
     } catch (err) {
