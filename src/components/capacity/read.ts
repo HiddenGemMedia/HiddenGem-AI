@@ -96,6 +96,14 @@ const CLIENT_WEEKS = "capacity_client_weeks";
 const PEOPLE = "capacity_people";
 const SELF_REPORTS = "capacity_self_reports";
 const SWEEPS = "capacity_sweeps";
+// The two current-state tables the client drill-down reads. They are NOT the
+// weekly grain the rest of this file works in: capacity_tasks is overwritten by
+// every sweep, so the drill-down shows what is open NOW, while the book that
+// links to it shows the week's counts. loadClientTasks says so in its own doc,
+// and the view prints it, because a task list that silently disagreed with the
+// count on the row above it would be read as a bug in the count.
+const TASKS = "capacity_tasks";
+const CLIENT_MAP = "capacity_client_map";
 
 /** Selected by name, never `*`, so a column that vanishes fails loudly here
  *  rather than silently producing an undefined that maps to zero. */
@@ -1541,4 +1549,157 @@ async function loadOthers(
     if (p) out.push(p);
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// The client drill-down (PLAN subsystem 9)
+// ---------------------------------------------------------------------------
+
+/** One open Asana task, as the drill-down renders it. */
+export type ClientTask = {
+  gid: string;
+  name: string;
+  /** ISO date, or null for the 934 open tasks in this workspace that carry none. */
+  due: string | null;
+  /** The sweep's own classification. Not recomputed here: the board's overdue
+   *  counts are derived from this same column, so deriving it a second way is how
+   *  a list and the number above it start disagreeing. */
+  kind: "overdue" | "due_today" | "due_soon" | "due_later" | "no_due_date";
+  estimatedMinutes: number | null;
+  /** Asana's own permalink. Null is tolerated rather than assumed away: the row
+   *  still renders, it just does not link out. */
+  url: string | null;
+};
+
+export type ClientTasksRead = {
+  tasks: ClientTask[];
+  /** The Asana boards this client resolved to, by name, for the view to state.
+   *  Empty means the client map has no board for this client - which is a real
+   *  and common state here (11 of Makenna's 18 clients), not an error. */
+  boards: string[];
+  /** Soft. A fault means the list may be short, and the view says so rather than
+   *  rendering a confident empty page. */
+  fault: CapacityFault | null;
+};
+
+const TASK_COLUMNS = ["task_gid", "name", "due_date", "kind", "estimated_minutes", "permalink_url"].join(",");
+
+/** The five kinds capacity_tasks actually holds, in the order a person works
+ *  through them. Anything unrecognised sorts last rather than crashing the page. */
+const KIND_ORDER: Record<string, number> = {
+  overdue: 0,
+  due_today: 1,
+  due_soon: 2,
+  due_later: 3,
+  no_due_date: 4,
+};
+
+function taskKind(v: unknown): ClientTask["kind"] {
+  const k = str(v);
+  return k !== null && k in KIND_ORDER ? (k as ClientTask["kind"]) : "no_due_date";
+}
+
+/**
+ * The Asana project gids that make up one client.
+ *
+ * Two shapes, because client_key has two shapes. A key of `asana:<gid>` IS its own
+ * board - the client map never resolved it, so the board is all we have and the gid
+ * is right there. Any other key is a tenant id, and the map is what knows which
+ * boards were matched to it. A client can own several boards (Management and
+ * Onboarding both belong to the same client), which is why this returns a list and
+ * the query below is an overlap rather than an equality.
+ */
+async function boardsForClient(clientKey: string): Promise<{ gids: string[]; names: string[] }> {
+  if (clientKey.startsWith("asana:")) {
+    const gid = clientKey.slice("asana:".length).trim();
+    return gid ? { gids: [gid], names: [] } : { gids: [], names: [] };
+  }
+  const rows = await select(CLIENT_MAP, (db) =>
+    db.from(CLIENT_MAP).select("asana_project_gid,asana_project_name").eq("client_key", clientKey)
+  );
+  const gids: string[] = [];
+  const names: string[] = [];
+  for (const r of rows) {
+    const gid = str(r.asana_project_gid);
+    if (!gid) continue;
+    gids.push(gid);
+    const n = str(r.asana_project_name);
+    if (n) names.push(n);
+  }
+  return { gids, names };
+}
+
+/**
+ * One person's open tasks for one client.
+ *
+ * ── THIS FUNCTION ENFORCES NO ACCESS AND MUST NOT BE CALLED AS THOUGH IT DID ──
+ * It takes an email and a client key and answers. Every question about whether the
+ * caller may see that person, and whether that client is even hers, is settled by
+ * loadPerson BEFORE this runs, and the route calls it only with a client key it
+ * found in loadPerson's own returned book. That is deliberate: PLAN 8e's
+ * enumeration defence lives in exactly one place, and a second copy here would be
+ * a second thing to keep correct. If you call this from somewhere new, authorise
+ * it the same way first.
+ *
+ * ── IT READS CURRENT STATE, NOT THE WEEK ─────────────────────────────────────
+ * capacity_tasks is overwritten by every sweep. So this is "open right now", while
+ * the client row that linked here carries the week's counts. They can differ by a
+ * ticked task, and the view prints the sweep time so the difference reads as
+ * freshness rather than as arithmetic nobody can reproduce.
+ *
+ * Soft-fails throughout. A drill-down that cannot read its tables says so; it does
+ * not render as a client with no work, which is the one wrong answer available.
+ */
+export async function loadClientTasks(personEmail: string, clientKey: string): Promise<ClientTasksRead> {
+  const faults: CapacityFault[] = [];
+  const email = personEmail.trim().toLowerCase();
+  const key = clientKey.trim();
+  if (!email || !key) return { tasks: [], boards: [], fault: null };
+
+  let gids: string[] = [];
+  let names: string[] = [];
+  try {
+    ({ gids, names } = await boardsForClient(key));
+  } catch (e) {
+    return degradeOrThrow(e, (fault) => ({ tasks: [], boards: [], fault }));
+  }
+  // No board is not a failure. It is the client-map gap, and the view names it.
+  if (gids.length === 0) return { tasks: [], boards: names, fault: null };
+
+  const rows = await softSelect(
+    TASKS,
+    (db) => db.from(TASKS).select(TASK_COLUMNS).eq("assignee_email", email).overlaps("project_gids", gids),
+    faults
+  );
+
+  const tasks: ClientTask[] = [];
+  for (const r of rows) {
+    const gid = str(r.task_gid);
+    const name = str(r.name);
+    if (!gid || !name) continue;
+    const minutes = num(r.estimated_minutes);
+    tasks.push({
+      gid,
+      name,
+      due: str(r.due_date),
+      kind: taskKind(r.kind),
+      // 0 is "somebody typed nothing", not "this takes no time". num() returns 0
+      // for null, so the distinction has to be made here or every unestimated task
+      // renders as a zero-minute one.
+      estimatedMinutes: minutes > 0 ? minutes : null,
+      url: str(r.permalink_url),
+    });
+  }
+
+  // Overdue first, oldest first inside it, so the top of the list is the thing
+  // that has been wrong longest. Undated work sorts last and keeps a stable
+  // alphabetical order rather than whatever the database returned.
+  tasks.sort(
+    (a, b) =>
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      (a.due ?? "").localeCompare(b.due ?? "") ||
+      a.name.localeCompare(b.name)
+  );
+
+  return { tasks, boards: names, fault: faults[0] ?? null };
 }

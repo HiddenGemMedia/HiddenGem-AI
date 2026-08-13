@@ -1,5 +1,7 @@
+import Link from "next/link";
 import s from "@/app/capacity/capacity.module.css";
-import { compoAlpha, fmt, freshness, type ClientRow } from "./model";
+import { clientSlug, compoAlpha, fmt, freshness, type ClientRow } from "./model";
+import { cardLink } from "./link-reset";
 
 // The load number taken apart: one block per client, widest first, then the
 // same order as a table underneath.
@@ -22,26 +24,36 @@ import { compoAlpha, fmt, freshness, type ClientRow } from "./model";
 // and fails. So every segment on this strip is legible and every segment is a
 // step darker than the one after it.
 //
-// ── the rows are not links, and that is on purpose ─────────────────────────
-// The mockup makes each row a button that opens /capacity/[person]/[client].
-// That route does not exist on this branch (it is subsystem 9 in the build
-// contract and nothing under src/app/capacity/ implements it), so a linked row
-// would take an operations lead to a 404 from the middle of a working page. A
-// row that does not offer to be pressed is a smaller failure than one that
-// offers and breaks. When the drill-down lands: swap the outer <div> for a
-// <Link href={`/capacity/${slug}/${clientSlug}`} style={cardLink}> and restore
-// the .cligo chevron span, which the module still styles and this file leaves
-// out. Nothing else in here moves.
+// ── the rows are links now, and the drill-down they point at exists ────────
+// This comment used to say the opposite, at length: the rows were deliberately
+// inert because /capacity/[person]/[client] was subsystem 9 and unbuilt, and a
+// row that offers a press and 404s is worse than one that offers nothing. That
+// was right while it was true. The route landed with this change, so the rows
+// are <Link>s and the .cligo chevron the module has been styling all along is
+// rendered at last. The instructions the old comment left - swap the div for a
+// Link with cardLink, restore the sixth child - are exactly what was done, and
+// nothing else in here moved.
+//
+// EVERY row links, including a superseded one. A client that moved to another
+// manager still has a real page: it lists what is open on that board for THIS
+// person, which after a handover is usually nothing, and the drill-down's empty
+// state says so in words. Hiding the link on those rows would make the one kind
+// of row a lead most wants to check the one row that refuses to be opened.
 export default function ClientBook({
   rows,
   ownWeek,
   personName,
+  personSlug,
 }: {
   rows: ClientRow[];
   /** True when the signed-in person is looking at her own week. Changes the
    *  possessive only; no figure differs between the two audiences. */
   ownWeek: boolean;
   personName: string;
+  /** Whose book this is, for the row hrefs. Taken from the person the page
+   *  already resolved rather than derived here, so the link cannot name a slug
+   *  the route would then fail to resolve. */
+  personSlug: string;
 }) {
   if (rows.length === 0) {
     return (
@@ -161,7 +173,16 @@ export default function ClientBook({
         const services = r.services.slice(0, 3);
         const more = r.services.length - services.length;
         return (
-          <div className={s.cli} key={r.id} style={{ cursor: "default" }}>
+          <Link
+            href={`/capacity/${personSlug}/${clientSlug(r.id)}`}
+            className={s.cli}
+            key={r.id}
+            style={cardLink}
+            aria-label={
+              `${r.name}: ${fmt(r.open)} open, ${fmt(r.overdue)} past due, weight ${fmt(r.weight)}. ` +
+              `Open ${ownWeek ? "your" : `${personName}'s`} work on this client.`
+            }
+          >
             <span className={s.rk}>{i + 1}</span>
             <span className={s.nm}>{r.name}</span>
             <span className={s.svc}>
@@ -201,13 +222,20 @@ export default function ClientBook({
               <span className={s.wt}>{fmt(r.weight)}</span>
             </span>
             <span className={s.open}>{fmt(r.open)}</span>
-            {/* No sixth child. The module gives .cli six columns and assigns
-                five of them by name; the sixth belongs to .cligo, which this
-                build does not render because the client drill-down route does
-                not exist. An unclassed spacer would auto-place into a track the
-                mobile rule re-columns, so there is nothing there at all. */}
             <span className={`${s.late} ${r.overdue > 0 ? s.some : s.none}`}>{fmt(r.overdue)}</span>
-          </div>
+            {/* THE SIXTH CHILD, at last. The module gives .cli six columns and
+                names five; this is the sixth. It was omitted while the route was
+                unbuilt - see the note at the head of this file. The arrow is
+                aria-hidden and .lbl is clipped text, because the row's own
+                aria-label above already says where it goes; announcing a bare
+                chevron after it would be the second reading of the same fact. */}
+            <span className={s.cligo}>
+              <span className={s.lbl}>Open this client</span>
+              <span className={s.arw} aria-hidden="true">
+                &rsaquo;
+              </span>
+            </span>
+          </Link>
         );
       })}
     </>

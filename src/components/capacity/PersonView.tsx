@@ -303,7 +303,12 @@ export default function PersonView({
               <span className={s.n}>from the last sweep</span>
             </div>
             <div className={s.worklist}>
-              <ClientBook rows={clients} ownWeek={am} personName={person.name} />
+              <ClientBook
+                rows={clients}
+                ownWeek={am}
+                personName={person.name}
+                personSlug={person.slug}
+              />
             </div>
           </section>
 

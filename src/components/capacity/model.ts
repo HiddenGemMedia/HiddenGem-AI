@@ -1237,6 +1237,29 @@ export function fleetSublede(rows: WithRoom[]): string {
 // ---------------------------------------------------------------------------
 
 /** Weights are numeric in the database and mostly whole. Never print 32.0. */
+/**
+ * A client's URL segment, for /capacity/[person]/[client].
+ *
+ * ONE DIRECTION ONLY, AND THAT IS THE POINT. Both the row that builds the href
+ * and the route that matches it call this and compare the RESULT; nothing ever
+ * parses a segment back into a client key. So a segment somebody typed can only
+ * ever match a client that is really on the book the route already authorised -
+ * there is no expression anywhere that turns arbitrary URL text into a key and
+ * asks the database about it, which is the shape PLAN 8e's enumeration defence
+ * wants for the person segment too.
+ *
+ * Two key shapes exist and both have to survive a URL. A tenant id is a UUID and
+ * passes through untouched. An unmapped board is `asana:<gid>`, and the colon is
+ * swapped for a hyphen so every segment on this route matches the same
+ * `^[a-z0-9-]+$` shape check the person segment uses - which is what lets the
+ * route reject anything carrying a dot before it touches a query, per the
+ * middleware-matcher note in access.ts.
+ */
+export function clientSlug(clientKey: string): string {
+  const k = clientKey.trim();
+  return k.startsWith("asana:") ? `asana-${k.slice("asana:".length)}` : k.toLowerCase();
+}
+
 export function fmt(n: number): string {
   if (!Number.isFinite(n)) return "0";
   return Number.isInteger(n) ? String(n) : n.toFixed(1);
