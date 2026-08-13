@@ -1,6 +1,6 @@
 import { getVerifiedIdentity } from "@/lib/server-identity";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { canSeeAllCapacity } from "@/lib/internal-access";
+import { canSeeAllCapacity, isInternalAddress } from "@/lib/capacity-access";
 
 // The access decision for every /capacity surface, in one place.
 //
@@ -36,9 +36,20 @@ import { canSeeAllCapacity } from "@/lib/internal-access";
 
 export type CapacityViewer = {
   email: string;
-  /** Dustin, Gillian and me, per plan 7a. Never a database lookup: a table read
-   *  that errored would still have to return something, and returning "allowed"
-   *  on a blip hands every account manager's numbers to anyone with a login. */
+  /** Whether this person sees the whole team, per plan 7a. Seeded as Dustin,
+   *  Gillian and me and now an admin-managed toggle (capacity_access, migration
+   *  00092), read through src/lib/capacity-access.ts.
+   *
+   *  IT IS A DATABASE LOOKUP NOW, and this comment used to say the opposite -
+   *  "never a database lookup", on the grounds that a table read that errored
+   *  would still have to return something and returning "allowed" on a blip
+   *  hands every account manager's numbers to anyone with a login. That reason
+   *  was right and it did not require a hardcoded Set; it required a read that
+   *  cannot answer "allowed" when it does not know. capacityScopeFor is that
+   *  read: a missing row, an empty table, an error, a throw and a read that
+   *  never answers all come back "own_week", and it does not reject, so the
+   *  catch below cannot be the thing standing between a blip and a
+   *  disclosure. */
   isManagement: boolean;
 };
 
@@ -107,12 +118,21 @@ export async function resolveCapacityViewer(): Promise<CapacityViewer | null> {
 
   // /capacity is an internal ops surface, and client logins are real Supabase
   // sessions that clear the middleware. The domain check is what keeps a client
-  // off it, matching plan 7a: "everyone else with a hiddengem.media login".
-  if (!sessionEmail.endsWith("@hiddengem.media")) return null;
+  // off it entirely, matching plan 7a: "everyone else with a hiddengem.media
+  // login". The same predicate now also sits inside canSeeAllCapacity, so this
+  // line is no longer the only thing standing between a mistyped grant and the
+  // team view - it is the one that keeps a client off the page at all, which is
+  // a wider question than management.
+  if (!isInternalAddress(sessionEmail)) return null;
 
   let isManagement = false;
   try {
-    isManagement = canSeeAllCapacity(sessionEmail);
+    // Awaited. The predicate reads capacity_access now, and forgetting the
+    // await here would test a Promise for truthiness, which is always true and
+    // would make everyone management. It is caught anyway, though
+    // capacityScopeFor is documented not to reject: the catch is the second
+    // defence, not the first.
+    isManagement = await canSeeAllCapacity(sessionEmail);
   } catch {
     isManagement = false; // fails CLOSED: undetermined is not management
   }

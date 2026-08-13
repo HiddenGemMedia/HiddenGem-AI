@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import { getVerifiedIdentity } from "@/lib/server-identity";
-import { canSeeAllCapacity } from "@/lib/internal-access";
+import { canSeeAllCapacity } from "@/lib/capacity-access";
 import { resolveCapacityViewer } from "@/components/capacity/access";
 
 // Capacity sweep control surface (PLAN 8a, 8e).
@@ -129,9 +129,11 @@ export async function GET() {
 export async function POST(req: NextRequest) {
   if (!isCron(req)) {
     const { email } = await getVerifiedIdentity();
-    // Fails closed: no verified email, or not on the three-person management
-    // list, and the sweep is not yours to trigger.
-    if (!canSeeAllCapacity(email)) return NextResponse.json({ error: "Not found" }, { status: 404 });
+    // Fails closed: no verified email, or no capacity_access row granting the
+    // team view, and the sweep is not yours to trigger. Awaited - the predicate
+    // reads a table now (migration 00092), and an un-awaited Promise is truthy,
+    // so dropping the await would open this to every signed-in address.
+    if (!(await canSeeAllCapacity(email))) return NextResponse.json({ error: "Not found" }, { status: 404 });
   }
 
   const baseUrl = process.env.URL ?? process.env.NEXT_PUBLIC_SITE_URL;

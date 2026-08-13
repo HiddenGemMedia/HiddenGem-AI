@@ -14,8 +14,11 @@ import {
 // Super-admin and up, not admin-plus. This table decides whose numbers appear
 // on a management capacity board and which Asana identity each name binds to,
 // so it sits with Agent Access and Permissions rather than with API Keys. It is
-// not the /capacity access gate itself - that is the hardcoded set in
-// src/lib/internal-access.ts, which cannot be edited from a screen at all.
+// not the /capacity access gate itself - that is the capacity_access table
+// (migration 00092), decided in src/lib/capacity-access.ts and edited from the
+// Capacity Access tab at /admin via ../capacity-access/route.ts. It used to be
+// a hardcoded Set in src/lib/internal-access.ts and this comment used to say
+// so; the Set is gone.
 //
 // The response contract copies ../chat-access/route.ts deliberately, function
 // for function: every handler answers either `200 {people, collisions}` or a

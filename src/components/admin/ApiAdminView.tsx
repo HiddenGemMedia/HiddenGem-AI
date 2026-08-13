@@ -669,8 +669,13 @@ const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
  *  - `written` - for a mutating request, whether the mutation committed.
  *    `null` means the server did not tell us, which is NOT "no".
  */
-type AccessOutcome =
-  | { rows: AccessRow[]; err: null; written: boolean }
+// Generic in the row type, defaulting to AccessRow so the two existing call
+// sites are unchanged. Capacity Access below is a third list with the same
+// failure semantics and a different row shape (a scope, not a boolean); making
+// the parameter generic was the smallest way to give it this door rather than a
+// second, drifting copy of it.
+type AccessOutcome<T = AccessRow> =
+  | { rows: T[]; err: null; written: boolean }
   | { rows: null; err: string; written: boolean | null };
 
 /**
@@ -690,7 +695,7 @@ type AccessOutcome =
  * setStates is reachable during the effect body itself, which is a cascading
  * render - react-hooks/set-state-in-effect flags exactly that, correctly.
  */
-async function tryAccess(path: string, init: RequestInit | undefined, whatFailed: string): Promise<AccessOutcome> {
+async function tryAccess<T = AccessRow>(path: string, init: RequestInit | undefined, whatFailed: string): Promise<AccessOutcome<T>> {
   let res: Response;
   let text: string;
   try {
@@ -707,7 +712,7 @@ async function tryAccess(path: string, init: RequestInit | undefined, whatFailed
 
   // A 200 with a real list means both halves of the request succeeded - the
   // write (if there was one) and the re-read that produced these rows.
-  if (res.ok && Array.isArray(body?.access)) return { rows: body.access as AccessRow[], err: null, written: true };
+  if (res.ok && Array.isArray(body?.access)) return { rows: body.access as T[], err: null, written: true };
 
   // `written` is only worth anything when the route itself spoke; a gateway
   // that ate the response tells us nothing, and nothing is not "no".
@@ -738,7 +743,7 @@ async function tryAccess(path: string, init: RequestInit | undefined, whatFailed
  * @hiddengem.media address. Both sentences were unverified assertions about who
  * has access, rendered as fact, which is the one thing this screen must not do.
  */
-function writeBanner(r: AccessOutcome, saved: string): string | null {
+function writeBanner(r: AccessOutcome<unknown>, saved: string): string | null {
   if (r.err === null) return null;
   if (r.written === false) return `${r.err}. Nothing was changed.`;
   if (r.written === true) {
@@ -877,7 +882,11 @@ function AccessListSection({ title, endpoint, blurb }: { title: string; endpoint
               <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", r.allowed ? "translate-x-[18px]" : "translate-x-0.5")} />
             </button>
             <span className={cn("hidden w-16 text-[12px] font-semibold sm:block", r.allowed ? "text-[#1c8a3c]" : "text-slate-500")}>{r.allowed ? "Allowed" : "Blocked"}</span>
-            <button onClick={() => remove(r.email)} className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-500" aria-label={`Remove ${r.email}`}>
+            {/* disabled={busy}, like the toggle above it. A trash icon that
+                stays live while a write is in flight lets one person put two
+                destructive requests on the wire at once, which is a race with
+                or without a server-side guard behind it. */}
+            <button onClick={() => remove(r.email)} disabled={busy} className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-40" aria-label={`Remove ${r.email}`}>
               <Trash2 size={14} />
             </button>
           </div>
@@ -916,6 +925,199 @@ function ChatAccessSection() {
   );
 }
 
+// ── Capacity access (who sees the whole team at /capacity) ─────────────────────
+//
+// A SEPARATE COMPONENT FROM AccessListSection, and the reason is the copy, not
+// the layout. That component's empty state reads "No one added yet - all
+// @hiddengem.media users currently have access", which is true of agent_access
+// and chat_access and is the exact opposite of the truth here: an empty
+// capacity_access table means NOBODY sees the whole team (see
+// supabase/migrations/00092_capacity_access.sql and src/lib/capacity-access.ts,
+// which has no bootstrap branch and must never grow one). Reusing the component
+// would have put that sentence on this screen, which is the same class of
+// failure - a screen stating the opposite of the live permission - that the
+// whole AccessOutcome apparatus downstream of it exists to prevent.
+//
+// What it does share is the failure handling, and that is shared by calling the
+// same tryAccess/writeBanner rather than by re-deriving it: rows stay
+// `CapacityAccessRow[] | null` so a failed read renders "could not be read"
+// instead of an empty list, and a write reports whether it committed.
+type CapacityScopeValue = "team" | "own_week";
+type CapacityAccessRow = {
+  email: string;
+  scope: CapacityScopeValue;
+  updated_at: string;
+  updated_by: string | null;
+};
+
+/** "12 Aug 2026 by gillian@" or an honest blank. Never an invented date. */
+function auditLine(r: CapacityAccessRow): string {
+  const when = r.updated_at ? new Date(r.updated_at) : null;
+  const stamp = when && !Number.isNaN(when.getTime())
+    ? when.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" })
+    : null;
+  // updated_by is null when a script changed it through the admin-secret
+  // bypass, which presents no identity. "unknown" is the honest word for that;
+  // it must not be filled in with whoever is looking at the screen.
+  const who = r.updated_by || "unknown";
+  return stamp ? `Changed ${stamp} by ${who}` : `Last changed by ${who}`;
+}
+
+function CapacityAccessSection() {
+  // `null` means UNKNOWN, never empty. Empty is a strong claim on this screen -
+  // "nobody in the company can see the team board" - and only a successful read
+  // may make it.
+  const [rows, setRows] = useState<CapacityAccessRow[] | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [email, setEmail] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+
+  const H = { "X-Dashboard-Session": "1" };
+  const base = "/api/v1/admin/capacity-access";
+
+  const load = useCallback(async () => {
+    try {
+      const r = await tryAccess<CapacityAccessRow>(base, { headers: H, cache: "no-store" }, "Could not read the capacity access list");
+      setRows(r.rows);
+      setErr(r.err);
+    } finally { setLoading(false); }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => { load(); }, [load]);
+
+  function applyWrite(r: AccessOutcome<CapacityAccessRow>, saved: string): boolean {
+    if (r.err === null) setRows(r.rows);
+    else if (r.written !== false) setRows(null);
+    setErr(writeBanner(r, saved));
+    setBusy(false);
+    return r.err === null || r.written === true;
+  }
+
+  async function setScope(e: string, scope: CapacityScopeValue): Promise<boolean> {
+    setBusy(true); setErr(null);
+    const r = await tryAccess<CapacityAccessRow>(base, {
+      method: "POST", headers: { ...H, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: e, scope }),
+    }, `${scope === "team" ? "Granting the team view to" : "Restricting"} ${e} failed`);
+    return applyWrite(r, scope === "team" ? `${e} now sees the whole team` : `${e} now sees only their own week`);
+  }
+
+  async function remove(e: string) {
+    setBusy(true); setErr(null);
+    const r = await tryAccess<CapacityAccessRow>(`${base}?email=${encodeURIComponent(e)}`, { method: "DELETE", headers: H }, `Could not remove ${e}`);
+    applyWrite(r, `${e} was removed and now sees only their own week`);
+  }
+
+  async function add() {
+    const e = email.trim().toLowerCase();
+    if (!e.includes("@")) return;
+    if (await setScope(e, "team")) setEmail("");
+  }
+
+  const teamCount = rows === null ? null : rows.filter((r) => r.scope === "team").length;
+
+  return (
+    <div className="space-y-6">
+      <div>
+        <h2 className="text-[18px] font-semibold tracking-[-0.03em] text-slate-900">Capacity access</h2>
+        <p className="mt-1 text-[13px] leading-relaxed text-slate-500">
+          Choose who sees the <span className="font-medium">whole team</span> at{" "}
+          <span className="font-mono text-[12px]">/capacity</span>. Everyone else with a{" "}
+          <span className="font-medium">@hiddengem.media</span> login still sees their own week, so nobody is locked
+          out by this list. Unlike Agent Access and Chat Access, an empty list here grants nothing:
+          only the people below, set to <span className="font-medium">Whole team</span>, see anyone else&rsquo;s workload.
+        </p>
+      </div>
+
+      {/* Add */}
+      <div className="flex flex-wrap gap-2">
+        <input
+          type="email" value={email} onChange={(e) => setEmail(e.target.value)}
+          onKeyDown={(e) => e.key === "Enter" && add()}
+          placeholder="name@hiddengem.media"
+          className="min-w-[220px] flex-1 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-2.5 text-[13px] text-slate-900 outline-none focus:border-[#2f66e5] focus:ring-2 focus:ring-[rgba(47,102,229,0.12)] transition-all placeholder:text-slate-400"
+        />
+        <button onClick={add} disabled={busy || !email.includes("@")}
+          className="rounded-xl bg-[#2f66e5] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[#1f54cf] disabled:opacity-40">
+          Grant team view
+        </button>
+      </div>
+
+      {err && <p className="text-[12px] font-medium text-red-500">{err}</p>}
+
+      {/* List */}
+      <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
+        {loading ? (
+          <div className="flex justify-center py-12"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
+        ) : rows === null ? (
+          <div className="px-5 py-12 text-center">
+            <p className="text-[13px] font-semibold text-slate-800">The capacity access list could not be read.</p>
+            <p className="mx-auto mt-1.5 max-w-[440px] text-[12px] leading-relaxed text-slate-500">
+              This is not an empty list. Who sees the whole team is unknown right now, so do not read
+              anything into the blank list. While the table is unreadable the team board itself shows
+              nobody the whole team, which is deliberate. After a change, the message above is the one
+              that says whether it saved.
+            </p>
+            <button onClick={() => { setErr(null); setLoading(true); load(); }} disabled={busy}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 transition-colors hover:border-[#2f66e5] hover:text-[#2f66e5] disabled:opacity-40">
+              <RefreshCw size={12} /> Try again
+            </button>
+          </div>
+        ) : rows.length === 0 ? (
+          // The opposite sentence to the one AccessListSection prints, and the
+          // reason this component exists.
+          <p className="py-12 px-5 text-center text-[13px] text-slate-500">
+            No one can see the whole team. Every @hiddengem.media user still sees their own week.
+          </p>
+        ) : rows.map((r) => (
+          <div key={r.email} className="flex items-center gap-3 border-b border-[rgba(211,223,244,0.4)] px-5 py-4 last:border-0 hover:bg-slate-50/50 transition-colors">
+            <span className="min-w-0 flex-1">
+              <span className="block truncate text-[13px] font-medium text-slate-800">{r.email}</span>
+              <span className="block truncate text-[11px] text-slate-500">{auditLine(r)}</span>
+            </span>
+            <button
+              role="switch" aria-checked={r.scope === "team"}
+              onClick={() => setScope(r.email, r.scope === "team" ? "own_week" : "team")} disabled={busy}
+              className={cn("relative inline-flex h-5 w-9 flex-shrink-0 items-center rounded-full transition-colors disabled:opacity-40", r.scope === "team" ? "bg-[#2f66e5]" : "bg-slate-200")}
+              title={r.scope === "team" ? "Sees the whole team" : "Sees their own week only"}
+              aria-label={`${r.email}: ${r.scope === "team" ? "sees the whole team" : "sees their own week only"}`}
+            >
+              <span className={cn("inline-block h-4 w-4 transform rounded-full bg-white shadow-sm transition-transform", r.scope === "team" ? "translate-x-[18px]" : "translate-x-0.5")} />
+            </button>
+            <span className={cn("hidden w-24 text-[12px] font-semibold sm:block", r.scope === "team" ? "text-[#1c8a3c]" : "text-slate-500")}>
+              {r.scope === "team" ? "Whole team" : "Own week"}
+            </span>
+            {/* disabled={busy}, like the toggle above it. Without it one admin
+                can click two trash icons in the same breath and put two
+                DELETEs on the wire together - which is how the last-viewer
+                race was reproduced. The rule that makes that harmless now
+                lives in Postgres (migration 00092), but a screen that lets you
+                fire two destructive requests at once is wrong on its own. */}
+            <button onClick={() => remove(r.email)} disabled={busy} className="rounded-lg p-1.5 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-500 disabled:opacity-40" aria-label={`Remove ${r.email}`}>
+              <Trash2 size={14} />
+            </button>
+          </div>
+        ))}
+      </div>
+
+      {/* Stated only when a read actually succeeded, for the same reason the
+          empty state is. The database refuses to let this reach zero; saying so
+          here is what stops the refusal reading as a bug when it fires. */}
+      {teamCount !== null && (
+        <p className="text-[12px] leading-relaxed text-slate-500">
+          {teamCount === 0
+            ? "Nobody can see the whole team. Grant someone the team view below. Reaching this state means the guard was not in place at the time - migration 00092 unapplied, or the last person removed before it was - because with it applied the database refuses to let the last one go, from this screen and from SQL alike."
+            : teamCount === 1
+              ? "One person can see the whole team. The last one cannot be removed or restricted - grant someone else the team view first."
+              : `${teamCount} people can see the whole team. You cannot remove your own access, or the last remaining person's.`}
+        </p>
+      )}
+    </div>
+  );
+}
+
 // ── Main admin view ────────────────────────────────────────────────────────────
 // Access is role-based (verified Google session): the page only renders for
 // admin-and-up; super admins additionally see Agent Access + Permissions.
@@ -928,7 +1130,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
   const [showCreate, setShowCreate] = useState(false);
   const [revealedKey, setRevealedKey] = useState<string | null>(null);
   const [filter, setFilter] = useState("");
-  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "sites" | "ghlres" | "chat" | "agents" | "perms">("keys");
+  const [activeTab, setActiveTab] = useState<"keys" | "capi" | "sites" | "ghlres" | "chat" | "agents" | "capacity" | "perms">("keys");
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -1006,6 +1208,11 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
     ] : []),
     { id: "chat" as const, label: "Chat Access", icon: MessageSquare },
     ...(isSuper ? [{ id: "agents" as const, label: "Agent Access", icon: Shield }] : []),
+    // Super-admin only, matching Agent Access and the capacity-access route's
+    // own isSuperPlus check. The tab being hidden is not the gate - the route
+    // re-checks the role on every call (PLAN 8e) - it is just the honest thing
+    // to show an admin who could not use it.
+    ...(isSuper ? [{ id: "capacity" as const, label: "Capacity Access", icon: UserSquare }] : []),
     { id: "sites" as const, label: "Site Command", icon: Globe },
     ...(isSuper ? [{ id: "perms" as const, label: "Permissions", icon: Users }] : []),
   ];
@@ -1208,6 +1415,8 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
         {activeTab === "chat" && <ChatAccessSection />}
 
         {isSuper && activeTab === "agents" && <AgentAccessSection />}
+
+        {isSuper && activeTab === "capacity" && <CapacityAccessSection />}
 
         {isSuper && activeTab === "perms" && <PermissionsSection />}
       </div>
