@@ -902,7 +902,29 @@
    already refuses. The dot uses the same 32px column so both lists line up.
    Colour is carried by data-kind rather than a class per state so the five
    values capacity_tasks actually holds map one to one, and an unrecognised
-   value simply gets the default rather than no rule at all. */
+   value simply gets the default rather than no rule at all.
+
+   NON-TEXT CONTRAST, MEASURED, NOT ASSUMED. A dot is the only thing carrying
+   its state visually, so SC 1.4.11 applies and the floor is 3:1. Computed
+   against BOTH backgrounds a .task row can have - .panel and the --tile the
+   row paints on hover - in both themes:
+
+     token     light panel / tile     dark panel / tile
+     --crit        5.44 / 5.21            5.73 / 5.30
+     --warn        3.25 / 3.12            8.24 / 7.62
+     --accent      5.06 / 4.85            7.27 / 6.72
+     --ink-4       5.57 / 5.34            5.23 / 4.83
+     --edge-2      3.23 / 3.14            3.46 / 3.33
+
+   Every one clears 3:1; the tightest is --warn at 3.12 on a hovered row in
+   light. That is the margin to watch if --warn is ever retuned. The dashed
+   ring for an undated task uses --edge-2 rather than --edge for exactly the
+   reason the .tickBtn note above gives: --edge is 1.53:1 and fails.
+
+   THE DOT IS NOT THE ONLY CHANNEL, which is what makes it decorative and
+   aria-hidden. Every row prints its state as a word in .tmeta ("past due",
+   "due soon", "undated"), so colour is never the sole carrier and SC 1.4.1
+   is satisfied by the words rather than by the dot. */
 .tkind { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px;
          display: grid; place-items: center; }
 .tkind::before { content: ""; width: 9px; height: 9px; border-radius: 999px;
