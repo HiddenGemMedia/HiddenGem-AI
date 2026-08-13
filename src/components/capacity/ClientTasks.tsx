@@ -151,11 +151,33 @@ export default function ClientTasks({
 
             {tasks.length === 0 ? (
               <div className={s.clear}>
+                {/* NO ALL-CLEAR TICK OVER A FAILED READ. The check mark is the
+                    glyph the client book uses for a genuinely empty book, and
+                    printing it above a fault is the same lie as the words. */}
                 <span className={s.mk} aria-hidden="true">
-                  &#10003;
+                  {fault ? "!" : "✓"}
                 </span>
                 <span className={s.bd}>
-                  {boards.length === 0 && !fault ? (
+                  {/* FAULT FIRST, AND THE ORDER IS THE WHOLE POINT. This branch
+                      first read `boards.length === 0 && !fault`, so with a fault
+                      set it fell through to "Nothing open for X" - a read that
+                      FAILED rendering as a client who is up to date, in the
+                      all-clear's own words, with a tick beside it. That is PLAN
+                      8a's most expensive answer, written into the one component
+                      whose whole job is telling "no work" apart from "cannot see
+                      the work". capacity-views-proof caught it the day it was
+                      written and now asserts all three branches, because they are
+                      one typo apart. */}
+                  {fault ? (
+                    <>
+                      <b>This client&rsquo;s work could not be read</b>
+                      <span>
+                        Nothing is being claimed here in either direction. The message above
+                        names the table that failed; until it reads clean, use the counts on{" "}
+                        {ownWeek ? "your" : `${personName}'s`} week.
+                      </span>
+                    </>
+                  ) : boards.length === 0 ? (
                     <>
                       {/* The client-map gap, named rather than rendered as "no
                           work". A client who is up to date and a client nobody

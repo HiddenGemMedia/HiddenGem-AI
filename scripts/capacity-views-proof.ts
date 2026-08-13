@@ -1869,6 +1869,114 @@ async function main(): Promise<void> {
   delete process.env.NEXT_PUBLIC_DEV_BYPASS_EMAIL;
   setNodeEnv("production");
 
+  // ==========================================================================
+  // THE CLIENT DRILL-DOWN. Rendered, not described.
+  //
+  // The three things this view can get wrong are all things it SAYS, and each of
+  // them is a sentence a reader would act on:
+  //   - "nothing open here" when the truth is "no board is mapped to this client".
+  //     One means she is up to date, the other means the system cannot see her
+  //     work at all, and eleven of Makenna's eighteen clients were in the second
+  //     state on the day this shipped.
+  //   - a confident list when the read degraded, which is the empty-dashboard
+  //     failure PLAN 8a calls the most expensive answer available.
+  //   - a tick control. The list is read-only because completing a task means
+  //     writing to Asana and the sweep is a one-way read; a control that does
+  //     nothing is the thing the chrome header already refuses to draw.
+  {
+    const ClientTasks = (await import("../src/components/capacity/ClientTasks")).default;
+    const READ_AT = "2026-08-13T20:39:10.119Z";
+    const base = {
+      clientName: "Stay Saluda",
+      personName: "Makenna Moran",
+      personSlug: "makenna",
+      weekStart: "2026-08-10",
+      readAt: READ_AT,
+      ownWeek: false,
+      isManagement: true,
+    };
+    const task = (over: Record<string, unknown> = {}) => ({
+      gid: "1",
+      name: "Check Meta & HighLevel for Messages",
+      due: "2026-08-14",
+      kind: "due_soon" as const,
+      estimatedMinutes: 10,
+      url: "https://app.asana.com/0/1/1",
+      ...over,
+    });
+
+    const listed = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [
+            task({ gid: "a", name: "Overdue thing", due: "2026-08-01", kind: "overdue" as const }),
+            task({ gid: "b" }),
+            task({ gid: "c", name: "Undated thing", due: null, kind: "no_due_date" as const, estimatedMinutes: null }),
+          ],
+          boards: ["Stay Saluda - Management"],
+          fault: null,
+        },
+      })
+    );
+    check("the drill-down rendered at all", listed.length > 500, `${listed.length} chars`);
+    says("it names the client", listed, "Stay Saluda");
+    says("it counts what is open", listed, ">3<");
+    says("it counts what is past due", listed, ">1<");
+    says("an undated task says so rather than printing an empty cell", listed, "No due date");
+    says("a task with no estimate says so rather than reading as zero minutes", listed, "no estimate");
+    says("and one with an estimate prints it", listed, "10 min");
+    says("the board it came from is named", listed, "Stay Saluda - Management");
+    // The external link's guard travels with target=_blank or it is a
+    // reverse-tabnabbing hole on every row.
+    says("Asana links open in a new tab", listed, 'target="_blank"');
+    says("and carry the reverse-tabnabbing guard", listed, 'rel="noopener noreferrer"');
+    neverSays("no tick control: this list cannot complete anything", listed, "tickBtn");
+
+    // -- the two empty states, which must not read the same --------------------
+    const noWork = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: { tasks: [], boards: ["Stay Saluda - Management"], fault: null },
+      })
+    );
+    says("a client with a board and no open work says nothing is open", noWork, "Nothing open for Stay Saluda");
+    neverSays("and never blames a missing mapping for it", noWork, "No Asana board is mapped");
+
+    const noBoard = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: { tasks: [], boards: [], fault: null },
+      })
+    );
+    says("a client with NO mapped board says exactly that instead", noBoard, "No Asana board is mapped to Stay Saluda");
+    neverSays("and never claims she is up to date", noBoard, "Nothing open for");
+    says("and it points at the screen that fixes it", noBoard, "Capacity client map");
+
+    // -- a degraded read is not an empty client --------------------------------
+    const broken = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [],
+          boards: [],
+          fault: { table: "capacity_tasks", code: "42703", message: "boom", structural: true, fix: "x" },
+        },
+      })
+    );
+    says("a degraded read says the list may be short", broken, "This list may be short");
+    says("and names the table that failed", broken, "capacity_tasks");
+    neverSays("and does NOT claim no board is mapped", broken, "No Asana board is mapped");
+    // THIS ONE CAUGHT A REAL BUG the day it was written. The branch tested
+    // `boards.length === 0 && !fault` and fell through to the all-clear whenever a
+    // fault was set, so a failed read rendered as "Nothing open for Stay Saluda"
+    // with a tick beside it - PLAN 8a's most expensive answer, in the one
+    // component whose job is to tell "no work" from "cannot see the work" apart.
+    neverSays("and does NOT claim she is up to date", broken, "Nothing open for");
+    says("it says the work could not be read, in as many words", broken, "could not be read");
+    neverSays("and does not print the all-clear tick over a failure", broken, "✓");
+  }
+
   await server.close();
 }
 
