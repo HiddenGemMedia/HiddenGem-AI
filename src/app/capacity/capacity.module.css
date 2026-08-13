@@ -508,7 +508,17 @@
   opacity: 1; visibility: visible; transform: translateY(-50%);
   transition: opacity 130ms ease 200ms, visibility 0s linear 200ms, transform 130ms ease 200ms;
 }
-.col.hushed .colpop {
+/* WCAG 1.4.13's DISMISSIBLE arm, and it is implemented now.
+   This used to read `.col.hushed .colpop`, and nothing in the codebase ever
+   put `hushed` on anything - a repo-wide grep returned the declaration and no
+   producer. So the comment above claiming the card is "Escape-dismissible per
+   WCAG 1.4.13" was an assertion of conformance that no code delivered, which
+   is worse than an open gap because it stops the next person checking.
+   The flag now lands on the grid rather than on a tile, set by
+   DismissOnEscape, because Escape dismisses THE CARD THAT IS SHOWING and the
+   CSS-only hover means no element knows which tile that is. One attribute on
+   the container covers every card without asking. */
+.cols[data-hushed] .colpop {
   opacity: 0 !important; visibility: hidden !important;
 }
 .cpH { display: flex; align-items: center; gap: 9px; }

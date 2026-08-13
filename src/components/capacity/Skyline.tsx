@@ -1,5 +1,6 @@
 import Link from "next/link";
 import s from "@/app/capacity/capacity.module.css";
+import DismissOnEscape from "./DismissOnEscape";
 import {
   bandColour,
   bandLabel,
@@ -61,7 +62,12 @@ export default function Skyline({
 }) {
   const scale = scaleOf(rows);
   return (
-    <div className={s.cols} style={{ "--n": rows.length } as React.CSSProperties}>
+    // The wrapper is a client component and the chart inside it is not: it
+    // renders this one element and passes the server-rendered tiles straight
+    // through. It exists to close WCAG 1.4.13's dismissible arm, which the
+    // stylesheet has claimed since the mockup and nothing implemented. See
+    // DismissOnEscape.
+    <DismissOnEscape className={s.cols} style={{ "--n": rows.length } as React.CSSProperties}>
       {rows.map((r, i) => (
         <Column
           key={r.person.slug}
@@ -72,7 +78,7 @@ export default function Skyline({
           book={books[r.person.slug] ?? []}
         />
       ))}
-    </div>
+    </DismissOnEscape>
   );
 }
 
