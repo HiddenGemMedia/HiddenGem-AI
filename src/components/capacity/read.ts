@@ -613,6 +613,28 @@ function derivePerson(
   };
 }
 
+/**
+ * What to call a client row whose Asana project the client map never resolved.
+ *
+ * asana-sweep.ts writes `asana:<project gid>` as the client_key in that case, and
+ * that key is correct: it is stable, it is unique, and it is what the mapping
+ * screen at /admin/capacity-client-map keys off. It is not a NAME, and putting it
+ * in a column headed "Client" on a page an operations lead reads makes it one.
+ *
+ * The gid is deliberately kept rather than dropped for a tidier label. It is the
+ * only handle anybody has on which board this is, so a lead who sees the row can
+ * hand the number to whoever maps it. A bare "Unmapped Asana project", repeated
+ * down a book, would be tidier and useless - several rows would read identically
+ * and none could be acted on.
+ *
+ * Any other unrecognised key shape is returned untouched. Inventing prose for a
+ * key this function does not understand would be the same mistake one level up.
+ */
+function unmappedClientLabel(key: string): string {
+  const gid = key.startsWith("asana:") ? key.slice("asana:".length).trim() : "";
+  return gid ? `Unmapped Asana project ${gid}` : key;
+}
+
 function deriveClients(clientRows: Row[], mode: WeightMode, week: WeekConfirmations): ClientRow[] {
   return clientRows
     .map((r) => {
@@ -623,8 +645,13 @@ function deriveClients(clientRows: Row[], mode: WeightMode, week: WeekConfirmati
       return {
         id: key,
         // A key with no name is an Asana project the client map does not resolve.
-        // It renders as the key rather than as a blank, which is ugly and true.
-        name: str(r.client_name) ?? key,
+        // It used to render as the raw key, on the grounds that this is "ugly and
+        // true". It was ugly and it was NOT the whole truth: `asana:1209629839293771`
+        // in the client column reads as a client called that, when what it means is
+        // "an Asana board nobody has told us the client for". Same fact, in words,
+        // with the gid kept because the gid is how somebody finds the board to map
+        // it. See unmappedClientLabel.
+        name: str(r.client_name) ?? unmappedClientLabel(key),
         weight: w.points,
         open: num(r.open_tasks),
         overdue: num(r.overdue_tasks),

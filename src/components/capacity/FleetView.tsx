@@ -1,3 +1,4 @@
+import Link from "next/link";
 import s from "@/app/capacity/capacity.module.css";
 import Skyline from "./Skyline";
 import RankedActions from "./RankedActions";
@@ -74,10 +75,32 @@ export default function FleetView({
     <div className={s.app} data-view="fleet" data-role="lead">
       <header className={s.chrome}>
         <div>
+          {/* THE WAY OUT. /capacity is a standalone route - its layout is a token
+              scope, a skip link and <main>, and it carries none of the platform's
+              navigation - so until this link there was no way back to HiddenGem AI
+              except editing the URL. It reuses .crumbWrap/.crumb from the person
+              view's "All account managers" rather than a new control, so the two
+              headers agree about what a way back looks like. */}
           <div className={s.titleline}>
+            <span className={s.crumbWrap}>
+              <Link href="/" className={s.crumb}>
+                HiddenGem AI
+              </Link>
+              <span className={s.crumbSep} aria-hidden="true">
+                &rsaquo;
+              </span>
+            </span>
             <h1>Capacity</h1>
           </div>
-          <div className={s.sub}>Account managers, {weekOf(snapshot.weekStart).toLowerCase()}</div>
+          {/* NOT "Account managers". Six of the ten people on this board are in
+              the CRM sheet's Account Manager column; the other four (Vicky, Lily,
+              Lucca, Kristal) are in its Marketing Assistant column. The sheet has
+              said so all along - sync-sheet reads both columns into tenants - and
+              this line called all ten account managers anyway. */}
+          <div className={s.sub}>
+            Account managers and marketing assistants,{" "}
+            {weekOf(snapshot.weekStart).toLowerCase()}
+          </div>
         </div>
         <div className={s.spacer} />
         {/* Not a button. There is nothing to press: the sweep is a scheduled
@@ -255,8 +278,15 @@ export default function FleetView({
               <RankedActions actions={actions} headroom={headroom} />
             </div>
 
-            <div className={s.panel}>
-              <span className={s.said}>Where these numbers come from</span>
+            {/* COLLAPSED BY DEFAULT. These three notes are fixed text that never
+                shrinks, and open they ran about three times the height of the
+                ranked actions beside them - which inverts the page: the thing to
+                do is the product, the methodology qualifies it. <details> rather
+                than a JS disclosure keeps every word in the DOM for find-in-page
+                and for a screen reader, and keeps this component free of a client
+                bundle. See .attbox in capacity.module.css. */}
+            <details className={`${s.panel} ${s.attbox}`}>
+              <summary>Where these numbers come from</summary>
               <div className={s.att}>
                 <h3>Ceilings are estimates</h3>
                 <p>
@@ -291,7 +321,7 @@ export default function FleetView({
                   )}
                 </p>
               </div>
-            </div>
+            </details>
           </div>
         </div>
       </div>

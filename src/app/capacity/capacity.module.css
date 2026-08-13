@@ -429,7 +429,17 @@
 .col > :not(.colHit):not(.colpop) { position: relative; z-index: 2; pointer-events: none; }
 .col > .colpop { z-index: 25; }
 .col:hover, .col:focus-within { z-index: 30; }
-.col:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-2px); }
+/* NO TRANSFORM ON HOVER HERE, and it is not a style preference. `transform:
+   translateY(-2px)` used to sit on this rule. A tile that MOVES on hover moves
+   out from under the pointer: with the cursor within 2px of the tile's lower
+   edge, the lift ends the hover, the tile drops back under the cursor, the
+   hover starts again, and the pair oscillates at frame rate. The bar barely
+   shows it; .colpop below is what the eye catches, strobing on and off, which
+   is the "flicker" this rule caused and this comment exists to stop somebody
+   restoring. .act keeps its lift because nothing is revealed by hovering it.
+   The reduced-motion block near the foot of this file already set
+   `transform: none` here, so that arm is now the same geometry as this one. */
+.col:hover { border-color: var(--accent); background: var(--accent-soft); }
 .col:focus-within { border-color: var(--accent); }
 .col:hover .colgo, .col:focus-visible .colgo { color: var(--accent); }
 .col:hover .colgo .arw { transform: translateX(2px); }
@@ -469,6 +479,23 @@
 }
 .colpop.sideR { left: calc(100% + 10px); }
 .colpop.sideL { right: calc(100% + 10px); }
+/* THE 10px ABOVE IS DEAD SPACE, and dead space between a trigger and the thing
+   it opens is a dismissal the user did not ask for. The card is a child of
+   .col, so hovering the card keeps .col:hover true - but only once the pointer
+   ARRIVES. Crossing the gap it is over neither, hover drops, and the card
+   starts its exit while the user is still travelling towards it. These bridge
+   the gap with a transparent strip on the card's own box, so the hover region
+   is continuous from tile to card. Width is 12px against a 10px gap: the extra
+   2px covers the subpixel seam at fractional zoom levels, where a strip
+   measured exactly to the gap leaves a sliver that is neither.
+   They are on .colpop rather than .col because .colpop is the element that
+   knows which side it opened on, and a strip on the wrong side of the tile
+   would sit over the neighbouring column and eat its hover. */
+.colpop::before {
+  content: ""; position: absolute; top: 0; bottom: 0; width: 12px;
+}
+.colpop.sideR::before { left: -12px; }
+.colpop.sideL::before { right: -12px; }
 .col:hover .colpop, .col:focus-within .colpop {
   opacity: 1; visibility: visible; transform: translateY(-50%);
   transition: opacity 130ms ease 200ms, visibility 0s linear 200ms, transform 130ms ease 200ms;
@@ -522,6 +549,36 @@
 
 /* ---------- right rail ---------- */
 .rail { flex: 1 1 0; min-height: 0; overflow: auto; }
+/* ── "Where these numbers come from", collapsed by default ──────────────────
+   These three paragraphs are ~120 words that never change and never shrink,
+   and they sat open beside the ranked actions - the one panel on this page
+   that is the product. On a phone, where .side stacks, that put a fixed wall
+   of methodology under a short list of things to do, so the page read as an
+   essay with a widget attached. Measured on the shipped build at 390px: the
+   provenance panel ran roughly three times the height of the actions rail.
+   <details> is the whole fix and it is deliberately not a JS disclosure: it
+   keeps the text in the DOM for find-in-page and for a screen reader, it is
+   keyboard-operable for free, and it survives this component having no client
+   bundle. The caveats stay one press away, which is the honest place for them:
+   they qualify the numbers, they are not the numbers. */
+.attbox { padding: 0; }
+.attbox > summary {
+  display: flex; align-items: center; gap: 8px; cursor: pointer;
+  list-style: none; min-height: 44px; padding: 0 2px;
+  font-size: 13px; font-weight: 600; color: var(--ink-3); letter-spacing: .01em;
+}
+.attbox > summary::-webkit-details-marker { display: none; }
+.attbox > summary::after {
+  content: "\203A"; margin-left: auto; font-size: 17px; color: var(--ink-4);
+  transition: transform 140ms ease; transform: rotate(90deg);
+}
+.attbox[open] > summary::after { transform: rotate(-90deg); }
+.attbox > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
+.attbox > summary:hover { color: var(--ink-2); }
+/* first .att under an open summary keeps the divider it would otherwise lose */
+.attbox[open] > .att:first-of-type { padding-top: 10px; border-top: 1px solid var(--hair-2); }
+@media (prefers-reduced-motion: reduce) { .attbox > summary::after { transition: none; } }
+
 .att { padding: 12px 0; border-bottom: 1px solid var(--hair-2); }
 .att:first-of-type { padding-top: 0; }
 .att:last-of-type { border-bottom: 0; padding-bottom: 0; }
