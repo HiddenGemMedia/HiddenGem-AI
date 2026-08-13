@@ -123,6 +123,19 @@ export type ClientRow = {
    * silently vanished is what this whole change is about.
    */
   superseded: boolean;
+  /**
+   * The same client, under the key it carried before the client map named its
+   * Asana board. Not a client that stopped being swept and not one that changed
+   * hands: a duplicate of a row that is in this very book under its tenant key.
+   *
+   * NOT counted toward her load or her client count, for the same reason a
+   * superseded row is not - it is the double count in a different costume, and
+   * on 13 Aug 2026 it was adding 7 to 9 points to every account manager's load
+   * and producing every "Over" verdict on the board. Rendered anyway, labelled,
+   * because a row that silently vanished is the failure this whole confirmation
+   * mechanism exists to avoid.
+   */
+  remapped: boolean;
   /** last_confirmed_at, so a stale row can state its own age. Null only where migration
    *  00090's backfill has not run. */
   confirmedAt: string | null;

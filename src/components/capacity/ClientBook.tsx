@@ -85,8 +85,12 @@ export default function ClientBook({
   //   stale       the last complete sweep did not re-confirm it. Counted in full -
   //               err toward showing more load, never less - and dated on its own
   //               line so nobody reads it as this morning's figure.
-  const counted = rows.filter((r) => !r.superseded);
-  const superseded = rows.length - counted.length;
+  //   remapped    the same client under the key it had before the client map named
+  //               its board. A duplicate of a row in this very book, NOT counted,
+  //               and the reason every "Over" on the board was wrong until 13 Aug.
+  const counted = rows.filter((r) => !r.superseded && !r.remapped);
+  const superseded = rows.filter((r) => r.superseded).length;
+  const remapped = rows.filter((r) => r.remapped).length;
   const stale = counted.filter((r) => r.stale).length;
 
   const total = counted.reduce((a, r) => a + r.weight, 0);
@@ -141,7 +145,7 @@ export default function ClientBook({
       {/* The one sentence that stops "nothing is ever deleted" from becoming
           "some of this is quietly old". Stated above the table, in the totals'
           own voice, rather than left to a reader to notice a chip. */}
-      {stale > 0 || superseded > 0 ? (
+      {stale > 0 || superseded > 0 || remapped > 0 ? (
         <div className={s.compolab}>
           <span>
             {stale > 0
@@ -155,6 +159,14 @@ export default function ClientBook({
               ? `${superseded} ${superseded === 1 ? "client has" : "clients have"} moved to another manager and ${
                   superseded === 1 ? "is" : "are"
                 } listed below without counting`
+              : ""}
+            {/* Said separately from supersession, because they are not the same
+                event and a reader who sees "moved to another manager" about a
+                client still on her book will not believe the next number. */}
+            {remapped > 0
+              ? `${superseded > 0 ? "; " : ""}${remapped} older ${
+                  remapped === 1 ? "row is a duplicate" : "rows are duplicates"
+                } of ${remapped === 1 ? "a client" : "clients"} already listed here, kept for the record and not counted`
               : ""}
           </span>
         </div>
@@ -198,6 +210,17 @@ export default function ClientBook({
               {r.superseded ? (
                 <span className={s.more} title={r.confirmedAt ? `Last confirmed here: ${freshness(r.confirmedAt)}` : undefined}>
                   moved to another manager
+                </span>
+              ) : r.remapped ? (
+                // Its own words, ahead of the stale chip it would otherwise wear.
+                // "not re-confirmed" was true of these rows and was the wrong
+                // thing to say: it reads as a client whose figures went quiet,
+                // when it is a second copy of a client three lines up.
+                <span
+                  className={s.more}
+                  title={r.confirmedAt ? `Superseded by the mapped client, last written ${freshness(r.confirmedAt).toLowerCase()}` : undefined}
+                >
+                  duplicate, not counted
                 </span>
               ) : r.stale ? (
                 <span className={s.more} title={r.confirmedAt ? freshness(r.confirmedAt) : undefined}>

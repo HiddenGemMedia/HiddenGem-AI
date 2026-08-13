@@ -588,7 +588,7 @@ function derivePerson(
   // stopped confirming the old one, and counting both is the double count the writer's
   // retraction used to delete a whole client week to avoid. A STALE row does count -
   // PLAN 8c, err toward showing more load, never less - and is labelled.
-  const inputs = clientRows.filter((r) => classifyRow(toConfirmationRow(r), week) !== "superseded").map(toWeightInput);
+  const inputs = clientRows.filter((r) => countsTowardLoad(classifyRow(toConfirmationRow(r), week))).map(toWeightInput);
   const mode: WeightMode = selectWeightMode(coverageOf(weekRow), inputs).mode;
   const load = computePersonLoad({ clients: inputs, unquantifiedWeight: self.unquantified }, mode);
 
@@ -670,6 +670,7 @@ function deriveClients(clientRows: Row[], mode: WeightMode, week: WeekConfirmati
         // from the weight arithmetic, exactly as derivePerson excludes it from load.
         stale: state === "stale",
         superseded: state === "superseded",
+        remapped: state === "remapped",
         confirmedAt: str(r.last_confirmed_at),
       } satisfies ClientRow;
     })
@@ -873,7 +874,7 @@ async function loadUnassignedClients(week: string): Promise<UnassignedClients | 
  *               copy. Not counted, because counting it counts the client twice, and
  *               reported rather than hidden.
  */
-export type RowConfirmation = "current" | "stale" | "superseded";
+export type RowConfirmation = "current" | "stale" | "superseded" | "remapped";
 
 /** The one row shape these decisions need. Plain data so it is testable without a database. */
 export type ConfirmationRow = {
@@ -893,6 +894,28 @@ export type WeekConfirmations = {
   newestByClient: ReadonlyMap<string, string>;
   /** The newest stamp carried by any row a COMPLETE sweep wrote. null when none. */
   latestComplete: string | null;
+  /**
+   * `asana:<gid>` -> the client_key that board now maps to.
+   *
+   * THE SAME CLIENT UNDER TWO KEYS IS THE DEFECT THIS EXISTS TO KILL. The sweep
+   * writes a client row keyed `asana:<gid>` whenever the client map cannot name
+   * the board. The map runs when somebody presses the button, not on a schedule,
+   * so the very next sweep writes that client again under its TENANT key - and
+   * because rows are append-and-confirm and nothing deletes them, both rows now
+   * stand in the same person's week. The old one is not a client that stopped
+   * being swept; it is the same client wearing its old name. Counted as stale it
+   * added its weight to her load a second time.
+   *
+   * Measured on 13 Aug 2026, before this map existed: all seven of Makenna's
+   * stale rows were duplicates of clients already in her own book, inflating her
+   * load from 33.8 to 40.8 against a ceiling of 38 - which is the entire reason
+   * the board said "Over" and "do not add" about somebody with room. Alicia and
+   * Charlotte were the same story. Every Over on the board was this.
+   *
+   * Empty is the safe value and the default: with no entry nothing is remapped
+   * and classifyRow behaves exactly as it did before.
+   */
+  remapOf: ReadonlyMap<string, string>;
 };
 
 /**
@@ -902,7 +925,13 @@ export type WeekConfirmations = {
  * that landed at 14:30 does not make a row a complete run confirmed at 14:00 stale: the
  * question is whether the last sweep that saw the whole workspace still saw this row.
  */
-export function weekConfirmations(rows: ConfirmationRow[]): WeekConfirmations {
+export function weekConfirmations(
+  rows: ConfirmationRow[],
+  /** Optional, and defaulted, so every existing caller - including
+   *  scripts/capacity-snapshot-proof.ts, which exercises this function directly -
+   *  keeps its exact previous behaviour. */
+  remapOf: ReadonlyMap<string, string> = new Map()
+): WeekConfirmations {
   const newestByClient = new Map<string, string>();
   let latestComplete: string | null = null;
   for (const r of rows) {
@@ -913,7 +942,7 @@ export function weekConfirmations(rows: ConfirmationRow[]): WeekConfirmations {
       latestComplete = r.lastConfirmedAt;
     }
   }
-  return { newestByClient, latestComplete };
+  return { newestByClient, latestComplete, remapOf };
 }
 
 /**
@@ -936,10 +965,40 @@ export function classifyRow(row: ConfirmationRow, week: WeekConfirmations): RowC
   if (mine !== null) {
     const newest = week.newestByClient.get(row.clientKey);
     if (newest !== undefined && newest > mine) return "superseded";
+
+    // REMAPPED: the same client, under the key it used before the client map
+    // named it. Checked after supersession because supersession is about WHO
+    // holds the client and this is about WHAT it is called, and a row that has
+    // genuinely changed hands should keep saying so.
+    //
+    // The comparison is deliberately the same one supersession makes, against
+    // the NEW key's newest stamp: a mapping alone proves nothing, because the
+    // map is also written for boards that were mapped from the very first
+    // sweep. What proves this row is the old copy is that the key it maps to
+    // carries a NEWER confirmation than this row does. If the tenant row is
+    // older, or absent from this week entirely, this row is still the live one
+    // and is left exactly as it was.
+    const nowKnownAs = week.remapOf.get(row.clientKey);
+    if (nowKnownAs !== undefined && nowKnownAs !== row.clientKey) {
+      const newestUnderNewKey = week.newestByClient.get(nowKnownAs);
+      if (newestUnderNewKey !== undefined && newestUnderNewKey > mine) return "remapped";
+    }
   }
   if (week.latestComplete === null) return "current";
   if (mine === null || mine < week.latestComplete) return "stale";
   return "current";
+}
+
+/**
+ * Does this row's weight belong in the person's load?
+ *
+ * One expression, because there are now two states that must not be counted and
+ * they were being excluded by an inline `!== "superseded"` that a third state
+ * would silently slip past. That is exactly how the remapped rows got counted in
+ * the first place.
+ */
+export function countsTowardLoad(state: RowConfirmation): boolean {
+  return state !== "superseded" && state !== "remapped";
 }
 
 const toConfirmationRow = (r: Row): ConfirmationRow => ({
@@ -973,13 +1032,39 @@ async function loadClientWeeks(
   // see that row, so this asks the week for two columns and nothing else. No
   // person_email, no weight input, no name - it cannot widen what a non-management
   // viewer is shown, and PLAN 8e's boundary is untouched.
+  // The remap, read alongside. Two columns of capacity_client_map and nothing
+  // else: which board, and what it is called now. It carries no person and no
+  // figure, so like the query above it cannot widen what a non-management viewer
+  // is shown.
+  //
+  // SOFT, and the fallback is the old behaviour rather than a blank page. If the
+  // map cannot be read, remapOf is empty, every row classifies exactly as it did
+  // before this change, and a load is overstated by its duplicates. Overstated
+  // load is the direction PLAN 8c already chose everywhere else in this file: it
+  // says somebody is busier than they are, which costs a conversation, where the
+  // other direction hands work to somebody who is drowning.
+  const remapFaults: CapacityFault[] = [];
+  const mapRows = await softSelect(
+    CLIENT_MAP,
+    (db) => db.from(CLIENT_MAP).select("asana_project_gid,client_key"),
+    remapFaults
+  );
+  const remapOf = new Map<string, string>();
+  for (const m of mapRows) {
+    const gid = str(m.asana_project_gid);
+    const key = str(m.client_key);
+    // A map row pointing at the same asana: key it came from remaps nothing.
+    if (gid && key && key !== `asana:${gid}`) remapOf.set(`asana:${gid}`, key);
+  }
+
   const confirmations = onlyEmail
     ? weekConfirmations(
         (await select(CLIENT_WEEKS, (db) =>
           db.from(CLIENT_WEEKS).select("client_key,last_confirmed_at,sweep_complete").eq("week_start", week)
-        )).map(toConfirmationRow)
+        )).map(toConfirmationRow),
+        remapOf
       )
-    : weekConfirmations(rows.map(toConfirmationRow));
+    : weekConfirmations(rows.map(toConfirmationRow), remapOf);
 
   return { byPerson, confirmations };
 }
