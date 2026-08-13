@@ -1975,6 +1975,44 @@ async function main(): Promise<void> {
     neverSays("and does NOT claim she is up to date", broken, "Nothing open for");
     says("it says the work could not be read, in as many words", broken, "could not be read");
     neverSays("and does not print the all-clear tick over a failure", broken, "✓");
+
+    // ── clientSlug, which is the drill-down's whole security boundary ────────
+    //
+    // The route never parses a segment back into a client key. It calls
+    // clientSlug on every key in the book loadPerson already authorised and
+    // COMPARES. So the only ways this can go wrong are: a slug that the route's
+    // own `^[a-z0-9-]+$` gate rejects, which would 404 a client that exists, or
+    // two different keys producing the SAME slug, which would open one client's
+    // tasks under another client's URL.
+    const { clientSlug } = await import("../src/components/capacity/model");
+    const GATE = /^[a-z0-9-]+$/;
+    const KEYS = [
+      "1b8807d6-2047-4453-be7c-c1e836e8df31",
+      "0a5d78b6-9772-4777-bf6c-957aba16051b",
+      "asana:1211495151079859",
+      "asana:1209949000334704",
+      "asana:1208877849620945",
+    ];
+    const slugs = KEYS.map(clientSlug);
+    check("every client key produces a segment the route's own gate accepts", slugs.every((s) => GATE.test(s)), slugs.join(" "));
+    check(
+      "and no two keys collide onto one segment",
+      new Set(slugs).size === KEYS.length,
+      `${new Set(slugs).size} distinct of ${KEYS.length}`
+    );
+    eq("a tenant id passes through unchanged", clientSlug(KEYS[0]), KEYS[0]);
+    eq("an unmapped board swaps its colon for a hyphen", clientSlug("asana:123"), "asana-123");
+    // A colon would fail the gate, which is the whole reason for the swap: the
+    // route rejects anything outside [a-z0-9-] before it touches a query, and a
+    // segment carrying a dot never reaches one at all.
+    check("the raw asana: key would NOT have passed the gate", !GATE.test("asana:123"));
+    check("a segment carrying a dot is rejected by the gate", !GATE.test("dustin.svg"));
+    // Case: Postgres hands back lowercase uuids, but a key that arrived upper
+    // must not produce a second, different segment for the same client.
+    eq("case is normalised so one client cannot have two URLs", clientSlug(KEYS[0].toUpperCase()), KEYS[0]);
+    // A uuid cannot collide with the asana- form by construction: uuid characters
+    // are hex, and "asana" contains s and n, which are not.
+    check("no tenant id can imitate the asana- prefix", KEYS.filter((k) => !k.startsWith("asana:")).every((k) => !clientSlug(k).startsWith("asana-")));
   }
 
   await server.close();
