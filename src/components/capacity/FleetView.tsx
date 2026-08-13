@@ -285,7 +285,10 @@ export default function FleetView({
                 than a JS disclosure keeps every word in the DOM for find-in-page
                 and for a screen reader, and keeps this component free of a client
                 bundle. See .attbox in capacity.module.css. */}
-            <details className={`${s.panel} ${s.attbox}`}>
+            {/* NO s.panel. A card whose only visible row is a label and a
+                right-hand chevron is a dropdown to anybody who has used a
+                computer, and this one opens prose. See .attbox. */}
+            <details className={s.attbox}>
               <summary>Where these numbers come from</summary>
               <div className={s.att}>
                 <h3>Ceilings are estimates</h3>

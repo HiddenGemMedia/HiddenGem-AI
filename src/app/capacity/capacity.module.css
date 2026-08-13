@@ -561,22 +561,37 @@
    keyboard-operable for free, and it survives this component having no client
    bundle. The caveats stay one press away, which is the honest place for them:
    they qualify the numbers, they are not the numbers. */
-.attbox { padding: 0; }
+/* IT MUST NOT LOOK LIKE A SELECT, and the first version did. Three things
+   together made it one: .panel chrome (border, background, radius, shadow)
+   wrapped around a box whose only visible content was a single row; a summary
+   at `display: flex`, so that row filled the panel's whole width; and a caret
+   pushed to the far right by `margin-left: auto`. Bordered full-width box,
+   label on the left, chevron on the right - that is the anatomy of a dropdown,
+   so it read as one, and a control that looks like it takes input but only
+   opens prose is worse than no affordance at all.
+   So: no panel (the JSX drops it), a hairline instead of a box, and an
+   inline-flex summary that is only as wide as its own words with the caret
+   immediately after them. It reads as a footnote you can open, which is what
+   it is. The 44px target and the focus ring stay - those were never the
+   problem. */
+.attbox { padding: 0 2px; border-top: 1px solid var(--hair-2); }
 .attbox > summary {
-  display: flex; align-items: center; gap: 8px; cursor: pointer;
-  list-style: none; min-height: 44px; padding: 0 2px;
+  display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
+  list-style: none; min-height: 44px; padding: 0;
   font-size: 13px; font-weight: 600; color: var(--ink-3); letter-spacing: .01em;
 }
 .attbox > summary::-webkit-details-marker { display: none; }
 .attbox > summary::after {
-  content: "\203A"; margin-left: auto; font-size: 17px; color: var(--ink-4);
+  content: "\203A"; font-size: 16px; line-height: 1; color: var(--ink-4);
   transition: transform 140ms ease; transform: rotate(90deg);
 }
 .attbox[open] > summary::after { transform: rotate(-90deg); }
 .attbox > summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 8px; }
 .attbox > summary:hover { color: var(--ink-2); }
-/* first .att under an open summary keeps the divider it would otherwise lose */
-.attbox[open] > .att:first-of-type { padding-top: 10px; border-top: 1px solid var(--hair-2); }
+.attbox > summary:hover::after { color: var(--ink-3); }
+/* open, the notes are the panel's own text rather than cards inside a card */
+.attbox[open] > .att:first-of-type { padding-top: 2px; }
+.attbox[open] > .att:last-of-type { padding-bottom: 14px; }
 @media (prefers-reduced-motion: reduce) { .attbox > summary::after { transition: none; } }
 
 .att { padding: 12px 0; border-bottom: 1px solid var(--hair-2); }
