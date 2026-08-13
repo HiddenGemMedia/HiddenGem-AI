@@ -86,6 +86,29 @@
 [functions."site-health"]
   schedule = "12,42 * * * *"
 
+# AM Capacity: Asana sweep every 30 minutes (capacity plan 8a). Writes the
+# per-person aggregates AND the open task rows, so /capacity renders entirely
+# from our own tables and never waits on Asana. Measured 13 Aug: 222 active
+# projects, 229 Asana calls, 14.2s end to end. :09/:39 keeps it clear of the
+# :00/:30 syncs already scheduled above. The stub dispatches
+# capacity-sweep-bg-background, which gets 900s instead of a scheduled
+# function's 30s.
+#
+# It writes SIX tables and they are not the same kind of thing. capacity_sweeps,
+# capacity_tasks and capacity_person_load are current state, overwritten every
+# run and pruned. capacity_client_weeks and capacity_person_weeks are the WEEKLY
+# HISTORY, never pruned, and they are what PLAN 4f's calibration reads in eight
+# weeks. All six are defined in supabase/migrations/, which was not true until
+# 13 Aug: three of them had no migration at all, so this schedule would have
+# thrown every thirty minutes on the next deploy. The contract for every one of
+# them is supabase/migrations/CAPACITY_SCHEMA.md.
+#
+# MIGRATIONS ARE NOT APPLIED ON DEPLOY HERE. The build is
+# `node scripts/build-functions.mjs && next build` and nothing else, so this cron
+# throws until 00085 to 00088 are pasted into the Supabase SQL editor by hand.
+[functions."capacity-sweep"]
+  schedule = "9,39 * * * *"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-5 | claude-sonnet-5
 #                           defaults to claude-opus-5 if not set

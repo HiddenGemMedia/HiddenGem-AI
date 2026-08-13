@@ -1,5 +1,6 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
+import { getOrCreateServiceSession } from "../../src/lib/ops-agent/session-schema";
 
 // Nightly Jarvis accuracy grader: cross-checks what Jarvis SAID against what
 // its tools actually RETURNED (the role="tool" audit rows), over the last 24h.
@@ -80,13 +81,46 @@ export default async function handler(req: Request) {
     `${writeClaims} write claim(s) (${unbackedClaims} unbacked). ` +
     (flags.length ? `FLAGS:\n${flags.slice(0, 20).join("\n")}` : "Clean day.");
 
-  // store under the fixed report session
+  // Store under the fixed report session.
+  //
+  // The key lives in ops_sessions.session_key (migration 00083), not the
+  // title: titles are user-typed text on the dashboard chat path, so anything
+  // resolved by title can be pre-claimed by whoever guesses the format.
+  //
+  // This used to inline its own schema probe, on the theory that esbuild cannot
+  // follow a "@/" path alias out of netlify/functions. It cannot - but it
+  // follows a RELATIVE import into src/ fine, which is how six other functions
+  // in this directory already reuse src/lib code. The inlined copy classified
+  // on raw truthiness (`keyed = !error`), so a single 502 with an HTML body -
+  // error.code null, and postgrest-js 2.106.0 retries only 503 and 520 - read
+  // as "session_key does not exist" and flipped this cron onto title-keyed
+  // resolution, where a user who once sent the literal string
+  // "jarvis:accuracy-report" to Jarvis owns the row it lands in. Two copies of
+  // one rule is what allowed that: the shared copy was corrected and this one
+  // was not. There is now exactly one copy, in session-schema.ts, which
+  // classifies on the PostgREST error code and refuses title fallback whenever
+  // owner_email exists but session_key does not.
+  //
+  // owner_email stays NULL on purpose, and getOrCreateServiceSession now
+  // ENFORCES that rather than merely omitting it: passing null strips an owner
+  // off the row if one is there. This report aggregates flagged excerpts from
+  // EVERY user's transcripts, so handing it to one dashboard account would
+  // recreate, in miniature, the cross-user leak 00083 closed. It is a system
+  // artifact: read from the table or the function log, never listed in anyone's
+  // session list.
   const KEY = "jarvis:accuracy-report";
-  let sid: string | undefined;
-  const { data: s } = await db.from("ops_sessions").select("id").eq("title", KEY).limit(1).maybeSingle();
-  if (s) sid = s.id;
-  else sid = (await db.from("ops_sessions").insert({ title: KEY }).select("id").single()).data?.id;
-  if (sid) await db.from("ops_messages").insert({ session_id: sid, role: "user", content: summary.slice(0, 8000) });
+  const sid = await getOrCreateServiceSession(KEY, {
+    title: "Jarvis accuracy report",
+    ownerEmail: null,
+  });
+  if (sid) {
+    await db.from("ops_messages").insert({ session_id: sid, role: "user", content: summary.slice(0, 8000) });
+  } else {
+    // Refused (half-applied 00083) or the row could not be created. The report
+    // still reaches the function log below, which is the other place it is read
+    // from. Never fall back to a title-keyed row: that is the squat.
+    console.warn(`[jarvis-accuracy] no session for "${KEY}" - report is in this log only, not in ops_messages`);
+  }
   console.log(`[jarvis-accuracy] ${summary.slice(0, 300)}`);
   return new Response("OK");
 }

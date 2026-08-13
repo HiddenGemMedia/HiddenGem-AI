@@ -51,9 +51,163 @@ function StatusBadge({ status }: { status: string }) {
   return <span className="inline-flex items-center gap-1 text-[12px] px-2 py-0.5 rounded-full bg-[rgba(41,151,255,0.1)] text-[var(--brand)] border border-[rgba(41,151,255,0.2)]"><Loader2 size={10} className="animate-spin" />{status}</span>;
 }
 
+// What /api/v1/admin/sync-sheet says about the fetch it just made, kept as the
+// route's own three-way breakdown rather than collapsed into one flag.
+//
+// Collapsing it was a bug, not an untidiness. `complete` is false whenever ANY of
+// the three tests failed, and only two of them are evidence that the document was
+// partial. The third, secondFetchMatched, is evidence about the TRANSPORT, and it
+// reads false both when the confirming download disagreed and when it could not be
+// made at all - an HTTP 500 or a refused connection on a run whose document was
+// whole and whose 47 tenants were all written correctly. A panel that renders
+// "partial" for that run is describing a healthy sync as a broken one.
+//
+// Measured against the real POST this session, live 32,090-byte export:
+//   whole body, confirming fetch HTTP 500 -> complete=false, 47 tenants written
+//   spacer-row cut at offset 15,324       -> complete=false, 20 tenants written
+// Both wrote. So no phrasing of this banner may say nothing was written.
+export type SheetFetchInfo = {
+  complete: boolean;
+  everyRecordFullWidth: boolean;
+  endsPastLastClientRow: boolean;
+  secondFetchMatched: boolean;
+  secondFetchLength: number | null;
+  prefixMatchesWithheld: number;
+};
+
+// A route that does not report sheetFetch at all answers null, which every reader
+// below treats as "no reason to doubt the fetch", i.e. exactly what this panel did
+// before the field existed.
+export function readSheetFetch(raw: unknown): SheetFetchInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const f = raw as Record<string, unknown>;
+  if (typeof f.complete !== "boolean") return null;
+  return {
+    complete: f.complete,
+    everyRecordFullWidth: f.everyRecordFullWidth !== false,
+    endsPastLastClientRow: f.endsPastLastClientRow !== false,
+    secondFetchMatched: f.secondFetchMatched === true,
+    secondFetchLength: typeof f.secondFetchLength === "number" ? f.secondFetchLength : null,
+    prefixMatchesWithheld: Number(f.prefixMatchesWithheld ?? 0) || 0,
+  };
+}
+
+function plural(n: number, word: string) { return `${n} ${word}${n === 1 ? "" : "s"}`; }
+
+// What the staff registry made of the AM and MA names the sync just read.
+//
+// The AM badge above is a raw string off the sheet and always has been. That is
+// fine as a label and useless as an identity: "Anna" is Ananya Arora in Asana, and
+// until somebody enters that spelling at /admin/capacity-people the capacity board
+// attributes none of her clients to her. Nothing used to say so anywhere - the miss
+// was silent at every layer. This line is where it stops being silent.
+export type SheetRegistryInfo =
+  | { status: "ok"; accountManagers: { query: string; count: number }[]; marketingAssistants: number }
+  | { status: "unavailable"; reason: string };
+
+export function readSheetRegistry(raw: unknown): SheetRegistryInfo | null {
+  if (!raw || typeof raw !== "object") return null;
+  const r = raw as Record<string, unknown>;
+  if (r.status === "unavailable") {
+    return { status: "unavailable", reason: typeof r.reason === "string" ? r.reason : "no reason given" };
+  }
+  if (r.status !== "ok") return null;
+  const list = Array.isArray(r.accountManagersUnresolved) ? r.accountManagersUnresolved : [];
+  return {
+    status: "ok",
+    accountManagers: list
+      .map((e) => e as Record<string, unknown>)
+      .filter((e) => typeof e?.query === "string")
+      .map((e) => ({ query: String(e.query), count: Number(e.count ?? 0) || 0 })),
+    marketingAssistants: Array.isArray(r.marketingAssistantsUnresolved)
+      ? r.marketingAssistantsUnresolved.length
+      : 0,
+  };
+}
+
+// Nothing to say when every name placed, which is the healthy case and should be
+// quiet. "Unavailable" is NOT that case and says so: 00086 is unapplied in
+// production today, so silence there would read as a clean bill of health for a
+// check that never ran.
+export function sheetRegistryWarning(info: SheetRegistryInfo | null): string | null {
+  if (info === null) return null;
+  if (info.status === "unavailable") {
+    return `The staff registry could not be checked (${info.reason}), so no name on this sheet was verified against it. Names were stored exactly as before.`;
+  }
+  if (info.accountManagers.length === 0) return null;
+  const named = info.accountManagers
+    .slice(0, 4)
+    .map((m) => `"${m.query}" (${plural(m.count, "client")})`)
+    .join(", ");
+  const rest = info.accountManagers.length > 4 ? `, and ${info.accountManagers.length - 4} more` : "";
+  // The MA count is mentioned but not itemised, because an unresolved MA is often
+  // the CORRECT answer: PLAN 7a counts six client-side contacts in that column who
+  // are not our staff. Listing them beside the AM misses would invite somebody to
+  // "fix" them by registering a client.
+  const ma = info.marketingAssistants > 0
+    ? ` (${plural(info.marketingAssistants, "Marketing Assistant name")} also ${info.marketingAssistants === 1 ? "resolves" : "resolve"} to nobody; some of those are client-side contacts and are meant to.)`
+    : "";
+  return `The sheet names ${named}${rest} as Account Manager, and no one in the staff registry answers to that spelling. Their clients are stored as usual but count toward nobody's capacity until the spelling is added at /admin/capacity-people.${ma}`;
+}
+
+// "Not matched in sheet." is a claim about the SHEET and it is false on a run that
+// could not be confirmed whole: such a run switches off name-drift prefix matching,
+// so a client the sheet carries under a drifted name ("Stay Saluda" stored, "Stay
+// Saluda NC" on the sheet) comes back unmatched despite being right there. Measured
+// this session: whole body plus a failed confirming fetch left that client unmatched
+// while the sheet held its row. On those runs this line says only what it knows.
+export function sheetSyncClientLine(matchedHere: boolean, updated: number, info: SheetFetchInfo | null): string {
+  const confirmedWhole = info === null || info.complete;
+  const head = matchedHere ? "Updated." : confirmedWhole ? "Not matched in sheet." : "Not updated this run.";
+  return `${head} (${plural(updated, "client")} updated)`;
+}
+
+// The banner. Says which of the route's three tests failed, because they mean
+// different things and point at different fixes, and then says what the run actually
+// did, because it did do something. Every clause here is derived from the response,
+// so it cannot disagree with the count on the line above it.
+export function sheetSyncWarning(info: SheetFetchInfo | null, updated: number): string | null {
+  if (info === null || info.complete) return null;
+
+  const shape: string[] = [];
+  if (!info.everyRecordFullWidth) shape.push("some rows arrived narrower than the sheet's header row");
+  if (!info.endsPastLastClientRow) shape.push("it ended on a client row instead of the sheet's trailing blank rows");
+  // secondFetchLength is null when the confirming download failed or was never made.
+  // With both shape tests passing it was made, so null there means it failed, which
+  // is a check that could not be completed rather than a document that was partial.
+  //
+  // The last branch is deliberate rather than defensive padding. This whole defect was
+  // a panel asserting something the response did not support, and naming a cause the
+  // response has not reported would be the same mistake again: if the route ever fails
+  // a run for a fourth reason, all three named causes here are false and the honest
+  // answer is that it did not say.
+  const reason = shape.length
+    ? shape.join(", and ")
+    : !info.secondFetchMatched
+      ? info.secondFetchLength === null
+        ? "the confirming second download did not come back, so there is no evidence either way"
+        : "a second download came back different from the first, so either one of them was cut or the sheet was edited between the two"
+      : "the sync did not say which of its checks failed";
+
+  const wrote = updated === 0
+    ? "nothing was updated"
+    : `${plural(updated, "client")} ${updated === 1 ? "was" : "were"} still updated`;
+  const withheld = info.prefixMatchesWithheld > 0
+    ? `, and ${plural(info.prefixMatchesWithheld, "client")} whose name only partly matches the sheet ${info.prefixMatchesWithheld === 1 ? "was" : "were"} left untouched rather than guessed at`
+    : "";
+
+  // Both closing claims are swept rather than asserted. Cutting the live 32,075-char
+  // export at every 97th offset and running the real handler on each: 314 runs
+  // reported complete=false, and across them zero columns were written with a value
+  // the whole body disagrees with, zero tenants were written that a whole body never
+  // touches, and 116 columns were withheld by the preserve rule with the stored value
+  // left standing.
+  return `This run could not confirm it downloaded the whole sheet: ${reason}. It synced exact name matches only, so ${wrote}${withheld}. No half-read cell was written over a stored value, and no client was given another client's details. Run it again.`;
+}
+
 function SheetSyncSection({ clientName, accountManager, marketingAssistant }: { clientName: string; accountManager?: string | null; marketingAssistant?: string | null }) {
   const [syncing, setSyncing] = useState(false);
-  const [result, setResult] = useState<{ matched: string[]; unmatched: string[] } | null>(null);
+  const [result, setResult] = useState<{ matched: string[]; unmatched: string[]; fetch: SheetFetchInfo | null; registry: SheetRegistryInfo | null } | null>(null);
   const [err, setErr] = useState<string | null>(null);
 
   async function syncSheet() {
@@ -61,13 +215,31 @@ function SheetSyncSection({ clientName, accountManager, marketingAssistant }: { 
     try {
       const res = await fetch("/api/v1/admin/sync-sheet", { method: "POST", headers: { "X-Dashboard-Session": "1" } });
       const j = await res.json();
-      if (!res.ok) throw new Error(j.error ?? "Sync failed");
-      setResult(j);
+      // The route answers through ok(), which wraps the payload as { data, meta }
+      // (src/lib/api/response.ts). Reading j.matched off the envelope gives undefined
+      // and throws on the next render, i.e. on every SUCCESSFUL sync. `?? j` keeps a
+      // bare body working too, matching how the performance sync below reads its route.
+      const payload = j?.data ?? j ?? {};
+      // error() answers { error: { code, message, request_id } }, so the message has to
+      // be dug out; `new Error(j.error)` on that object renders "[object Object]".
+      if (!res.ok) throw new Error(payload?.error?.message ?? j?.error?.message ?? j?.error ?? "Sync failed");
+      setResult({
+        matched: Array.isArray(payload.matched) ? payload.matched : [],
+        unmatched: Array.isArray(payload.unmatched) ? payload.unmatched : [],
+        // A run that cannot prove the sheet arrived whole syncs exact name matches
+        // only, so "Not matched in sheet." can mean "the sheet was not fully read"
+        // rather than "this client is not on the sheet". Those need saying apart:
+        // this panel is the only place a human sees either.
+        fetch: readSheetFetch(payload.sheetFetch),
+        registry: readSheetRegistry(payload.registry),
+      });
     } catch (e) { setErr(e instanceof Error ? e.message : "Sync failed"); }
     finally { setSyncing(false); }
   }
 
   const thisClientMatched = result?.matched.some((n) => n.toLowerCase() === clientName.toLowerCase());
+  const fetchWarning = result ? sheetSyncWarning(result.fetch, result.matched.length) : null;
+  const registryWarning = result ? sheetRegistryWarning(result.registry) : null;
 
   return (
     <div className="pt-4 mt-2 border-t border-[var(--border)] space-y-3">
@@ -89,10 +261,16 @@ function SheetSyncSection({ clientName, accountManager, marketingAssistant }: { 
         </button>
         {result && (
           <p className={cn("text-[12px] font-medium", thisClientMatched ? "text-[#30d158]" : "text-amber-700")}>
-            {thisClientMatched ? "Updated." : "Not matched in sheet."} ({result.matched.length} clients updated)
+            {sheetSyncClientLine(!!thisClientMatched, result.matched.length, result.fetch)}
           </p>
         )}
       </div>
+      {fetchWarning && (
+        <p className="text-[12px] text-amber-700">{fetchWarning}</p>
+      )}
+      {registryWarning && (
+        <p className="text-[12px] text-amber-700">{registryWarning}</p>
+      )}
       {err && <p className="text-[12px] text-red-500">{err}</p>}
     </div>
   );
@@ -1385,7 +1563,7 @@ function _PerformanceTabLegacy({ clientId }: { clientId: string }) {
             <p className="text-[11px] text-slate-400">Meta last synced: {formatDateTime(status.meta.last_sync_at)}</p>
           )}
           {(!status.pms.connected || !status.meta.connected) && (
-            <p className="text-[12px] text-slate-500 leading-relaxed">Data refreshes every 2–4 hours once PMS and Meta Ads are connected.</p>
+            <p className="text-[12px] text-slate-500 leading-relaxed">Data refreshes every 2-4 hours once PMS and Meta Ads are connected.</p>
           )}
         </div>
       )}

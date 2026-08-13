@@ -1,0 +1,1895 @@
+// Behavioural proof of the capacity FLEET and PERSON views: the real model.ts
+// derivations, and the real read.ts driven by the real @supabase/supabase-js
+// against a PostgREST stand-in whose column sets are parsed out of the real
+// migrations.
+//
+//   npx tsx scripts/capacity-views-proof.ts
+//
+// EXITS NON-ZERO ON ANY FAILURE, and there is no SKIP anywhere in it. Every
+// assertion runs on every invocation or the run is a failure; a proof that
+// reports success when it proved nothing is worse than no proof, and this repo
+// has already paid for that once with a live round trip that logged SKIP on
+// every failure path and exited 0.
+//
+// -- WHAT THIS FILE IS FOR, AND WHY IT IS NOT capacity-e2e.ts -----------------
+// capacity-e2e.ts proves the SEAM: fixture Asana JSON through the parser, the
+// writers, the migrations and back out through the reader. It proves the chain
+// connects. Every defect this file exists for was live while that chain connected
+// perfectly, because they are all defects of what the connected chain SAYS: a
+// room figure of 0 that meant "we could not compute it", an average whose
+// numerator and denominator counted different clients, a disagreement callout
+// manufactured against a band that agreed, a trend panel explaining a failed read
+// as an empty history, and a self-report reporting success while filing itself
+// into a week nothing queries.
+//
+// So the assertions here are about SENTENCES AND FIGURES ON SCREEN, and every one
+// of them is mutation tested: scripts/capacity-views-mutants.ts reintroduces the
+// defect each assertion is meant to catch, one at a time, and requires this file
+// to exit non-zero for each. An assertion that cannot be made to fail is a defect
+// in the proof, and that driver is what stops this file becoming one.
+//
+// -- THE JSX IS RENDERED HERE, AND IT USED NOT TO BE ------------------------
+// This block used to say "the React components are not rendered", because they
+// import a CSS module through the "@/" alias that `npx tsx` cannot resolve. The
+// consequence was measured by a reviewer: ten separate reverts of the JSX half
+// of four shipped fixes ALL survived this file, at 97 passed, 0 failed, exit 0.
+// Every sentence had been moved into model.ts and proved there, and then the
+// components were free to print something else - which is what "Not measured",
+// the caveat captions, the green check mark, the trend's reason, "room for
+// null" and the weight-per-client denominator each did, unwatched.
+//
+// So the alias is resolved rather than avoided. `installComponentHooks` below
+// registers three things on Node's CJS loader - the "@/" prefix, a CSS-module
+// stand-in whose class names are their own keys, and a plain <a> for next/link -
+// and the REAL FleetView, PersonView, Skyline, RankedActions and TrendPanel are
+// rendered with the real react-dom/server. Only the framework link and the
+// stylesheet are stubs; every line of our own JSX runs.
+//
+// -- WHAT IS STILL NOT COVERED, STATED RATHER THAN IMPLIED ------------------
+// The CSS itself. Class names render as their own keys, so this file proves
+// which class was asked for and never what that class looks like. Layout,
+// colour and contrast are not testable here and are not claimed.
+
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
+import Module from "node:module";
+import React from "react";
+import { renderToStaticMarkup } from "react-dom/server";
+import type { AddressInfo } from "node:net";
+// TYPE ONLY, so it is erased before installComponentHooks() runs and no CSS module
+// is resolved by it. The fixture below is built from the REAL FleetSnapshot rather
+// than from a hand-copied shape, so a field added to the snapshot cannot be left out
+// of every render this file makes without tsc saying so - which is how the
+// unassigned-clients tile stayed unreachable and unasserted for four rounds.
+import type { FleetSnapshot } from "../src/components/capacity/model";
+
+const REPO = join(__dirname, "..");
+const MIGRATIONS = join(REPO, "supabase", "migrations");
+
+// ============================================================================
+// 1. Assertions. Loud, counted, fatal.
+// ============================================================================
+
+let passed = 0;
+const failures: string[] = [];
+
+function check(name: string, ok: boolean, detail = ""): void {
+  if (ok) {
+    passed += 1;
+    console.log(`PASS  ${name}${detail ? ` - ${detail}` : ""}`);
+  } else {
+    failures.push(name);
+    console.error(`FAIL  ${name}${detail ? ` - ${detail}` : ""}`);
+  }
+}
+
+function eq(name: string, actual: unknown, expected: unknown): void {
+  const a = JSON.stringify(actual);
+  const b = JSON.stringify(expected);
+  check(name, a === b, a === b ? String(a) : `got ${a}, expected ${b}`);
+}
+
+/** The string on screen must CONTAIN this. */
+function says(name: string, actual: string, needle: string): void {
+  const ok = actual.includes(needle);
+  check(name, ok, ok ? `"${actual}"` : `got "${actual}", expected it to contain "${needle}"`);
+}
+
+/** The string on screen must NOT contain this. Every defect in this round was a
+ *  sentence that was present and false, so this is the shape most of them take. */
+function neverSays(name: string, actual: string, needle: string): void {
+  const bad = actual.includes(needle);
+  check(name, !bad, bad ? `got "${actual}", which must NOT contain "${needle}"` : `"${actual}"`);
+}
+
+/** NODE_ENV is readonly on Node's own typings, and this file has to flip it: the
+ *  production branch of degradeOrThrow is what every page-level assertion is
+ *  about, and the development branch is its own assertion. Same helper, and the
+ *  same reason, as scripts/capacity-e2e.ts. */
+function setNodeEnv(value: "development" | "production"): void {
+  (process.env as Record<string, string>)["NODE_ENV"] = value;
+}
+
+function fatal(message: string): never {
+  console.error(`\nFATAL: ${message}`);
+  process.exit(1);
+}
+
+// ============================================================================
+// 1b. Rendering the real components.
+//
+//     Three hooks on the CJS loader, and no bundler:
+//       - "@/x"          -> <repo>/src/x, which is tsconfig's own paths entry.
+//       - "*.module.css" -> a Proxy returning each key as its own class name, so
+//                           `s.panel` renders class="panel" and an assertion can
+//                           see WHICH class a branch asked for.
+//       - next/link      -> a plain <a>. Next's own Link needs a router context
+//                           and proves nothing about our JSX; the href it is
+//                           given is ours and survives.
+//     globalThis.React is set because esbuild picks its JSX transform from
+//     tsconfig, and under the classic transform a component that imports no
+//     React resolves the global one. Setting it makes this file work under
+//     either transform rather than only under the one the repo happens to
+//     configure today.
+// ============================================================================
+
+type LoaderInternals = {
+  _load: (request: string, parent: unknown, isMain: boolean) => unknown;
+  _extensions: Record<string, (mod: { exports: unknown }, filename: string) => void>;
+};
+
+function installComponentHooks(): void {
+  const M = Module as unknown as LoaderInternals;
+  (globalThis as unknown as { React: typeof React }).React = React;
+
+  const classNames = new Proxy(
+    {},
+    {
+      // "__esModule" and "default" must answer undefined: esbuild's interop
+      // reads __esModule first, and a truthy answer would make `s` the string
+      // "default" instead of this proxy, silently blanking every className.
+      get: (_t, key) =>
+        typeof key === "string" && key !== "__esModule" && key !== "default" ? key : undefined,
+    }
+  );
+  M._extensions[".css"] = (mod) => {
+    mod.exports = classNames;
+  };
+
+  const LinkStub = (props: Record<string, unknown>) => {
+    const { href, children, ...rest } = props as { href: string; children?: React.ReactNode };
+    return React.createElement("a", { href, ...rest }, children);
+  };
+
+  const origLoad = M._load;
+  M._load = function (request: string, parent: unknown, isMain: boolean) {
+    if (request === "next/link") return { __esModule: true, default: LinkStub };
+    // revalidatePath needs a Next request store. The action's call to it is
+    // after every decision this file asserts, so a no-op is honest here: what is
+    // proved is what the action decides and writes, not that Next revalidated.
+    if (request === "next/cache") return { __esModule: true, revalidatePath: () => {} };
+    const rewritten = request.startsWith("@/") ? join(REPO, "src", request.slice(2)) : request;
+    return origLoad.call(this, rewritten, parent, isMain);
+  };
+}
+
+/** React escapes apostrophes and slashes in text. Assertions are written in the
+ *  words a person reads, so the markup is turned back into those words first. */
+function readable(html: string): string {
+  return html
+    .replace(/&#x27;/g, "'")
+    .replace(/&#x2F;/g, "/")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+/** The rendered page, as the words on it. Tags are kept: several assertions are
+ *  about a tile being absent rather than a sentence being wrong. */
+function render(el: React.ReactElement): string {
+  return readable(renderToStaticMarkup(el));
+}
+
+/**
+ * The markup from `from` up to the next `to`, so an assertion can be made about
+ * ONE tile rather than about the page.
+ *
+ * This is not fussiness. roomLabel's "room not measured" appears twice in the
+ * skyline - the mobile roster line and the hover card - and an assertion against
+ * the whole page would have stayed green with the hover card reverted to
+ * printing "room for" over a null. Returns "" when the anchor is missing, which
+ * fails the assertion that uses it rather than passing it vacuously.
+ */
+function between(html: string, from: string, to: string): string {
+  const i = html.indexOf(from);
+  if (i < 0) return "";
+  const j = html.indexOf(to, i + from.length);
+  return html.slice(i, j < 0 ? html.length : j);
+}
+
+/** The all-clear glyph RankedActions renders as &#10003;. Written as an escape
+ *  so this file stays plain ASCII. */
+const TICK = "\u2713";
+
+// ============================================================================
+// 2. The migrations decide the column sets, so this file cannot drift from them.
+//    Selecting a column no migration defines returns the same 42703 production
+//    returns, which is what makes the two new client-week columns a real test.
+// ============================================================================
+
+const NOT_A_COLUMN = new Set([
+  "constraint",
+  "primary",
+  "unique",
+  "check",
+  "foreign",
+  "exclude",
+  "like",
+]);
+
+type Store = Map<string, Array<Record<string, unknown>>>;
+
+function parseMigrationColumns(): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>();
+  const files = readdirSync(MIGRATIONS).filter((f) => f.endsWith(".sql")).sort();
+  for (const f of files) {
+    const sql = readFileSync(join(MIGRATIONS, f), "utf8");
+
+    const createRe = /create table if not exists\s+(?:public\.)?(\w+)\s*\(/gi;
+    let m: RegExpExecArray | null;
+    while ((m = createRe.exec(sql)) !== null) {
+      const table = m[1];
+      // Balance the parens from the opening one so a column with its own
+      // parenthesised type or check does not end the block early.
+      let depth = 1;
+      let i = m.index + m[0].length;
+      for (; i < sql.length && depth > 0; i += 1) {
+        if (sql[i] === "(") depth += 1;
+        else if (sql[i] === ")") depth -= 1;
+      }
+      const body = sql.slice(m.index + m[0].length, i - 1);
+      const cols = out.get(table) ?? new Set<string>();
+      for (const rawLine of body.split("\n")) {
+        const line = rawLine.trim().replace(/--.*$/, "").trim();
+        const first = line.split(/[\s(,]/)[0]?.toLowerCase() ?? "";
+        if (!/^[a-z][a-z0-9_]*$/.test(first)) continue;
+        if (NOT_A_COLUMN.has(first)) continue;
+        cols.add(first);
+      }
+      out.set(table, cols);
+    }
+
+    const alterRe = /alter table\s+(?:public\.)?(\w+)\s+add column if not exists\s+(\w+)/gi;
+    while ((m = alterRe.exec(sql)) !== null) {
+      const cols = out.get(m[1]) ?? new Set<string>();
+      cols.add(m[2].toLowerCase());
+      out.set(m[1], cols);
+    }
+  }
+  return out;
+}
+
+// ============================================================================
+// 3. A PostgREST stand-in, with fault injection.
+//
+//    A fake supabase client would let read.ts agree with a schema neither side
+//    checks. This runs the REAL @supabase/supabase-js over real HTTP, so the URL
+//    building, the filter encoding and the PostgREST error shapes are exercised
+//    rather than imagined. `inject` is what lets the transient-failure paths -
+//    the ones PLAN 8e keeps the page alive for, and the ones three of these
+//    defects live on - be reached at all.
+// ============================================================================
+
+const OPERATORS = new Set(["eq", "neq", "lt", "lte", "gt", "gte", "is"]);
+
+/** table -> the error to answer with instead of data. Mutated between phases. */
+const inject = new Map<string, { status: number; code: string; message: string }>();
+
+function coerce(raw: string): unknown {
+  if (raw === "true") return true;
+  if (raw === "false") return false;
+  if (raw === "null") return null;
+  return raw;
+}
+
+function compare(op: string, a: unknown, b: unknown): boolean {
+  const l = a === null || a === undefined ? null : a;
+  switch (op) {
+    case "eq":
+      return String(l) === String(b);
+    case "neq":
+      return String(l) !== String(b);
+    case "is":
+      return l === b;
+    case "lt":
+      return String(l) < String(b);
+    case "lte":
+      return String(l) <= String(b);
+    case "gt":
+      return String(l) > String(b);
+    case "gte":
+      return String(l) >= String(b);
+    default:
+      return false;
+  }
+}
+
+function pgError(res: ServerResponse, status: number, code: string, message: string): void {
+  res.writeHead(status, { "content-type": "application/json" });
+  res.end(JSON.stringify({ code, message, details: null, hint: null }));
+}
+
+function startPostgrest(schema: Map<string, Set<string>>, store: Store) {
+  const server = createServer((req: IncomingMessage, res: ServerResponse) => {
+    const url = new URL(req.url ?? "/", "http://localhost");
+    const table = url.pathname.replace(/^\/rest\/v1\//, "");
+
+    const bad = inject.get(table);
+    if (bad) return pgError(res, bad.status, bad.code, bad.message);
+
+    const columns = schema.get(table);
+    if (!columns) {
+      return pgError(res, 404, "PGRST205", `Could not find the table 'public.${table}' in the schema cache`);
+    }
+    const rows = store.get(table) ?? [];
+
+    const filters: Array<{ column: string; op: string; value: unknown }> = [];
+    let selectCols: string[] | null = null;
+    let orderBy: { column: string; desc: boolean } | null = null;
+    let limit: number | null = null;
+
+    for (const [key, value] of url.searchParams) {
+      if (key === "select") {
+        selectCols = value.split(",").map((c) => c.trim()).filter(Boolean);
+        continue;
+      }
+      if (key === "order") {
+        const [column, dir] = value.split(".");
+        orderBy = { column, desc: (dir ?? "asc").startsWith("desc") };
+        continue;
+      }
+      if (key === "limit") {
+        limit = Number(value);
+        continue;
+      }
+      if (key === "offset" || key === "columns" || key === "on_conflict" || key === "and" || key === "or") continue;
+      const dot = value.indexOf(".");
+      const op = dot === -1 ? "eq" : value.slice(0, dot);
+      if (!OPERATORS.has(op)) continue;
+      filters.push({ column: key, op, value: coerce(dot === -1 ? value : value.slice(dot + 1)) });
+    }
+
+    for (const col of [...(selectCols ?? []), ...filters.map((f) => f.column), ...(orderBy ? [orderBy.column] : [])]) {
+      if (col === "*" || col === "count") continue;
+      if (!columns.has(col)) return pgError(res, 400, "42703", `column ${table}.${col} does not exist`);
+    }
+
+    const match = (r: Record<string, unknown>) => filters.every((f) => compare(f.op, r[f.column], f.value));
+
+    if (req.method === "GET" || req.method === "HEAD") {
+      let found = rows.filter(match);
+      if (orderBy) {
+        const { column, desc } = orderBy;
+        found = [...found].sort((a, b) => {
+          const x = String(a[column] ?? "");
+          const y = String(b[column] ?? "");
+          return (x < y ? -1 : x > y ? 1 : 0) * (desc ? -1 : 1);
+        });
+      }
+      if (limit !== null) found = found.slice(0, limit);
+      const body = selectCols
+        ? found.map((r) => Object.fromEntries(selectCols.map((c) => [c, r[c] ?? null])))
+        : found;
+      res.writeHead(200, { "content-type": "application/json" });
+      return res.end(req.method === "HEAD" ? "" : JSON.stringify(body));
+    }
+
+    // ── THE WRITE PATH. saveSelfReport is the only thing in this route that
+    //    writes, and it is driven at the end of this file, so the POST that
+    //    supabase-js actually sends has to land somewhere that checks it against
+    //    the same migration column set every read is checked against. An upsert
+    //    naming a column no migration defines fails here exactly as it fails in
+    //    production, rather than being accepted by a fake.
+    if (req.method === "POST") {
+      let raw = "";
+      req.on("data", (chunk) => {
+        raw += chunk;
+      });
+      req.on("end", () => {
+        let payload: unknown;
+        try {
+          payload = JSON.parse(raw || "null");
+        } catch {
+          return pgError(res, 400, "PGRST102", "the request body could not be parsed as json");
+        }
+        const items = (Array.isArray(payload) ? payload : [payload]) as Array<Record<string, unknown>>;
+        for (const item of items) {
+          for (const col of Object.keys(item)) {
+            if (!columns.has(col)) return pgError(res, 400, "42703", `column ${table}.${col} does not exist`);
+          }
+        }
+        // PostgREST only merges when BOTH the on_conflict key and the
+        // resolution=merge-duplicates preference are present, so neither is
+        // assumed here.
+        const conflict = (url.searchParams.get("on_conflict") ?? "")
+          .split(",")
+          .map((c) => c.trim())
+          .filter(Boolean);
+        const merge = /merge-duplicates/.test(String(req.headers["prefer"] ?? ""));
+        const current = [...(store.get(table) ?? [])];
+        for (const item of items) {
+          const at =
+            merge && conflict.length > 0
+              ? current.findIndex((r) => conflict.every((c) => String(r[c]) === String(item[c])))
+              : -1;
+          if (at >= 0) current[at] = { ...current[at], ...item };
+          else current.push({ ...item });
+        }
+        store.set(table, current);
+        res.writeHead(201, { "content-type": "application/json" });
+        res.end("");
+      });
+      return;
+    }
+
+    return pgError(res, 405, "PGRST105", `this stand-in serves reads and upserts, got ${req.method}`);
+  });
+
+  return new Promise<{ url: string; close: () => Promise<void> }>((resolve) => {
+    server.listen(0, "127.0.0.1", () => {
+      const { port } = server.address() as AddressInfo;
+      resolve({
+        url: `http://127.0.0.1:${port}`,
+        close: () => new Promise<void>((r) => server.close(() => r())),
+      });
+    });
+  });
+}
+
+// ============================================================================
+// 4. The boards. Every figure below is stated so the arithmetic can be checked
+//    by hand against the assertion that reads it.
+// ============================================================================
+
+const CEILING = 38; // CAPACITY_THRESHOLDS.seedCeiling, asserted below rather than assumed.
+
+type Person = {
+  slug: string;
+  email: string;
+  name: string;
+  title: string | null;
+  clients: number;
+  clientsOffSheet: number;
+  load: number;
+  ceiling: number;
+  ceilingProvenance: "seed";
+  open: number;
+  dated: number;
+  overdue: number;
+  weightMode: "proxy";
+  selfReport: "room" | "about_right" | "underwater" | null;
+};
+
+/** The real snapshot, with this file's own structural Person in it. `books` is
+ *  empty in every render below; the skyline's hover card is driven from the reads
+ *  further down, which build their books through the real deriveClients. */
+type FleetSnapshotShape = Omit<FleetSnapshot, "people" | "books"> & {
+  people: Person[];
+  books: Record<string, never>;
+};
+
+function person(over: Partial<Person> & { name: string; load: number }): Person {
+  const slug = over.slug ?? over.name.toLowerCase();
+  return {
+    slug,
+    email: over.email ?? `${slug}@hiddengem.media`,
+    title: null,
+    clients: 0,
+    clientsOffSheet: 0,
+    ceiling: CEILING,
+    ceilingProvenance: "seed",
+    open: 30,
+    dated: 20,
+    overdue: 1, // 5% late, comfortably inside the 15% healthy boundary
+    weightMode: "proxy",
+    selfReport: null,
+    ...over,
+    load: over.load,
+  };
+}
+
+/**
+ * BOARD A - the six-person board from the defect report, reproduced exactly.
+ *
+ * loads 44, 40, 32, 28, 16, 8 -> 168 total. Two sheet clients each -> 12.
+ * Five off-sheet clients each -> 30. So the matched denominator is 42.
+ *
+ *   average over SHEET clients only : 168 / 12 = 14.0   (the defect)
+ *   average over the whole book     : 168 / 42 =  4.0   (the fix)
+ *
+ * and the headroom that falls out of each, with a ceiling of 38:
+ *
+ *   at 14.0 : floor(6/14)=0  floor(10/14)=0  floor(22/14)=1  floor(30/14)=2  -> 3
+ *   at  4.0 : floor(6/4) =1  floor(10/4) =2  floor(22/4) =5  floor(30/4) =7  -> 15
+ *
+ * Nicole at 44 and Makenna at 40 are both past 38, so both band "over" and
+ * neither has room. Those two figures, 3 and 15, are the Headroom KPI: the top
+ * left tile of the fleet view and the single number the page exists to produce.
+ */
+const BOARD_A: Person[] = [
+  person({ name: "Nicole", load: 44, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 8 }),
+  person({ name: "Makenna", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 5 }),
+  person({ name: "Alicia", load: 32, clients: 2, clientsOffSheet: 5 }),
+  person({ name: "Anna", load: 28, clients: 2, clientsOffSheet: 5 }),
+  person({ name: "Chiara", load: 16, clients: 2, clientsOffSheet: 5 }),
+  person({ name: "Charlie", load: 8, clients: 2, clientsOffSheet: 5 }),
+];
+
+/**
+ * BOARD B - room 0 with real headroom underneath it, which is defect 1 proper.
+ *
+ * Total load 72 over a book of 9 -> average 8.0. Alicia has 38 - 32 = 6 spare,
+ * and floor(6 / 8) is 0. So room is a MEASURED zero and she still has six points
+ * of headroom, and the sentence for that is not "at her ceiling": PersonView
+ * prints "6 to spare" from the same two numbers four lines further down the same
+ * screen. This case survives the defect 2 fix, which is why it is its own board.
+ */
+const BOARD_B: Person[] = [
+  person({ name: "Heavy", load: 40, clients: 3, clientsOffSheet: 2 }),
+  person({ name: "Alicia", load: 32, clients: 2, clientsOffSheet: 2, selfReport: "room" }),
+];
+
+/**
+ * BOARD C - nothing on the board has a client at all, so no average exists.
+ *
+ * Both loads come from self-reported unquantified weight, which is real work with
+ * no client row: PLAN section 5's "log unquantified work ... it feeds the load
+ * number". clients and clientsOffSheet are both zero, so the denominator is zero
+ * and there is no observed weight per client to divide by. This is the board that
+ * produced four separate all-clear claims out of a quantity nothing measured.
+ */
+const BOARD_C: Person[] = [
+  person({ name: "Nicole", load: 5.7, dated: 10, overdue: 1, selfReport: "room" }),
+  person({ name: "Anna", load: 9.2, dated: 10, overdue: 1 }),
+];
+
+/**
+ * BOARD D - PART of the board is measured and part of it is not, which is where
+ * a partial figure gets quietly presented as a whole one.
+ *
+ * roomFor answers a MEASURED zero for anybody who is not banded healthy, because
+ * "she is over, so nothing goes to her" needs no average, and it answers null for
+ * a healthy person when there is no average. So a board with no clients on it at
+ * all still splits: the person past her ceiling has a room figure and the person
+ * inside hers does not. Every "of N" and every "the other N" sentence on the page
+ * is reachable only through this shape, which is why it is its own board rather
+ * than a variant of C.
+ *
+ *   Over    load 44 of 38 -> band over      -> room 0     (measured)
+ *   Nicole  load 5.7 of 38 -> band healthy  -> room null  (not measured)
+ */
+const BOARD_D: Person[] = [
+  person({ name: "Over", load: 44, dated: 20, overdue: 9 }),
+  person({ name: "Nicole", load: 5.7, dated: 10, overdue: 1 }),
+];
+
+/**
+ * BOARD E - the same split, with NOTHING for the action list to rank.
+ *
+ * Stretched rather than over, so rankedActions emits no "do not add" card; no
+ * room anywhere, so it emits no placement card; and no client on any book, so it
+ * emits no density card. An empty list over a half-measured board is the exact
+ * state the green check mark used to appear in.
+ *
+ *   Stretched  load 36 of 38 = 0.947 utilisation -> stretched -> room 0
+ *   Nicole     load 5.7 of 38                    -> healthy   -> room null
+ */
+const BOARD_E: Person[] = [
+  person({ name: "Stretched", load: 36, dated: 20, overdue: 1 }),
+  person({ name: "Nicole", load: 5.7, dated: 10, overdue: 1 }),
+];
+
+/**
+ * BOARD F - two people in the SAME band for two different reasons, which is the
+ * distinction the rebalance card used to flatten.
+ *
+ * bandOf is the worse of two readings, so "over" arrives by two independent
+ * routes and the action that fixes one does nothing for the other:
+ *
+ *   Nicole  44 of 38, 45% late  -> utilisation 1.16, over on BOTH readings
+ *   Dates   20 of 38, 45% late  -> utilisation 0.53, over on the DUE DATES only
+ *   Calm    10 of 38,  5% late  -> healthy, and the placement card's target
+ *
+ * Dates carries eighteen unused points of ceiling. Rebalancing her book is the
+ * wrong action and "that is a heavy book rather than a due-date problem" is the
+ * one sentence about her that is false. Her densities are what put her on the
+ * card: 2.9 per client against Calm's 0.5.
+ */
+const BOARD_F: Person[] = [
+  person({ name: "Nicole", load: 44, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 9 }),
+  person({ name: "Dates", load: 20, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 9 }),
+  person({ name: "Calm", load: 10, clients: 20, clientsOffSheet: 0, dated: 20, overdue: 1 }),
+];
+
+// ============================================================================
+// 5. The run.
+// ============================================================================
+
+async function main(): Promise<void> {
+  // Before ANY component or "@/"-importing module is loaded, and this file loads
+  // both further down.
+  installComponentHooks();
+
+  const schema = parseMigrationColumns();
+  for (const t of [
+    "capacity_person_weeks",
+    "capacity_client_weeks",
+    "capacity_people",
+    "capacity_self_reports",
+    "capacity_sweeps",
+  ]) {
+    if (!schema.has(t)) fatal(`no create table for ${t} was found in supabase/migrations`);
+  }
+
+  const store: Store = new Map();
+  const server = await startPostgrest(schema, store);
+  process.env.NEXT_PUBLIC_SUPABASE_URL = server.url;
+  process.env.SUPABASE_SERVICE_ROLE_KEY = "service-role-key-for-the-stand-in";
+  // Production, so degradeOrThrow degrades rather than throwing, which is the
+  // branch every page-level assertion below is about. The development branch is
+  // asserted separately at the end, by flipping this.
+  setNodeEnv("production");
+
+  // Imported AFTER the env is set: getOpsDb() caches its client on first call.
+  const model = await import("../src/components/capacity/model");
+  const read = await import("../src/components/capacity/read");
+  const { CAPACITY_THRESHOLDS } = await import("../src/lib/capacity/config");
+
+  eq("the seeded ceiling this file assumes is the one config.ts declares", CAPACITY_THRESHOLDS.seedCeiling, CEILING);
+
+  // ==========================================================================
+  // DEFECT 2. The average counts the same clients in the numerator and the
+  // denominator, and the Headroom KPI moves 5x on it.
+  // ==========================================================================
+  console.log("\n-- defect 2: avgWeightPerClient, matched populations --");
+
+  eq("board A average is the load over the WHOLE book, 168 / 42", model.avgWeightPerClient(BOARD_A), 4);
+  check(
+    "and it is NOT the load over the sheet's clients alone, 168 / 12",
+    model.avgWeightPerClient(BOARD_A) !== 14,
+    `got ${model.avgWeightPerClient(BOARD_A)}`
+  );
+
+  const rowsA = model.rankPeople(BOARD_A);
+  const headA = model.totalHeadroom(rowsA);
+  eq("the Headroom KPI on board A is 15", headA.total, 15);
+  eq("measured over all six rows", [headA.measured, headA.unmeasured], [6, 0]);
+  eq(
+    "per person, room is 0, 0, 1, 2, 5, 7 heaviest first",
+    rowsA.map((r) => r.room),
+    [0, 0, 1, 2, 5, 7]
+  );
+
+  const actionsA = model.rankedActions(rowsA);
+  says("the placement card names Charlie, who has the most room", actionsA[0]?.act ?? "", "Give the next client to Charlie");
+  says("and quotes 7 rather than 2", actionsA[0]?.why ?? "", "Room for about 7");
+  neverSays("the placement card does not quote the inflated figure", actionsA[0]?.why ?? "", "Room for about 2,");
+  says("the do-not-add card names the person furthest past the ceiling", actionsA[1]?.act ?? "", "Do not add to Nicole");
+  says("the rebalance card names the densest unclaimed book", actionsA[2]?.act ?? "", "Rebalance Makenna");
+  says(
+    "and its client count is the whole book, not the sheet's two",
+    actionsA[2]?.why ?? "",
+    "7 clients at 5.7 weight each"
+  );
+
+  // ==========================================================================
+  // DEFECT 1. "At her ceiling" has to look at the ceiling.
+  // ==========================================================================
+  console.log("\n-- defect 1: room 0 with headroom underneath it --");
+
+  eq("board B average is 72 / 9", model.avgWeightPerClient(BOARD_B), 8);
+  const rowsB = model.rankPeople(BOARD_B);
+  const alicia = rowsB.find((r) => r.person.name === "Alicia");
+  if (!alicia) fatal("Alicia is missing from board B");
+  eq("Alicia's band is healthy", alicia.band, "healthy");
+  eq("her room is a measured zero: floor(6 / 8)", alicia.room, 0);
+  eq("and she has six points of headroom", model.spare(alicia.person), 6);
+
+  neverSays("roomLabel does not call her at her ceiling", model.roomLabel(alicia), "at her ceiling");
+  says("roomLabel states the headroom it can see", model.roomLabel(alicia), "6 to spare");
+
+  const ledeMgt = model.personLede(alicia, false);
+  neverSays("personLede does not say she is right at the seeded estimate", ledeMgt, "right at the seeded estimate");
+  says("personLede states the six points", ledeMgt, "6 to spare");
+  const ledeOwn = model.personLede(alicia, true);
+  neverSays("her own lede does not say her week is right at the estimate", ledeOwn, "right at the estimate");
+  says("her own lede states the six points", ledeOwn, "6 to spare");
+
+  const verdict = model.personVerdict(alicia);
+  neverSays("personVerdict does not say it stops working if we add to it", verdict, "it stops working if we add to it");
+  says("personVerdict states the headroom and why it is not a client", verdict, "6 to spare");
+
+  // The bar caption PersonView prints from the same two numbers, which is the
+  // sentence every one of the above used to contradict on the same screen.
+  eq("and the bar caption PersonView prints agrees with all of them", `${model.fmt(model.spare(alicia.person))} to spare`, "6 to spare");
+
+  // Genuinely at the line is still the sentence it always was.
+  const atLine = model.rankPeople([person({ name: "Exact", load: 38, clients: 4, clientsOffSheet: 0 })]);
+  eq("a person exactly at her ceiling still reads at her ceiling", model.roomLabel(atLine[0]), "at her ceiling");
+
+  // ==========================================================================
+  // DEFECT 3. No average is not "no room". Null is the third answer.
+  // ==========================================================================
+  console.log("\n-- defect 3: the unmeasurable board --");
+
+  eq("board C has no average at all", model.avgWeightPerClient(BOARD_C), null);
+  const rowsC = model.rankPeople(BOARD_C);
+  eq("so every room is null, not zero", rowsC.map((r) => r.room), [null, null]);
+  eq("Nicole is still banded healthy, which IS measured", rowsC[0].band, "healthy");
+
+  const headC = model.totalHeadroom(rowsC);
+  eq("the Headroom KPI is not a number", headC.total, null);
+  eq("and it says how much of the board it failed on", [headC.measured, headC.unmeasured], [0, 2]);
+
+  neverSays("roomLabel does not say at her ceiling for a person at 5.7 of 38", model.roomLabel(rowsC[0]), "at her ceiling");
+  says("roomLabel says the figure was not measured", model.roomLabel(rowsC[0]), "not measured");
+
+  const subC = model.fleetSublede(rowsC);
+  neverSays("the fleet sublede does not claim nobody has room", subC, "Nobody on the board has room");
+  says("it says the figure could not be computed", subC, "could not be computed");
+
+  eq("no action can be ranked", model.rankedActions(rowsC).length, 0);
+  const reasonC = model.noActionsReason(headC);
+  eq("and the empty panel is NOT an all clear", reasonC.clear, false);
+  neverSays("it does not print the all-clear headline", reasonC.headline, "Nothing to act on this week");
+  says("it says so in as many words", reasonC.body, "This is not an all clear");
+
+  // The board that really is clear still reads as clear, or this assertion would
+  // be catching nothing.
+  const clearRows = model.rankPeople([person({ name: "Clear", load: 4, clients: 6, clientsOffSheet: 0 })]);
+  const clearHead = model.totalHeadroom(clearRows);
+  const clearActions = model.rankedActions(clearRows);
+  check(
+    "a board with a real room figure produces a real placement card",
+    clearActions.length > 0 && clearHead.total !== null && clearHead.unmeasured === 0,
+    `${clearActions.length} cards, headroom ${clearHead.total}`
+  );
+  eq("and a board with nobody needing anything still reads as clear", model.noActionsReason({ total: 0, measured: 3, unmeasured: 0, cause: null }).clear, true);
+
+  // -- the half-measured board, which is where a partial figure gets presented
+  //    as a whole one. Reachable because roomFor answers a measured 0 for anyone
+  //    who is not healthy without needing an average at all.
+  const rowsD = model.rankPeople(BOARD_D);
+  eq("board D splits: one measured zero and one unmeasured", rowsD.map((r) => r.room), [0, null]);
+  const headD = model.totalHeadroom(rowsD);
+  eq("the Headroom KPI is a real 0 over half the board", [headD.total, headD.measured, headD.unmeasured], [0, 1, 1]);
+  const subD = model.fleetSublede(rowsD);
+  neverSays("the sublede does not claim the whole board has no room", subD, "Nobody on the board has room");
+  says("it says how much of the board it could not compute", subD, "could not be computed at all for one");
+
+  const rowsE = model.rankPeople(BOARD_E);
+  const headE = model.totalHeadroom(rowsE);
+  eq("board E has nothing to rank", model.rankedActions(rowsE).length, 0);
+  eq("over a half-measured board", [headE.total, headE.measured, headE.unmeasured], [0, 1, 1]);
+  const reasonE = model.noActionsReason(headE);
+  eq("and the empty panel is still not an all clear", reasonE.clear, false);
+  neverSays("it does not print the all-clear headline either", reasonE.headline, "Nothing to act on this week");
+  says("it names the person it could not measure", reasonE.body, "the other one");
+
+  // A board with a room figure for everybody and no action needed is the only
+  // thing that may show the check mark.
+  const twoClear = model.totalHeadroom(model.rankPeople([person({ name: "A", load: 37.5, clients: 4 }), person({ name: "B", load: 37.5, clients: 4 })]));
+  eq("a fully measured board with no room left is a genuine all clear", model.noActionsReason(twoClear).clear, true);
+
+  // -- THE TWO BRANCHES rankPeople CANNOT REACH TODAY, ASSERTED ANYWAY --------
+  //
+  // personLede and personVerdict both guard "no room figure" and both are behind
+  // an earlier guard on an empty book, and the two co-occur: roomFor returns null
+  // only when avgWeightPerClient returned null, which happens only when the WHOLE
+  // board's book is zero, which means this person's book is zero too, so the
+  // empty-book branch returns first. That is a property of avgWeightPerClient
+  // rather than of these two functions, and the day a load stops implying a book
+  // it is the difference between a true sentence and a false one. So the branch
+  // is driven directly here rather than left unproved: the mutant driver deletes
+  // it and this goes red, which is the only thing that stops it rotting.
+  const unmeasuredWithABook = {
+    person: person({ name: "Hypothetical", load: 30, clients: 4, clientsOffSheet: 0 }),
+    room: null,
+    band: "healthy" as const,
+  };
+  says(
+    "with a book and no room figure, the lede says the average is what is missing",
+    model.personLede(unmeasuredWithABook, false),
+    "no observed weight per client"
+  );
+  neverSays(
+    "and it does not claim she is a client short of her ceiling",
+    model.personLede(unmeasuredWithABook, false),
+    "less than one more client"
+  );
+  says(
+    "and the verdict refuses to give one",
+    model.personVerdict(unmeasuredWithABook),
+    "No room verdict"
+  );
+
+  // ==========================================================================
+  // DEFECT 4. A manufactured disagreement is worse than none.
+  // ==========================================================================
+  console.log("\n-- defect 4: the self-report callout --");
+
+  const nicoleC = rowsC[0];
+  eq("Nicole answered that she has room", nicoleC.person.selfReport, "room");
+  eq("there is no expectation to disagree with", model.expectedSelfReport(nicoleC), null);
+  eq("so the numbers do not disagree with her", model.selfReportDisagrees(nicoleC), false);
+
+  // A REAL disagreement still fires, which is the half that must not be lost.
+  const underwaterOnAHealthyRow = model.rankPeople([
+    person({ name: "Real", load: 8, clients: 6, clientsOffSheet: 0, selfReport: "underwater" }),
+  ])[0];
+  eq("a real disagreement is still surfaced", model.selfReportDisagrees(underwaterOnAHealthyRow), true);
+  eq("and the band's own answer is still computed", model.expectedSelfReport(underwaterOnAHealthyRow), "room");
+
+  // ==========================================================================
+  // PLAN 8c. The sheet's client count is not the whole book, anywhere.
+  // ==========================================================================
+  console.log("\n-- PLAN 8c: both counts, everywhere a ratio is taken --");
+
+  const offSheetOnly = model.rankPeople([
+    person({ name: "Offsheet", load: 5.7, clients: 0, clientsOffSheet: 7, dated: 10, overdue: 1 }),
+  ])[0];
+  neverSays(
+    "a manager whose clients are all off the management tab is not called clientless",
+    model.personLede(offSheetOnly, false),
+    "has no clients on the board yet"
+  );
+  neverSays(
+    "and her verdict is not nothing to measure yet",
+    model.personVerdict(offSheetOnly),
+    "Nothing to measure yet"
+  );
+  // ONE DENOMINATOR FOR ONE RATIO. PersonView's tile, the skyline's hover card,
+  // the mobile roster line and the rebalance card each divide her load by a
+  // client count, and three of the four used to divide by the sheet's count
+  // alone. weightPerClient is the one implementation all four now call, so the
+  // figure cannot differ between two panels on the same screen.
+  const sevenClients = person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5 });
+  eq("weight per client divides by the whole book, 40 / 7", model.weightPerClient(sevenClients)?.toFixed(1), "5.7");
+  check(
+    "and not by the sheet's two, which would read 20.0",
+    model.weightPerClient(sevenClients)?.toFixed(1) !== "20.0",
+    String(model.weightPerClient(sevenClients))
+  );
+  eq("the book size the same panels print beside it agrees", model.bookSize(sevenClients), 7);
+  eq(
+    "and it is null rather than 0.0 for a person with no clients at all",
+    model.weightPerClient(person({ name: "None", load: 5.7 })),
+    null
+  );
+
+  // A genuinely empty book still reads as one.
+  const trulyEmpty = model.rankPeople([person({ name: "Empty", load: 0, clients: 0, clientsOffSheet: 0, open: 0, dated: 0, overdue: 0 })])[0];
+  says("a genuinely empty book still says so", model.personLede(trulyEmpty, false), "has no clients on the board yet");
+  says("and its verdict still says so", model.personVerdict(trulyEmpty), "Nothing to measure yet");
+
+  // ==========================================================================
+  // THE REBALANCE CARD HAS TO ASK WHY SHE IS NOT HEALTHY.
+  //
+  // Two people in the same band for two different reasons. The card asserted
+  // "that is a heavy book rather than a due-date problem" of whoever it landed
+  // on, and named an action that does not touch a due-date problem.
+  // ==========================================================================
+  console.log("\n-- the rebalance card's driver --");
+
+  const rowsF = model.rankPeople(BOARD_F);
+  const dates = rowsF.find((r) => r.person.name === "Dates");
+  const nicoleF = rowsF.find((r) => r.person.name === "Nicole");
+  if (!dates || !nicoleF) fatal("board F is missing a row");
+  eq("Dates is banded over", dates.band, "over");
+  eq("Nicole is banded over too", nicoleF.band, "over");
+  check(
+    "but Dates is nowhere near her ceiling: 0.53 utilisation against a 0.92 boundary",
+    (model.utilisation(dates.person) ?? 1) < CAPACITY_THRESHOLDS.stretchedUtilisation,
+    String(model.utilisation(dates.person))
+  );
+  check(
+    "while Nicole is past hers",
+    (model.utilisation(nicoleF.person) ?? 0) > CAPACITY_THRESHOLDS.overUtilisation,
+    String(model.utilisation(nicoleF.person))
+  );
+  eq("so the ONLY thing banding Dates is her due dates", model.pct(model.overdueShare(dates.person)), "45%");
+
+  const actionsF = model.rankedActions(rowsF);
+  eq("three cards, one per person", actionsF.length, 3);
+  says("the third card is still about Dates", actionsF[2]?.act ?? "", "Dates");
+  neverSays(
+    "and it does not tell anyone to rebalance a book that is not the problem",
+    actionsF[2]?.act ?? "",
+    "Rebalance"
+  );
+  says("it names the action her state actually takes", actionsF[2]?.act ?? "", "Clear Dates's late work before adding");
+  neverSays(
+    "the reason does not claim her book is the problem rather than her dates",
+    actionsF[2]?.why ?? "",
+    "heavy book rather than a due-date problem"
+  );
+  says("it quotes the load and the ceiling that rule the book out", actionsF[2]?.why ?? "", "load is 20 against a ceiling of 38");
+  says("and the share that rules the dates in", actionsF[2]?.why ?? "", "45% of her dated work past its due date");
+  // The property the function's own docblock claims: a card cannot contradict
+  // the row beside it. This is that comparison, made rather than asserted.
+  eq("the bar caption beside it says she is behind", model.roomLabel(dates), "no room while she is behind");
+  check(
+    "and the card agrees with it instead of denying it",
+    (actionsF[2]?.why ?? "").includes("past its due date"),
+    actionsF[2]?.why ?? ""
+  );
+
+  // The heavy book is still called a heavy book. Stretched by LOAD at 0.95
+  // utilisation, 5% late, so the original sentence is the true one here.
+  const heavyOnly = model.rankPeople([
+    person({ name: "Heavy", load: 36, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 }),
+  ]);
+  const heavyCards = model.rankedActions(heavyOnly);
+  says("a load-driven book still gets the rebalance card", heavyCards[0]?.act ?? "", "Rebalance Heavy before adding");
+  says(
+    "with the sentence that is true of her",
+    heavyCards[0]?.why ?? "",
+    "That is a heavy book rather than a due-date problem."
+  );
+
+  // Both at once is neither of the above: Makenna is 40 of 38 AND 25% late, so
+  // the card recommends the rebalance and says it is not the whole fix.
+  const makenna = model.rankedActions(model.rankPeople(BOARD_A))[2];
+  says("a book that is heavy AND late is still rebalanced", makenna?.act ?? "", "Rebalance Makenna before adding");
+  says("and the card says so rather than denying the dates", makenna?.why ?? "", "She is also behind on 25% of her dated work");
+  neverSays(
+    "so it never claims the dates are not a problem for her either",
+    makenna?.why ?? "",
+    "rather than a due-date problem"
+  );
+
+  // No ceiling on record is not a finding about her book. Band "unknown" used to
+  // qualify for this card, which would have called an uncompared load dense.
+  const noCeiling = model.rankPeople([
+    person({ name: "Unknown", load: 40, ceiling: 0, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 }),
+  ]);
+  eq("an unbanded person is not told to rebalance anything", model.rankedActions(noCeiling).length, 0);
+
+  // ==========================================================================
+  // THE STATED REASON FOR AN UNMEASURABLE BOARD HAS TO BE THE REASON.
+  //
+  // "because no client on it resolves onto the sheet's management tab" was
+  // correct while the average divided by the sheet's client count alone. The
+  // denominator is now the whole book, so that sentence can no longer describe
+  // any state this page can be in - and it sent the operator to the client map.
+  // ==========================================================================
+  console.log("\n-- the reason an unmeasurable board gives --");
+
+  const TAB = "resolves onto the sheet's management tab";
+  eq("board C has no client row at all, on the tab or off it", BOARD_C.reduce((a, p) => a + model.bookSize(p), 0), 0);
+  check("and the cause rides on the Headroom the tile is derived from", headC.cause !== null, String(headC.cause));
+  says("it names the missing read", headC.cause ?? "", "No client row came back for this week");
+  says("and says which fix it is not", headC.cause ?? "", "missing read rather than a missing client map");
+  neverSays("the cause does not send anybody to the client map", headC.cause ?? "", TAB);
+  neverSays("nor does the sublede", model.fleetSublede(rowsC), TAB);
+  neverSays("nor does the ranked-actions panel", model.noActionsReason(headC).body, TAB);
+  says("and all three carry the same sentence", model.noActionsReason(headC).body, headC.cause ?? "<no cause>");
+  says("including the sublede", model.fleetSublede(rowsC), headC.cause ?? "<no cause>");
+
+  // The OTHER state that produces no average: clients that weigh nothing. It
+  // reads differently because it is a different fix.
+  const weightless = model.rankPeople([person({ name: "Zero", load: 0, clients: 3, open: 0, dated: 0, overdue: 0 })]);
+  const headWeightless = model.totalHeadroom(weightless);
+  eq("a board of weightless clients is unmeasured too", [headWeightless.total, headWeightless.measured], [null, 0]);
+  says("and it says the clients came back weighing nothing", headWeightless.cause ?? "", "carry no weight at all");
+  neverSays("rather than claiming no client row came back", headWeightless.cause ?? "", "No client row came back");
+
+  // A measured board explains nothing, because there is nothing to explain.
+  eq("a measured board carries no cause at all", model.totalHeadroom(rowsA).cause, null);
+
+  // An EMPTY board is not an unmeasured one. The old branch counted zero people
+  // and told the operator room could not be computed for zero account managers.
+  const headEmpty = model.totalHeadroom([]);
+  eq("an empty board has nothing to explain either", headEmpty.cause, null);
+  const reasonEmpty = model.noActionsReason(headEmpty);
+  eq("and it is not an all clear", reasonEmpty.clear, false);
+  says("it says the board is empty", reasonEmpty.headline, "There is nobody on this board");
+  neverSays("rather than counting nobody", reasonEmpty.body, "Room could not be computed for zero");
+
+  // ==========================================================================
+  // DEFECT 7, the pure half. A failed read must not be filed as a week.
+  // ==========================================================================
+  console.log("\n-- defect 7: the self-report's week --");
+
+  const CURRENT = "2026-08-10";
+  const SWEPT = "2026-08-03";
+  eq(
+    "a swept week the page is showing is the week her answer is filed against",
+    model.weekForSelfReport(CURRENT, { ok: true, week: SWEPT }),
+    { ok: true, week: SWEPT }
+  );
+  eq(
+    "an EMPTY board still accepts her answer, against the current week",
+    model.weekForSelfReport(CURRENT, { ok: true, week: null }),
+    { ok: true, week: CURRENT }
+  );
+  eq(
+    "a swept week ahead of the current one is not honoured",
+    model.weekForSelfReport(CURRENT, { ok: true, week: "2026-08-17" }),
+    { ok: true, week: CURRENT }
+  );
+  const refused = model.weekForSelfReport(CURRENT, { ok: false });
+  eq("a FAILED read refuses the write rather than guessing a week", refused.ok, false);
+  check(
+    "and the refusal says why, in words she can act on",
+    refused.ok === false && refused.message.includes("could not confirm which week"),
+    refused.ok === false ? refused.message : "it returned ok"
+  );
+
+  // ==========================================================================
+  // Now the reader, over real HTTP.
+  // ==========================================================================
+  console.log("\n-- read.ts, over the real supabase client --");
+
+  const WEEK = "2026-08-10";
+  const FRESH = "2026-08-13T09:00:00Z";
+  const STALE = "2026-08-08T09:00:00Z";
+
+  // `name` is nullable because 00085 declares person_name nullable, and a row the
+  // board cannot name is one of the two rows it silently withheld.
+  const personWeek = (email: string, name: string | null, over: Record<string, unknown> = {}) => ({
+    week_start: WEEK,
+    person_email: email,
+    person_name: name,
+    open_tasks: 30,
+    dated_tasks: 20,
+    overdue_tasks: 1,
+    unattributed_open_tasks: 0,
+    estimated_minutes: 0,
+    estimated_minutes_tasks: 0,
+    clients_swept: 2,
+    clients_on_management_tab: 1,
+    clients_off_management_tab: 1,
+    sweep_complete: true,
+    captured_at: FRESH,
+    ...over,
+  });
+
+  const clientWeek = (email: string, key: string, over: Record<string, unknown> = {}) => ({
+    week_start: WEEK,
+    person_email: email,
+    client_key: key,
+    client_name: key,
+    active_services: 2,
+    service_names: ["ads", "email"],
+    properties: 3,
+    business_tier: 2,
+    business_tier_raw: "2",
+    business_type: "Micro-Resort",
+    on_management_tab: true,
+    has_live_asana_work: true,
+    open_tasks: 10,
+    dated_tasks: 8,
+    overdue_tasks: 1,
+    estimated_minutes: null,
+    sweep_complete: true,
+    captured_at: FRESH,
+    ...over,
+  });
+
+  const registryRow = (email: string, name: string, on = true) => ({
+    email,
+    display_name: name,
+    role_title: "Account manager",
+    active: true,
+    on_capacity_board: on,
+  });
+
+  const NICOLE = "nicole@hiddengem.media";
+  const ANNA = "anna@hiddengem.media";
+  const DEPARTED = "departed@hiddengem.media";
+  /** Swept, carrying work, and in no capacity_people row at all. */
+  const UNKNOWN = "never.registered@hiddengem.media";
+
+  function reset(): void {
+    inject.clear();
+    store.set("capacity_person_weeks", [
+      personWeek(NICOLE, "Nicole"),
+      personWeek(ANNA, "Anna"),
+      personWeek(DEPARTED, "Departed Person"),
+    ]);
+    store.set("capacity_client_weeks", [
+      clientWeek(NICOLE, "tenant-1"),
+      clientWeek(ANNA, "tenant-2"),
+      clientWeek(DEPARTED, "tenant-3"),
+    ]);
+    // DEPARTED IS REGISTERED AND TOGGLED OFF, not absent. She was absent, and that
+    // made this fixture stand for two different events at once: an operator's
+    // deliberate decision on the admin screen, and an address the registry has never
+    // heard of. The board must honour the first in silence and must NOT honour the
+    // second in silence, so the two need separate fixtures. UNKNOWN below is the
+    // other one.
+    store.set("capacity_people", [
+      registryRow(NICOLE, "Nicole"),
+      registryRow(ANNA, "Anna"),
+      registryRow(DEPARTED, "Departed Person", false),
+    ]);
+    store.set("capacity_self_reports", []);
+    store.set("capacity_sweeps", [{ sweep_id: "s1", status: "succeeded", truncated: false, started_at: FRESH }]);
+  }
+
+  // ==========================================================================
+  // DEFECT 5. The registry gate is not bypassable by a stamped name.
+  // ==========================================================================
+  console.log("\n-- defect 5: the registry decides who is on the board --");
+
+  reset();
+  const fleet = await read.loadFleet();
+  if (fleet.status !== "ok") fatal(`loadFleet returned ${fleet.status} on a healthy board`);
+  const names = fleet.snapshot.people.map((p) => p.name).sort();
+  eq("the board renders exactly the two people the registry lists", names, ["Anna", "Nicole"]);
+  check(
+    "the person taken off the board is not a tile",
+    !names.includes("Departed Person"),
+    names.join(", ")
+  );
+  eq("and her clients are not in the footer's totals", fleet.snapshot.people.reduce((a, p) => a + p.clients, 0), 2);
+  eq("nor in the books", Object.keys(fleet.snapshot.books).sort(), ["anna", "nicole"]);
+
+  // The same module must not open a page it refuses to draw a tile for, and must
+  // not offer her as somewhere to move work to.
+  const departedPage = await read.loadPerson("departed-person", "dustin@hiddengem.media", true);
+  eq("her own page is not found either, so the two agree", departedPage.status, "none");
+  const nicolePage = await read.loadPerson("nicole", "dustin@hiddengem.media", true);
+  if (nicolePage.status !== "ok") fatal(`loadPerson(nicole) returned ${nicolePage.status}`);
+  eq(
+    "and she is not offered as a rebalancing target on a colleague's page",
+    nicolePage.bundle.others.map((o) => o.name).sort(),
+    ["Anna"]
+  );
+
+  // The degradation this gate must NOT break: an unreadable registry knows
+  // nothing, so it may not empty the board.
+  reset();
+  inject.set("capacity_people", { status: 500, code: "57014", message: "canceling statement due to statement timeout" });
+  const degradedRegistry = await read.loadFleet();
+  inject.clear();
+  if (degradedRegistry.status !== "ok") fatal(`an unreadable registry took the page down: ${degradedRegistry.status}`);
+  eq(
+    "an unreadable registry falls back to the stamped names for everybody",
+    degradedRegistry.snapshot.people.length,
+    3
+  );
+  check(
+    "and says so on its own channel rather than through the sweep banner",
+    degradedRegistry.snapshot.registryFault !== null && degradedRegistry.snapshot.registryFault.includes("capacity_people"),
+    String(degradedRegistry.snapshot.registryFault)
+  );
+
+  // ==========================================================================
+  // A PERSON THE BOARD CANNOT DRAW IS STILL A PERSON THE BOARD MUST MENTION.
+  //
+  // The registry gate above is right and it was silent, and a silent gate on this
+  // page is PLAN 8c's forbidden direction with no trace: her whole client book, her
+  // open work and her overdue count leave every figure at once, the footer prints a
+  // smaller team, `truncated` stays false and nothing on screen says a row was
+  // withheld. Understating load is what lands a new client on somebody already
+  // drowning.
+  //
+  // The gate could not tell the two events apart until loadRegistry started reading
+  // the rows its own WHERE clause used to exclude. A manager deliberately toggled
+  // off is a decision the admin screen exists to take, and it stays silent. An
+  // address the registry has never heard of is an accident every time.
+  // ==========================================================================
+  console.log("\n-- the rows this board did not draw --");
+
+  reset();
+  const clean0 = await read.loadFleet();
+  if (clean0.status !== "ok") fatal("the clean board did not load");
+  eq("a board that drew every row it could reports nothing withheld", clean0.snapshot.withheld, null);
+  eq("and the person taken off the board on purpose is not in that count", clean0.snapshot.people.length, 2);
+
+  reset();
+  store.set("capacity_person_weeks", [
+    personWeek(NICOLE, "Nicole"),
+    personWeek(ANNA, "Anna"),
+    personWeek(DEPARTED, "Departed Person"),
+    personWeek(UNKNOWN, "Never Registered", { open_tasks: 30, dated_tasks: 20, overdue_tasks: 9 }),
+  ]);
+  store.set("capacity_client_weeks", [
+    clientWeek(NICOLE, "tenant-1"),
+    clientWeek(ANNA, "tenant-2"),
+    clientWeek(UNKNOWN, "tenant-4"),
+    clientWeek(UNKNOWN, "tenant-5"),
+  ]);
+  const withUnknown = await read.loadFleet();
+  if (withUnknown.status !== "ok") fatal(`loadFleet returned ${withUnknown.status} with an unregistered row`);
+  eq("an unregistered row is still not drawn", withUnknown.snapshot.people.length, 2);
+  check("but the board says it withheld one", withUnknown.snapshot.withheld !== null, JSON.stringify(withUnknown.snapshot.withheld));
+  eq("counted as unknown to the registry, not as unnamed", withUnknown.snapshot.withheld?.unknownToRegistry, 1);
+  eq("with the client rows that left the figures with her", withUnknown.snapshot.withheld?.clients, 2);
+  eq("and her open work", withUnknown.snapshot.withheld?.open, 30);
+  eq("and her late work", withUnknown.snapshot.withheld?.overdue, 9);
+  // Its own channel. Folding it into `truncated` would print "Asana did not return
+  // every board on the last read" and tell the operator to wait for a complete
+  // sweep, which no sweep will ever fix - the exact failure registryFault got its
+  // own field to escape.
+  eq("and it does not pretend to be a truncated sweep", withUnknown.snapshot.truncated, false);
+  eq("nor a registry fault", withUnknown.snapshot.registryFault, null);
+  // The deliberate case, in the same read: DEPARTED is in that store too and is
+  // NOT in the count, so the assertion above is about the accident rather than
+  // about any dropped row.
+  eq("a manager toggled off on purpose is dropped in silence", withUnknown.snapshot.withheld?.unnamed, 0);
+
+  // Both of these snapshots are rendered further down, in the section that has the
+  // components in scope, so the sentence is proved on the PAGE and not only in the
+  // read that produced it.
+  const withheldSnapshot = withUnknown.snapshot;
+
+  // -- the unnamed row, which is the other half of the same silence -----------
+  //
+  // 00085 declares person_name nullable and an empty capacity_people is a state
+  // read.ts explicitly supports (the 00086-unapplied case), so this needs nothing
+  // to be broken. derivePerson is right that an unnamed bar must not be drawn; it
+  // was wrong to say nothing about the row.
+  reset();
+  store.set("capacity_people", []);
+  store.set("capacity_person_weeks", [
+    personWeek(NICOLE, "Nicole"),
+    personWeek(ANNA, null, { open_tasks: 30, dated_tasks: 20, overdue_tasks: 9 }),
+  ]);
+  store.set("capacity_client_weeks", [clientWeek(NICOLE, "tenant-1"), clientWeek(ANNA, "tenant-2")]);
+  const unnamed = await read.loadFleet();
+  if (unnamed.status !== "ok") fatal(`loadFleet returned ${unnamed.status} with an unnamed row`);
+  eq("an unnamed row draws no bar", unnamed.snapshot.people.length, 1);
+  eq("and the board says one row had no name", unnamed.snapshot.withheld?.unnamed, 1);
+  eq("with her client row", unnamed.snapshot.withheld?.clients, 1);
+  eq("and her late work", unnamed.snapshot.withheld?.overdue, 9);
+  eq("an empty registry is not a registry fault", unnamed.snapshot.registryFault, null);
+  const unnamedSnapshot = unnamed.snapshot;
+
+  // ==========================================================================
+  // THE CLIENTS OUTSIDE EVERY FIGURE, READ BACK FROM THE LEDGER.
+  // ==========================================================================
+  console.log("\n-- unassigned clients, from the run that counted them --");
+
+  const ledger = (over: Record<string, unknown>) => ({
+    sweep_id: "s1",
+    status: "succeeded",
+    truncated: false,
+    started_at: FRESH,
+    week_start: WEEK,
+    ...over,
+  });
+
+  reset();
+  const noCount = await read.loadFleet();
+  if (noCount.status !== "ok") fatal("the clean board did not load");
+  eq("a ledger row that recorded no count omits the tile", noCount.snapshot.unassignedClients, null);
+
+  reset();
+  store.set("capacity_sweeps", [
+    ledger({ clients_owner_blank: 4, clients_owner_unresolved: 2, clients_owner_off_board: 3 }),
+  ]);
+  const counted = await read.loadFleet();
+  if (counted.status !== "ok") fatal("the counted board did not load");
+  eq("the tile totals the three reasons", counted.snapshot.unassignedClients?.total, 9);
+  eq("and keeps them apart, because the fix differs for each", [
+    counted.snapshot.unassignedClients?.blankOwner,
+    counted.snapshot.unassignedClients?.unresolvedOwner,
+    counted.snapshot.unassignedClients?.ownerOffBoard,
+  ], [4, 2, 3]);
+  eq("and it dates itself to the run that counted them", counted.snapshot.unassignedClients?.countedAt, FRESH);
+
+  // A run-level count on a weekly page, scoped to the week or it is a figure that
+  // disagrees with the chart beside it. On Monday at 00:05 the newest run belongs
+  // to the new week while this board still renders the old one.
+  reset();
+  store.set("capacity_sweeps", [
+    ledger({ sweep_id: "s-next", started_at: FRESH, week_start: "2026-08-17", clients_owner_blank: 40, clients_owner_unresolved: 0, clients_owner_off_board: 0 }),
+  ]);
+  const otherWeek = await read.loadFleet();
+  if (otherWeek.status !== "ok") fatal("the other-week board did not load");
+  eq("another week's count is not printed over this week's figures", otherWeek.snapshot.unassignedClients, null);
+
+  // Null is not zero. A run that died before it read the client list counted
+  // nothing, and the tile takes the most recent run that actually recorded a
+  // figure rather than blinking out for thirty minutes.
+  reset();
+  store.set("capacity_sweeps", [
+    ledger({ sweep_id: "s-old", started_at: STALE, clients_owner_blank: 1, clients_owner_unresolved: 1, clients_owner_off_board: 1 }),
+    ledger({ sweep_id: "s-dead", started_at: FRESH }),
+  ]);
+  const survived = await read.loadFleet();
+  if (survived.status !== "ok") fatal("the half-recorded board did not load");
+  eq("a run that recorded nothing does not blank the tile", survived.snapshot.unassignedClients?.total, 3);
+  eq("and the figure states the run it came from", survived.snapshot.unassignedClients?.countedAt, STALE);
+
+  // The migration is pasted by hand like every other one in this project. A
+  // database without it must cost the tile and nothing else: pushing that fault
+  // into the shared sink would OR it into `truncated` and raise a banner blaming
+  // Asana for a missing column.
+  //
+  // Simulated by taking the four columns out of the stand-in's schema rather than by
+  // making the table unreadable, because those are different databases: 00091
+  // unapplied leaves capacity_sweeps perfectly readable for the freshness line and
+  // answers 42703 only for the new columns. Faking it with a whole-table fault would
+  // let a reader that takes the page down on this pass.
+  reset();
+  store.set("capacity_sweeps", [
+    ledger({ clients_owner_blank: 4, clients_owner_unresolved: 2, clients_owner_off_board: 3 }),
+  ]);
+  const sweepCols = schema.get("capacity_sweeps");
+  if (!sweepCols) fatal("capacity_sweeps has no parsed column set");
+  const dropped = ["week_start", "clients_owner_blank", "clients_owner_unresolved", "clients_owner_off_board"];
+  for (const c of dropped) {
+    if (!sweepCols.delete(c)) fatal(`migration 00091 does not define capacity_sweeps.${c}, so this test proves nothing`);
+  }
+  const noMigration = await read.loadFleet();
+  for (const c of dropped) sweepCols.add(c);
+  if (noMigration.status !== "ok") fatal(`an unapplied 00091 took the page down: ${noMigration.status}`);
+  eq("without migration 00091 the tile is simply absent", noMigration.snapshot.unassignedClients, null);
+  eq("and the rest of the board still renders", noMigration.snapshot.people.length, 2);
+  // The whole point of the local fault sink. `truncated` has one banner and it
+  // blames Asana for not returning every board; a missing column is not that, and
+  // no sweep will ever clear it.
+  eq("and a missing column does not raise the truncation banner", noMigration.snapshot.truncated, false);
+
+  // ==========================================================================
+  // A stale or partial CLIENT row is surfaced, not swallowed. Every weight on
+  // the page comes from these rows and neither their age nor their completeness
+  // was being read.
+  // ==========================================================================
+  console.log("\n-- client-week provenance --");
+
+  reset();
+  const clean = await read.loadFleet();
+  if (clean.status !== "ok") fatal("the clean board did not load");
+  eq("a clean board is not truncated", clean.snapshot.truncated, false);
+  eq("and it is dated by the capture time", clean.snapshot.readAt, FRESH);
+
+  reset();
+  store.set("capacity_client_weeks", [
+    clientWeek(NICOLE, "tenant-1", { captured_at: STALE }),
+    clientWeek(ANNA, "tenant-2"),
+  ]);
+  const stale = await read.loadFleet();
+  if (stale.status !== "ok") fatal("the stale-client board did not load");
+  eq("a client row standing since Friday dates the whole board", stale.snapshot.readAt, STALE);
+
+  reset();
+  store.set("capacity_client_weeks", [
+    clientWeek(NICOLE, "tenant-1", { sweep_complete: false }),
+    clientWeek(ANNA, "tenant-2"),
+  ]);
+  const partial = await read.loadFleet();
+  if (partial.status !== "ok") fatal("the partial-client board did not load");
+  eq("a client row written by a partial run truncates the view", partial.snapshot.truncated, true);
+
+  reset();
+  store.set("capacity_client_weeks", [clientWeek(NICOLE, "tenant-1", { sweep_complete: false }), clientWeek(ANNA, "tenant-2")]);
+  const partialPerson = await read.loadPerson("nicole", "dustin@hiddengem.media", true);
+  if (partialPerson.status !== "ok") fatal("the partial-client person page did not load");
+  eq("and it truncates her own page too", partialPerson.bundle.truncated, true);
+
+  // ==========================================================================
+  // DEFECT 6. A failed trend read is not an empty history.
+  // ==========================================================================
+  console.log("\n-- defect 6: the trend panel's reason --");
+
+  reset();
+  const trend = await read.loadLateShareSeries();
+  eq("a healthy read carries no fault", trend.fault, null);
+
+  reset();
+  inject.set("capacity_person_weeks", { status: 500, code: "57014", message: "canceling statement due to statement timeout" });
+  const brokenTrend = await read.loadLateShareSeries();
+  inject.clear();
+  eq("a failed read draws nothing", brokenTrend.points.length, 0);
+  check(
+    "and it carries the reason, so the panel does not blame an empty history",
+    brokenTrend.fault !== null && brokenTrend.fault.includes("capacity_person_weeks"),
+    String(brokenTrend.fault)
+  );
+
+  reset();
+  inject.set("capacity_people", { status: 500, code: "57014", message: "canceling statement due to statement timeout" });
+  const brokenScoped = await read.loadLateShareSeries(8, "nicole");
+  inject.clear();
+  eq("a scoped trend whose registry failed also draws nothing", brokenScoped.points.length, 0);
+  check(
+    "and it says the registry was the reason rather than staying silent",
+    brokenScoped.fault !== null && brokenScoped.fault.includes("capacity_people"),
+    String(brokenScoped.fault)
+  );
+
+  // ==========================================================================
+  // DEFECT 7, the reader half. displayedWeekStart classifies like everything
+  // else in the file.
+  // ==========================================================================
+  console.log("\n-- defect 7: displayedWeekStart --");
+
+  reset();
+  const weekOk = await read.displayedWeekStart();
+  eq("a healthy read returns the swept week", weekOk, { ok: true, week: WEEK });
+
+  reset();
+  store.set("capacity_person_weeks", []);
+  const weekEmpty = await read.displayedWeekStart();
+  eq("an EMPTY board is a successful read of nothing, not a failure", weekEmpty, { ok: true, week: null });
+
+  reset();
+  inject.set("capacity_person_weeks", { status: 500, code: "57014", message: "canceling statement due to statement timeout" });
+  const weekFailed = await read.displayedWeekStart();
+  inject.clear();
+  eq("a transient failure is reported as a failure", weekFailed.ok, false);
+  eq(
+    "and the action refuses the write rather than filing against the wrong week",
+    model.weekForSelfReport("2026-08-17", weekFailed).ok,
+    false
+  );
+  // The end-to-end shape of the bug: the page shows an older swept week, the
+  // read fails, and the old code filed her answer against the CURRENT week.
+  check(
+    "which is the week loadSelfReports would never query",
+    (() => {
+      const decided = model.weekForSelfReport("2026-08-17", weekFailed);
+      return decided.ok === false;
+    })(),
+    "refused"
+  );
+
+  // A STRUCTURAL fault in DEVELOPMENT is rethrown, which is the classification
+  // this one query path opted out of.
+  reset();
+  inject.set("capacity_person_weeks", {
+    status: 404,
+    code: "PGRST205",
+    message: "Could not find the table 'public.capacity_person_weeks' in the schema cache",
+  });
+  setNodeEnv("development");
+  let threw = false;
+  try {
+    await read.displayedWeekStart();
+  } catch {
+    threw = true;
+  }
+  setNodeEnv("production");
+  const stillDegrades = await read.displayedWeekStart();
+  inject.clear();
+  check("a structural fault THROWS in development, so the terminal names the table", threw, threw ? "threw" : "returned quietly");
+  eq("and degrades in production rather than taking the page down", stillDegrades.ok, false);
+
+  // ==========================================================================
+  // THE JSX. Everything above proves what a function RETURNS. These prove what
+  // the page PRINTS, which is a different claim: ten reverts of the component
+  // half of four shipped fixes survived this file when it stopped here.
+  // ==========================================================================
+  console.log("\n-- the rendered views --");
+
+  const FleetView = (await import("../src/components/capacity/FleetView")).default;
+  const PersonView = (await import("../src/components/capacity/PersonView")).default;
+
+  const NO_TREND = { points: [], fault: null };
+  const FAILED_TREND = {
+    points: [],
+    fault: "capacity_person_weeks: 57014 canceling statement due to statement timeout.",
+  };
+  const PARTIAL_TREND = {
+    points: [
+      { weekStart: "2026-08-03", share: 0.2 },
+      { weekStart: "2026-08-10", share: 0.45 },
+    ],
+    fault: "capacity_person_weeks: 57014 canceling statement due to statement timeout.",
+  };
+
+  // `over` exists so the banner and tile branches can be reached from a render
+  // rather than only from a read. Three of them - the truncation banner on both
+  // views and the unassigned-clients tile - had no assertion at all, and the
+  // truncation banner is the single control PLAN 8a exists for.
+  const snapshotOf = (people: Person[], over: Partial<FleetSnapshotShape> = {}): FleetSnapshotShape => ({
+    weekStart: WEEK,
+    readAt: FRESH,
+    truncated: false,
+    registryFault: null,
+    unassignedClients: null,
+    withheld: null,
+    people,
+    books: {},
+    ...over,
+  });
+
+  const fleetC = render(
+    React.createElement(FleetView, { snapshot: snapshotOf(BOARD_C), series: FAILED_TREND })
+  );
+
+  // -- the Headroom tile ------------------------------------------------------
+  const tileC = between(fleetC, '<div class="l">Headroom</div>', '<div class="panel kpi">');
+  check("the fleet view rendered at all", fleetC.length > 1000 && tileC.length > 0, `${fleetC.length} chars`);
+  says("an unmeasured board prints Not measured, not an empty tile", tileC, ">Not measured<");
+  neverSays("and never a bare figure beside that label", tileC, ">0<");
+  says("the caption under it carries the measured cause", tileC, headC.cause ?? "<no cause>");
+  neverSays("and not the sentence about the management tab", tileC, TAB);
+
+  const fleetD = render(
+    React.createElement(FleetView, { snapshot: snapshotOf(BOARD_D), series: NO_TREND })
+  );
+  const tileD = between(fleetD, '<div class="l">Headroom</div>', '<div class="panel kpi">');
+  says("a half-measured board prints its figure", tileD, ">0<");
+  says("and the caption says how much of the board it is", tileD, "the 1 of 2 account managers whose room could be computed");
+
+  // -- the ranked-actions panel ----------------------------------------------
+  const panelC = between(fleetC, "What I would do", "Where these numbers come from");
+  says("the empty panel prints the derived headline", panelC, "No action can be ranked this week");
+  says("and the derived body under it", panelC, headC.cause ?? "<no cause>");
+  neverSays(
+    "with no green check mark over a board nothing measured",
+    panelC,
+    TICK
+  );
+  says("the marker slot is neutralised, not just re-glyphed", panelC, "background:var(--track)");
+
+  const panelD = between(fleetD, "What I would do", "Where these numbers come from");
+  says("a list that ranks half a board says which half", panelD, "Room could not be computed for 1 of 2 account managers");
+  says("and still prints its one card", panelD, "Do not add to Over");
+
+  // A board that really is clear still gets the tick, or the assertion above is
+  // catching nothing. Two people at 34 of 38 with one client each: healthy at
+  // 0.89 utilisation so no rebalance card, and spare 4 against an average of 34
+  // so no placement card either. An empty list AND a fully measured board.
+  const fleetClear = render(
+    React.createElement(FleetView, {
+      snapshot: snapshotOf([person({ name: "A", load: 34, clients: 1 }), person({ name: "B", load: 34, clients: 1 })]),
+      series: NO_TREND,
+    })
+  );
+  says(
+    "a genuinely clear board still shows the check mark",
+    between(fleetClear, "What I would do", "Where these numbers come from"),
+    TICK
+  );
+
+  // -- the trend panel --------------------------------------------------------
+  const trendC = between(fleetC, "Share of work running late", "</div></div>");
+  says("a failed trend read says the read failed", trendC, "This trend could not be read.");
+  neverSays("and never blames an empty history for it", trendC, "There is no trend yet");
+  const fleetPartial = render(
+    React.createElement(FleetView, { snapshot: snapshotOf(BOARD_D), series: PARTIAL_TREND })
+  );
+  says(
+    "a line drawn from a partial read says so above the picture",
+    between(fleetPartial, "Share of work running late", "<svg"),
+    "Some weeks could not be read"
+  );
+  const fleetNoTrend = render(
+    React.createElement(FleetView, { snapshot: snapshotOf(BOARD_C), series: NO_TREND })
+  );
+  says(
+    "and a genuinely empty history still reads as one",
+    between(fleetNoTrend, "Share of work running late", "</div></div>"),
+    "There is no trend yet"
+  );
+
+  // ==========================================================================
+  // PLAN 8a's BANNER, ON THE PAGE. RENDERING IS NOT ASSERTION.
+  //
+  // Every component in this file has been really rendered since the loader hooks
+  // landed, and the truncation banner was still unguarded on both views: replacing
+  // `{snapshot.truncated ? (` with `{false ? (` deleted the whole "This sweep did
+  // not finish" section and this file reported 177 passed, 0 failed, as did
+  // capacity-registry-proof.ts at 220. Being rendered and being asserted are
+  // different properties, and only the second one survives the next edit.
+  //
+  // This is the single control PLAN 8a exists for. With the branch gone, a board
+  // whose sweep did not finish renders as a healthy team - every late count a
+  // floor, nothing on screen saying so - and a placement decision gets made on it.
+  // read.ts goes to real trouble to OR that flag across the person rows, the client
+  // rows, the sweep ledger and every panel fault; this is the last hop of the chain.
+  // ==========================================================================
+  console.log("\n-- PLAN 8a: the partial-sweep banner, on both views --");
+
+  const fleetTruncated = render(
+    React.createElement(FleetView, { snapshot: snapshotOf(BOARD_D, { truncated: true }), series: NO_TREND })
+  );
+  says("a truncated sweep raises the banner on the fleet view", fleetTruncated, "This sweep did not finish");
+  says("and the banner says the counts under it are a floor", fleetTruncated, "floor rather than a total");
+  says("and says not to make a placement decision on it", fleetTruncated, "Do not make a placement decision on this screen");
+  // The same board, complete. Without this the assertion above would pass over a
+  // page that shows the banner unconditionally, which is a different defect with
+  // the same red output.
+  neverSays("a board whose sweep finished does not raise it", fleetD, "This sweep did not finish");
+
+  // Her own page, the two ways round, off one prop bag so the only difference
+  // between the two renders is the flag under test.
+  const herPage = (truncated: boolean): string =>
+    render(
+      React.createElement(PersonView, {
+        person: person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 }),
+        clients: [],
+        others: [],
+        weekStart: WEEK,
+        readAt: FRESH,
+        truncated,
+        registryFault: null,
+        series: NO_TREND,
+        isManagement: false,
+        viewerEmail: "seven@hiddengem.media",
+      })
+    );
+  const personTruncated = herPage(true);
+  says("and on the page an account manager actually opens", personTruncated, "This sweep did not finish");
+  says("where it says her late count is a floor too", personTruncated, "floor rather than a total");
+  neverSays("her page does not raise it on a complete sweep", herPage(false), "This sweep did not finish");
+
+  // ==========================================================================
+  // THE ROWS THE BOARD LEFT OUT. PLAN 8c, in the expensive direction.
+  // ==========================================================================
+  console.log("\n-- withheld rows: the banner that says a person is missing --");
+
+  const fleetWithheld = render(
+    React.createElement(FleetView, {
+      snapshot: snapshotOf(BOARD_D, {
+        withheld: { unknownToRegistry: 1, unnamed: 1, clients: 6, open: 60, overdue: 18 },
+      }),
+      series: NO_TREND,
+    })
+  );
+  const withheldBlock = between(fleetWithheld, 'id="rows-withheld"', "</section>");
+  says("the page says how many account managers it could not draw", withheldBlock, "2 account managers could not be drawn");
+  says("and that no figure on it counts them", withheldBlock, "no figure here counts them");
+  says("it names the registry half", withheldBlock, "1 whose email address is in no staff registry row at all");
+  says("and the unnamed half", withheldBlock, "1 with no name to draw the bar under");
+  says("it states the clients that left with them", withheldBlock, "6 clients");
+  says("and the open work", withheldBlock, "60 open tasks");
+  says("and how much of it is late", withheldBlock, "18 of them late");
+  says("and it says the direction of the error in words", withheldBlock, "lower than the team");
+  says("and that a deliberate removal is not what this is", withheldBlock, "taken off the board on purpose is not counted here");
+  neverSays("a complete board raises no such banner", fleetD, "could not be drawn");
+
+  // The same banner over the snapshots the REAL loadFleet produced further up,
+  // rather than over a fixture. This is the whole chain: a row in the database, the
+  // filter that drops it, the counter at the filter, the field on the snapshot and
+  // the sentence on the page.
+  const withheldPage = render(React.createElement(FleetView, { snapshot: withheldSnapshot, series: NO_TREND }));
+  says("the read's own snapshot says so above the numbers", withheldPage, "1 account manager could not be drawn");
+  says("with the work that is missing from every figure", withheldPage, "30 open tasks");
+  says("and where to fix it", withheldPage, "/admin/capacity-people");
+
+  const unnamedPage = render(React.createElement(FleetView, { snapshot: unnamedSnapshot, series: NO_TREND }));
+  says("and the unnamed row gets its own reason", unnamedPage, "1 with no name to draw the bar under");
+  says("and is sent to the sweep rather than to the registry", unnamedPage, "the fix is in the sweep");
+
+  // ==========================================================================
+  // THE TILE THAT COULD NEVER RENDER. `unassignedClients` was the literal null
+  // in read.ts with no producer anywhere in src/ or scripts/, so this branch was
+  // unreachable in every state the route can reach and the board had no way to
+  // say how many clients fall outside every number on it.
+  // ==========================================================================
+  console.log("\n-- the clients outside every figure --");
+
+  const fleetUnassigned = render(
+    React.createElement(FleetView, {
+      snapshot: snapshotOf(BOARD_D, {
+        unassignedClients: {
+          total: 9,
+          blankOwner: 4,
+          unresolvedOwner: 2,
+          ownerOffBoard: 3,
+          countedAt: FRESH,
+        },
+      }),
+      series: NO_TREND,
+    })
+  );
+  const outsideTile = between(fleetUnassigned, '<div class="l">Clients not counted</div>', "</div></div>");
+  check("the tile renders at all", outsideTile.length > 0, `${outsideTile.length} chars`);
+  says("it prints the total", outsideTile, '<div class="v">9</div>');
+  says("and says the figures here do not include them", outsideTile, "outside every figure here");
+  says("it names the clients nobody owns", outsideTile, "4 with no account manager on the client record");
+  says("the ones whose manager is off this board", outsideTile, "3 whose manager is not on this board");
+  says("and the ones whose manager could not be resolved", outsideTile, "2 whose manager could not be resolved");
+  // A run-level count on a weekly page has to say which run produced it, or it is
+  // a number with no provenance sitting beside figures that all carry one.
+  says("and it dates itself to the run that counted them", outsideTile, "Counted by the sweep of");
+  neverSays("and a board with no count omits the tile rather than printing zero", fleetD, "Clients not counted");
+
+  // -- the skyline's hover card ----------------------------------------------
+  const cpCapC = between(fleetC, '<span class="cpCap">', '<span class="cpHow">');
+  says("an unmeasured room prints words in the hover card", cpCapC, "room not measured");
+  neverSays("rather than a room figure with nothing in it", cpCapC, "room for");
+
+  // -- the rebalance card, on screen -----------------------------------------
+  const fleetF = render(
+    React.createElement(FleetView, { snapshot: snapshotOf(BOARD_F), series: NO_TREND })
+  );
+  const panelF = between(fleetF, "What I would do", "Where these numbers come from");
+  says("the card the page prints for Dates names the right action", panelF, "Clear Dates's late work before adding");
+  neverSays("and does not deny her due dates on screen", panelF, "heavy book rather than a due-date problem");
+  says("while the bar caption beside it says the same thing", fleetF, "no room while she is behind");
+
+  // -- the person view --------------------------------------------------------
+  const sevenClient = person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 });
+  const personSeven = render(
+    React.createElement(PersonView, {
+      person: sevenClient,
+      clients: [],
+      others: [person({ name: "Anna", load: 9.2, clients: 4 })],
+      weekStart: WEEK,
+      readAt: FRESH,
+      truncated: false,
+      registryFault: null,
+      series: NO_TREND,
+      isManagement: true,
+      viewerEmail: "dustin@hiddengem.media",
+    })
+  );
+  // Scoped to the one block, so a red run prints the paragraph that is wrong
+  // rather than the whole page.
+  const meansBlock = between(personSeven, ">What this means<", "What this does not cover");
+  says("her page counts her whole book in the open-task sentence", meansBlock, "30 open tasks across 7 clients");
+  neverSays("not the sheet's two", meansBlock, "30 open tasks across 2 clients");
+  const perClientTile = between(personSeven, ">weight per client<", "</div></div>");
+  says("and the weight-per-client tile divides by the same seven", perClientTile, '<div class="v">5.7');
+  neverSays("rather than by the sheet's two, which would read 20.0", perClientTile, "20.0");
+
+  // Her own week. The build contract's line is that the self-report is a control
+  // for her and READ-ONLY for management, and the two pages are the same
+  // component, so the branch that decides it is worth rendering both ways.
+  const ownWeek = render(
+    React.createElement(PersonView, {
+      person: sevenClient,
+      clients: [],
+      others: [],
+      weekStart: WEEK,
+      readAt: FRESH,
+      truncated: false,
+      registryFault: null,
+      series: NO_TREND,
+      isManagement: false,
+      viewerEmail: sevenClient.email,
+    })
+  );
+  // Both scoped to the panel that holds it, so a red run prints that panel
+  // rather than the whole page.
+  const ownSay = between(ownWeek, 'class="minirow"', "<section");
+  const leadSay = between(personSeven, 'class="minirow"', "<section");
+  says("her own page carries the self-report as a control", ownSay, "Does this match how your week feels?");
+  says("and the calm treatment the module keys off", ownWeek.slice(0, 120), 'data-role="am"');
+  neverSays(
+    "management sees her answer without being able to give one",
+    leadSay,
+    "Does this match how your week feels?"
+  );
+  says("and reads it back instead", leadSay, "Her own read");
+
+  // ── ONE THING HERE HAS NO ASSERTION, AND THAT IS THE FINDING ──────────────
+  // PersonView filters a colleague whose room is null out of the "if you need to
+  // move work" card. It was reported as an untested fix and it has no assertion
+  // because NO assertion can fail on it: deleting the filter changes nothing
+  // that renders, in any state this route can reach.
+  //
+  // MEASURED, this session, by rendering PersonView in a child process with the
+  // filter and without it and hashing the pages, over all three boards that
+  // produce a null room - no client anywhere, no client with a measured-zero
+  // colleague beside her, and clients that weigh nothing. All three pages were
+  // byte identical (sha256 04e50c74, 04e50c74, 8d415cc7 both times), and a
+  // control mutant on the same driver - changing the <h1> - moved every hash, so
+  // the driver detects a change when there is one.
+  //
+  // The reason is structural rather than lucky. roomFor returns null only when
+  // avgWeightPerClient returned null, which is a property of the WHOLE board, so
+  // "one colleague unmeasured while another has room" cannot be arranged: when
+  // any room is null, every room is null or a measured zero, and the card's own
+  // `mostRoom.room > 0` guard rejects both. The filter stays because it states
+  // the intent and survives a change to roomFor; what it must NOT get is an
+  // assertion that passes whatever the code does, which is the decoration this
+  // file exists to keep out.
+
+  // ==========================================================================
+  // THE SELF-REPORT ACTION ITSELF, not the decision it delegates.
+  //
+  // weekForSelfReport is proved above and is pure. saveSelfReport is what has to
+  // OBEY it, and it was imported by nothing in this repo: moving the two lines
+  // that call it back inside the try block left every assertion in this file
+  // green while a structural fault was swallowed into "Could not reach the
+  // database" - the exact swallowing the change was written to stop.
+  //
+  // The identity path takes middleware.ts's own development bypass, which is a
+  // real branch of the real resolveCapacityViewer rather than a stub of it.
+  // ==========================================================================
+  console.log("\n-- the self-report action, driven --");
+
+  reset();
+  process.env.NEXT_PUBLIC_DEV_BYPASS_EMAIL = NICOLE;
+  setNodeEnv("development");
+  const action = await import("../src/components/capacity/self-report-action");
+
+  eq("a value that is not one of the three is refused before anything else", await action.saveSelfReport("banana"), {
+    ok: false,
+    message: "That is not one of the three answers.",
+  });
+
+  const saved = await action.saveSelfReport("room");
+  eq("a healthy board accepts her answer", saved, { ok: true });
+  const filed = (store.get("capacity_self_reports") ?? []) as Array<Record<string, unknown>>;
+  eq("exactly one row was written", filed.length, 1);
+  eq("against the week the page is showing", filed[0]?.week_start, WEEK);
+  eq("under the email the session proved rather than one she could send", filed[0]?.person_email, NICOLE);
+  // THE ROUND TRIP, which is what "filed against a week nothing queries" means.
+  const afterSave = await read.loadFleet();
+  if (afterSave.status !== "ok") fatal(`loadFleet returned ${afterSave.status} after the write`);
+  eq(
+    "and the page reads that row back on the row it belongs to",
+    afterSave.snapshot.people.find((p) => p.email === NICOLE)?.selfReport,
+    "room"
+  );
+
+  reset();
+  inject.set("capacity_person_weeks", { status: 500, code: "57014", message: "canceling statement due to statement timeout" });
+  const refusedSave = await action.saveSelfReport("underwater");
+  inject.clear();
+  eq("a failed week read refuses the write", refusedSave.ok, false);
+  check(
+    "and says why, rather than filing against a week nothing queries",
+    refusedSave.ok === false && refusedSave.message.includes("could not confirm which week"),
+    refusedSave.ok === false ? refusedSave.message : "it returned ok"
+  );
+  eq("nothing was written", (store.get("capacity_self_reports") ?? []).length, 0);
+
+  // THE ONE THAT ONLY THE ACTION CAN PROVE. displayedWeekStart rethrows a
+  // structural fault in development so the terminal names the missing table.
+  // That call is outside the try on purpose: inside it, the throw becomes "Not
+  // saved. Could not reach the database." and the table is never named.
+  reset();
+  inject.set("capacity_person_weeks", {
+    status: 404,
+    code: "PGRST205",
+    message: "Could not find the table 'public.capacity_person_weeks' in the schema cache",
+  });
+  let actionThrew = false;
+  let swallowedAs = "";
+  try {
+    const res = await action.saveSelfReport("room");
+    swallowedAs = res.ok ? "ok" : res.message;
+  } catch (e) {
+    actionThrew = true;
+    swallowedAs = e instanceof Error ? e.message : String(e);
+  }
+  inject.clear();
+  check(
+    "a structural fault reaches the developer instead of the database excuse",
+    actionThrew,
+    actionThrew ? swallowedAs : `it returned "${swallowedAs}"`
+  );
+  neverSays("and it is not reported as an unreachable database", swallowedAs, "Could not reach the database");
+  eq("nothing was filed against any week", (store.get("capacity_self_reports") ?? []).length, 0);
+
+  delete process.env.NEXT_PUBLIC_DEV_BYPASS_EMAIL;
+  setNodeEnv("production");
+
+  await server.close();
+}
+
+main()
+  .then(() => {
+    if (passed === 0) {
+      console.error("\nNO ASSERTIONS RAN. That is a failure, not a pass.");
+      process.exit(1);
+    }
+    console.log(`\n${passed} passed, ${failures.length} failed`);
+    if (failures.length > 0) {
+      for (const f of failures) console.error(`  FAILED: ${f}`);
+      process.exit(1);
+    }
+    console.log("capacity views: OK");
+    process.exit(0);
+  })
+  .catch((err) => {
+    // NO SKIP. Any throw at all is a failure, including a connection refused and
+    // a parse error.
+    console.error(`\nUNCAUGHT: ${err instanceof Error ? err.stack : String(err)}`);
+    console.error(`\n${passed} passed, ${failures.length + 1} failed`);
+    process.exit(1);
+  });

@@ -1,0 +1,314 @@
+import s from "@/app/capacity/capacity.module.css";
+import Skyline from "./Skyline";
+import RankedActions from "./RankedActions";
+import TrendPanel from "./TrendPanel";
+import {
+  fleetLede,
+  fleetSublede,
+  fmt,
+  freshness,
+  pct,
+  rankPeople,
+  rankedActions,
+  totalHeadroom,
+  unassignedCaption,
+  undated,
+  weekOf,
+  withheldDetail,
+  withheldHeadline,
+  type FleetSnapshot,
+} from "./model";
+import type { LateShareSeries } from "./read";
+
+// The whole team on one screen: who is past their ceiling, who has room, and
+// what to do about it. Management only, per plan 7a.
+//
+// ── THE DOM HERE IS A CONTRACT, NOT A PREFERENCE ───────────────────────────
+// capacity.module.css opens with a DOM CONTRACT block and this file honours it
+// exactly: layout.tsx owns .root, the skip link and <main id="capacity-main">;
+// this renders .app > (.chrome, .views > .frame.fleet, .foot) INSIDE that main.
+// Three things it must not do, all of which the sheet spells out with the
+// measurements from when they were got wrong:
+//   - .views is a <div>, never a <main>. HTML forbids main inside main and it
+//     hands assistive tech two landmarks.
+//   - no second skip link. The layout has the only one.
+//   - .frame is not optional. Hanging a .panel straight off .views loses
+//     `flex: 1 1 0; min-height: 0` and collapses the frame to content height.
+//
+// ── what is NOT here, and why ──────────────────────────────────────────────
+// The mockup puts a self-report control in the fleet view's right rail, asking
+// the signed-in user whether the week matches how it feels. That is wrong for
+// this audience and it is not a styling call: the three people who see this
+// screen are Dustin, Gillian and me, none of us carries a client book, and none
+// of us has a row on this board. The control has nothing to attach to. The slot
+// keeps its panel and carries the provenance card instead, which is where plan
+// 4f's "the page says the ceiling is an estimate in words" lands on this view.
+// The self-report is a control on a person's own week, which is where plan
+// section 5 puts it.
+export default function FleetView({
+  snapshot,
+  series,
+}: {
+  snapshot: FleetSnapshot;
+  series: LateShareSeries;
+}) {
+  const rows = rankPeople(snapshot.people);
+  const headroom = totalHeadroom(rows);
+  const actions = rankedActions(rows);
+
+  const totals = snapshot.people.reduce(
+    (a, p) => ({
+      clients: a.clients + p.clients,
+      open: a.open + p.open,
+      dated: a.dated + p.dated,
+      overdue: a.overdue + p.overdue,
+      undated: a.undated + undated(p),
+      offSheet: a.offSheet + p.clientsOffSheet,
+    }),
+    { clients: 0, open: 0, dated: 0, overdue: 0, undated: 0, offSheet: 0 }
+  );
+
+  const anyHours = snapshot.people.some((p) => p.weightMode === "hours");
+
+  return (
+    <div className={s.app} data-view="fleet" data-role="lead">
+      <header className={s.chrome}>
+        <div>
+          <div className={s.titleline}>
+            <h1>Capacity</h1>
+          </div>
+          <div className={s.sub}>Account managers, {weekOf(snapshot.weekStart).toLowerCase()}</div>
+        </div>
+        <div className={s.spacer} />
+        {/* Not a button. There is nothing to press: the sweep is a scheduled
+            background function per plan 8a and the page has no way to trigger
+            it. A control that does nothing is worse than a status line. */}
+        <span className={s.live}>
+          <i />
+          <span>{freshness(snapshot.readAt)}</span>
+        </span>
+      </header>
+
+      <div className={s.views}>
+        <div className={`${s.frame} ${s.fleet}`}>
+          {/* PLAN 8a, "the failure that matters": a partial sweep must never
+              render as a healthy team. It goes above everything, spans the whole
+              grid, and orders ahead of the skyline at every width, including the
+              mobile breakpoint where the module gives .sky order:-1. */}
+          {/* A SECOND, DIFFERENT FAILURE, and it needs its own words. The staff
+              registry being unreadable is not a truncated sweep: the load figures
+              below are complete and correct, it is the NAMES that are degraded to
+              whatever was stamped on each row at capture time, and the titles are
+              gone. The fix is a migration paste, not patience. Sending the operator
+              to Asana for this - which is what happened while `truncated` was the
+              only banner there was - costs a day and fixes nothing. */}
+          {snapshot.registryFault ? (
+            <section
+              className={s.panel}
+              style={{ gridColumn: "1 / -1", order: -3, borderColor: "var(--warn-ink-2)" }}
+              aria-labelledby="registry-unavailable"
+            >
+              {/* --warn-ink-2, never --warn. The stylesheet's token block records
+                  that --warn measures 2.58:1 on --track and is retired from view
+                  use; --warn-ink-2 is the solved replacement at 5.80:1 on --panel. */}
+              <span id="registry-unavailable" className={s.said} style={{ color: "var(--warn-ink-2)" }}>
+                The staff registry could not be read
+              </span>
+              <p className={s.sublede}>
+                The load figures below are complete. The NAMES are not: each one is the
+                spelling stamped on that row when the sweep captured it, job titles are
+                missing, and anybody taken off the board recently may still be shown. This
+                is not an Asana problem and no sweep will clear it.{" "}
+                {snapshot.registryFault}
+              </p>
+            </section>
+          ) : null}
+
+          {/* A THIRD FAILURE, AND IT IS THE ONE THAT UNDERSTATES LOAD. The two
+              banners above both say the figures are incomplete in ways that make
+              them a floor. This one says a whole PERSON is missing from them: her
+              book, her open work and her late count left every number on this page
+              together, and until this section existed the only trace was a smaller
+              number in the footer. PLAN 8c is explicit that understating load is
+              the expensive direction, so it is stated in words and the work she
+              carries is stated with it. Not folded into `truncated`: waiting for a
+              complete sweep fixes neither of these and the banner there says to do
+              exactly that. */}
+          {snapshot.withheld ? (
+            <section
+              className={s.panel}
+              style={{ gridColumn: "1 / -1", order: -2, borderColor: "var(--crit)" }}
+              aria-labelledby="rows-withheld"
+            >
+              <span id="rows-withheld" className={s.said} style={{ color: "var(--crit)" }}>
+                {withheldHeadline(snapshot.withheld)}
+              </span>
+              <p className={s.sublede}>{withheldDetail(snapshot.withheld)}</p>
+            </section>
+          ) : null}
+
+          {snapshot.truncated ? (
+            <section
+              className={s.panel}
+              style={{ gridColumn: "1 / -1", order: -2, borderColor: "var(--crit)" }}
+              aria-labelledby="sweep-truncated"
+            >
+              <span id="sweep-truncated" className={s.said} style={{ color: "var(--crit)" }}>
+                This sweep did not finish
+              </span>
+              <p className={s.sublede}>
+                Asana did not return every board on the last read, so the late counts below are a
+                floor rather than a total. Somebody has fewer late tasks on this page than they have
+                in reality. Do not make a placement decision on this screen until a complete sweep
+                has landed.
+              </p>
+            </section>
+          ) : null}
+
+          <div className={s.side}>
+            {/* ── A HEADROOM OF ZERO AND A HEADROOM NOBODY COULD COMPUTE ARE
+                NOT THE SAME TILE. totalHeadroom used to return a bare number,
+                and roomFor returned 0 whenever the board had no observed weight
+                per client to divide by, so the single figure this page exists to
+                produce printed a confident 0 over a team nothing had measured.
+                It now carries how many rows it was measured over, and says so
+                whenever that is not all of them. */}
+            <div className={`${s.panel} ${s.kpi}`}>
+              <div className={s.l}>Headroom</div>
+              <div className={s.v} style={headroom.total === null ? { color: "var(--ink-3)" } : undefined}>
+                {headroom.total === null ? "Not measured" : headroom.total}
+              </div>
+              {/* 4f in words, first of five places on this route. */}
+              {/* THE REASON IS READ, NOT WRITTEN HERE. This caption carried its
+                  own copy of the sublede's sentence, in the management-tab words
+                  that were correct only while the average divided by the sheet's
+                  client count; after that fix the same sentence pointed the
+                  operator at the client map for a read that returned no client
+                  row at all. It now prints Headroom.cause, which model.ts derives
+                  from the rows this tile counted, so the tile, the sublede and
+                  the ranked-actions panel cannot give three different reasons. */}
+              <div className={s.d}>
+                {headroom.total === null
+                  ? // Null cause with a null total is the empty board: nothing was
+                    // measured because nobody was there to measure.
+                    (headroom.cause ??
+                      "no account manager came back for this week, so there is nothing here to measure")
+                  : headroom.unmeasured > 0
+                    ? `more clients the team could take, estimated from seeded ceilings over the ${headroom.measured} of ${headroom.measured + headroom.unmeasured} account managers whose room could be computed`
+                    : "more clients the team could take, estimated from seeded ceilings"}
+              </div>
+            </div>
+
+            <div className={`${s.panel} ${s.kpi}`}>
+              <div className={s.l}>Work running late</div>
+              <div className={s.v}>
+                {fmt(totals.overdue)}
+                <span className={s.den}> of {fmt(totals.dated)}</span>
+              </div>
+              <div className={s.d}>
+                {fmt(totals.undated)} more carry no due date and are counted nowhere above
+              </div>
+            </div>
+
+            {/* ── THE TILE THAT COULD NOT RENDER. `unassignedClients` was the
+                literal null in read.ts with no producer anywhere, so this branch
+                was unreachable and the board had no way to say how many clients
+                fall outside every number on it. The count was being LOOKED AT at
+                sweep time and discarded: loadCapacityInputs skips a tenant whose
+                account-manager cell is blank, whose owner resolves to nobody, or
+                whose owner is not on the board, and writes no client row for any
+                of them. It now counts each reason, the cron stamps them on the
+                run's ledger row with the week it wrote, and this reads them back.
+                The label is "not counted" rather than "unassigned" because only
+                the first of the three reasons is a client with no manager. */}
+            {snapshot.unassignedClients !== null ? (
+              <div className={`${s.panel} ${s.kpi}`}>
+                <div className={s.l}>Clients not counted</div>
+                <div className={s.v}>{fmt(snapshot.unassignedClients.total)}</div>
+                <div className={s.d}>{unassignedCaption(snapshot.unassignedClients)}</div>
+              </div>
+            ) : null}
+
+            <TrendPanel series={series} title="Share of work running late" accent="crit" />
+          </div>
+
+          <section className={`${s.panel} ${s.sky}`}>
+            <div className={s.skyhead}>
+              <h2 className={s.lede}>{fleetLede(rows)}</h2>
+              <p className={s.sublede}>
+                {fleetSublede(rows)}{" "}
+                <span className={s.subledeKey}>
+                  Paired marks on each bar are that person&rsquo;s ceiling, which is a seeded
+                  estimate rather than a measured limit.
+                </span>
+              </p>
+            </div>
+            <Skyline rows={rows} books={snapshot.books} />
+          </section>
+
+          <div className={s.side}>
+            <div className={`${s.panel} ${s.rail}`}>
+              <div className={s.ph}>
+                <h2>What I would do</h2>
+                <span className={s.n}>in priority order</span>
+              </div>
+              <RankedActions actions={actions} headroom={headroom} />
+            </div>
+
+            <div className={s.panel}>
+              <span className={s.said}>Where these numbers come from</span>
+              <div className={s.att}>
+                <h3>Ceilings are estimates</h3>
+                <p>
+                  Every ceiling on this page is a <b>seeded</b> starting value. None of them was
+                  calculated from what that person has actually cleared, because the weekly history
+                  that calculation needs starts with this dashboard. Headroom rests on them, so
+                  headroom is an estimate too.
+                </p>
+              </div>
+              <div className={s.att}>
+                <h3>What is observed</h3>
+                <p>
+                  Open, dated and overdue counts, the client book and each person&rsquo;s weighted
+                  load are all read from Asana and the client sheet. Those are measurements. The
+                  band on each column is the worse of the two readings, load against ceiling and
+                  overdue share, so a manager who is behind never reads as healthy.
+                </p>
+              </div>
+              <div className={s.att}>
+                <h3>{anyHours ? "Load is in hours" : "Load is a proxy, not hours"}</h3>
+                <p>
+                  {anyHours ? (
+                    <>
+                      Estimated time now covers enough open work to express load in hours, so it is.
+                      The band is still the verdict.
+                    </>
+                  ) : (
+                    <>
+                      A weight point stands for effort we cannot yet measure. It becomes hours on
+                      its own, with no deploy, once <b>Estimated time</b> covers 95% of open tasks.
+                    </>
+                  )}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <footer className={s.foot}>
+        <span>
+          {snapshot.people.length} account manager{snapshot.people.length === 1 ? "" : "s"},{" "}
+          {fmt(totals.clients)} clients
+          {totals.offSheet > 0 ? `, plus ${fmt(totals.offSheet)} not on the management tab` : ""}
+        </span>
+        <span>
+          {fmt(totals.open)} open tasks, {pct(totals.open > 0 ? totals.dated / totals.open : 0)}{" "}
+          carry a due date
+        </span>
+        <span>Read {new Date(snapshot.readAt).toUTCString()}</span>
+        <span>Ceilings are seeded estimates. Calibration against real weekly history has not started</span>
+      </footer>
+    </div>
+  );
+}

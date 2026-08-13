@@ -1,0 +1,125 @@
+
+> hiddengem-ai-platform@0.1.0 build
+> next build
+
+▲ Next.js 16.2.6 (Turbopack)
+- Environments: .env.local, .env
+- Experiments (use with caution):
+  ⨯ turbopackFileSystemCacheForDev
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 8.2s
+  Running TypeScript ...
+  Finished TypeScript in 12.8s ...
+  Collecting page data using 11 workers ...
+⚠ Using edge runtime on a page currently disables static generation for that page
+  Generating static pages using 11 workers (0/57) ...
+  Generating static pages using 11 workers (14/57) 
+  Generating static pages using 11 workers (28/57) 
+  Generating static pages using 11 workers (42/57) 
+✓ Generating static pages using 11 workers (57/57) in 136ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /admin
+├ ƒ /agents
+├ ƒ /api/mcp/ghl/[tenantId]
+├ ƒ /api/v1/admin/agent-access
+├ ƒ /api/v1/admin/capi-pixels
+├ ƒ /api/v1/admin/debug-booking
+├ ƒ /api/v1/admin/debug-email
+├ ƒ /api/v1/admin/ghl-reservations
+├ ƒ /api/v1/admin/keys
+├ ƒ /api/v1/admin/keys/[keyId]
+├ ƒ /api/v1/admin/keys/[keyId]/rotate
+├ ƒ /api/v1/admin/performance-sheets
+├ ƒ /api/v1/admin/purge-stale-roi
+├ ƒ /api/v1/admin/roi-export
+├ ƒ /api/v1/admin/roles
+├ ƒ /api/v1/admin/sync-ads-roi
+├ ƒ /api/v1/admin/sync-email-campaigns
+├ ƒ /api/v1/admin/sync-performance
+├ ƒ /api/v1/admin/sync-sheet
+├ ƒ /api/v1/admin/test-hostfully
+├ ƒ /api/v1/agents/approvals
+├ ƒ /api/v1/agents/chat
+├ ƒ /api/v1/agents/chat-events
+├ ƒ /api/v1/agents/google
+├ ƒ /api/v1/agents/google/callback
+├ ƒ /api/v1/agents/scheduled
+├ ƒ /api/v1/agents/scheduled/[id]
+├ ƒ /api/v1/agents/scheduled/[id]/run
+├ ƒ /api/v1/agents/sessions
+├ ƒ /api/v1/agents/sessions/[id]/messages
+├ ƒ /api/v1/agents/tasks
+├ ƒ /api/v1/agents/tasks/[id]
+├ ƒ /api/v1/agents/tts
+├ ƒ /api/v1/chat
+├ ƒ /api/v1/clients
+├ ƒ /api/v1/clients/[id]
+├ ƒ /api/v1/clients/[id]/ads-roi
+├ ƒ /api/v1/clients/[id]/api-keys
+├ ƒ /api/v1/clients/[id]/api-keys/[keyId]
+├ ƒ /api/v1/clients/[id]/campaigns
+├ ƒ /api/v1/clients/[id]/contacts
+├ ƒ /api/v1/clients/[id]/contacts/[contactId]
+├ ƒ /api/v1/clients/[id]/conversations
+├ ƒ /api/v1/clients/[id]/ghl/push-reservations
+├ ƒ /api/v1/clients/[id]/ghl/sync
+├ ƒ /api/v1/clients/[id]/knowledge
+├ ƒ /api/v1/clients/[id]/knowledge/[docId]
+├ ƒ /api/v1/clients/[id]/meta-capi/preview
+├ ƒ /api/v1/clients/[id]/meta-capi/results
+├ ƒ /api/v1/clients/[id]/meta-capi/sync
+├ ƒ /api/v1/clients/[id]/notes
+├ ƒ /api/v1/clients/[id]/notes/[noteId]
+├ ƒ /api/v1/clients/[id]/performance-data
+├ ƒ /api/v1/clients/[id]/performance-metrics
+├ ƒ /api/v1/clients/[id]/pms
+├ ƒ /api/v1/clients/[id]/pms/properties
+├ ƒ /api/v1/clients/[id]/pms/test
+├ ƒ /api/v1/clients/[id]/pricing
+├ ƒ /api/v1/clients/[id]/properties
+├ ƒ /api/v1/clients/[id]/revenue-intelligence
+├ ƒ /api/v1/clients/[id]/tracking
+├ ƒ /api/v1/conversations/[id]
+├ ƒ /api/v1/conversations/[id]/messages
+├ ƒ /api/v1/cron/meta-security
+├ ƒ /api/v1/cron/ops-scheduled
+├ ƒ /api/v1/cron/pms-sync
+├ ƒ /api/v1/cron/roi-generate
+├ ƒ /api/v1/email-performance
+├ ƒ /api/v1/ghl
+├ ƒ /api/v1/google-drive/callback
+├ ƒ /api/v1/google-drive/connect
+├ ƒ /api/v1/google-drive/sync
+├ ƒ /api/v1/knowledge
+├ ƒ /api/v1/leaderboard
+├ ƒ /api/v1/meta-ads/assign
+├ ƒ /api/v1/meta-ads/callback
+├ ƒ /api/v1/meta-ads/connect
+├ ƒ /api/v1/meta-ads/status
+├ ƒ /api/v1/meta-ads/sync
+├ ƒ /api/v1/meta-ads/token
+├ ƒ /api/v1/performance/status
+├ ƒ /api/v1/pms/sync
+├ ƒ /api/v1/public
+├ ƒ /api/v1/public/pms
+├ ƒ /api/v1/public/pricing
+├ ƒ /api/v1/public/revenue-intelligence
+├ ƒ /api/v1/usage
+├ ƒ /api/v1/webhooks
+├ ƒ /api/v1/webhooks/[id]
+├ ƒ /auth/callback
+├ ƒ /auth/login
+├ ○ /icon
+└ ○ /robots.txt
+
+
+ƒ Proxy (Middleware)
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+

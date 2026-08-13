@@ -6,7 +6,7 @@ import {
   Key, Plus, Trash2, Eye, Check, Copy, Loader2,
   ToggleLeft, ToggleRight, Shield, Gem, X,
   Target, RefreshCw, RotateCcw, LogOut, Users, Home, Zap,
-  MessageSquare, Globe,
+  MessageSquare, Globe, UserSquare,
 } from "lucide-react";
 import SiteCommandSection from "./SiteCommandSection";
 import { cn } from "@/lib/utils";
@@ -594,7 +594,7 @@ function GhlReservationsSection() {
         {loading ? (
           <div className="flex justify-center py-12"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
         ) : clients.length === 0 ? (
-          <div className="px-5 py-12 text-center text-slate-500 text-[13px]">No clients have both a GoHighLevel connection and a PMS connected. Connect both under a client&apos;s Settings first (a PMS is required — that&apos;s where the reservations come from).</div>
+          <div className="px-5 py-12 text-center text-slate-500 text-[13px]">No clients have both a GoHighLevel connection and a PMS connected. Connect both under a client&apos;s Settings first (a PMS is required, that&apos;s where the reservations come from).</div>
         ) : clients.map(c => (
           <div key={c.tenant_id} className="border-b border-[rgba(211,223,244,0.4)] last:border-0 px-5 py-4 hover:bg-slate-50/50 transition-colors">
             <div className="flex flex-col md:grid md:grid-cols-[1fr_130px_150px_auto] md:items-center gap-3">
@@ -651,45 +651,174 @@ function GhlReservationsSection() {
 // semantics (empty list = every @hiddengem.media user; any rows = strict).
 type AccessRow = { email: string; allowed: boolean; updated_at: string };
 
+const errText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
+/**
+ * What a request to an access-list endpoint leaves us entitled to believe.
+ * A failure is a VALUE, never a thrown path, so no caller can forget to
+ * handle it.
+ *
+ *  - `rows: AccessRow[]` - a read that actually succeeded. ONLY this may put an
+ *    empty array on screen, because only then is "empty" a fact. On this screen
+ *    no rows is not a neutral display value: empty MEANS "open to every
+ *    @hiddengem.media address" (see canUseAgents in src/lib/agent-access.ts and
+ *    canUseChat in src/lib/chat-access.ts), so an unreadable allowlist rendered
+ *    as an empty one tells the one person managing access the opposite of the
+ *    truth about who has it.
+ *  - `rows: null` - UNKNOWN, distinct from `[]`.
+ *  - `written` - for a mutating request, whether the mutation committed.
+ *    `null` means the server did not tell us, which is NOT "no".
+ */
+type AccessOutcome =
+  | { rows: AccessRow[]; err: null; written: boolean }
+  | { rows: null; err: string; written: boolean | null };
+
+/**
+ * The single door every access-list request goes through.
+ *
+ * It succeeds ONLY on `200 {access:[...]}`. Every failure body a broken route
+ * can emit lands on the `rows: null` arm: a 500 with an HTML error page and a
+ * 500 text/plain both fail JSON.parse, a 500 `{error}` parses but carries no
+ * access array, and so does a 200 whose `access` is not an array. The original
+ * body was `const j = await (await fetch(...)).json(); if (Array.isArray(j.access))`
+ * with rows initialised to `[]`, which turned all of those into the empty-list
+ * sentence.
+ *
+ * Keeping the try/catch here rather than inside the component also keeps every
+ * setState out of a synchronously reachable error path: fetch() can throw in
+ * the same tick (a bad URL is a synchronous TypeError), so a catch that
+ * setStates is reachable during the effect body itself, which is a cascading
+ * render - react-hooks/set-state-in-effect flags exactly that, correctly.
+ */
+async function tryAccess(path: string, init: RequestInit | undefined, whatFailed: string): Promise<AccessOutcome> {
+  let res: Response;
+  let text: string;
+  try {
+    res = await fetch(path, init);
+    text = await res.text();
+  } catch (e) {
+    // Never reached the route, or the body never arrived: the write may or may
+    // not have committed and we have no way to find out from here.
+    return { rows: null, err: `${whatFailed}: ${errText(e)}`, written: null };
+  }
+
+  let body: { access?: unknown; error?: unknown; written?: unknown } | null = null;
+  try { body = JSON.parse(text); } catch { /* not JSON (HTML error page, proxy 502): falls through */ }
+
+  // A 200 with a real list means both halves of the request succeeded - the
+  // write (if there was one) and the re-read that produced these rows.
+  if (res.ok && Array.isArray(body?.access)) return { rows: body.access as AccessRow[], err: null, written: true };
+
+  // `written` is only worth anything when the route itself spoke; a gateway
+  // that ate the response tells us nothing, and nothing is not "no".
+  const written = typeof body?.written === "boolean" ? body.written : null;
+  const why = typeof body?.error === "string" && body.error
+    ? body.error
+    // statusText is routinely empty over HTTP/2, so never rely on it alone.
+    : res.ok
+      ? `the server answered ${res.status} without an access list`
+      : `${res.status}${res.statusText ? ` ${res.statusText}` : ""} from the server`;
+  return { rows: null, err: `${whatFailed}: ${why}`, written };
+}
+
+/**
+ * The only honest sentence about a write we could not fully read the answer to.
+ * Three server states, three different sentences, and `null` is NOT "no".
+ *
+ * A grant or revoke is two database round trips - the write, then the re-read
+ * that produces the fresh list - and only one of them has to fail. Measured on
+ * the shipped code before the route reported `written`: with the upsert
+ * answering 201 and only the follow-up select answering 502, this screen said
+ * "Granting newperson@hiddengem.media failed: Could not read agent_access:
+ * <html>...502... . Nothing was changed." while newperson could already use
+ * Jarvis with every tool attached, and left the pre-write list up as if it were
+ * current. The revoke half said "They still have whatever access they had."
+ * over a row that was already deleted - and if it was the last row, the now
+ * empty allowlist is the bootstrap branch, which opens Jarvis to every
+ * @hiddengem.media address. Both sentences were unverified assertions about who
+ * has access, rendered as fact, which is the one thing this screen must not do.
+ */
+function writeBanner(r: AccessOutcome, saved: string): string | null {
+  if (r.err === null) return null;
+  if (r.written === false) return `${r.err}. Nothing was changed.`;
+  if (r.written === true) {
+    return `${r.err}. The change DID save - ${saved}. Only the list below could not be re-read, so it is hidden rather than shown stale.`;
+  }
+  return `${r.err}. The server did not say whether the change saved, so who has access is unknown until the list below loads.`;
+}
+
 function AccessListSection({ title, endpoint, blurb }: { title: string; endpoint: "agent-access" | "chat-access"; blurb: ReactNode }) {
-  const [rows, setRows] = useState<AccessRow[]>([]);
+  // `null` means the allowlist is UNKNOWN (never read, the last read failed, or
+  // a write committed and left it unverifiable). Deliberately not `[]`: see
+  // tryAccess above. Only a successful read may ever put an empty array here,
+  // because only then is "empty" a fact - and the empty-list sentence further
+  // down, which claims every @hiddengem.media user has access, is only true
+  // then, for both endpoints.
+  const [rows, setRows] = useState<AccessRow[] | null>(null);
   const [loading, setLoading] = useState(true);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
 
   const H = { "X-Dashboard-Session": "1" };
+  const base = `/api/v1/admin/${endpoint}`;
 
+  // A failed read wipes the list back to "unknown": a stale list would be a
+  // second way of stating something we can no longer stand behind.
   const load = useCallback(async () => {
     try {
-      const j = await (await fetch(`/api/v1/admin/${endpoint}`, { headers: H, cache: "no-store" })).json();
-      if (Array.isArray(j.access)) setRows(j.access);
+      const r = await tryAccess(`/api/v1/admin/${endpoint}`, { headers: H, cache: "no-store" }, "Could not read the access list");
+      setRows(r.rows);
+      setErr(r.err);
     } finally { setLoading(false); }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [endpoint]);
 
   useEffect(() => { load(); }, [load]);
 
-  async function upsert(e: string, allowed: boolean) {
-    setBusy(true);
-    try {
-      const j = await (await fetch(`/api/v1/admin/${endpoint}`, {
-        method: "POST", headers: { ...H, "Content-Type": "application/json" },
-        body: JSON.stringify({ email: e, allowed }),
-      })).json();
-      if (Array.isArray(j.access)) setRows(j.access);
-    } finally { setBusy(false); }
+  // Both writes report their own outcome. An unreported failure is
+  // indistinguishable from a completed grant or revoke: the row just stays as
+  // it was and the admin walks away believing someone was cut off when they
+  // were not. A failure reported as "nothing changed" when the write actually
+  // landed is worse, because the list left on screen then asserts an access
+  // state the database disagrees with.
+  //
+  // So the on-screen list survives a failed write ONLY when we know the write
+  // did not commit; in every other case it goes back to unknown, which is the
+  // one thing we can still stand behind. Returns whether the mutation
+  // committed - not whether the request succeeded; those are different
+  // questions and only the first one is about access.
+  function applyWrite(r: AccessOutcome, saved: string): boolean {
+    if (r.err === null) setRows(r.rows);
+    else if (r.written !== false) setRows(null);
+    setErr(writeBanner(r, saved));
+    setBusy(false);
+    return r.err === null || r.written === true;
+  }
+
+  async function upsert(e: string, allowed: boolean): Promise<boolean> {
+    setBusy(true); setErr(null);
+    const r = await tryAccess(base, {
+      method: "POST", headers: { ...H, "Content-Type": "application/json" },
+      body: JSON.stringify({ email: e, allowed }),
+    }, `${allowed ? "Granting" : "Blocking"} ${e} failed`);
+    return applyWrite(r, `${e} ${allowed ? "now has access" : "is now blocked"}`);
   }
 
   async function remove(e: string) {
-    const j = await (await fetch(`/api/v1/admin/${endpoint}?email=${encodeURIComponent(e)}`, { method: "DELETE", headers: H })).json();
-    if (Array.isArray(j.access)) setRows(j.access);
+    setBusy(true); setErr(null);
+    const r = await tryAccess(`${base}?email=${encodeURIComponent(e)}`, { method: "DELETE", headers: H }, `Could not remove ${e}`);
+    applyWrite(r, `${e} was removed and no longer has access`);
   }
 
   async function add() {
     const e = email.trim().toLowerCase();
     if (!e.includes("@")) return;
-    await upsert(e, true);
-    setEmail("");
+    // Clear the box only if the grant actually committed, so an add that did
+    // not land leaves the address in place to retry instead of vanishing as if
+    // it worked - and an add that DID land does not sit there inviting a
+    // pointless retry just because the follow-up list read failed.
+    if (await upsert(e, true)) setEmail("");
   }
 
   return (
@@ -713,10 +842,28 @@ function AccessListSection({ title, endpoint, blurb }: { title: string; endpoint
         </button>
       </div>
 
+      {err && <p className="text-[12px] font-medium text-red-500">{err}</p>}
+
       {/* List */}
       <div className="rounded-2xl border border-[rgba(211,223,244,0.92)] bg-white shadow-[0_4px_24px_rgba(15,23,42,0.06)] overflow-hidden">
         {loading ? (
           <div className="flex justify-center py-12"><Loader2 size={18} className="text-[#2f66e5] animate-spin" /></div>
+        ) : rows === null ? (
+          // Unknown, NOT empty. The empty state below is an affirmative claim
+          // about who has access; it is only allowed to appear after a read
+          // that actually succeeded and came back with no rows.
+          <div className="px-5 py-12 text-center">
+            <p className="text-[13px] font-semibold text-slate-800">The access list could not be read.</p>
+            <p className="mx-auto mt-1.5 max-w-[420px] text-[12px] leading-relaxed text-slate-500">
+              This is not an empty list. Who has access is unknown right now, so do not read
+              anything into the blank list. After a grant or revoke, the message above is the
+              one that says whether it saved.
+            </p>
+            <button onClick={() => { setErr(null); setLoading(true); load(); }} disabled={busy}
+              className="mt-4 inline-flex items-center gap-1.5 rounded-xl border border-[rgba(211,223,244,0.92)] bg-white px-3 py-1.5 text-[12px] font-semibold text-slate-700 transition-colors hover:border-[#2f66e5] hover:text-[#2f66e5] disabled:opacity-40">
+              <RefreshCw size={12} /> Try again
+            </button>
+          </div>
         ) : rows.length === 0 ? (
           <p className="py-12 px-5 text-center text-[13px] text-slate-500">No one added yet - all @hiddengem.media users currently have access.</p>
         ) : rows.map((r) => (
@@ -854,7 +1001,7 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
     { id: "keys" as const, label: "API Keys", icon: Key },
     ...(isSuper ? [
       { id: "capi" as const, label: "Meta CAPI", icon: Target },
-      // Writes to a client's CRM — kept to super-admin+ like the other privileged tabs.
+      // Writes to a client's CRM, kept to super-admin+ like the other privileged tabs.
       { id: "ghlres" as const, label: "GHL Reservations", icon: Zap },
     ] : []),
     { id: "chat" as const, label: "Chat Access", icon: MessageSquare },
@@ -924,6 +1071,33 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                 <Icon size={14} strokeWidth={2} />{label}
               </button>
             ))}
+            {/* A LINK, not a tab, because it is a different page. The capacity
+                staff registry lives at /admin/capacity-people rather than
+                inside this file, and until this line existed the only way to
+                reach it was to type the URL - so the one screen where the CRM
+                sheet's spelling of each name gets entered was unreachable by
+                anyone who had not been told the path. Super-admin only, to
+                match the page's own gate and its route's. */}
+            {isSuper && (
+              <Link
+                href="/admin/capacity-people"
+                className="flex flex-shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-[13px] font-semibold text-slate-500 transition-colors hover:text-slate-700"
+              >
+                <UserSquare size={14} strokeWidth={2} />Capacity People
+              </Link>
+            )}
+            {/* Same reasoning, second screen. /admin/capacity-client-map is where
+                an Asana board is bound to a client; the matcher refuses every
+                ambiguous board on purpose, so the queue it leaves behind is only
+                worth building if somebody can find it. */}
+            {isSuper && (
+              <Link
+                href="/admin/capacity-client-map"
+                className="flex flex-shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-[13px] font-semibold text-slate-500 transition-colors hover:text-slate-700"
+              >
+                <UserSquare size={14} strokeWidth={2} />Board Mapping
+              </Link>
+            )}
           </div>
         </div>
 

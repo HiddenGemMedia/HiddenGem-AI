@@ -1,0 +1,120 @@
+-- Capacity dashboard, plan 8b: weekly snapshots must store the INPUTS to the
+-- weight function rather than the weight it produced, and business tier plus
+-- business type are two of those inputs. A week captured without them can never
+-- be recomputed with them, so these columns have to exist before the first
+-- snapshot is ever written.
+--
+-- Both are filled from the CRM sheet's "Management Clients" tab by
+-- /api/v1/admin/sync-sheet, which the sheet-sync cron runs every four hours.
+--
+-- business_tier is never guessed. Plan 13.1 records the sheet's real dirt: this
+-- column has held dates and bold-formatted zeros ("**0**", 5 rows on 12 Aug 2026)
+-- where a tier number belongs. A wrong tier silently mis-weights a client's load
+-- for every week it is stored, so an unreadable cell is never coerced into a
+-- number. Nor is it written as NULL over a tier an earlier run read correctly:
+-- the sync leaves the column out of the update in that case, because tier lives
+-- only here and nothing snapshots it, so an overwrite is unrecoverable.
+--
+-- "Unreadable" includes a cell the sync did not read WHOLE, which is a wider set
+-- than a cell that is missing. A truncated fetch (which arrives with res.ok) is cut
+-- on a byte, not on a comma, so the field the cut lands inside is still present in
+-- the parsed record and is simply half read. Cut on the first byte of the tier cell
+-- it reads as "", which would otherwise mean "cleared on purpose" and would blank a
+-- stored tier; cut one byte into a date serial it reads as "4", which passes every
+-- text test on this page and would store a plausible wrong tier whose
+-- business_tier_raw agrees with it. So the sync treats the LAST field of any record
+-- narrower than the header row as unread, along with everything past it. Google's
+-- export pads every row to the sheet's used range - all 51 records of the live
+-- export were exactly 74 fields on 12 Aug 2026 - which is what makes "narrower than
+-- the header" a sound test. Those rows are reported under
+-- capacityFields.rowsTooShort, and what was withheld under tierPreserved and
+-- typePreserved. Only a cell that was read whole and was empty clears a stored value.
+--
+-- That width test protects the cells of the records that arrived. It says nothing about
+-- the records that did NOT, and those are the second way a cut body writes a wrong tier
+-- here. The sync matches a tenant to a sheet client by exact name first and by a unique
+-- name prefix second, and "unique" is counted against the rows actually present: a
+-- tenant sitting between two sheet clients ("Treetop" between "Treetop Escapes" and
+-- "Treetop Hideaways") is ambiguous and left alone on a whole body, but a cut that
+-- removes either row makes it resolve confidently onto the survivor and writes that
+-- client's tier, type, AM and MA onto it. Every cell involved is full width, so nothing
+-- per-cell can see it. The sync therefore also tests whether the whole DOCUMENT arrived
+-- and switches prefix matching off for any run that fails, leaving exact matches to sync
+-- alone. Reported as sheetFetch.complete and sheetFetch.prefixMatchesWithheld. Three
+-- tests, and the third is not optional: every record padded to the header width, a final
+-- record past the last client row, and a SECOND fetch of the same URL that comes back
+-- byte-identical. The first two are read off the document and cannot see a cut at an
+-- all-blank spacer row sitting between client rows, because a prefix of the document is
+-- byte-identical to a whole document that ends there. Measured against the live
+-- 32,090-byte export: one blank row left behind by "select the row and press Delete",
+-- then a cut at offset 15,325, passes both shape tests with 27 of 47 client rows gone
+-- and writes Treetop Escapes' AM, MA, tier and type onto the tenant "Treetop". Only the
+-- second fetch, which is evidence about the transport rather than about the bytes,
+-- separates those two cases. Verified by sweeping all 32,091 cut offsets of the live
+-- export through the handler on 13 Aug 2026: 26,729 of them wrote a wrong row before the
+-- gate existed, zero after.
+alter table tenants add column if not exists business_tier smallint;
+alter table tenants add column if not exists business_type text;
+
+-- The cell verbatim, whatever it said. business_tier alone cannot answer the
+-- question plan 13.1 leaves open, because it stores NULL both for "this cell was
+-- empty" and for "this cell said **0**", and those are not the same fact. On the
+-- live sheet on 12 Aug 2026 that is five rows saying "**0**" (FLOHOM, Paradise
+-- Pointe, Taberg Falls, Ponderosa Pines Resort, The Outpost) collapsed into the
+-- same null as two genuinely blank rows, and it costs something real: a null tier
+-- weighs the same as tier 3, the lightest tier in the book, so those clients are
+-- being carried as the smallest accounts in the company on an assumption nobody
+-- has checked.
+--
+-- With the raw cell stored, the question is one query rather than a second hand
+-- audit of the spreadsheet:
+--   select name, business_tier, business_tier_raw from tenants
+--   where business_tier is null and business_tier_raw is not null;
+-- It is also the audit trail behind the sync's preserve rule: a stored tier of 2
+-- next to a raw of "Oct 16, 2024" says the tier is deliberately stale and why.
+alter table tenants add column if not exists business_tier_raw text;
+
+-- Second line of defence on the same problem. Observed tiers are 1, 2 and 3;
+-- the range leaves headroom without leaving room for the failure that actually
+-- happens, which is a date cell formatted as a number exporting as a 5-digit
+-- serial and landing as tier 45881.
+--
+-- 0 is INSIDE the range on purpose. It was excluded, which meant that if Gillian
+-- confirms "**0**" is a real Tier 0 the answer could not be recorded without
+-- editing and re-pasting this file into the Supabase dashboard by hand, because
+-- migrations in this project are not applied on deploy. A CHECK constraint should
+-- not be the thing that decides an open question. Nothing writes 0 today: the
+-- sync leaves "**0**" unreadable and keeps it in business_tier_raw, so widening
+-- the range changes no stored value, it only stops the schema from blocking the
+-- answer when it arrives.
+--
+-- What this range does NOT do: make tier 0 count. It removes the schema's veto and
+-- nothing else. The weight function scores only 1, 2 and 3 (normalizeTier in
+-- src/lib/capacity/weight.ts), so a stored 0 is weighted exactly like tier 3 and is
+-- reported as an unrecognised tier. The full list of edits that answer the open
+-- question is in the tierPoints comment in src/lib/capacity/config.ts; this file is
+-- one of four places, not the whole fix.
+--
+-- Dropped and recreated rather than skipped-if-present, because the earlier form
+-- of this file has already been pasted at some sites with "between 1 and 9" and a
+-- guard that only checks the NAME would leave that stricter version in place
+-- forever. Re-adding validates existing rows, which is safe here: 0..9 is a
+-- superset of 1..9, so anything that passed before still passes.
+--
+-- If this file is NOT re-pasted, the cost is now bounded rather than open-ended. The
+-- sync route accepts tier 0 ahead of this constraint, so at a site still running the
+-- 1..9 form a bare "0" in the sheet is rejected by Postgres with SQLSTATE 23514.
+-- That used to abort the whole row update and take account_manager and
+-- marketing_assistant down with it, every four hours, forever. The route now narrows
+-- the write in two steps and reports the tenant under
+-- capacityFields.capacityWriteFailed with `dropped`. Step one drops business_tier
+-- ALONE, because it is the only column here behind a CHECK: business_type and
+-- business_tier_raw are plain text, no constraint can refuse them, and dropping them
+-- alongside the tier would delete the audit trail this file exists to create - the
+-- query above would come back empty at exactly the site where the "**0**" question is
+-- being answered, and business_type, a live weight input, would stay null and be
+-- re-lost every four hours. Step two, the assignment columns alone, is reached only
+-- if step one is refused too. So a stale constraint costs the tier and nothing else.
+alter table tenants drop constraint if exists tenants_business_tier_range;
+alter table tenants add constraint tenants_business_tier_range
+  check (business_tier is null or business_tier between 0 and 9);

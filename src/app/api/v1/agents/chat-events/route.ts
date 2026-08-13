@@ -4,6 +4,7 @@ import { canUseAgents } from "@/lib/agent-access";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import { runOpsAgentStream } from "@/lib/ops-agent/agent";
 import { captureChatUser } from "@/lib/ops-agent/chat-directory";
+import { getOrCreateServiceSession, releaseServiceSession } from "@/lib/ops-agent/session-schema";
 
 export const runtime = "nodejs";
 // Google Chat expects a synchronous reply within ~30s
@@ -19,24 +20,19 @@ const CERTS_URL = `https://www.googleapis.com/service_accounts/v1/metadata/x509/
 
 // Diagnostics: Netlify function logs aren't always at hand, so verification
 // failures are also recorded under a fixed ops session readable from the DB.
+// Deliberately unowned (owner_email stays null, see migration 00083): it holds
+// decoded token claims from unverified callers, which belong to nobody's
+// dashboard and are read straight from the table, not through the UI.
+const DEBUG_SESSION_KEY = "debug:chat-events";
+
 async function logDebug(reason: string, extra: unknown) {
   try {
-    const db = getOpsDb();
-    const key = "debug:chat-events";
-    let sid: string | undefined;
-    const { data: s } = await db.from("ops_sessions").select("id").eq("title", key).limit(1).maybeSingle();
-    if (s) sid = s.id;
-    else {
-      const { data: c, error } = await db.from("ops_sessions").insert({ title: key }).select("id").single();
-      sid = c?.id;
-      if (!sid && error) {
-        // A concurrent webhook won the insert race on the unique title index
-        const { data: again } = await db.from("ops_sessions").select("id").eq("title", key).limit(1).maybeSingle();
-        sid = again?.id;
-      }
-    }
+    const sid = await getOrCreateServiceSession(DEBUG_SESSION_KEY, {
+      title: "Jarvis webhook diagnostics",
+      ownerEmail: null,
+    });
     if (!sid) return;
-    await db.from("ops_messages").insert({
+    await getOpsDb().from("ops_messages").insert({
       session_id: sid,
       role: "user",
       content: `${new Date().toISOString()} ${reason} ${JSON.stringify(extra).slice(0, 1800)}`,
@@ -196,48 +192,31 @@ export async function POST(req: NextRequest) {
     return reply("What can I do for you?");
   }
 
-  // Conversation continuity: one ops session per space+user, keyed by title.
-  const db = getOpsDb();
+  // Conversation continuity: one ops session per space+user.
+  //
+  // The key lives in ops_sessions.session_key, NOT in the title. It used to be
+  // the title, and the format below is public - the space id is in the Chat
+  // URL and the email is a colleague's - so anyone with dashboard chat access
+  // could send that string as a message, have it saved as their own session
+  // title, and have this lookup then pour someone else's Chat transcript into
+  // a session they own and can read. No user-facing path writes session_key,
+  // so no message text can reach this namespace. See
+  // src/lib/ops-agent/session-schema.ts.
   const spaceName = event.chat?.messagePayload?.space?.name ?? event.space?.name ?? "dm";
   const sessionKey = `gchat:${spaceName}:${email}`;
+  // The verified Chat sender IS the owner of this transcript, so it is theirs
+  // in the dashboard too - no more permanently invisible sessions.
+  const sessionTitle = `Google Chat - ${event.space?.displayName ?? spaceName}`;
 
-  // "fresh start" / "reset": archive the running session so the next message
-  // begins with a clean context window - the user-controlled inertia killswitch.
+  // "fresh start" / "reset": release the key so the next message begins with a
+  // clean context window - the user-controlled inertia killswitch. The old
+  // transcript is kept and stays with its owner; only the key moves on.
   if (/^@?jarvis[,:]?\s*(fresh start|reset)\s*[.!]?$/i.test(text.trim()) || /^(fresh start|reset)\s*[.!]?$/i.test(text.trim())) {
-    await db.from("ops_sessions")
-      .update({ title: `${sessionKey}:archived:${Date.now()}` })
-      .eq("title", sessionKey);
+    await releaseServiceSession(sessionKey);
     return reply("Fresh start - I've cleared our conversation context. Everything I say next comes from live checks, not memory of this chat. What do you need?");
   }
-  let sessionId: string | null = null;
-  const { data: existing } = await db
-    .from("ops_sessions")
-    .select("id")
-    .eq("title", sessionKey)
-    .order("created_at", { ascending: false })
-    .limit(1)
-    .maybeSingle();
-  if (existing) {
-    sessionId = existing.id;
-  } else {
-    const { data: created, error: createError } = await db
-      .from("ops_sessions")
-      .insert({ title: sessionKey })
-      .select("id")
-      .single();
-    sessionId = created?.id ?? null;
-    if (!sessionId && createError) {
-      // A concurrent webhook won the insert race on the unique title index
-      const { data: winner } = await db
-        .from("ops_sessions")
-        .select("id")
-        .eq("title", sessionKey)
-        .order("created_at", { ascending: false })
-        .limit(1)
-        .maybeSingle();
-      sessionId = winner?.id ?? null;
-    }
-  }
+
+  const sessionId = await getOrCreateServiceSession(sessionKey, { title: sessionTitle, ownerEmail: email });
 
   let answer = "";
   try {

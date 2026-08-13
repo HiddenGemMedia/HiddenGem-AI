@@ -15,6 +15,19 @@ const TRACKING_EMAILS = new Set([
   "pooja@hiddengem.media",
 ]);
 
+// Whole-team capacity (/capacity, plan 7a): Dustin the CEO, Gillian the operations
+// manager, and me as the owner. Everyone else sees their own week only. Hardcoded
+// because it is three people and it must fail CLOSED: a table lookup that errored
+// would still have to return something, and returning "allowed" on a database blip
+// would hand every account manager's numbers to anyone with a login. A Set read in
+// process cannot have that failure mode. Deliberately NOT the four-person
+// LEADERBOARD_EMAILS list above; Pooja is not management for capacity.
+export const CAPACITY_MANAGEMENT_EMAILS = new Set([
+  "dustin@hiddengem.media",
+  "gillian@hiddengem.media",
+  "leshan@hiddengem.media",
+]);
+
 function onList(list: Set<string>, email: string | null | undefined): boolean {
   if (!email) return false;
   return list.has(email.trim().toLowerCase());
@@ -26,4 +39,8 @@ export function canSeeLeaderboard(email: string | null | undefined): boolean {
 
 export function canSeeTracking(email: string | null | undefined): boolean {
   return onList(TRACKING_EMAILS, email);
+}
+
+export function canSeeAllCapacity(email: string | null | undefined): boolean {
+  return onList(CAPACITY_MANAGEMENT_EMAILS, email);
 }

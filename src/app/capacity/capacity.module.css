@@ -1,0 +1,1148 @@
+/* Capacity dashboard styles, ported from the approved mockup
+   (~/Desktop/Projects/am-capacity-dashboard/capacity-dashboard.html).
+
+   WHY THIS IS A MODULE AND NOT A GLOBAL SHEET
+   Next 16 does not remove a stylesheet on client-side navigation (see
+   node_modules/next/dist/docs/01-app/01-getting-started/11-css.md, "Global CSS").
+   One visit to /capacity with a global import would leave the mockup's body
+   paint, focus ring and 12px scrollbar on the chat shell for the rest of the
+   session. So every rule below is anchored to a local class. There is not one
+   bare element selector at the top level: the mockup's body, html, *, [hidden],
+   :focus-visible and button/input/textarea rules are all contained under .root,
+   and the mockup's #fleet / #person / #actions ids became .fleet / .person /
+   .actions so nothing survives on an id either.
+
+   RESCOPING MUST NOT RAISE SPECIFICITY, and this is the trap in the whole port.
+   Writing `.root button { color: inherit }` takes the mockup's (0,0,1) rule to
+   (0,1,1), which then OUTRANKS every single-class rule on a button. The mockup
+   intended that rule to lose to any class; the naive rescope makes it win, and
+   the damage is invisible to a declaration-level diff because every declaration
+   is still present and byte-correct - only the computed cascade moved. It is
+   what put a visible dark check on every INCOMPLETE task (.tickBtn's
+   `color: transparent` was being overridden), flattened .selfopt's chosen and
+   unchosen states, and dropped --on-accent off .post and .jsend so both action
+   buttons rendered --ink on --accent at 3.15:1 / 2.11:1.
+   The containment therefore goes in :where(.root), which matches the same
+   elements and is worth nothing, so every rescoped rule keeps the exact
+   specificity it had in the mockup:
+       mockup                    here                                   weight
+       * {}                      :where(.root, .root *)                 (0,0,0)
+       [hidden] {}               :where(.root) [hidden]                 (0,1,0)
+       :focus-visible {}         :where(.root) :focus-visible           (0,1,0)
+       button,input,textarea{}   :where(.root) button, ... input, ...   (0,0,1)
+       ::-webkit-scrollbar* {}   :where(.root)::-webkit-scrollbar* ...  (0,0,1)
+   Before this, `.root :focus-visible` at (0,2,0) was also beating every
+   single-class border-radius in the sheet, so any focused control - .tickBtn
+   999px, .colHit 13px, .jchip 999px, .act 13px, .post 10px, .tpre 9px - snapped
+   to the ring's 7px for as long as it held focus.
+   `.root` itself stays a plain class: it stands in for <body>, nothing in this
+   sheet competes with it, and its (0,1,0) has to keep losing to the two theme
+   blocks at (0,2,0). It is the only rescoped selector left at raised weight,
+   and it is raised over nothing.
+   Verified with lightningcss (what Turbopack builds CSS Modules with) at
+   cssModules:{pure:true} and with next/dist/compiled/postcss-modules-* in
+   mode:'pure': every form above compiles, keeps :where() verbatim and still
+   scopes .root, while a bare `button {}` is rejected as impure - so the purity
+   check really is running on these selectors.
+   RULE FOR ANYONE EDITING THIS FILE: a selector that exists only to keep a rule
+   inside the route must not add specificity. Wrap the containment in :where().
+
+   DOM CONTRACT the view has to honour, because the rescoping depends on it.
+   Reconciled against src/app/capacity/layout.tsx and page.tsx as they actually
+   ship (both already import this sheet). The layout owns .root, the skip link
+   and the <main> landmark; a page renders only as `children`, which means
+   strictly INSIDE that <main>. So the whole shipping tree is:
+
+     <div class={s.root}>                 <- layout.tsx. .root replaces <body>.
+       <a class={s.skip} href="#capacity-main">Skip to capacity</a>   Owns the
+       <main id="capacity-main">                        tokens, the page paint,
+         <div class={s.app} data-view data-role data-loading>  the font.
+           <header class={s.chrome}> ... </header>
+           <div class={s.views}>          <- a <div>, NOT a <main>. The layout's
+             <div class={`${s.frame} ${s.fleet}`}> ... </div>   <main> already
+             <div class={`${s.frame} ${s.person}`}> ... </div>  wraps all of
+           </div>                                               this.
+           <footer class={s.foot}> ... </footer>
+         </div>
+         <aside class={s.jarvis}> ... </aside>   <- page-level siblings of .app,
+         <div class={s.toast}> ... </div>           inside <main>, not outside.
+       </main>                                      Both are position:fixed, so
+     </div>                                         the nesting costs no layout.
+
+   .jarvis and .toast were body-level siblings of .app in the mockup. Here they
+   are emitted by the page, so the deepest they can be hoisted is a sibling of
+   .app inside <main> - a page component cannot render outside its layout's
+   <main>. That is fine on both counts that matter: they are still INSIDE .root,
+   so they still get the tokens, and both are position:fixed, so no ancestor
+   between them and .root affects where they paint.
+
+   Two things the view MUST NOT do, both of which an earlier contract invited:
+     - do not render <main class={s.views}>. HTML forbids a <main> inside a
+       <main>, and it hands assistive tech two main landmarks on one page.
+     - do not render a second skip link. layout.tsx has one, pointing at
+       #capacity-main; a second lands elsewhere in the same tab stop.
+   But .views is still REQUIRED as an element. Reusing the layout's <main>
+   instead of emitting the .views div loses `flex: 1 1 0; min-height: 0`, and
+   then .frame's own `flex: 1 1 0` has no flex parent, so the fleet and person
+   frames collapse to content height inside .app's 100dvh column.
+
+   .skip below is LOAD-BEARING, not dead code. layout.tsx:31 renders
+   className={s.skip} and it is the route's only skip link, so it is the whole
+   of the WCAG 2.4.1 bypass here. Deleting it does not merely lose the styling:
+   s.skip resolves to undefined, React emits <a href="#capacity-main"> with no
+   class, the rule's `position: absolute; top: -60px` goes with it, and the
+   words "Skip to capacity" become permanently visible body text at the top of
+   every /capacity page. layout.tsx:24-27 also sizes the link against this
+   rule's own 14px / 1.5 / 11px padding / 1px border, which is what puts it at
+   45px and over the 44px target floor. Change either side and check the other.
+
+   NAMES: identical to the mockup except that hyphenated names are camelCased,
+   so styles.colHit works whatever exportLocalsConvention the bundler is on:
+     col-hit->colHit  crumb-wrap->crumbWrap  crumb-sep->crumbSep
+     sublede-key->subledeKey  cp-*->cp*  side-r/-l->sideR/sideL
+     compo-cap->compoCap  tick-btn->tickBtn  trend-line->trendLine
+     tc-bar->tcBar
+   Custom properties are NOT renamed by CSS Modules, so the JS that drives the
+   bars keeps working unchanged: element.style.setProperty("--p", "71%").
+
+   DIVERGENCES FROM THE PLATFORM, deliberate, all listed:
+     --bg  #f6f8fd   vs globals.css --background #f4f7fd. Mockup value kept.
+                     The platform paints three radial washes over #eef4fd on
+                     body; .root paints flat --bg over the top of them, which
+                     is the point: this is a dense surface and every wash costs
+                     contrast.
+     --accent        #2f66e5 in light, identical to the platform --brand.
+                     Dark flips it to #7ea6ff; the platform has no dark value.
+     --sans          the mockup's system stack, not the platform's Inter
+                     (--font-body). Mockup value kept per the visual contract.
+     #94a3b8         globals.css --muted-soft / slate-400. Measured 2.40:1 on
+                     --background and 2.30:1 on the mockup's own --bg, so it
+                     fails WCAG AA at any text size. It appears nowhere below.
+     --edge-2        NOT in the mockup and not in the platform. Added because
+                     the mockup drew .tickBtn's ring - the only affordance on
+                     the mark-complete control - in --edge at 1.53:1, which SC
+                     1.4.11 fails outright. See the note on .tickBtn. It now
+                     also draws the scrollbar thumb, for the same reason and on
+                     the same test: see the scrollbar note below the tokens.
+     16px on coarse  globals.css:150-156 forces >=16px on input/textarea/select
+                     under `@media (pointer: coarse)` so iOS Safari cannot zoom
+                     the viewport on focus. That rule's `textarea` arm is
+                     (0,0,1), so this sheet's `.composer textarea` at (0,1,1)
+                     was beating it. Restated here rather than diverged from -
+                     see the coarse-pointer block next to .composer.
+
+   CONTRAST. The earlier claim here ("206 pairs x 2 themes = 412 ratios, 0
+   failures") was recomputed the wrong way round: from a hand-written table of
+   token pairs, which can only contain the pairs whoever wrote it thought of.
+   It missed the scrollbar thumb entirely, which is how DEFECT 2 shipped. This
+   pass measures the rendered page instead. The mockup's own DOM is loaded in
+   Chromium, its <style> is stripped, globals.css and this module are injected,
+   animations are frozen (.panel carries `riseIn 440ms both`, so a live page
+   reads mid-fade opacity and every ratio is junk), and then every element under
+   .root is walked: text against its real composited background, every border
+   against the surfaces on both sides of it, every filled leaf box against what
+   is behind it. Sixteen renders: fleet / person / tasks / client drill-down, x
+   light and dark, x 1440 and 390. 758 text pairs and 1106 non-text pairs, 1864
+   in all. Thresholds: 4.5:1 normal text, 3:1 at >=24px or >=18.66px/700, 3:1
+   non-text. Weight 600 is NOT bold for the large-text exemption, so every
+   600-weight pair below 24px is held to 4.5:1.
+
+   What this sheet decides, it passes - including the pairs the old table had
+   no row for. The scrollbar thumb now measures 3.23:1 on --panel and 3.10:1 on
+   --bg in light, 3.46:1 and 3.56:1 in dark (it was 1.53 / 1.51 / 1.97 / 1.94 on
+   --edge). .post and .jsend are 5.06:1 light and 7.27:1 dark on --accent.
+
+   TWO THINGS DO NOT PASS, and neither is hidden behind a rounding:
+     1. .compo, the composition strip. Six text pairs (1.73:1 to 3.46:1 light,
+        2.01:1 to 3.89:1 dark) and five fill pairs (1.70:1 to 2.92:1). Cause is
+        NOT in this file: capacity-dashboard.html:1512 sets an INLINE opacity
+        ramp on every segment, 0.88 fading to 0.26, and inline style beats any
+        rule here short of !important. All seven segments carry it; measured
+        computed opacity 0.88 / 0.777 / 0.673 / 0.57 / 0.467 / 0.363 / 0.26. The
+        fix belongs in the view that replaces the mockup's script: keep the ramp
+        for the fills if the design wants it, but stop putting a 12px/600 label
+        inside a segment that has been faded below 3:1. A stylesheet cannot fix
+        this one, and it should not pretend the numbers are acceptable.
+     2. .composer textarea's boundary. Border --hair measures 1.38:1 on --panel
+        in light and 1.36:1 in dark; its --bg fill is 1.06:1 / 1.09:1 from the
+        panel. So the field is not identified by either, which is the same shape
+        of finding as the scrollbar thumb. It is NOT treated the same way here,
+        deliberately, and the reasoning is open to being overruled: unlike the
+        thumb it carries visible placeholder text ("Add a comment", now 5.25:1
+        light / 5.70:1 dark, see the ::placeholder rule) sitting inside the box
+        with a filled --accent Post button against its edge, and --hair is the
+        border of every panel and control on the route, so moving this one to
+        --edge-2 would make the comment box the loudest edge on the page. That
+        is a call for whoever owns the visual contract, not a silent one for a
+        defect pass, so it is written down with its numbers instead of quietly
+        left out. .jinput input is the same case with no border at all.
+   Reproduce with scratch/cap-audit.mjs (deleted after this pass; it is 380
+   lines of Playwright and colour maths, and it prints all 1864 rows). */
+
+/* ---------- tokens ---------- */
+/* Scoped to .root, never :root, so they cannot escape into the platform. */
+.root {
+  --bg: #f6f8fd; --panel: #fff;
+  --ink: #17213c; --ink-2: #44506b; --ink-3: #556080; --ink-4: #5e6880;
+  --hair: rgba(96,120,163,.26); --hair-2: rgba(96,120,163,.15); --track: rgba(47,102,229,.10);
+  --hover: rgba(47,102,229,.05); --tile: rgba(47,102,229,.032); --edge: rgba(47,102,229,.30);
+  /* --edge draws boundaries that are decoration on a control that is already
+     identifiable some other way (a label, a fill, a chip's own tint): .iconbtn
+     carries text, .jchip carries text and its own --accent-soft tint. --edge-2
+     draws the boundary or the mark that IS the control, where SC 1.4.11 wants
+     3:1 against the surface behind it with no exemption. Two of those:
+       .tickBtn        no label, no fill, transparent glyph at rest, so its ring
+                       is the entire affordance. --edge composites to 1.53:1 on
+                       --panel, which is not a visible circle.
+       scrollbar thumb the track is transparent and background-clip:padding-box
+                       leaves a ~6px capsule, so the thumb is the only indicator
+                       of scroll position - no label, no fill, no second cue.
+                       The UA-component exemption in 1.4.11 does not cover it
+                       either, because this sheet restyles width, background,
+                       border-radius and border. --edge put it at 1.53:1 light /
+                       1.97:1 dark on --panel; --edge-2 is what makes it 3:1. */
+  --edge-2: rgba(47,102,229,.75);
+  --accent: #2f66e5; --accent-soft: rgba(47,102,229,.06); --on-accent: #ffffff;
+  --good: #1f7a4d; --warn: #b8860b; --warn-ink: #8f6708; --crit: #c0392b;
+  /* --warn-ink-2 is the STRETCHED band as the views paint it, and it exists
+     because two states this sheet's own render pass never entered turned out to
+     fail. Both are light-mode only and both are the amber:
+       .colpct / .colsb b / .act .tag on a HOVERED tile. --col:hover swaps the
+         surface to --accent-soft over --bg, and --warn-ink measures 4.44:1
+         there against a 4.5:1 floor. At rest on --tile it is 4.61:1 and passes,
+         which is why a static render of the page never saw it: nothing hovers
+         during a screenshot.
+       .vf and .bar .fill, the bar itself. The mockup filled the amber band with
+         --warn, which is 2.58:1 on --track over --tile and 2.84:1 on --track
+         over --panel, against the 3:1 SC 1.4.11 asks of a graphic that carries
+         the data. The fill is set inline by the view, so no audit of this sheet
+         could have caught it either.
+     #845f07 is the same hue at 0.92 of its channel values, chosen by solving
+     for the constraint rather than by eye: 5.05:1 on the hovered tile, 4.60:1
+     as a fill on the track, 5.80:1 on --panel. Measured by scratch/warn-solve.mjs.
+     Dark needs no change: --warn-ink is already 7.90:1 and 6.61:1 there, so the
+     two dark blocks below repeat #e0aa2f and the token is a light-mode fix that
+     stays a single name across both themes.
+     --warn is now unused by the views. It is kept for the forced-colors block
+     and for anything in this sheet that still wants a saturated amber. */
+  --warn-ink-2: #845f07;
+  --good-w: rgba(31,122,77,.10); --crit-w: rgba(192,57,43,.09);
+  /* borders carry the panels, not shadows: at seven panels a shadow grid
+     compounds into muddiness. Elevation is reserved for what actually floats. */
+  --shadow: none;
+  --shadow-pop: 0 18px 48px rgba(11,17,32,.17), 0 2px 6px rgba(11,17,32,.06);
+  --sans: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", system-ui, sans-serif;
+}
+
+/* The platform ships no theme system at all: no data-theme anywhere in src,
+   no Tailwind dark: variants, only a themeColor meta pair in layout.tsx. So
+   these two blocks are the whole of dark mode for this route, and on a
+   dark-preference machine /capacity renders dark inside an otherwise light
+   platform. That is called out in the handover rather than solved here, since
+   solving it means editing globals.css. Put data-theme="light" on .root to opt
+   this subtree out, or data-theme="dark" to force it. */
+@media (prefers-color-scheme: dark) { .root:not([data-theme="light"]) {
+  --bg: #0a1020; --panel: #121a2b;
+  --ink: #eef1f7; --ink-2: #b8c1d4; --ink-3: #9aa4bc; --ink-4: #838da5;
+  --hair: rgba(126,166,255,.17); --hair-2: rgba(126,166,255,.095); --track: rgba(126,166,255,.14);
+  --hover: rgba(126,166,255,.07); --tile: rgba(126,166,255,.05); --edge: rgba(126,166,255,.34);
+  --edge-2: rgba(126,166,255,.60);
+  --accent: #7ea6ff; --accent-soft: rgba(126,166,255,.09); --on-accent: #0c1424;
+  --good: #35c47c; --warn: #e0aa2f; --warn-ink: #e0aa2f; --crit: #ef6b5c;
+  --warn-ink-2: #e0aa2f;
+  --good-w: rgba(53,196,124,.14); --crit-w: rgba(239,107,92,.13);
+  --shadow: none;
+  --shadow-pop: 0 18px 48px rgba(0,0,0,.62), 0 2px 6px rgba(0,0,0,.4);
+} }
+.root[data-theme="dark"] {
+  --bg: #0a1020; --panel: #121a2b;
+  --ink: #eef1f7; --ink-2: #b8c1d4; --ink-3: #9aa4bc; --ink-4: #838da5;
+  --hair: rgba(126,166,255,.17); --hair-2: rgba(126,166,255,.095); --track: rgba(126,166,255,.14);
+  --hover: rgba(126,166,255,.07); --tile: rgba(126,166,255,.05); --edge: rgba(126,166,255,.34);
+  --edge-2: rgba(126,166,255,.60);
+  --accent: #7ea6ff; --accent-soft: rgba(126,166,255,.09); --on-accent: #0c1424;
+  --good: #35c47c; --warn: #e0aa2f; --warn-ink: #e0aa2f; --crit: #ef6b5c;
+  --warn-ink-2: #e0aa2f;
+  --good-w: rgba(53,196,124,.14); --crit-w: rgba(239,107,92,.13);
+  --shadow: none;
+  --shadow-pop: 0 18px 48px rgba(0,0,0,.62), 0 2px 6px rgba(0,0,0,.4);
+}
+
+/* ---------- base, all of it re-anchored ---------- */
+/* was: * { }  -  scoped so the platform's box model is untouched.
+   The containment sits inside :where(), which holds the whole selector at
+   (0,0,0), the specificity `*` had. Written as `.root, .root *` it would be
+   (0,1,0) and would start beating single-class box-sizing rules. */
+:where(.root, .root *) { box-sizing: border-box; }
+/* author display rules outrank the UA sheet, so [hidden] has to be restated.
+   :where() keeps this at the mockup's (0,1,0) instead of promoting it to (0,2,0) */
+:where(.root) [hidden] { display: none !important; }
+/* was: html { -webkit-text-size-adjust }  -  it inherits, so .root is enough
+   and we never reach for :global(html) */
+.root {
+  -webkit-text-size-adjust: 100%;
+  /* .root stands in for <body>, so it has to paint the page itself. The
+     min-height keeps --bg over the platform's gradient on a short page. */
+  margin: 0;
+  min-height: 100dvh;
+  background: var(--bg); color: var(--ink);
+  font-family: var(--sans); font-size: 15px; line-height: 1.5;
+  -webkit-font-smoothing: antialiased; font-variant-numeric: tabular-nums;
+}
+/* was: :focus-visible { }  -  the platform keeps its own ring everywhere else.
+   In :where() so the containment costs nothing: at (0,2,0) this rule's
+   `border-radius: 7px` was overriding the resting radius of every single-class
+   control in the sheet for as long as it held focus. Now (0,1,0), the mockup's
+   own weight, so .tickBtn's 999px, .colHit's 13px and the rest survive focus.
+   .who .nm:focus-visible at (0,3,0) still wins its outline-offset override. */
+:where(.root) :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 7px; }
+/* was: button, input, textarea { }  -  (0,0,1) in the mockup, so it lost to any
+   class. :where(.root) is worth 0, so this is (0,0,1) too: identical weight,
+   still contained. Do NOT unwrap it. Written `.root button` it reads (0,1,1)
+   and silently repaints .tickBtn, .selfopt, .iconbtn, .ctl, .crumb, .live,
+   .post and .jsend, all of which are single-class rules at (0,1,0). */
+:where(.root) button, :where(.root) input, :where(.root) textarea { font: inherit; color: inherit; }
+
+.app { height: 100vh; height: 100dvh; display: flex; flex-direction: column; padding: 0 24px 20px; width: 100%; }
+.panel { background: var(--panel); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--shadow); padding: 16px 20px; min-width: 0; }
+.ph { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; margin-bottom: 14px; }
+.ph h2 { font-size: 13px; font-weight: 600; letter-spacing: .01em; margin: 0; }
+.ph .n { font-size: 13px; color: var(--ink-3); }
+.scroll { overflow: auto; min-height: 0; }
+
+/* Scroll tracks are part of the surface, not the operating system's. Thin,
+   trackless, thumb inset by a border painted in whatever it sits on, so it
+   reads as a floating capsule rather than a groove. Reserved gutter keeps
+   content from shifting when a list grows past its box.
+   The ::-webkit-scrollbar rules were global in the mockup; here they are
+   .root and .root-descendants only, so the platform's 4px thumb survives
+   everywhere else. Same :where(.root) containment as above, for the same
+   reason: `.root ::-webkit-scrollbar-thumb` would be (0,1,1) and would tie
+   with `.panel ::-webkit-scrollbar-thumb`, leaving the inset border colour
+   decided by source order alone. At (0,0,1) .panel and .jarvis win on
+   specificity, which is what the mockup's (0,0,1) global gave them.
+   THE THUMB IS DRAWN IN --edge-2, NOT --edge, and that is not cosmetic. The
+   track is transparent and background-clip: padding-box eats 3px a side, so all
+   that survives is a ~6px capsule with no label, no fill and no second cue - it
+   is the only thing on screen that says where in a list you are. That is the
+   same test that put .tickBtn on --edge-2. The mockup's --edge composited to
+   1.53:1 light / 1.97:1 dark over --panel and 1.51:1 / 1.94:1 over --bg, all
+   four under the 3:1 SC 1.4.11 asks of a non-text affordance, and the exemption
+   for an unstyled UA component is forfeit once the sheet has changed the width,
+   the background, the radius and the border. It is every scroller on the route
+   - .scroll, .rail, .worklist, .jbody, .tlist and .root itself - so it is every
+   task list and every client list. Hover and active go to --accent, higher
+   still. Firefox gets the same colour through scrollbar-color. */
+.scroll, .rail, .jbody { scrollbar-gutter: stable; }
+.root, .scroll, .rail, .worklist, .jbody, .tlist {
+  scrollbar-width: thin; scrollbar-color: var(--edge-2) transparent;
+}
+:where(.root)::-webkit-scrollbar, :where(.root) ::-webkit-scrollbar { width: 12px; height: 12px; }
+:where(.root)::-webkit-scrollbar-track, :where(.root) ::-webkit-scrollbar-track,
+:where(.root)::-webkit-scrollbar-corner, :where(.root) ::-webkit-scrollbar-corner { background: transparent; }
+:where(.root)::-webkit-scrollbar-thumb, :where(.root) ::-webkit-scrollbar-thumb {
+  background: var(--edge-2); border-radius: 999px;
+  border: 3px solid var(--bg); background-clip: padding-box;
+}
+:where(.root)::-webkit-scrollbar-thumb:hover, :where(.root) ::-webkit-scrollbar-thumb:hover { background: var(--accent); background-clip: padding-box; }
+:where(.root)::-webkit-scrollbar-thumb:active, :where(.root) ::-webkit-scrollbar-thumb:active { background: var(--accent); background-clip: padding-box; }
+/* inside a panel the inset border has to be the panel, not the page */
+.panel ::-webkit-scrollbar-thumb, .panel::-webkit-scrollbar-thumb,
+.jarvis ::-webkit-scrollbar-thumb {
+  border-color: var(--panel);
+}
+
+/* ---------- chrome ---------- */
+.chrome { display: flex; align-items: center; gap: 12px; padding: 16px 0 12px; flex-wrap: wrap;
+         border-bottom: 1px solid var(--hair-2); margin-bottom: 12px; }
+/* the way back is navigation, not an action: a breadcrumb ahead of the name
+   rather than a bordered pill competing with it, and it costs no height */
+.titleline { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; }
+.crumbWrap { display: inline-flex; align-items: center; gap: 9px; }
+/* 24x24 is the WCAG 2.5.8 floor for a pointer target; text alone came to 21px tall */
+.crumb { display: inline-flex; align-items: center; min-height: 26px; border: 0;
+         background: none; padding: 0 2px; font-size: 14px; color: var(--accent);
+         cursor: pointer; white-space: nowrap; }
+.crumb:hover { text-decoration: underline; text-underline-offset: 3px; }
+.crumbSep { font-size: 15px; color: var(--ink-4); }
+.chrome h1 { font-size: 20px; font-weight: 600; letter-spacing: -.022em; margin: 0; }
+.chrome .sub { font-size: 13px; color: var(--ink-3); margin-top: 1px; }
+.spacer { flex: 1 1 0; min-width: 0; }
+.ctl { display: inline-flex; align-items: center; gap: 8px; height: 44px; padding: 0 15px; border: 1px solid var(--hair); border-radius: 11px; background: var(--panel); font-size: 13.5px; color: var(--ink-2); box-shadow: var(--shadow); cursor: pointer; white-space: nowrap; }
+.ctl:hover { background: var(--hover); }
+.seg { display: inline-flex; height: 44px; padding: 4px; border: 1px solid var(--hair); border-radius: 11px; background: var(--panel); box-shadow: var(--shadow); }
+.seg button { display: inline-flex; align-items: center; padding: 0 14px; border: 0; border-radius: 8px; background: none; font-size: 13.5px; color: var(--ink-3); cursor: pointer; white-space: nowrap; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: var(--on-accent); font-weight: 500; }
+.live { display: inline-flex; align-items: center; gap: 8px; min-height: 32px; padding: 0 4px;
+        border: 0; background: none; font-size: 13px; color: var(--ink-3); white-space: nowrap;
+        cursor: pointer; border-radius: 8px; }
+.live:hover { color: var(--ink-2); }
+.live.busy i { animation: pulse 900ms ease-in-out infinite; }
+@keyframes pulse { 50% { opacity: .3; } }
+.live i { width: 6px; height: 6px; border-radius: 999px; background: var(--good); flex: none; }
+
+/* ---------- frames ---------- */
+.views { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
+.frame { flex: 1 1 0; display: grid; gap: 16px; min-height: 0; }
+.fleet { grid-template-columns: 232px minmax(0,1fr) 296px; }
+.person { grid-template-columns: 258px minmax(0,1fr) 296px; }
+.side { display: flex; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
+
+.app[data-view="fleet"] .person, .app[data-view="person"] .fleet { display: none; }
+.app[data-role="am"] .leadonly { display: none !important; }
+
+.kpi { padding: 12px 20px; }
+.kpi .l { font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.kpi .v { font-size: 32px; font-weight: 600; letter-spacing: -.035em; line-height: 1.12; margin-top: 1px; }
+.kpi .v .den { font-size: 15px; color: var(--ink-4); font-weight: 500; letter-spacing: 0; }
+.kpi .d { font-size: 13px; color: var(--ink-3); margin-top: 3px; }
+
+.trendbox { flex: 1 1 0; display: flex; flex-direction: column; min-height: 130px; }
+.trendbox svg { flex: 1 1 0; min-height: 56px; width: 100%; display: block; }
+.trendfoot { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--ink-3); margin-top: 8px; }
+
+/* ---------- skyline ---------- */
+.sky { display: flex; flex-direction: column; min-height: 0; }
+/* The header is not a toolbar. Two sentences, both of them findings, set at a
+   size that fills the measure. No legend: the columns below label themselves,
+   and how ceilings are set is already in the colophon. */
+.skyhead { padding-bottom: 14px; border-bottom: 1px solid var(--hair-2); }
+.lede { margin: 0; font-size: 27px; line-height: 1.18; font-weight: 600;
+        letter-spacing: -.028em; color: var(--ink); max-width: 44ch; text-wrap: balance; }
+.sublede { margin: 9px 0 0; font-size: 15px; line-height: 1.45; color: var(--ink-3); max-width: 78ch; }
+.subledeKey { color: var(--ink-4); }
+
+.cols { flex: 1 1 0; display: grid; grid-template-columns: repeat(var(--n, 6), minmax(0,1fr)); gap: 12px; align-items: end; padding-top: 16px; min-height: 0; }
+/* every person is a tile you can press: resting border and a standing
+   "Open week" cue, so the affordance does not depend on hovering */
+.col {
+  position: relative;
+  display: flex; flex-direction: column; align-items: center; height: 100%; min-width: 0;
+  border: 1px solid var(--hair); background: var(--tile); padding: 10px 4px 9px;
+  border-radius: 13px; text-align: center;
+  transition: border-color 140ms ease, background 140ms ease, transform 140ms ease;
+}
+/* the whole tile is the target (Fitts), but a nested button is invalid, so the
+   hit area is its own element underneath and the ceiling control sits above it */
+.colHit { position: absolute; inset: 0; z-index: 1; border: 0; background: none;
+           border-radius: 13px; cursor: pointer; padding: 0; }
+.col > :not(.colHit):not(.colpop) { position: relative; z-index: 2; pointer-events: none; }
+.col > .colpop { z-index: 25; }
+.col:hover, .col:focus-within { z-index: 30; }
+.col:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-2px); }
+.col:focus-within { border-color: var(--accent); }
+.col:hover .colgo, .col:focus-visible .colgo { color: var(--accent); }
+.col:hover .colgo .arw { transform: translateX(2px); }
+.colgo { margin-top: 6px; font-size: 13px; color: var(--ink-3); display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.colgo .arw { transition: transform 140ms ease; }
+.colpct { font-size: 16px; font-weight: 600; letter-spacing: -.02em; margin-bottom: 6px; }
+.vt { position: relative; flex: 1 1 0; width: 100%; max-width: 56px; background: var(--track); border-radius: 8px; min-height: 0; }
+.vf { position: absolute; left: 0; right: 0; bottom: 0; height: var(--p); border-radius: 8px; transform-origin: bottom center; animation: growUp 780ms cubic-bezier(.22,.9,.25,1) both; }
+/* The ceiling reads as a measured threshold, not a rule drawn over the data:
+   two carets facing each other across the track, joined by a dotted connector
+   that sits UNDER the fill. So the connector is visible in the empty capacity
+   above a healthy bar, and is swallowed exactly when someone goes over, which
+   is the fact the mark exists to report. */
+.vf { z-index: 1; }
+.vt::after {
+  content: ""; position: absolute; left: 1px; right: 1px; bottom: var(--c);
+  height: 0; border-top: 1px dotted var(--ink-4); opacity: .6; z-index: 0;
+}
+.vc { position: absolute; left: 0; right: 0; bottom: var(--c); height: 0; z-index: 2; }
+.vc::before, .vc::after {
+  content: ""; position: absolute; top: -4px; width: 0; height: 0;
+  border-top: 4px solid transparent; border-bottom: 4px solid transparent;
+  transition: border-color 140ms ease;
+}
+.vc::before { left: -11px; border-left: 6px solid var(--ink-4); }
+.vc::after { right: -11px; border-right: 6px solid var(--ink-4); }
+/* Hovering a person gives their week without leaving the chart. It sits beside
+   the column rather than over it, so the bar you are pointing at stays visible,
+   and it is hoverable and Escape-dismissible per WCAG 1.4.13. */
+.colpop {
+  position: absolute; top: 50%; width: 300px; z-index: 25; text-align: left;
+  background: var(--panel); border: 1px solid var(--hair); border-radius: 14px;
+  box-shadow: var(--shadow-pop); padding: 14px 16px; pointer-events: auto;
+  opacity: 0; visibility: hidden;
+  transition: opacity 130ms ease 200ms, visibility 0s linear 330ms, transform 130ms ease 200ms;
+  transform: translateY(calc(-50% + 4px));
+}
+.colpop.sideR { left: calc(100% + 10px); }
+.colpop.sideL { right: calc(100% + 10px); }
+.col:hover .colpop, .col:focus-within .colpop {
+  opacity: 1; visibility: visible; transform: translateY(-50%);
+  transition: opacity 130ms ease 200ms, visibility 0s linear 200ms, transform 130ms ease 200ms;
+}
+.col.hushed .colpop {
+  opacity: 0 !important; visibility: hidden !important;
+}
+.cpH { display: flex; align-items: center; gap: 9px; }
+.cpH .nm { font-size: 16px; font-weight: 600; letter-spacing: -.015em; }
+.cpH .st { margin-left: auto; display: inline-flex; align-items: center; gap: 6px;
+            font-size: 13px; font-weight: 600; }
+.cpH .st i { width: 7px; height: 7px; border-radius: 999px; background: currentColor; flex: none; }
+.cpSub { display: block; font-size: 13px; color: var(--ink-2); margin-top: 3px; }
+
+.cpBar { display: block; position: relative; height: 9px; border-radius: 5px; background: var(--track); margin: 12px 0 0; }
+.cpBar .f { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; }
+.cpBar .t { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 1px dotted var(--ink-4); }
+.cpCap { display: flex; justify-content: space-between; gap: 10px; font-size: 13px;
+          color: var(--ink-3); margin-top: 8px; }
+.cpCap b { color: var(--ink); font-weight: 600; }
+.cpCap .over { color: var(--crit); font-weight: 600; }
+
+.cpHow { display: block; margin-top: 9px; font-size: 13px; line-height: 1.45; color: var(--ink-3); }
+.cpHow b { color: var(--ink-2); font-weight: 600; }
+.cpSaid { display: block; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--hair-2);
+           font-size: 13px; line-height: 1.45; color: var(--ink-3); }
+.cpSaid b { color: var(--ink); font-weight: 600; }
+.cpSaid.clash { color: var(--warn-ink); }
+.cpSaid.clash b { color: var(--warn-ink); }
+.cpGrid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-top: 13px;
+           padding-top: 12px; border-top: 1px solid var(--hair-2); }
+.cpGrid > span { display: block; min-width: 0; }
+.cpGrid .v { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.02em; line-height: 1.15; }
+.cpGrid .l { display: block; font-size: 13px; font-weight: 500; color: var(--ink-2); margin-top: 2px; line-height: 1.32; }
+
+.cpCli { display: block; margin-top: 13px; padding-top: 12px; border-top: 1px solid var(--hair-2); }
+.cpCli .hd { display: block; font-size: 13px; color: var(--ink-3); margin-bottom: 7px; }
+.cpRow { display: grid; grid-template-columns: minmax(0,1fr) 54px 22px; gap: 9px;
+          align-items: center; font-size: 13px; margin-bottom: 6px; }
+.cpRow:last-child { margin-bottom: 0; }
+.cpRow .n { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cpRow .b { height: 5px; border-radius: 3px; background: var(--track); overflow: hidden; }
+.cpRow .b i { display: block; height: 100%; border-radius: 3px; background: var(--ink); opacity: .7; }
+.cpRow .w { text-align: right; font-weight: 600; }
+.cpGo { display: flex; align-items: center; gap: 5px; margin-top: 12px; padding-top: 11px;
+         border-top: 1px solid var(--hair-2); font-size: 13px; color: var(--accent); }
+
+.colnm { font-size: 13.5px; font-weight: 600; margin-top: 10px; }
+.colsb { font-size: 13px; color: var(--ink-3); margin-top: 1px; }
+.colhr { display: none; }
+
+/* ---------- right rail ---------- */
+.rail { flex: 1 1 0; min-height: 0; overflow: auto; }
+.att { padding: 12px 0; border-bottom: 1px solid var(--hair-2); }
+.att:first-of-type { padding-top: 0; }
+.att:last-of-type { border-bottom: 0; padding-bottom: 0; }
+.att h3 { margin: 0 0 3px; font-size: 14px; font-weight: 600; letter-spacing: -.01em; }
+.att p { margin: 0; font-size: 13.5px; color: var(--ink-2); line-height: 1.48; }
+.att p b { color: var(--ink); font-weight: 600; }
+/* EXTENDED, additively, when the views landed: every "open her week" affordance
+   on this route is an <a> from next/link, not a <button>, because plan 8d makes
+   a person's week a real URL somebody pastes into a message. The mockup could
+   use buttons; it was one page with a hash router. An anchor matched none of
+   these four rules, so it rendered as UA link blue with a UA underline, no
+   32px box and no 44px box at the mobile breakpoint below, which is the only
+   tap target in that card.
+   The `a.link` arm is ADDED rather than the `button.link` arm being widened to
+   a bare `.link`: adding a selector to a rule list cannot change what the
+   existing selector matches or what it weighs, and both arms sit at the same
+   (0,2,1) the button form already had. That respects this file's own rule at
+   the head, which is that a selector edit must not RAISE specificity - here it
+   moves nothing at all. `a.link` also keeps the anchor's underline reset local
+   to this rule instead of putting a bare `a` selector in the sheet.
+   Keep the two arms of each rule identical. If one moves, move the other. */
+.att button.link, .att a.link { display: inline-flex; align-items: center; gap: 4px; min-height: 32px; margin-top: 4px; padding: 0; border: 0; background: none; font-size: 13px; color: var(--accent); cursor: pointer; text-decoration: none; }
+.att button.link:hover .arw, .att a.link:hover .arw { transform: translateX(2px); }
+.att button.link .arw, .att a.link .arw { transition: transform 140ms ease; }
+.att button.link span, .att a.link span { border-bottom: 1px solid currentColor; }
+
+/* "What I would do" as ranked, pressable actions: the number gives priority,
+   the heading is the instruction, the card is the target. */
+.act { display: grid; grid-template-columns: 26px minmax(0,1fr); gap: 3px 11px; width: 100%;
+       text-align: left; border: 1px solid var(--hair); background: var(--tile);
+       border-radius: 13px; padding: 13px 14px; margin-bottom: 10px; cursor: pointer;
+       transition: border-color 140ms ease, background 140ms ease, transform 140ms ease; }
+.act:last-child { margin-bottom: 0; }
+.act:hover { border-color: var(--accent); background: var(--accent-soft); transform: translateY(-2px); }
+.act:hover .actgo .arw { transform: translateX(2px); }
+.act .num { grid-row: 1 / span 3; width: 26px; height: 26px; border-radius: 999px;
+            display: grid; place-items: center; font-size: 13px; font-weight: 600;
+            background: var(--accent); color: var(--on-accent); }
+.act h3 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -.012em; line-height: 1.3; }
+.act .why { font-size: 13px; color: var(--ink-2); line-height: 1.45; }
+.act .actgo { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px;
+              font-size: 13px; color: var(--accent); }
+.act .actgo .arw { transition: transform 140ms ease; }
+.act .tag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600;
+            margin-left: 8px; letter-spacing: .01em; }
+.act .tag i { width: 7px; height: 7px; border-radius: 999px; background: currentColor; flex: none; }
+
+.seg.tiny { height: 36px; padding: 3px; border-radius: 9px; }
+.seg.tiny button { padding: 0 11px; font-size: 13px; border-radius: 7px; }
+
+/* The load number taken apart. Clients are not a categorical palette problem:
+   rank is magnitude, so one ink at stepped opacity carries it, and each row's
+   bar uses the same step as its segment above. 2px gaps between fills. */
+/* one block per client, widest first. Named where it fits, and wired to the
+   rows below so pointing at either end lights the other. */
+.compoCap { display: block; font-size: 13px; color: var(--ink-3); margin-bottom: 7px; }
+.compo { display: flex; gap: 2px; height: 22px; margin-bottom: 9px; }
+.compo i { display: flex; align-items: center; padding: 0 7px; background: var(--ink);
+           border-radius: 3px; min-width: 3px; overflow: hidden; font-style: normal;
+           transform-origin: left center; animation: fillIn 620ms cubic-bezier(.22,.9,.25,1) both;
+           transition: filter 120ms ease; }
+.compo i span { font-size: 12px; font-weight: 600; color: var(--panel); white-space: nowrap;
+                overflow: hidden; text-overflow: ellipsis; }
+.compo i.hl { filter: brightness(1.35) saturate(1.1); }
+.cli.hl { background: var(--tile); }
+.compolab { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+            font-size: 13px; color: var(--ink-3); padding-bottom: 15px;
+            border-bottom: 1px solid var(--hair); margin-bottom: 4px; }
+.compolab b { color: var(--ink); font-weight: 600; }
+
+/* a <button> carries a UA border on every side, so setting only border-bottom
+   leaves an outset box around the row. Reset all four, then draw the one. */
+/* a table, not a row of floating elements: every number sits under a label */
+.clihead { display: grid; grid-template-columns: 20px minmax(0,1fr) 132px 52px 52px 14px;
+           gap: 14px; align-items: end; padding: 0 10px 8px;
+           border-bottom: 1px solid var(--hair); font-size: 12.5px; color: var(--ink-3);
+           letter-spacing: .01em; }
+.clihead .r { text-align: right; }
+.cli { display: grid; grid-template-columns: 20px minmax(0,1fr) 132px 52px 52px 14px;
+       gap: 2px 14px; align-items: center; padding: 12px 10px; margin: 0;
+       border: 0; border-bottom: 1px solid var(--hair-2); border-radius: 10px;
+       transition: background 130ms ease; }
+.cli:last-of-type { border-bottom: 0; }
+/* every child gets an explicit column: four of these span two rows, and with
+   auto-placement the name, the chips and the bar all collapsed into one column
+   while the last column sat empty */
+.cli .rk    { grid-column: 1; grid-row: 1 / span 2; }
+.cli .wcell { grid-column: 3; grid-row: 1 / span 2; display: flex; align-items: center; gap: 10px; }
+.cli .wbar  { flex: 1 1 auto; min-width: 0; }
+.cli .wt    { flex: none; }
+.cli .open  { grid-column: 4; grid-row: 1 / span 2; text-align: right; font-size: 14.5px; font-weight: 600; }
+.cli .late  { grid-column: 5; grid-row: 1 / span 2; text-align: right; font-size: 14.5px; font-weight: 600; }
+.cli .late.none { color: var(--ink-4); font-weight: 500; }
+.cli .late.some { color: var(--crit); }
+.app[data-role="am"] .cli .late.some { color: var(--ink-2); }
+.cli .rk { font-size: 13px; color: var(--ink-4); font-weight: 600; text-align: right; }
+.cli .nm { grid-column: 2; grid-row: 1; font-size: 14.5px; font-weight: 600; letter-spacing: -.008em;
+           min-width: 0; overflow-wrap: anywhere; align-self: end; }
+.cli .svc { grid-column: 2; grid-row: 2; display: flex; gap: 5px; flex-wrap: nowrap;
+            overflow: hidden; margin-top: 4px; align-self: start; min-width: 0; }
+.cli .svc span { font-size: 12px; color: var(--ink-3); border: 1px solid var(--hair);
+                 border-radius: 999px; padding: 2px 8px; white-space: nowrap; flex: none; }
+.cli .svc .more { border-style: dashed; color: var(--ink-4); }
+.cli .wbar { height: 8px; border-radius: 4px; background: var(--track); position: relative; overflow: hidden; }
+.cli .wbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--ink);
+               transform-origin: left center; animation: fillIn 620ms cubic-bezier(.22,.9,.25,1) both; }
+.cli .wt { text-align: right; font-size: 15px; font-weight: 600; letter-spacing: -.02em; min-width: 20px; }
+@media (max-width: 1200px) and (min-width: 1041px) {
+  .clihead, .cli { grid-template-columns: 20px minmax(0,1fr) 40px 42px 42px 14px; gap: 10px; }
+  .cli .wbar { display: none; }
+  .cli .wcell { justify-content: flex-end; }
+}
+.cli { width: 100%; text-align: left; background: none; cursor: pointer; font: inherit; color: inherit; }
+.cli:hover { background: var(--hover); }
+.cli:hover .cligo { color: var(--accent); }
+.cli:hover .cligo .arw { transform: translateX(2px); }
+.cli:focus-visible .cligo { color: var(--accent); }
+.cligo { grid-column: 6; grid-row: 1 / span 2; justify-self: end; font-size: 17px;
+         line-height: 1; color: var(--ink-4); display: inline-flex; align-items: center; }
+.cligo .lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.cligo .arw { transition: transform 140ms ease; }
+
+/* one client's Asana work, reached from the book and returned the same way */
+.cbar { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding-bottom: 13px;
+        margin-bottom: 4px; border-bottom: 1px solid var(--hair-2); }
+.cbar .back { display: inline-flex; align-items: center; min-height: 26px; gap: 5px; border: 0;
+              background: none; padding: 0 2px; font-size: 13.5px; color: var(--accent); cursor: pointer; }
+.cbar .back:hover { text-decoration: underline; text-underline-offset: 3px; }
+.cbar .sep { color: var(--ink-4); font-size: 15px; }
+.cbar h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.016em; }
+.cbar .facts { margin-left: auto; display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
+.cbar .facts b { color: var(--ink); font-weight: 600; }
+.cbar .facts .late { color: var(--crit); }
+.app[data-role="am"] .cbar .facts .late { color: var(--ink-2); }
+.clitot { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+          padding: 14px 0 0; margin-top: 6px; border-top: 1px solid var(--hair);
+          font-size: 13px; color: var(--ink-3); }
+.clitot b { color: var(--ink); font-weight: 600; }
+
+.said { display: block; font-size: 13px; font-weight: 600; color: var(--ink-3);
+        letter-spacing: .01em; margin-bottom: 7px; }
+.saidline { font-size: 14.5px; line-height: 1.45; color: var(--ink); font-weight: 500; }
+.saidline b { font-weight: 600; }
+.saidsub { display: block; margin-top: 6px; font-size: 13px; line-height: 1.45; color: var(--ink-2); }
+.disagree { display: block; margin-top: 9px; padding-top: 9px; border-top: 1px solid var(--hair-2);
+            font-size: 13px; line-height: 1.45; color: var(--warn-ink); font-weight: 500; }
+.nosay { font-size: 14.5px; color: var(--ink-2); font-weight: 500; }
+.selfq { font-size: 13.5px; font-weight: 500; color: var(--ink-2); line-height: 1.45; }
+.selfrow { display: flex; gap: 8px; margin-top: 10px; flex-wrap: wrap; }
+.selfopt { display: inline-flex; align-items: center; height: 44px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--hair); background: transparent; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+/* whichever option is chosen, the chip reads as chosen and nothing else. It was
+   painting green regardless, so "Underwater" looked like good news. */
+.selfopt[aria-pressed="true"] { border-color: var(--accent); color: var(--ink);
+                                background: var(--accent-soft); font-weight: 600; }
+
+/* ---------- the measured person's own page reads calm ----------
+   One status signal instead of three, wider leading, more air between
+   blocks, and slower motion. Nothing is hidden: the bar still carries her
+   state and every figure is unchanged. What is removed is the redundancy
+   of saying the same bad news in three colours at once. */
+.app[data-role="am"] .plede { font-size: 19px; line-height: 1.42; letter-spacing: -.016em; }
+.app[data-role="am"] .psub { font-size: 14.5px; font-weight: 500; line-height: 1.55; margin-top: 10px; }
+.app[data-role="am"] .person .panel { padding: 20px 22px; }
+.app[data-role="am"] .person .att { padding: 15px 0; }
+.app[data-role="am"] .person .att p { line-height: 1.55; }
+.app[data-role="am"] .who { padding-bottom: 16px; }
+.app[data-role="am"] .barwrap { margin-top: 22px; }
+.app[data-role="am"] .minirow { margin-top: 20px; }
+.app[data-role="am"] .mini { padding: 12px 0; }
+.app[data-role="am"] .trendfoot { color: var(--ink-4); }
+.app[data-role="am"] .vf, .app[data-role="am"] .bar .fill { animation-duration: 1080ms; }
+.app[data-role="am"] .trendLine { animation-duration: 1500ms; }
+.app[data-role="am"] .panel { animation-duration: 620ms; }
+
+.foot { display: flex; gap: 20px; flex-wrap: wrap; padding-top: 12px; font-size: 13px; color: var(--ink-4); }
+
+/* ---------- person view ---------- */
+.who { display: flex; align-items: center; gap: 10px; padding-bottom: 14px; border-bottom: 1px solid var(--hair-2); }
+.avatar { width: 32px; height: 32px; border-radius: 10px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--panel); background: var(--ink); flex: none; }
+.who .nm { margin: 0; font-size: 15px; font-weight: 600; letter-spacing: -.012em; line-height: 1.2; }
+.who .nm:focus-visible { outline-offset: 4px; }
+.who .rl { font-size: 13px; font-weight: 500; color: var(--ink-3); }
+
+/* the same anatomy as the management lede: one sentence carrying the number,
+   not an isolated numeral with a fragment under it */
+.plede { margin: 14px 0 0; font-size: 19px; line-height: 1.32; font-weight: 600;
+         letter-spacing: -.018em; color: var(--ink); text-wrap: balance; }
+.psub { margin: 8px 0 0; font-size: 14px; font-weight: 500; line-height: 1.45; color: var(--ink-2); }
+.barwrap { margin-top: 18px; }
+.bar { position: relative; height: 10px; border-radius: 5px; background: var(--track); }
+.bar .fill { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 5px; transform-origin: left center; animation: fillIn 760ms cubic-bezier(.22,.9,.25,1) both; }
+.bar .tick { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2;
+             border-left: 1px dotted var(--ink-4); opacity: .75; }
+.bar .tick::before, .bar .tick::after {
+  content: ""; position: absolute; left: -3px; width: 0; height: 0;
+  border-left: 3px solid transparent; border-right: 3px solid transparent;
+}
+.bar .tick::before { top: -8px; border-top: 5px solid var(--ink-3); }
+.bar .tick::after { bottom: -8px; border-bottom: 5px solid var(--ink-3); }
+.barcap { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 11px; font-size: 13px; font-weight: 500; color: var(--ink-2); }
+.barcap span { white-space: nowrap; }
+
+/* a 2-up grid of prose labels goes ragged in a 258px column: three-line wraps
+   and uneven cells. A spec list instead, numbers right-aligned on one edge. */
+.minirow { display: block; margin-top: 18px; border-top: 1px solid var(--hair-2); }
+.mini { display: flex; align-items: baseline; justify-content: space-between; gap: 14px;
+        padding: 10px 0; border-bottom: 1px solid var(--hair-2); min-width: 0; }
+.mini:last-child { border-bottom: 0; padding-bottom: 0; }
+.mini .v { order: 2; flex: none; font-size: 16px; font-weight: 600; letter-spacing: -.02em; line-height: 1.2; }
+.mini .l { order: 1; font-size: 13.5px; font-weight: 600; color: var(--ink-2); margin-top: 0; }
+
+/* ---------- Asana work list ---------- */
+.work { display: flex; flex-direction: column; min-height: 0; }
+.worklist { flex: 1 1 0; overflow: auto; min-height: 0; margin: 0 -20px -18px; padding: 0 20px 18px; }
+/* quiet underline tabs: the chrome recedes and the counts do the talking */
+.tabs { display: flex; gap: 4px; margin: 0 -10px 6px; padding: 0 10px;
+        border-bottom: 1px solid var(--hair); position: sticky; top: 0;
+        background: var(--panel); z-index: 2; }
+.tab { position: relative; border: 0; background: none; cursor: pointer;
+       padding: 9px 10px 11px; font-size: 13.5px; font-weight: 500; color: var(--ink-3);
+       display: inline-flex; align-items: center; gap: 7px; white-space: nowrap; }
+.tab:hover { color: var(--ink-2); }
+.tab[aria-selected="true"] { color: var(--ink); font-weight: 600; }
+.tab[aria-selected="true"]::after { content: ""; position: absolute; left: 6px; right: 6px;
+       bottom: -1px; height: 2px; border-radius: 2px 2px 0 0; background: var(--accent); }
+.tab .tn { min-width: 20px; height: 19px; padding: 0 6px; border-radius: 999px;
+           background: var(--track); color: var(--ink-2); font-size: 12px; font-weight: 600;
+           display: inline-grid; place-items: center; }
+.tab.urgent .tn { background: var(--crit-w); color: var(--crit); }
+.app[data-role="am"] .tab.urgent .tn { background: var(--track); color: var(--ink-2); }
+.grp { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); padding: 15px 0 8px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
+.grp:first-child { padding-top: 0; }
+.grp .cnt { color: var(--ink-4); font-weight: 500; letter-spacing: .04em; }
+.tlist { list-style: none; margin: 0; padding: 0; }
+/* loading is a state this page will spend real time in: 221 Asana boards */
+@keyframes shimmer { to { background-position: 200% 0; } }
+.sk { border-radius: 6px; background: linear-gradient(90deg, var(--track) 25%, var(--hover) 37%, var(--track) 63%);
+      background-size: 200% 100%; animation: shimmer 1.4s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .sk { animation: none; } }
+.app[data-loading="1"] .cols, .app[data-loading="1"] .actions,
+.app[data-loading="1"] .kpi .v, .app[data-loading="1"] .kpi .d,
+.app[data-loading="1"] .skyhead { visibility: hidden; }
+.skwrap { position: absolute; inset: 0; display: none; }
+.app[data-loading="1"] .skwrap { display: block; }
+.sky { position: relative; }
+.skcols { position: absolute; left: 0; right: 0; bottom: 0; top: 96px; display: grid;
+          grid-template-columns: repeat(6, minmax(0,1fr)); gap: 12px; align-items: end; }
+.skcol { border-radius: 13px; }
+.sklede { position: absolute; top: 4px; left: 0; height: 28px; width: 58%; }
+.sksub { position: absolute; top: 42px; left: 0; height: 17px; width: 40%; }
+/* the state most of the team is actually in. It should read as a result, not a blank. */
+.clear { display: flex; align-items: flex-start; gap: 11px; padding: 15px 0 4px; }
+.clear .mk { width: 26px; height: 26px; border-radius: 999px; background: var(--good-w);
+             color: var(--good); display: grid; place-items: center; font-size: 14px; flex: none; }
+.clear .bd b { display: block; font-size: 14.5px; font-weight: 600; }
+.clear .bd span { font-size: 13px; color: var(--ink-2); }
+
+.task { display: grid; grid-template-columns: 32px minmax(0,1fr) auto; gap: 4px 12px;
+        align-items: start; padding: 11px 10px; margin: 0;
+        border-bottom: 1px solid var(--hair-2); border-radius: 10px;
+        transition: background 130ms ease; }
+.task:hover { background: var(--hover); }
+/* The ring is the whole control: no label, no fill, and the glyph is
+   transparent until the task is done. So it is a non-text contrast case under
+   SC 1.4.11 and needs 3:1 against the panel, which --edge (1.53:1 light,
+   1.97:1 dark) does not reach - at that value the 32px circle is not visible
+   on a white panel at all. --edge-2 is the same hue at the alpha that clears
+   it: 3.23:1 light and 3.46:1 dark on --panel, still 3.09:1 and 3.27:1 over a
+   hovered row (--hover composited on --panel), which is the worst backdrop the
+   ring ever sits on. Measured by scratch/contrast-check.mjs, not chosen by eye.
+   The hover and done states already cleared it: --good on --good-w is 4.64:1 /
+   6.05:1, and the filled done circle is 5.32:1 / 7.73:1 on --panel. */
+.tickBtn { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 999px; border: 1.5px solid var(--edge-2); background: none; display: grid; place-items: center; cursor: pointer; color: transparent; font-size: 14px; line-height: 1; }
+.tickBtn:hover { border-color: var(--good); color: var(--good); background: var(--good-w); }
+/* The one measured deviation from the mockup, and the only raw colour literal
+   it had: the mockup hardcodes color:#fff on the completed tick. That is the
+   sole text pair in the whole sheet that fails AA, and only in dark, where
+   #ffffff on --good #35c47c computes to 2.25:1. --on-accent is the mockup's own
+   token for ink on a saturated fill; it is #ffffff in light, so light is
+   unchanged at 5.32:1, and #0c1424 in dark, which takes that pair to 8.19:1.
+   Every ratio here is from scratch/contrast-check.mjs, not estimated. */
+.task.done .tickBtn { background: var(--good); border-color: var(--good); color: var(--on-accent); }
+.ttl { grid-column: 2; grid-row: 1; font-size: 14.5px; font-weight: 500; letter-spacing: -.008em; min-width: 0; overflow-wrap: anywhere; }
+.task.done .ttl { text-decoration: line-through; color: var(--ink-4); text-decoration-color: var(--ink-4); }
+.tmeta { grid-column: 2; grid-row: 2; font-size: 13px; color: var(--ink-3); display: flex; gap: 4px 10px; flex-wrap: wrap; }
+.due.late { color: var(--crit); font-weight: 600; }
+.tacts { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 8px; align-items: center; justify-self: end; }
+.iconbtn { min-width: 36px; height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--edge); background: var(--panel); font-size: 13px; color: var(--ink-3); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.iconbtn:hover { border-color: var(--accent); color: var(--accent); }
+.cn { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--track); color: var(--ink-3); font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
+
+.tmeta .who { font-weight: 600; color: var(--ink-2); }
+.tmeta .touch { color: var(--ink-4); }
+.tmeta .touch.stale { color: var(--warn-ink); font-weight: 600; }
+.app[data-role="am"] .tmeta .touch.stale { color: var(--ink-2); }
+.iconbtn.asana { text-decoration: none; }
+.iconbtn.asana .ext { font-size: 12px; }
+/* A conversation should be visible before it is opened, and the target should
+   be a line rather than a small button in a toolbar. */
+.tpre { grid-column: 2; grid-row: 3; display: flex; align-items: baseline; gap: 12px;
+        width: 100%; margin-top: 7px; padding: 7px 9px; border: 0; border-radius: 9px;
+        background: var(--tile); cursor: pointer; text-align: left; font: inherit;
+        transition: background 130ms ease; }
+.tpre:hover { background: var(--hover); }
+.tpre .pv { flex: 1 1 auto; min-width: 0; font-size: 13px; color: var(--ink-2);
+            overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tpre .pv b { color: var(--ink); font-weight: 600; }
+.tpre .pn { flex: none; display: inline-flex; align-items: center; gap: 4px;
+            font-size: 13px; font-weight: 600; color: var(--accent); }
+.chev { display: inline-block; transition: transform 140ms ease; }
+.task.open .chev { transform: rotate(90deg); }
+.task.open .tpre { background: var(--hover); }
+.task.open .tpre .pv { white-space: normal; }
+.thread { grid-column: 2 / -1; grid-row: 4; margin-top: 9px; display: none; }
+.task.open .thread { display: block; }
+.task.open .tpre .pv { text-overflow: clip; }
+.cmt { display: flex; gap: 9px; padding: 8px 0; }
+.cmt .ini { width: 26px; height: 26px; border-radius: 8px; background: var(--track); color: var(--ink-2); display: grid; place-items: center; font-size: 12px; font-weight: 600; flex: none; }
+.cmt .bd { min-width: 0; }
+.cmt .au { font-size: 13px; font-weight: 600; }
+.cmt .au { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; }
+.cmt .au .role { font-style: normal; font-weight: 500; font-size: 12px; color: var(--ink-3);
+                 border: 1px solid var(--hair); border-radius: 999px; padding: 1px 8px; }
+.cmt .au span { font-weight: 400; color: var(--ink-4); margin-left: auto; }
+.cmt .tx { font-size: 13.5px; color: var(--ink-2); line-height: 1.45; overflow-wrap: anywhere; }
+.attrib { display: block; margin-top: 7px; font-size: 13px; color: var(--ink-4); }
+.attrib b { color: var(--ink-3); font-weight: 600; }
+.composer { display: flex; gap: 8px; align-items: flex-end; margin-top: 6px; }
+.composer textarea { flex: 1 1 0; min-width: 0; resize: none; height: 40px; padding: 9px 12px; border: 1px solid var(--hair); border-radius: 10px; background: var(--bg); font-size: 13.5px; line-height: 1.4; }
+.post { height: 40px; padding: 0 15px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+/* globals.css:150-156 holds every input/textarea/select on a coarse pointer at
+   >=16px, because iOS Safari zooms the viewport when a focused control is
+   smaller. Its `textarea` arm is (0,0,1); `.composer textarea` above is (0,1,1)
+   and was quietly winning, and the 16px restatement in the mobile block below
+   is gated on `max-width: 1040px`, not on the pointer. Nothing covered the gap
+   between them: an iPad Air 11" in landscape is 1180 CSS px and an iPad Pro 13"
+   is 1366, both coarse, both past 1040, so the comment composer rendered at
+   13.5px and tapping it zoomed the page - the exact regression globals.css
+   documents itself as preventing. Restated here at matching specificity and
+   later in source order, so the guard holds at every width.
+   `.jinput input` is deliberately absent: globals' selector for inputs is
+   `input:not([type="checkbox"]):not([type="radio"])` at (0,2,1), which already
+   outranks (0,1,1), so the Jarvis field was never in the gap. The textarea was
+   the only control in this sheet that slipped through, and the asymmetry is
+   why it went unnoticed. Height moves with the type for the same reason the
+   mobile block moves it: 16px/1.4 plus 9px padding and a 1px border needs
+   42.4px of box, and the resting 40px would have clipped the caret. */
+@media (pointer: coarse) {
+  .composer textarea { font-size: 16px; height: 46px; }
+  .post { height: 46px; }
+}
+/* The mockup styled .jinput input::placeholder and never styled this one, so
+   the comment box fell through to Chrome's UA placeholder, #757575. Measured
+   in the shipping stack that is 4.34:1 on --bg in light and 4.11:1 in dark,
+   both under the 4.5:1 SC 1.4.3 asks of body text, and "Add a comment" is the
+   only thing naming the field on screen (its <label> is .sr). --ink-4 is the
+   token the Jarvis field already uses for exactly this, and it measures 5.25:1
+   light / 5.70:1 dark. The dark number is the one that gives the omission
+   away: a UA grey cannot follow a theme this sheet declares itself. */
+.composer textarea::placeholder { color: var(--ink-4); }
+
+.toast { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: var(--ink); color: var(--bg); font-size: 13.5px; padding: 11px 17px; border-radius: 11px; box-shadow: var(--shadow-pop); z-index: 60; opacity: 0; pointer-events: none; transition: opacity 180ms ease, transform 180ms ease; }
+.toast.on { opacity: 1; transform: translateX(-50%) translateY(-4px); }
+
+/* ---------- Jarvis ---------- */
+.jarvis { position: fixed; bottom: 24px; width: 296px; z-index: 40; right: 24px; display: flex; flex-direction: column; max-height: min(540px, calc(100vh - 40px)); background: var(--panel); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--shadow-pop); overflow: hidden; }
+.jhead { display: flex; align-items: center; gap: 9px; padding: 12px 14px; border-bottom: 1px solid var(--hair-2); }
+.jmark { width: 24px; height: 24px; border-radius: 8px; background: var(--accent); flex: none; }
+.jhead b { font-size: 13.5px; font-weight: 600; }
+.jhead .st { font-size: 13px; color: var(--ink-3); margin-left: auto; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
+.jhead .st i { width: 5px; height: 5px; border-radius: 999px; background: var(--good); flex: none; }
+.jscope { padding: 8px 14px; background: var(--tile); border-bottom: 1px solid var(--hair-2);
+          font-size: 13px; color: var(--ink-3); display: flex; align-items: center; gap: 7px; }
+.jscope::before { content: ""; width: 6px; height: 6px; border-radius: 999px;
+                  background: var(--ink-4); flex: none; }
+.jbody { padding: 13px 14px 0; flex: 1 1 auto; overflow: auto; min-height: 0; }
+.jm { font-size: 13.5px; line-height: 1.48; margin-top: 11px; }
+.jm.bot { color: var(--ink-2); }
+.jm.bot b { color: var(--ink); font-weight: 600; }
+.jm.me { margin-left: 30px; padding: 8px 11px; border-radius: 12px; background: var(--accent-soft);
+         border: 1px solid var(--hair); color: var(--ink); }
+.jm.deny { color: var(--ink-2); border-left: 3px solid var(--warn); padding-left: 11px; }
+.jmsg { font-size: 13.5px; color: var(--ink-2); line-height: 1.48; }
+.jmsg b { color: var(--ink); font-weight: 600; }
+.jchips { display: flex; gap: 8px; flex-wrap: wrap; padding: 11px 14px 0; flex: none; }
+.jchip { font-size: 13px; min-height: 36px; color: var(--accent); border: 1px solid var(--edge); background: var(--accent-soft); border-radius: 999px; padding: 8px 13px; cursor: pointer; text-align: left; }
+.jchip:hover { border-color: var(--accent); }
+.jinput { display: flex; align-items: center; gap: 8px; margin-top: 11px; flex: none; padding: 9px 14px; border-top: 1px solid var(--hair-2); background: var(--bg); }
+.jinput input { flex: 1 1 0; min-width: 0; border: 0; background: none; font-size: 13.5px; height: 32px; }
+.jinput input::placeholder { color: var(--ink-4); }
+.jsend { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 15px; flex: none; cursor: pointer; }
+/* skip link and screen-reader utility, ported unchanged: neither exists in the
+   platform, so there is nothing here to inherit */
+.skip { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 11px 16px;
+        background: var(--panel); color: var(--accent); border: 1px solid var(--accent);
+        border-radius: 10px; font-size: 14px; font-weight: 600; text-decoration: none;
+        transition: top 120ms ease; }
+.skip:focus { top: 12px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* In forced-colors mode every fill is replaced by a system colour, so bars
+   that rely on hue or opacity stop meaning anything. Give them edges.
+   Ported unchanged: the platform has no forced-colors handling at all. */
+@media (forced-colors: active) {
+  .vf, .bar .fill, .cli .wbar i, .compo i, .tcBar i, .cpBar .f {
+    forced-color-adjust: none; border: 1px solid CanvasText; background: Highlight; }
+  .vt, .bar, .cli .wbar, .cpBar { border: 1px solid CanvasText; }
+  .vc::before, .vc::after, .bar .tick::before, .bar .tick::after { border-left-color: CanvasText; border-right-color: CanvasText; }
+  .compo i { margin-right: 1px; }
+  .tab[aria-selected="true"]::after { background: Highlight; }
+  .panel, .col, .act, .cli, .task { border-color: CanvasText; }
+}
+
+/* ---------- motion ---------- */
+@keyframes growUp { from { transform: scaleY(0); } }
+@keyframes fillIn { from { transform: scaleX(0); } }
+@keyframes drawIn { from { stroke-dashoffset: 700; } }
+@keyframes riseIn { from { opacity: 0; transform: translateY(7px); } }
+.panel { animation: riseIn 440ms cubic-bezier(.2,.8,.2,1) both; }
+.trendLine { stroke-dasharray: 700; animation: drawIn 1200ms cubic-bezier(.3,.8,.3,1) 220ms both; }
+.jarvis { animation: riseIn 520ms cubic-bezier(.2,.8,.2,1) 850ms both; }
+/* ported unchanged: the platform honours no motion preference today */
+@media (prefers-reduced-motion: reduce) {
+  .vf, .panel, .trendLine, .jarvis, .bar .fill, .cli .wbar i, .compo i { animation: none; }
+  .trendLine { stroke-dasharray: none; }
+  .toast, .col, .colgo .arw { transition: none; }
+  .live.busy i { animation: none; }
+  .col:hover { transform: none; }
+}
+
+/* ---------- MOBILE: the six become a roster ---------- */
+@media (max-width: 1040px) {
+  /* was: body { font-size: 16px } */
+  .root { font-size: 16px; }
+  .app { height: auto; min-height: 0;
+         padding-top: 0;
+         padding-left: max(20px, env(safe-area-inset-left));
+         padding-right: max(20px, env(safe-area-inset-right));
+         padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
+  .jarvis { display: none; }
+
+  /* NOTHING FILLS A VIEWPORT DOWN HERE, and forgetting that is what made this
+     block a lie. `.app { height: auto }` two rules up removes the only definite
+     main size on the page, and a `flex: 1 1 0` item in a content-sized flex
+     column contributes 0 to its container and is handed 0 back. Above 1041px
+     that declaration is load-bearing - it is what the DOM-contract note at the
+     head of this file defends. Below it, it is the bug, and the same
+     declaration is written in FOUR places, each one level further in:
+        .views    (see the .views rule in "frames")   0px
+        .frame    (same rule block)                   0px, so its grid rows do
+        .cols     (see "skyline")                     6px, its own padding-top
+        .worklist (see "Asana work list")             0px
+     Fixing only the outer two is not a fix: .cols and .worklist sit inside
+     .sky and .work, which are their own flex columns, and they collapse one
+     level down for the identical reason. Measured in Chrome 151 on the mockup
+     DOM under this sheet, at 390x844 and 768x1024, both views, before this
+     rule: .views 0, .frame 0, .panel.sky 34 (16+16 padding + 2 border, an empty
+     content box) with 146px roster rows overflowing it, .worklist 0, both
+     .side rails 0, and 24 pairs of painted cards overlapping each other in
+     fleet at 390 (18 at 768, 3 in person at both). After it: 0 collapsed boxes
+     and 0 overlapping pairs at both widths in both views.
+     min-height goes back to auto with the flex: `min-height: 0` is there to let
+     an item shrink past its content inside a fixed-height column, and there is
+     no fixed-height column left at this width. Anything that still needs to
+     scroll its own box on a phone would need a height to scroll within, which
+     is exactly what this breakpoint gives up: .scroll, .rail and .worklist are
+     all set to `overflow: visible` below, so the page scroll is the only
+     scroll. Keep those two facts together - a future `overflow: auto` added
+     back here without a height is a no-op, not a scroller.
+     Either half of this declaration fixes it on its own: `flex: 0 0 auto` alone
+     and `min-height: auto` alone were each measured to produce geometry
+     identical to the pair, to the tenth of a pixel, across all ten states
+     measured (two widths x fleet / person-by-client / person-tasks / client
+     drill-down / an AM's own week). Both are kept because each is the backstop
+     if a later edit puts the other declaration back.
+     The list is exactly four because the other four vertical `flex: 1 1 0`
+     items in this sheet are already turned into row-axis items at this width:
+     .trendbox and .rail by `.side > ...` below, .vt by the roster rule, and
+     .trendbox svg is floored by its own min-height. Move any of those out of a
+     .side and it joins this list. */
+  .views, .frame, .cols, .worklist { flex: 0 0 auto; min-height: auto; }
+
+  .fleet, .person { grid-template-columns: minmax(0,1fr); }
+  .side { flex-direction: row; flex-wrap: wrap; }
+  /* KPI tiles pair up; the trend chart and the rail take the whole width. That
+     was already the intent on the next two lines and it did not work:
+     `.side > .panel` is (0,2,0) and `.trendbox` / `.rail` were (0,1,0), so the
+     child combinator beat both carve-outs no matter what order they came in,
+     and every card in a rail took the 160px basis. Same trap the header of this
+     file spends a screen on, one block further down. Nobody caught it because
+     until the rule above landed the frames were 0px tall and none of this
+     painted at all. Measured at 390px, fleet: .panel.trendbox and .panel.rail
+     both 167.0 wide - a 125.0 content column, with the trend line squeezed into
+     it and the ranked actions breaking one word to a line; 356.0 for the rail
+     at 768px. Restated at (0,2,0), matching the rule it has to beat instead of
+     outranking it, and scoped to a rail because a 100% basis only means
+     anything on a row that is a rail.
+     ONE PANEL IN THIS ROW IS STILL NOT DECIDED HERE, and it is not fixable from
+     a stylesheet: capacity-dashboard.html:822 puts style="flex:1 1 0" inline on
+     the person view's summary card, and inline beats every rule in this file
+     short of !important. In a row that is a width, so the card measured 108.0px
+     at 390 and 297.0 at 768 while the panel beside it took 226.0 / 415.0, and
+     the 19px .plede inside it broke to one word a line. Same shape of finding
+     as the inline opacity ramp on .compo in the CONTRAST note at the head of
+     this file, and it gets the same answer: the view that replaces the mockup's
+     script drops the inline flex, and this sheet does not grow an !important to
+     paper over markup. React will not emit that attribute unless someone ports
+     it by hand, so the shipping fix is to not port it. */
+  .side > .panel { flex: 1 1 160px; }
+  .side > .trendbox, .side > .rail { flex: 1 1 100%; }
+  .trendbox svg { min-height: 88px; }
+  .rail { overflow: visible; }
+  .scroll, .worklist { overflow: visible; }
+  .worklist { margin: 0; padding: 0; }
+
+  .sky, .work { order: -1; }
+  .skyhead { padding-bottom: 15px; }
+  .lede { font-size: 23px; }
+  .sublede { font-size: 15.5px; }
+  .cols { display: block; padding-top: 6px; }
+  .col {
+    display: grid; grid-template-columns: minmax(0,1fr) auto;
+    align-items: baseline; gap: 4px 14px; height: auto; width: 100%;
+    padding: 16px 2px; text-align: left; border: 0; border-radius: 0;
+    border-bottom: 1px solid var(--hair-2); background: none; transform: none;
+  }
+  .col:hover { background: none; border-color: var(--hair-2); transform: none; }
+  .col:active { background: var(--hover); }
+  .col:last-child { border-bottom: 0; }
+  .colgo { order: 5; grid-column: 1 / -1; justify-content: flex-end; margin-top: 8px; font-size: 13.5px; color: var(--accent); }
+  .colnm { order: 1; grid-column: 1; margin-top: 0; font-size: 16.5px; letter-spacing: -.012em; }
+  .colpct { order: 2; grid-column: 2; margin-bottom: 0; text-align: right; font-size: 17px; white-space: nowrap; }
+  /* the bar flips from vertical to horizontal here: --p drives height on
+     desktop and width on mobile, --c drives bottom then left. Both are set
+     inline by the view, and CSS Modules never renames a custom property, so
+     the same setProperty call feeds both orientations. */
+  .vt { order: 3; grid-column: 1 / -1; flex: none; width: 100%; max-width: none; height: 10px; border-radius: 5px; margin-top: 9px; }
+  .vf { height: 100%; width: var(--p); border-radius: 5px; transform-origin: left center; animation-name: fillIn; }
+  .vt::after { left: var(--c); right: auto; top: 1px; bottom: 1px; width: 0; height: auto;
+               border-top: 0; border-left: 1px dotted var(--ink-4); }
+  .vc { left: var(--c); right: auto; top: 0; bottom: 0; height: auto; width: 0; }
+  .vc::before, .vc::after {
+    top: auto; bottom: auto; left: -4px; right: auto;
+    border-top: 0; border-bottom: 0; border-left: 4px solid transparent; border-right: 4px solid transparent;
+  }
+  .vc::before { top: -11px; border-top: 6px solid var(--ink-4); }
+  .vc::after { bottom: -11px; border-bottom: 6px solid var(--ink-4); }
+  .colsb { display: none; }
+  .colpop { display: none !important; }
+  .colHit { border-radius: 0; }
+  .col > :not(.colHit) { pointer-events: none; }
+  .colhr { display: flex; order: 4; grid-column: 1 / -1; justify-content: space-between; gap: 10px; margin-top: 8px; font-size: 13px; color: var(--ink-3); }
+  .colhr .room { color: var(--ink-4); text-align: right; }
+  .colhr .room.over { color: var(--crit); }
+
+  /* touch sizing and a type scale that does not force iOS to zoom */
+  .crumb { min-height: 44px; display: inline-flex; align-items: center; font-size: 15px; }
+  .crumbWrap { align-items: center; }
+  .live { min-height: 44px; padding: 0 8px; }
+  .seg { height: auto; padding: 3px; }
+  .seg button { min-height: 44px; }
+  .clihead { display: none; }
+  .cli { grid-template-columns: 22px minmax(0,1fr) auto 14px; gap: 2px 12px; padding: 14px 4px; }
+  .cli .wcell { grid-column: 2 / -1; grid-row: 3; margin-top: 9px; }
+  .cli .open, .cli .late { grid-row: 4; margin-top: 8px; text-align: left; font-size: 13.5px; font-weight: 500; }
+  .cli .open { grid-column: 2; }
+  .cli .wt::after { content: " weight"; color: var(--ink-3); font-weight: 400; font-size: 13.5px; }
+  .cli .open::after { content: " open"; color: var(--ink-3); font-weight: 400; }
+  .cli .late { grid-column: 3 / -1; }
+  .cli .late::after { content: " late"; color: var(--ink-3); font-weight: 400; }
+  .cli .wt { grid-row: 1; grid-column: 3; font-size: 17px; }
+  .cligo { grid-column: 3; grid-row: 1; justify-self: end; margin-top: 0; font-size: 18px; color: var(--ink-4); min-height: auto; }
+  .cbar .facts { margin-left: 0; width: 100%; }
+  .compolab { font-size: 13.5px; }
+  .compo { height: 16px; }
+  .compo i { padding: 0; }
+  .compo i span { display: none; }
+  .att button.link, .att a.link { min-height: 44px; font-size: 15px; }
+  /* .cbar .back is the way out of a client drill-down and it sits at the
+     desktop 26px floor, which is the 2.5.8 minimum but not the 44px this route
+     holds itself to. Measured 88.2 x 26 at 320, 360, 390 and 768 before this
+     line. It is the same miss as .tpre below, in the same block: both are
+     text-only controls that never got the touch pass the pill-shaped ones did.
+     .crumb, one line up, got it; .back did not, and .back is the only way back
+     to the book on a phone. */
+  .cbar .back { min-height: 44px; font-size: 15px; }
+  .att p { font-size: 15px; }
+  .att h3 { font-size: 15.5px; }
+  .tickBtn { width: 44px; height: 44px; }
+  .task { grid-template-columns: 44px minmax(0,1fr); padding: 14px 0; }
+  .ttl { font-size: 16px; }
+  .tmeta { font-size: 13.5px; }
+  .tacts { grid-row: auto; grid-column: 2; margin-top: 8px; }
+  /* .tpre is a <button> - it is how every comment thread is opened - and it was
+     the one interactive element in this block left under the 44px floor that
+     .tickBtn, .task, .tab, .iconbtn, .crumb, .live, .seg button, .att
+     button.link and .post all clear. At 9px padding around a 14px/1.5 .pv it
+     measured 39.5px at both 390px and 768px. The padding is what does the work
+     (12px a side puts the box at 45px); min-height is the floor underneath it,
+     so a font-metric shift cannot drop it back under 44. Alignment stays
+     baseline on purpose: when the thread is open .pv wraps to several lines and
+     baseline keeps the "N comments" label on the first of them, where centring
+     would drift it to the middle of the block. */
+  .tpre { grid-row: 4; padding: 12px 10px; min-height: 44px; }
+  .tpre .pv { font-size: 14px; }
+  .thread { grid-row: 5; }
+  .tabs { overflow-x: auto; gap: 0; }
+  .tab { min-height: 44px; font-size: 14px; }
+  .iconbtn { min-width: 44px; height: 44px; font-size: 14px; }
+  .composer textarea, .jinput input { font-size: 16px; }
+  .composer textarea { height: 46px; }
+  .post { height: 46px; }
+  .cmt .tx { font-size: 15px; }
+  .cmt .au { font-size: 13.5px; }
+  .selfq, .kpi .l, .mini .l { font-size: 13.5px; }
+  .kpi .d, .foot { font-size: 13px; }
+  .colhr { font-size: 13.5px; }
+  .foot { gap: 6px 20px; }
+}
+@media (max-width: 380px) {
+  .colnm { font-size: 16px; }
+  .colhr { flex-wrap: wrap; }
+  .colhr .room { text-align: left; }
+}

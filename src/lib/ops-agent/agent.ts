@@ -4,6 +4,7 @@ import { getOpsDb } from "@/lib/supabase/ops-service";
 import { buildOpsSystemPrompt } from "./persona";
 import { OPS_TOOLS, executeOpsTool } from "./tools";
 import { getBrainIndexSection, getJarvisDoctrine } from "@/lib/github/brain";
+import { opsSessionSchema, sessionTitleFromMessage } from "./session-schema";
 
 let _anthropic: Anthropic | null = null;
 function getAnthropic() {
@@ -36,15 +37,39 @@ export async function* runOpsAgentStream(
   const db = getOpsDb();
   const today = new Date().toISOString().split("T")[0];
 
-  // Resolve or create session
+  // Resolve or create session.
+  //
+  // A session created here is stamped with ctx.user.email when there is one,
+  // so it is not permanently invisible to everyone (owner_email null matches
+  // no owner filter in any route). The remaining caller that lands here is
+  // ops-agent/scheduled.ts, whose runs already act AS a person: notify_email
+  // if the automation has one, else OPS_MANAGER_EMAIL. That person is the
+  // right owner - their Google connection backs every tool call in the run and
+  // the result is emailed to them, so the transcript is theirs. Owner stays
+  // null only when neither is configured, and for the two system sessions
+  // (debug:chat-events, jarvis:accuracy-report) which never come through here.
   let sid = sessionId;
   if (!sid) {
-    const { data: session } = await db
+    const schema = await opsSessionSchema();
+    const runOwner = ctx.user?.email ? ctx.user.email.toLowerCase() : null;
+    // Same rule as the chat route, from the same function: a title inside
+    // 00055's partial unique index is unique until 00083 drops that index, so
+    // writing raw message text there fails whenever another row already holds
+    // it. See sessionTitleFromMessage in ./session-schema.
+    const row: Record<string, unknown> = { title: sessionTitleFromMessage(userMessage) };
+    if (schema.owner && runOwner) row.owner_email = runOwner;
+    const { data: session, error } = await db
       .from("ops_sessions")
-      .insert({ title: userMessage.slice(0, 80) })
+      .insert(row)
       .select("id")
       .single();
-    sid = session!.id;
+    // `session!.id` used to be asserted here, so a failed insert surfaced as a
+    // TypeError on null from inside the stream. Say what actually happened: the
+    // caller turns a thrown error into one error event either way, and the log
+    // line is the difference between "the database refused the insert" and a
+    // null-property mystery.
+    if (error || !session) throw new Error(`Could not create a session: ${error?.message ?? "no row returned"}`);
+    sid = session.id;
   }
 
   // Load history - RECENT WINDOW ONLY. Replaying a whole long session lets
@@ -186,10 +211,11 @@ This execution was triggered automatically (scheduled task or system event). Beh
   // Persist assistant response
   if (fullContent) {
     await db.from("ops_messages").insert({ session_id: sid, role: "assistant", content: fullContent });
-    // Update session title if it was just created (first response)
-    if (!sessionId) {
-      await db.from("ops_sessions").update({ updated_at: new Date().toISOString() } as Record<string, unknown>).eq("id", sid);
-    }
+    // (Removed: a write of ops_sessions.updated_at on freshly created sessions.
+    // ops_sessions has exactly id/title/created_at plus the two columns added
+    // in 00083 - there has never been an updated_at column - so that statement
+    // could only ever return PGRST204 into a discarded result. Its comment
+    // claimed it updated the title, which it also did not do.)
   }
 
   yield { type: "done", sessionId: sid! };
