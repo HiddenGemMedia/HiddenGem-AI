@@ -84,6 +84,7 @@ import { WEIGHT_INPUT_FIELDS } from "../src/lib/capacity/config";
 // module touches no environment.
 import {
   classifyRow,
+  countsTowardLoad,
   weekConfirmations,
   type WeekConfirmations,
 } from "../src/components/capacity/read";
@@ -1543,8 +1544,16 @@ async function roundTrip(db: LiveDb, record: Recorder, prefix = "") {
     );
 
   /**
-   * THE FIGURE ON THE PAGE, derived the way derivePerson derives it: superseded rows
-   * excluded, stale rows counted in full.
+   * THE FIGURE ON THE PAGE, derived the way derivePerson derives it: rows that do not
+   * count excluded, stale rows counted in full.
+   *
+   * THE EXCLUSION IS countsTowardLoad, IMPORTED, NOT `!== "superseded"` WRITTEN OUT.
+   * This line used to be the inline test, and that is precisely how the remapped
+   * defect survived: read.ts grew a fourth row state that must not be counted, and a
+   * proof carrying its own copy of a three-state rule went on passing while every load
+   * on the board was overstated by its duplicates. A proof that restates the rule it is
+   * checking cannot see the rule change. Same reason classifyRow itself is imported
+   * rather than reimplemented here - see the note at the head of this file.
    *
    * `raw` is the same set with NO resolution at all, which is what an upsert-only writer
    * with no reader-side rule produces. Keeping both means every assertion below states
@@ -1552,12 +1561,13 @@ async function roundTrip(db: LiveDb, record: Recorder, prefix = "") {
    */
   const pageLoad = (s: WeekState, email: string) => {
     const mine = rowsOf(s, email);
-    const current = mine.filter((r) => stateOfRow(s, r) !== "superseded");
+    const current = mine.filter((r) => countsTowardLoad(stateOfRow(s, r)));
     return {
       ...loadOverStored(current),
       raw: loadOverStored(mine),
       stale: mine.filter((r) => stateOfRow(s, r) === "stale").length,
-      superseded: mine.length - current.length,
+      superseded: mine.filter((r) => stateOfRow(s, r) === "superseded").length,
+      remapped: mine.filter((r) => stateOfRow(s, r) === "remapped").length,
     };
   };
 
@@ -2206,6 +2216,102 @@ async function roundTrip(db: LiveDb, record: Recorder, prefix = "") {
     anyDeletes.length === 0,
     anyDeletes.length ? j(anyDeletes) : `${everyDb.length} databases, 0 delete calls`,
   );
+
+  // ==========================================================================
+  console.log("");
+  console.log("=".repeat(80));
+  console.log("L. THE REMAPPED ROW: ONE CLIENT UNDER TWO KEYS IS COUNTED ONCE");
+  console.log("=".repeat(80));
+  //
+  // The defect this section exists to keep dead, measured live on 13 Aug 2026:
+  // the sweep writes `asana:<gid>` for a board the client map cannot name; the map
+  // is run by hand, so the next sweep writes that same client under its TENANT key;
+  // nothing deletes rows, so both stood in the same person's week. classifyRow
+  // called the older one "stale", which means COUNTED at its last known value, so
+  // the client was counted twice. All seven of Makenna's stale rows were duplicates
+  // of clients already in her own book: load read 40.8 against a ceiling of 38 and
+  // the board said "Over, do not add" about somebody whose real load was 33.8.
+  // Alicia and Charlotte were the same. Three of six verdicts were wrong.
+  {
+    const T0 = "2026-08-13T15:32:00.000Z"; // before the client map ran
+    const T1 = "2026-08-13T20:39:00.000Z"; // after it ran, same week
+    const GID = "1211495151079859";
+    const TENANT = "1b8807d6-2047-4453-be7c-c1e836e8df31";
+
+    const row = (clientKey: string, at: string) => ({
+      clientKey,
+      lastConfirmedAt: at,
+      sweepComplete: true,
+    });
+    // Both rows, as they really sit in capacity_client_weeks after the map runs.
+    const bothRows = [row(`asana:${GID}`, T0), row(TENANT, T1)];
+    const remap = new Map([[`asana:${GID}`, TENANT]]);
+
+    const withMap = weekConfirmations(bothRows, remap);
+    const withoutMap = weekConfirmations(bothRows);
+
+    check(
+      "the old asana: row is REMAPPED, not stale, when its board now maps to a key confirmed later",
+      classifyRow(row(`asana:${GID}`, T0), withMap) === "remapped",
+      classifyRow(row(`asana:${GID}`, T0), withMap),
+    );
+    check(
+      "and REMAPPED does not count toward load, so the client is counted once",
+      countsTowardLoad("remapped") === false && countsTowardLoad("current") === true,
+    );
+    check(
+      "the tenant row it was remapped to is untouched and still counts",
+      classifyRow(row(TENANT, T1), withMap) === "current" && countsTowardLoad("current"),
+      classifyRow(row(TENANT, T1), withMap),
+    );
+    check(
+      "THE DEFECT REPRODUCES with no remap: the same row reads stale, which is counted",
+      classifyRow(row(`asana:${GID}`, T0), withoutMap) === "stale" && countsTowardLoad("stale"),
+      `${classifyRow(row(`asana:${GID}`, T0), withoutMap)} - this is the state that double-counted every duplicate`,
+    );
+
+    // A MAPPING ALONE PROVES NOTHING. capacity_client_map holds a row for every board
+    // it ever matched, including boards matched on the very first sweep, so "this key
+    // maps somewhere" is true of healthy rows too. What proves a row is the old copy
+    // is that the key it maps to carries a NEWER confirmation than the row itself.
+    const tenantOlder = [row(`asana:${GID}`, T1), row(TENANT, T0)];
+    check(
+      "a mapped row whose tenant row is OLDER is not remapped - it is still the live one",
+      classifyRow(row(`asana:${GID}`, T1), weekConfirmations(tenantOlder, remap)) !== "remapped",
+      classifyRow(row(`asana:${GID}`, T1), weekConfirmations(tenantOlder, remap)),
+    );
+    const aloneRows = [row(`asana:${GID}`, T0)];
+    check(
+      "a mapped row with NO tenant row in the week at all is not remapped",
+      classifyRow(row(`asana:${GID}`, T0), weekConfirmations(aloneRows, remap)) !== "remapped",
+      classifyRow(row(`asana:${GID}`, T0), weekConfirmations(aloneRows, remap)),
+    );
+    // The unreadable-map path: loadClientWeeks soft-fails to an empty remap, and an
+    // empty remap must leave every classification exactly as it was before this
+    // change. Overstated load is the direction PLAN 8c chooses everywhere else.
+    check(
+      "an EMPTY remap changes no classification - the degraded path is the old behaviour",
+      classifyRow(row(`asana:${GID}`, T0), weekConfirmations(bothRows, new Map())) ===
+        classifyRow(row(`asana:${GID}`, T0), withoutMap),
+    );
+    // Supersession outranks remapping: a client that genuinely changed hands must keep
+    // saying so, because "moved to another manager" and "duplicate" are different
+    // sentences to the person reading the book.
+    const handedOver = [row(`asana:${GID}`, T0), row(`asana:${GID}`, T1), row(TENANT, T1)];
+    check(
+      "a row that ALSO changed hands reads superseded, not remapped - the words differ",
+      classifyRow(row(`asana:${GID}`, T0), weekConfirmations(handedOver, remap)) === "superseded",
+      classifyRow(row(`asana:${GID}`, T0), weekConfirmations(handedOver, remap)),
+    );
+    // A map row pointing a key at itself is not a remap of anything.
+    check(
+      "a self-referential map entry remaps nothing",
+      classifyRow(
+        row(`asana:${GID}`, T0),
+        weekConfirmations(bothRows, new Map([[`asana:${GID}`, `asana:${GID}`]])),
+      ) !== "remapped",
+    );
+  }
 
   console.log("");
   console.log("=".repeat(80));
