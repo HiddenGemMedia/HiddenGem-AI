@@ -1,4 +1,5 @@
 import { NextRequest } from "next/server";
+import { parseCsv } from "@/lib/crm-sheet";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 import { getOpsDb } from "@/lib/supabase/ops-service";
@@ -180,33 +181,11 @@ function parseTier(raw: string | null): { tier: number | null; status: TierStatu
 // Parse the WHOLE document quote-aware, never line-by-line: cells in this
 // sheet contain embedded newlines, and splitting on \n first shatters those
 // records (same bug class that silently dropped clients in sync-ads-roi).
-function parseCSV(csv: string): string[][] {
-  const records: string[][] = [];
-  let fields: string[] = [];
-  let cur = "";
-  let inQuote = false;
-  for (let i = 0; i < csv.length; i++) {
-    const ch = csv[i];
-    if (ch === '"') {
-      if (inQuote && csv[i + 1] === '"') { cur += '"'; i++; }
-      else inQuote = !inQuote;
-    } else if (ch === "," && !inQuote) {
-      fields.push(cur.trim());
-      cur = "";
-    } else if ((ch === "\n" || ch === "\r") && !inQuote) {
-      if (ch === "\r" && csv[i + 1] === "\n") i++;
-      fields.push(cur.trim());
-      records.push(fields);
-      fields = [];
-      cur = "";
-    } else {
-      cur += ch;
-    }
-  }
-  fields.push(cur.trim());
-  records.push(fields);
-  return records;
-}
+// parseCSV MOVED to src/lib/crm-sheet.ts and imported as parseCsv.
+// It was copied there verbatim, trim and all, for the reconciliation route,
+// and a second copy of a parser that decides whether a sheet name MATCHES a
+// tenant is exactly the kind of duplicate that drifts apart quietly. One
+// parser, so the two readers cannot disagree about what a cell says.
 
 // The confirming fetch. Same URL, same options as the run's first fetch, so the
 // two bodies are directly comparable, and every failure mode answers null, which
@@ -235,7 +214,7 @@ export async function POST(req: NextRequest) {
   if (!res.ok) return error("INTERNAL_ERROR", `Failed to fetch sheet: HTTP ${res.status}`);
   const csv = await res.text();
 
-  const records = parseCSV(csv);
+  const records = parseCsv(csv);
 
   // Row 0 = header, Row 1 = alignment/sub-header - skip both.
   // Columns (0-indexed): 0=row#, 1=Client Business, 2=Account Manager, 3=Marketing Assistant
