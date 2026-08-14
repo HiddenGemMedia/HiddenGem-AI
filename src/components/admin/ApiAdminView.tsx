@@ -1305,6 +1305,20 @@ export default function ApiAdminView({ role }: { role: "owner" | "super_admin" |
                 <UserSquare size={14} strokeWidth={2} />Board Mapping
               </Link>
             )}
+            {/* Third screen, same reasoning. /admin/sheet-reconcile is the only
+                thing in the platform that reads the client management sheet as
+                a whole DOCUMENT - sync-sheet reads its first tab and there are
+                nine - so it is the only place the drift between the sheet and
+                the platform is visible at all. Super-admin only, matching the
+                page's gate and the route's. */}
+            {isSuper && (
+              <Link
+                href="/admin/sheet-reconcile"
+                className="flex flex-shrink-0 items-center gap-2 whitespace-nowrap border-b-2 border-transparent px-4 py-2.5 text-[13px] font-semibold text-slate-500 transition-colors hover:text-slate-700"
+              >
+                <UserSquare size={14} strokeWidth={2} />Sheet Reconcile
+              </Link>
+            )}
           </div>
         </div>
 

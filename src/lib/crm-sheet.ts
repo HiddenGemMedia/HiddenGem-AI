@@ -203,6 +203,13 @@ export function matchTenant<T extends { name: string }>(
 
   const exact = tenants.filter((t) => normaliseName(t.name) === key);
   if (exact.length === 1) return { tenant: exact[0], how: "exact" };
+  // REDUNDANT BUT KEPT, and labelled so nobody deletes it believing a test
+  // covers it. Two tenants that normalise identically also squash identically,
+  // so the squash tie-break below returns null for the same input and mutating
+  // this line away changes no answer - scripts/sheet-reconcile-proof.ts stays
+  // green when it is removed, which was checked rather than assumed. It stays
+  // because it states the intent where a reader looks for it, and because the
+  // squash pass is the one most likely to be rewritten.
   if (exact.length > 1) return null;
 
   const prefix = tenants.filter((t) => {

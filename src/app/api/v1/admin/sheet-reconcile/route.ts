@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getOpsDb } from "@/lib/supabase/ops-service";
+import { isSuperPlus } from "@/lib/roles";
 import {
   CRM_SHEET_ID,
   clientsFrom,
@@ -46,13 +47,18 @@ export const dynamic = "force-dynamic";
 // is a claim ("nothing has drifted") and only a successful read may make it.
 // That is the same rule the capacity board's own reads follow.
 
-function isDashboard(req: NextRequest): boolean {
-  const adminSecret = process.env.ADMIN_SECRET;
-  return (
-    req.headers.get("X-Dashboard-Session") === "1" ||
-    (!!adminSecret && req.headers.get("X-Admin-Secret") === adminSecret)
-  );
-}
+// SUPER-ADMIN, not the dashboard-session gate sync-sheet uses for the same
+// document. The two are not the same question: sync-sheet writes assignment
+// columns onto tenants that already exist, while this enumerates the whole
+// client roster including churn and a client segment most of the company has
+// no reason to see, and it names which clients the platform is missing - a list
+// that is a fair description of where the business is going. It sits with
+// Capacity Access and the staff registry, which are the other three screens
+// gated this way, and isSuperPlus reads user_roles fresh on every request so a
+// demotion takes effect immediately rather than at the next deploy.
+//
+// The page at /admin/sheet-reconcile applies the identical test. The page gate
+// is not the boundary on its own; this one is, and it is re-checked per request.
 
 type TenantRow = {
   id: string;
@@ -76,7 +82,7 @@ async function readTab(tabs: SheetTab[], name: string): Promise<TabRead> {
 }
 
 export async function GET(req: NextRequest) {
-  if (!isDashboard(req)) {
+  if (!(await isSuperPlus(req))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
 
