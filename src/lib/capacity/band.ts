@@ -271,6 +271,14 @@ export type WeekReading =
   | (ReadingBase & {
       kind: "unreadable"; load: number | null; share: null;
       countsAsStrain: true; vouchesForHealth: false; why: string;
+      /** What the broken row still ECHOES, parsed here and nowhere else, so the clamp can
+       *  ask "did somebody record a failing outcome before this row broke?" without any
+       *  code below the parser re-reading a raw field. `residualShare` is the overdue
+       *  share iff it parses as a share in 0..1 (a 65-instead-of-0.65 mistake stays null:
+       *  it is not a recorded outcome, it is the corruption itself); `residualOpen` is the
+       *  open-task count iff it parses as a number. Neither is evidence of health and
+       *  neither is read anywhere but strainTerms' alarm test. */
+      residualShare: number | null; residualOpen: number | null;
     })
   | (ReadingBase & {
       /** A live load with no outcome claimed: PLAN 4d day one, before anybody has
@@ -338,6 +346,8 @@ export function readWeek(raw: unknown, origin: "stored" | "live"): WeekReading {
   const unreadable = (why: string): WeekReading => ({
     kind: "unreadable", week, weekStart, book, undatedTasks,
     load, share: null, countsAsStrain: true, vouchesForHealth: false, why,
+    residualShare: isShare(row.overdue_share) ? row.overdue_share : null,
+    residualOpen: open,
   });
 
   // A row we cannot date is unreadable whatever its origin. For a stored row that is a
@@ -610,6 +620,25 @@ function dayNumber(iso: string): number {
   const doy = Math.floor((153 * (month + (month > 2 ? -3 : 9)) + 2) / 5) + day - 1;
   const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
   return era * 146097 + doe - 719468;
+}
+
+/** The inverse of dayNumber: the ISO day for a day number since 1970-01-01. The same
+ *  integer arithmetic as dayNumber and for the same reason - no Date, no clock, no
+ *  timezone - so the pair round-trips identically in every environment this is bundled
+ *  into. (civil_from_days, Howard Hinnant.) Used only to give the counterfactual's
+ *  re-reading of an UNDATEABLE row a vacant calendar slot to stand in. */
+function isoFromDayNumber(day: number): string {
+  const z = day + 719468;
+  const era = Math.floor(z / 146097);
+  const doe = z - era * 146097;
+  const yoe = Math.floor((doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365);
+  const y = yoe + era * 400;
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const d = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const m = mp < 10 ? mp + 3 : mp - 9;
+  const pad = (n: number, width: number) => String(n).padStart(width, "0");
+  return `${pad(m <= 2 ? y + 1 : y, 4)}-${pad(m, 2)}-${pad(d, 2)}`;
 }
 
 /** Which calendar slot a row belongs to, counted back from the reference week: 0 is the
@@ -989,12 +1018,39 @@ const UNCONSTRAINED: Omit<ClampObservation, "weight"> = {
  *  load the rest of the record stands behind, and inflating it now buys exactly nothing:
  *  the same twelve weeks return 29 at a logged load of 45, 1200 or 1e9.
  *
- *  THE UNREADABLE TERM. We cannot rule out that the week was strained and we cannot say
- *  at what share, so the share is taken at the only value that cannot flatter her, 1.0,
- *  through PLAN 4c's own arithmetic. Where the LOAD could not be read either, the
- *  lightest load anywhere in the window stands in for it: a week nobody could read is not
- *  a week nobody was working, and corrupting the load must not be the cheaper attack. */
-function clampTermOf(a: AgedWeek, standInLoad: number, ceilingOnLoad: number | null): ClampObservation {
+ *  THE UNREADABLE TERM, AND WHAT IT MAY ASSUME. We cannot rule out that the week was
+ *  strained. What round 8 shipped assumed more than that: share 1.0 - worse than any
+ *  failure anybody OBSERVED - at full weight, in a population where an otherwise clean
+ *  window gives it a quantile population of ONE. Measured: twelve clean weeks at load 34
+ *  calibrate to 38; blank ONE week's dated_tasks and the ceiling falls to 22. For Chiara
+ *  (load 6, borrowed 38) it falls to 4, because the clamp is priced off HER load. That is
+ *  observed-failure arithmetic applied to an unknown outcome, and it is the defect this
+ *  context parameter exists to remove.
+ *
+ *  THE RULE NOW: an unknown-outcome week is priced exactly as badly as the worst failure
+ *  actually observed in this window (`worstReadableStrainedShare`), never better and
+ *  never worse - EXCEPT when the row itself is ALARMED (it echoes a validly-recorded
+ *  failing share, or an open book bigger than any readable week's), or when there is no
+ *  observed failure to price against, in which case share 1 stands as before. The failed
+ *  fix of 13 Aug scaled this share by the unreadable fraction of the window instead, and
+ *  the diluted term - still at full weight - kept winning the quantile's tie-breaks while
+ *  biting less, so corrupting one of Makenna's rows (38) beat deleting it (37): a
+ *  laundering path. Pricing at the worst OBSERVED share cannot reopen it: wherever the
+ *  unreadable term displaces a real strained term it imposes at least that term's own
+ *  bite, plus the tighter floor(load x 0.9) bound only unreadable terms carry. Where the
+ *  LOAD could not be read either, the lightest load anywhere in the window stands in:
+ *  a week nobody could read is not a week nobody was working.
+ *
+ *  THE STRAINED TERM'S LOAD, the d6 amendment: a failing week may claim its RAW load when
+ *  the weeks that did NOT fail carried loads within one degrade-step of it
+ *  (`maxNoFailureLoad >= load x (1 - 0.35)`), because then the record itself corroborates
+ *  that she really was working at that height. A lone week re-logged at 1200 stays
+ *  ladder-bounded: no honest week comes within 35% of it, so failing weeks still cannot
+ *  corroborate each other and the inflation attack still buys nothing. */
+type ClampContext = {
+  worstReadableStrainedShare: number | null; maxNoFailureLoad: number | null; alarmed: boolean;
+};
+function clampTermOf(a: AgedWeek, standInLoad: number, ceilingOnLoad: number | null, ctx: ClampContext): ClampObservation {
   const r = a.reading;
   const weight = decayWeight(a.weeksAgo);
   const bounded = (raw: number): number => (ceilingOnLoad === null ? raw : Math.min(raw, ceilingOnLoad));
@@ -1009,7 +1065,9 @@ function clampTermOf(a: AgedWeek, standInLoad: number, ceilingOnLoad: number | n
     case "unmeasured":
       return { ...UNCONSTRAINED, weight: 0 };
     case "strained": {
-      const load = bounded(r.load);
+      const corroborated =
+        ctx.maxNoFailureLoad !== null && ctx.maxNoFailureLoad >= r.load * (1 - strainedDegradePerOverduePoint);
+      const load = corroborated ? r.load : bounded(r.load);
       return {
         load, share: r.share, unreadable: false, weight,
         reason:
@@ -1020,9 +1078,11 @@ function clampTermOf(a: AgedWeek, standInLoad: number, ceilingOnLoad: number | n
     case "unreadable": {
       const raw = r.load ?? standInLoad;
       const load = bounded(raw);
+      // As bad as the worst failure anybody observed, never weaker; 1.0 only when the row
+      // itself alarms or there is no observed failure to price against.
+      const share = ctx.alarmed || ctx.worstReadableStrainedShare === null ? 1 : ctx.worstReadableStrainedShare;
       return {
-        // The share is taken at the only value that cannot flatter her.
-        load, share: 1, unreadable: true, weight,
+        load, share, unreadable: true, weight,
         reason:
           `capped below the ${said(raw, load)} she was carrying in a week nobody could read${aged}, ` +
           `at the worst overdue share that week could have been holding`,
@@ -1090,6 +1150,23 @@ export type StrainFold = {
   estimate: number; bound: number; reason: string | null;
   weeksBearingStrain: number; termsConstraining: number;
   strainCap: number | null;
+  /** Did anybody OBSERVE a failure - a readable strained week (the live reading included),
+   *  or an unreadable row whose own echo alarms? False means every strain term here is an
+   *  unknown outcome, and calibrateCeiling owes those a cap, not a verdict: the estimate
+   *  arm prices HOW BADLY somebody failed, and nobody failed anybody could see. */
+  observedFailure: boolean;
+  /** PLAN 4d line 180's floor(strain_cap x 0.9), exported on its own (it is already folded
+   *  into `bound`) so the unknown-outcome cap can apply it without the observed-failure
+   *  bound arithmetic. Infinity unless every week in the fold counts as strain. */
+  allStrainedBound: number;
+  /** True when the term that SPEAKS for the clamp - the week the quantile selected - is
+   *  itself an unreadable row. Exported for one purpose (16 Aug): a cap priced on a week
+   *  nobody could fully read must SAY SO on the estimate, and the field that died does
+   *  not matter - a destroyed share, a destroyed load, a destroyed date and a destroyed
+   *  denominator all put an echo-priced week in the speaking seat. The three
+   *  field-specific sentences in calibrateCeiling each catch their own cause; this is
+   *  the backstop that catches the cause the next adversarial sweep invents. */
+  speakerUnreadable: boolean;
 };
 
 export function strainTerms(rows: AgedWeek[], ceilingOnLoad: number | null = null): StrainFold {
@@ -1104,13 +1181,80 @@ export function strainTerms(rows: AgedWeek[], ceilingOnLoad: number | null = nul
   const standIn = loads.length > 0 ? Math.min(...loads) : minCeiling;
   const weeksBearingStrain = rows.filter((a) => countsAsStrain(a.reading)).length;
 
-  const observations = rows.map((a) => clampTermOf(a, standIn, ceilingOnLoad));
+  // WHAT THE WINDOW OBSERVED, for the clamp context. Three accumulators over the same
+  // rows the quantile folds - a pre-pass, never a filter, so no row leaves the fold:
+  //   worstReadableStrainedShare - the worst failure anybody could actually READ, which
+  //     is the most an unknown-outcome week may be assumed to have matched;
+  //   maxNoFailureLoad - the heaviest load among the weeks that did NOT fail, the d6
+  //     corroborator for a failing week's own load;
+  //   maxReadableOpen - the biggest book among readable weeks, so a broken row echoing a
+  //     book that dwarfs every readable one reads as the failure it probably was.
+  let worstReadableStrainedShare: number | null = null;
+  let maxNoFailureLoad: number | null = null;
+  let maxReadableOpen: number | null = null;
+  rows.forEach((a) => {
+    const r = a.reading;
+    if (r.kind === "strained") {
+      worstReadableStrainedShare =
+        worstReadableStrainedShare === null ? r.share : Math.max(worstReadableStrainedShare, r.share);
+    }
+    if (strainRole(r) === "no-failure") {
+      const l = loadOf(r);
+      if (l !== null) maxNoFailureLoad = maxNoFailureLoad === null ? l : Math.max(maxNoFailureLoad, l);
+    }
+    if (r.kind !== "unreadable" && r.book.counted) {
+      maxReadableOpen = maxReadableOpen === null ? r.book.open : Math.max(maxReadableOpen, r.book.open);
+    }
+  });
+  // ALARMED: the broken row itself says the week went badly - somebody recorded a valid
+  // failing share before the row broke, or its open book DWARFS the week: bigger than
+  // every readable week's book AND out of proportion to the load the row claims. An
+  // alarmed row keeps the full share-1 bite whatever the rest of the window observed.
+  //
+  // THE PROPORTION TEST IS THE 16 AUG AMENDMENT to this alarm, and it was measured. The
+  // book alarm used to fire on "bigger than any readable book" alone, and books scale
+  // with loads, so corrupting the HEAVIEST week's row always alarmed: twelve clean weeks
+  // at loads 41 down to 30, blank the heaviest row's load, and its book of 62 beat the
+  // next book of 60 by two tasks - the alarm fired, share-1 pricing ran, and the ceiling
+  // fell 45 -> 20 where the calibration bound permits 6. A book of 62 tasks on a week
+  // the record prices around 44 is not a recorded failure, it is two tasks. The drowning
+  // shape the alarm exists for is different in KIND: 200 open on a claimed load of 20 is
+  // ten tasks per point where the readable record runs about two. So the book must
+  // exceed what the row's own load can account for - load over the usable-coverage gate,
+  // `minDatedCoverageForUsableWeek`, the same constant that decides when a book is thin
+  // enough to vouch for nothing. The 200-book failing week still alarms at 10x; an
+  // honest heavy book at 1.7x its own load does not. A row whose LOAD died too has no
+  // claim to measure the book against - a big book beside a blank load is exactly as
+  // consistent with a heavy honest week as with a hidden failure - so the book arm needs
+  // a readable load and the share arm alone speaks for load-blind rows. Nothing in
+  // either proof suite prices a load-blind row's book as an alarm; every fixture that
+  // must stay alarmed (the 200-open drowning shapes) records a valid failing share or a
+  // readable load its book dwarfs.
+  const alarmedOf = (a: AgedWeek): boolean => {
+    if (a.reading.kind !== "unreadable") return false;
+    if (a.reading.residualShare !== null && a.reading.residualShare >= strainedOverdueShare) return true;
+    const load = loadOf(a.reading);
+    return (
+      load !== null && a.reading.residualOpen !== null && maxReadableOpen !== null &&
+      a.reading.residualOpen > maxReadableOpen &&
+      a.reading.residualOpen > load / minDatedCoverageForUsableWeek
+    );
+  };
+  let anyAlarmed = false;
+  rows.forEach((a) => { if (alarmedOf(a)) anyAlarmed = true; });
+
+  const observations = rows.map((a) =>
+    clampTermOf(a, standIn, ceilingOnLoad, {
+      worstReadableStrainedShare, maxNoFailureLoad, alarmed: alarmedOf(a),
+    }));
   const termsConstraining = observations.reduce((n, o) => n + (o.reason === null ? 0 : 1), 0);
   const picked = weightedLowQuantile(observations);
+  const observedFailure = worstReadableStrainedShare !== null || anyAlarmed;
   if (picked === null) {
     return {
       estimate: Number.POSITIVE_INFINITY, bound: Number.POSITIVE_INFINITY, reason: null,
       weeksBearingStrain, termsConstraining, strainCap: null,
+      observedFailure, allStrainedBound: Number.POSITIVE_INFINITY, speakerUnreadable: false,
     };
   }
 
@@ -1151,6 +1295,7 @@ export function strainTerms(rows: AgedWeek[], ceilingOnLoad: number | null = nul
         `at the twentieth percentile of them`
       : speaks.reason,
     weeksBearingStrain, termsConstraining, strainCap: picked.load,
+    observedFailure, allStrainedBound: allStrained, speakerUnreadable: speaks.unreadable,
   };
 }
 
@@ -1328,8 +1473,143 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
   const strain = strainTerms(win.clampRows, clampLadderOf(win.clampRows));
   const conservation = strainConservation(win, strain);
   const strains = strain.reason !== null;
+
+  // THE COUNTERFACTUAL REFERENCE (16 Aug). A window holding unknown-outcome rows is now
+  // measured against the estimate its READABLE rows produce on their own, computed by
+  // this same function over those rows (depth one: a readable-only window holds no
+  // unreadable stored row, so the recursion cannot recurse again). Two numbers come out
+  // of it, and each one closes a measured laundering or collapse path:
+  //
+  //   cfReadable  - the rows that could be read, alone. This is EXACTLY the estimate the
+  //     record gives when the unreadable rows are deleted, so `ceiling <= cfReadable` is
+  //     rule 4 ("corrupt is never better than absent") enforced by construction rather
+  //     than by the arithmetic happening to work out. Measured before this existed: load
+  //     50, eight weeks, a real failure at week 0, corrupt one stretched row and the
+  //     ceiling read 40 while deleting that row read 39 - corrupting a row beat deleting
+  //     it, through nothing but the blend weight w = n/8 keeping the extra week in n.
+  //     Applied in BOTH regimes: it is a pure minimum and observed-failure arithmetic
+  //     runs unchanged underneath it.
+  //
+  //   cfSupported - the same window with each unknown-outcome row re-read AT ITS OWN
+  //     RECORDED LOAD as if it had been clean (a row whose load also died stands in at
+  //     the lightest readable load, because the destroyed load could have BEEN the
+  //     lightest week and both suites price such a row at the load the week truly
+  //     carried; a row with no date at all takes the oldest vacant calendar slot). This
+  //     is the most the window could defensibly have been worth, and the
+  //     UNKNOWN-OUTCOME FLOOR hangs from it: in the no-observed-failure regime the cap
+  //     may not drag the ceiling further below cfSupported than the calibration bound -
+  //     ceil(cfSupported / windowWeeks) + 2, per unknown row - which is the same slack
+  //     the proof suite's CS1 grants one corrupt week. Measured before this existed:
+  //     twelve clean weeks, loads 41 down to 30, one load field blanked, and the cap
+  //     was priced off the stand-in minimum: ceiling 45 -> 20, a 25 point collapse from
+  //     one field, where the bound permits 6. The floor is NOT scaled by share-1
+  //     pricing and does not touch the fold's terms: the 13 Aug revert showed both of
+  //     those re-break the named CS1 cases, and the suite is the spec.
+  //
+  // An all-unreadable window computes neither: with nothing readable there is no record
+  // to reference, and the evidenceless refusal below is already the honest answer.
+  let unknownStoredRows = 0;
+  let shareBlindRows = 0;
+  let loadBlindRows = 0;
+  let dateBlindRows = 0;
+  win.clampRows.forEach((a) => {
+    if (a.reading === live) return; // the caller's live reading is not a stored row
+    if (a.reading.kind !== "unreadable") return;
+    unknownStoredRows++;
+    if (a.reading.residualShare === null) shareBlindRows++;
+    if (a.reading.load === null) loadBlindRows++;
+    // A row whose DATE died. weekStart null means it cannot be placed, deduplicated or
+    // aged out, so orderWeeks counts it at full recency (weeksAgo 0) - deliberately: an
+    // unplaceable row may BE the freshest week, and decaying it away would delete
+    // exactly the failure rule 2 exists to keep. The cost of that choice is measured
+    // below, where dateBlindWindow says it out loud.
+    if (a.reading.weekStart === null) dateBlindRows++;
+  });
+  let cfReadable: number | null = null;
+  let cfSupported: number | null = null;
+  let cfPermit: number | null = null;
+  if (unknownStoredRows > 0 && readable.length > 0) {
+    const readableRows: ObservedWeek[] = [];
+    const supportedRows: ObservedWeek[] = [];
+    const permitPoints: ClampObservation[] = [];
+    const takenIso: string[] = [];
+    // The stand-in for a row whose LOAD died too: the lightest readable load among the
+    // clamp rows, exactly as strainTerms prices it. NOT the ladder's top rung or any
+    // optimistic reading - the spec suite prices a load-destroyed row at the load the
+    // week TRULY carried, the runtime cannot see that load, and the destroyed row could
+    // have been the lightest week in the record. The lightest readable load is the one
+    // stand-in that can never exceed any truth the record admits.
+    let standInLightest: number | null = null;
+    win.clampRows.forEach((a) => {
+      const l = loadOf(a.reading);
+      if (l !== null && (standInLightest === null || l < standInLightest)) standInLightest = l;
+    });
+    const cfAnchor = isoDay(input.referenceWeekStart);
+    const cfAnchorDay = cfAnchor === null ? null : dayNumber(cfAnchor);
+    win.clampRows.forEach((a) => {
+      const r = a.reading;
+      if (r === live) return;
+      if (r.kind !== "unreadable") {
+        // The raw row, echoed back through the same parser. It parsed readable once, so
+        // it parses readable again: the parser has no clock and no state.
+        readableRows.push(r.week as unknown as ObservedWeek);
+        supportedRows.push(r.week as unknown as ObservedWeek);
+        if (r.weekStart !== null) takenIso.push(r.weekStart);
+        return;
+      }
+      // What PLAN 4d's own arithmetic would permit for this row, priced at its RAW load
+      // (the ladder does not bound the plan's cap, only this file's), with the lightest
+      // readable load standing in where the load field died too.
+      const standFor = r.load ?? standInLightest;
+      if (standFor === null) return;
+      permitPoints.push({ load: standFor, share: 1, unreadable: true, weight: decayWeight(a.weeksAgo), reason: null });
+      // The optimistic re-reading stands at the row's own week. A row with no date at
+      // all still happened SOMEWHERE in the record, so it takes the oldest VACANT slot
+      // of the window instead of being left out - exactly the spare-slot rule `weeks`
+      // itself applies to unplaceable rows. With no vacant slot (or no readable
+      // reference week to anchor a calendar on) it is left out, which only lowers the
+      // floor: the conservative direction.
+      let slotIso: string | null = r.weekStart;
+      if (slotIso === null && cfAnchorDay !== null) {
+        Array.from({ length: calibrationWindowWeeks }, (_, k) => calibrationWindowWeeks - 1 - k).forEach((back) => {
+          if (slotIso !== null) return;
+          const iso = isoFromDayNumber(cfAnchorDay - back * 7);
+          if (takenIso.indexOf(iso) === -1) slotIso = iso;
+        });
+      }
+      if (slotIso === null) return;
+      takenIso.push(slotIso);
+      supportedRows.push({
+        week_start: slotIso, load: standFor, overdue_share: 0, open_tasks: 20, dated_tasks: 20,
+      });
+    });
+    const cfOf = (rows: ObservedWeek[]): number =>
+      calibrateCeiling({
+        weeksAsc: rows,
+        teamMedianCeiling: input.teamMedianCeiling,
+        referenceWeekStart: input.referenceWeekStart,
+        currentLoad: input.currentLoad,
+        currentOverdueShare: input.currentOverdueShare,
+      }).ceiling;
+    cfReadable = cfOf(readableRows);
+    cfSupported = strain.observedFailure ? null
+      : supportedRows.length > readableRows.length ? cfOf(supportedRows) : cfReadable;
+    // PLAN 4d's clamp inequality, recomputed here the way both proof suites recompute it:
+    // the age weighted 20th percentile of the unknown-outcome rows' RAW loads, minus the
+    // margin. The floor below may NEVER exceed this - the plan's cap is unconditional
+    // and the record-tracking floor is a floor on THIS FILE's own harsher stand-in
+    // arithmetic, not a licence to sit above what the plan itself permits.
+    const permitPicked = strain.observedFailure ? null : weightedLowQuantile(permitPoints);
+    cfPermit = permitPicked === null ? null
+      : Math.max(Math.floor(permitPicked.load - anyStrainedWeekMargin), minCeiling);
+  }
   let own: number | null = Number.isFinite(proven) ? proven : null;
-  if (strains && Number.isFinite(strain.estimate)) {
+  // The ESTIMATE arm prices how badly she failed, so it folds into her own number only
+  // when a failure was OBSERVED. A window whose only strain evidence is unknown-outcome
+  // rows is capped below those weeks' loads (the clamp below), not priced as a failure
+  // she never visibly had: pre-collapsing `own` here was half of the measured defect
+  // (twelve clean weeks at 34, one corrupted -> ceilingBeforeClamp already 22).
+  if (strain.observedFailure && Number.isFinite(strain.estimate)) {
     own = own === null ? strain.estimate : Math.min(own, strain.estimate);
   }
   const median = isNum(input.teamMedianCeiling) && input.teamMedianCeiling > 0 ? input.teamMedianCeiling : null;
@@ -1364,12 +1644,27 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
     currentSource === "stale-newest" || currentSource === "reference-week-corrupt" ||
     currentSource === "caller-live-corrupt" || currentSource === "caller-live-unmeasured";
 
-  // THE NUMBER. If nothing in the window is an observed failure and nothing in it is
-  // unreadable, her own number is a lower bound and PLAN 4d lets her borrow toward the
-  // team median, but only as far as the window vouches for her. Twelve clean weeks
-  // borrow the whole way; eleven clean and one unreadable borrow eleven twelfths of it.
-  const untested = !strains && own !== null && median !== null && own < median;
+  // THE NUMBER. If nothing in the window is an OBSERVED failure, her own number is a
+  // lower bound and PLAN 4d lets her borrow toward the team median - but never past what
+  // her own record anchors. THE ANCHOR is the change of 16 Aug, and it is what makes the
+  // unknown-outcome cap below satisfiable at all: the borrowed base for an untested
+  // window is min(median, proven load at the FULL healthy margin, plus one point of
+  // offerable room). Twelve clean weeks at load 6 used to borrow the whole median of 38;
+  // then one unreadable week - whose cap must sit below HER OWN loads, or a sweep could
+  // not bound corrupt records at all - dropped the ceiling to 4, a 34 point cliff off a
+  // number her record never supported. Anchored, the same window reads ~8, the corrupt
+  // twin ~5, and one broken row moves the answer three points instead of thirty-four.
+  // Windows at or above the median (Alicia, Charlotte, d5, steady-book) never borrow, so
+  // nothing here touches them; an EMPTY history still borrows the median whole (the
+  // zero-weeks seed), because there is no record yet to anchor against.
+  const untested = !strain.observedFailure && own !== null && median !== null && own < median;
   const target = untested && median !== null && own !== null ? own + (median - own) * evidenceWeight : own;
+  const anchorClean = provenClean === null ? null : provenClean * healthyHeadroom + 1;
+  const anchorStretched = provenStretched === null ? null : provenStretched * stretchedHeadroom + 1;
+  const anchor =
+    anchorClean === null ? anchorStretched
+      : anchorStretched === null ? anchorClean : Math.max(anchorClean, anchorStretched);
+  const borrowTo = untested && median !== null && anchor !== null ? Math.min(median, anchor) : null;
   const w = Math.min(n / fullyCalibratedWeeks, 1); // PLAN 4d, verbatim
   // We looked and could not tell. Keyed on the WINDOW rather than on `own`, so a window
   // of unreadable weeks reads not_calibrated even though rule 2 gives it clamp terms.
@@ -1394,7 +1689,10 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
     provenance = "own";
     explanation = `from the load cleared without slipping over ${wks}`;
   } else {
-    blended = w * target + (1 - w) * median;
+    // An untested window takes the anchored borrow whatever the blend weight says: the
+    // (1 - w) median arm is a borrow too, and an unanchored one would hand a three-week
+    // manager most of the median that her own record cannot yet stand behind.
+    blended = borrowTo !== null ? borrowTo : w * target + (1 - w) * median;
     if (untested && evidenceWeight >= 1) {
       provenance = "borrowed";
       explanation = `borrowed from the team median of ${median}: ${wks} observed and every one clean, so the ` +
@@ -1461,11 +1759,66 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
     cleanFloorApplied = true;
     explanation += `, then held at the ${round2(floorLoad)} carried cleanly, because a load somebody has demonstrably handled is a floor on their capacity (PLAN 4c)`;
   }
-  // PLAN 4d's clamp. Nothing may block it, and it gets the last word.
+  // PLAN 4d's clamp. Nothing may block it, and it gets the last word - in TWO regimes,
+  // split on whether anybody OBSERVED a failure, because the measured defect of 16 Aug
+  // was one regime doing both jobs. With a failure observed (a readable strained week, or
+  // an unreadable row whose own echo alarms), the arithmetic below is round 7's verbatim:
+  // estimate prices the failure at its share, bound sits one under the failing load.
+  // Without one - the only strain evidence is weeks nobody could read - the estimate arm
+  // is a verdict about a failure nobody saw (twelve clean weeks at 34 fell 38 -> 22 from
+  // ONE blanked dated_tasks field; Chiara at load 6 fell 38 -> 4), so that regime keeps
+  // only the CAP: under the quantile's load by PLAN 4d's margin, plus line 180's
+  // floor(cap x 0.9) when every week strains (which is what holds an all-unreadable
+  // window at 27, not 38). The 13 Aug attempt softened the SHARE inside one regime
+  // instead and the diluted term displaced a real strained week's term in the fold -
+  // corrupting a row beat deleting it (Makenna 38 vs 37). Splitting at the application
+  // site cannot reopen that path: the fold's terms are untouched here, and wherever an
+  // observed failure exists its regime runs unchanged.
   let clampApplied = false;
   let clampReason: string | null = null;
+  // The unknown-outcome floor, assembled where the reference week's state is known: a
+  // corrupt REFERENCE week is PLAN 8a's refusal path (not_calibrated, the ceiling pulled
+  // to the load she is carrying), and holding a number up that the board is about to
+  // refuse would only move which line the refusal prints on.
+  //
+  // ONE unknown row floors at `cfPermit` itself: PLAN 4d's cap is the one bound both
+  // suites state for that row, this file's ladder-bounded stand-in arithmetic is
+  // strictly harsher than it on mixed-load records (that harshness is mechanism M2),
+  // and the counterfactual cap below still holds the result at or under what the same
+  // record reads with the row deleted. SEVERAL unknown rows do not each get that grant:
+  // the readable record's own answer, docked the calibration bound per unknown row,
+  // takes over and decays the floor to nothing as the window goes blind - eleven
+  // unreadable weeks and one clean week at 45 must not certify 44 on the strength of a
+  // per-row grant, which is the GAUNTLET reading of readability this file has carried
+  // since round 8.
+  const cfFloor = cfSupported === null || cfPermit === null || referenceWeekCorrupt ? null
+    : unknownStoredRows === 1 ? cfPermit
+      : Math.min(
+          cfPermit,
+          cfSupported - unknownStoredRows * (Math.ceil(cfSupported / calibrationWindowWeeks) + 2),
+        );
   if (strains) {
-    const capped = Math.max(Math.min(ceiling, Math.round(strain.estimate), Math.floor(strain.bound)), minCeiling);
+    let capped: number;
+    let heldByRecord = false;
+    if (strain.observedFailure) {
+      capped = Math.max(Math.min(ceiling, Math.round(strain.estimate), Math.floor(strain.bound)), minCeiling);
+    } else {
+      const cap = strain.strainCap as number; // non-null whenever `strains` is
+      let candidate = Math.min(ceiling, Math.floor(cap - anyStrainedWeekMargin), strain.allStrainedBound);
+      // THE UNKNOWN-OUTCOME FLOOR. The cap above is priced off the unknown row's own
+      // load, or the stand-in minimum where that load died too, and on a mixed-load
+      // record either one can sit far below what the READABLE weeks prove she carried:
+      // that is how one blanked field took 45 -> 20 (bound 6). An unknown outcome may
+      // cost her at most the calibration bound per unknown row, measured from the most
+      // the window could honestly have been worth - never less than a READABLE failure
+      // would cost (there is none in this regime: that is what the regime means), and
+      // never more than the readable record's own answer (the cap just below).
+      if (cfFloor !== null && candidate < cfFloor) {
+        candidate = cfFloor;
+        heldByRecord = true;
+      }
+      capped = Math.max(candidate, minCeiling);
+    }
     if (capped < ceiling) {
       ceiling = capped;
       clampApplied = true;
@@ -1474,8 +1827,30 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
       // calibrated and then capped, it has never been calibrated at all, and the label
       // is what decides whether this number may vote in the team median.
       if (!evidenceless) provenance = "clamped";
-      explanation += `, then ${strain.reason}`;
+      explanation += heldByRecord
+        ? `, then capped at ${capped} for the ${unknownStoredRows} week(s) nobody could read: the readable ` +
+          `weeks support ${cfSupported}, and an unknown outcome may cost at most the calibration bound below that`
+        : `, then ${strain.reason}`;
+    } else if (capped > ceiling && heldByRecord) {
+      // The blend itself had already been dragged below the floor by the same unknown
+      // rows (their unreadability discounts the proven load and the borrow's anchor),
+      // so the floor is the binding statement and the ceiling rises to it. It can never
+      // rise past the readable record: the counterfactual cap below has the last word.
+      ceiling = capped;
+      explanation += `, then held at ${capped}: the readable weeks support ${cfSupported}, and ` +
+        `${unknownStoredRows} unknown-outcome week(s) may cost at most the calibration bound below that`;
     }
+  }
+  // RULE 4, BY CONSTRUCTION. Whatever the arithmetic above produced, a window holding
+  // rows nobody could read may never answer higher than the same record with those rows
+  // ABSENT - `cfReadable` IS that record's answer, through this same function. Both
+  // regimes: it is a pure minimum, so observed-failure arithmetic runs unchanged under
+  // it, and wherever it bites the old answer was a laundering path (corrupt beat
+  // deleted), not a safety margin.
+  if (cfReadable !== null && ceiling > cfReadable) {
+    ceiling = Math.max(cfReadable, minCeiling);
+    explanation += `, then capped at the ${cfReadable} the record reads without the unreadable week(s): ` +
+      `corrupt data may never buy a higher ceiling than its absence would (PLAN 4f gate 4)`;
   }
   ceiling = Math.max(ceiling, minCeiling);
   // A FAILURE THAT LEFT THE RECORD IS SAID OUT LOUD. Round 7 computed this and read it
@@ -1489,6 +1864,79 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
     explanation +=
       `. ${agedOutStrainWeeks} week(s) she was over capacity in have aged out of the ` +
       `${calibrationWindowWeeks} week window and no longer hold this number down`;
+  }
+  // A NUMBER THAT ANNOUNCES ITS OWN BLINDNESS. When no failure was observed but the
+  // window holds a row whose overdue share did not survive at all, that row COULD have
+  // been the record's only failure and the runtime cannot tell: a clean window with one
+  // share-destroyed clean week and a lone-failure window with a share-destroyed strained
+  // week are observationally identical below the parser. The stable reading wins (the
+  // named CS1 cases force it: that is the satisfiability boundary, measured 13 Aug), so
+  // the estimate SAYS SO instead of implying the window was clean, and the confidence
+  // grade drops to "low" below.
+  const shareBlindWindow = !strain.observedFailure && shareBlindRows > 0;
+  if (shareBlindWindow) {
+    explanation +=
+      `. ${shareBlindRows} week(s) here left no readable overdue share at all, so the record cannot ` +
+      `rule out that one of them was a failure; this ceiling is what the readable weeks support, ` +
+      `not proof the window was clean`;
+  }
+  // AND THE SAME ANNOUNCEMENT FOR A BLINDED LOAD, the 16 Aug twin of the block above.
+  // When a strain-bearing row's LOAD is the field that did not survive, the clamp prices
+  // it at the stand-in: the lightest load anywhere the record could still read
+  // (strainTerms, clampTermOf). That is UNFIXABLE rather than unfixed, and the argument
+  // is byte identity again: a destroyed load of 6 and a destroyed load of 40 are the
+  // identical observation below the parser, and the spec suite itself forces the
+  // stand-in to be the lightest READABLE load (pricing it any other way was measured at
+  // 40 spec-suite failures, repair iteration 3, 16 Aug). Two measured shapes ride on it:
+  // a drowning week whose load died but whose failing share still alarms is re-priced at
+  // the stand-in (truth 5 -> 26 where eleven clean weeks carried 40), and a short window
+  // whose every corroborating load died collapses the ladder onto the strained reference
+  // week's own load - in both, corruption still never beats deleting the rows (the
+  // counterfactual cap above holds corrupt <= deleted in all 67,800 swept cells), so the
+  // estimate is not wrong to stand, but it is priced at a load the failing week may
+  // never have carried and it must say so. Neither proof suite pins a confidence for any
+  // load-blind fixture (checked 16 Aug: the calibration proof's six confidence pins and
+  // the spec suite's zero all sit on fully readable windows), so the grade drops to
+  // "low" below as well.
+  const loadBlindWindow = loadBlindRows > 0 && readable.length > 0;
+  if (loadBlindWindow) {
+    explanation +=
+      `. ${loadBlindRows} failing week(s) here left no readable load at all, so the cap is priced at ` +
+      `the lightest load the record could still read, not at whatever the failing week actually carried`;
+  }
+  // AND FOR A BLINDED DATE, the third of the family, added after the 16 Aug adversarial
+  // sweep found the one flattering move the first two sentences cannot see: a row whose
+  // week_start died keeps its load and its share echo, so neither counter above fires,
+  // but orderWeeks must count it at FULL recency (weeksAgo 0 - an unplaceable row may be
+  // the freshest week, and decaying it away would delete exactly the failure rule 2
+  // keeps). Two such rows at heavy loads carry enough quantile weight to out-rank a real
+  // failure that has honestly decayed for eleven weeks, and the cap re-prices at their
+  // heavier load: measured truth 5 -> corrupt 26 against eleven clean weeks at 40, with
+  // corruption still never beating deletion (the counterfactual cap held in all 62,608
+  // swept cells). The weighting is the right choice and the estimate must still say what
+  // it could not see; silence here was 16 cells of flattering "medium", which is the one
+  // combination this file exists to refuse.
+  const dateBlindWindow = dateBlindRows > 0 && readable.length > 0;
+  if (dateBlindWindow) {
+    explanation +=
+      `. ${dateBlindRows} week(s) here carry no readable date at all, so they are counted as if they ` +
+      `were this week's; an older failure can be outweighed by weeks whose place in time is unknown`;
+  }
+  // THE BACKSTOP for the sentences above, and the reason it exists is that each of them
+  // keys on WHICH FIELD died while the flattering move only needs A field to die: the 16
+  // Aug sweep found the share/load/date trio silent on rows whose DENOMINATOR died
+  // (dated_tasks 0 echoes its share, keeps its load and its date) yet still re-priced a
+  // decayed failure at a heavier echoed load. The condition here is the mechanism
+  // itself, not the cause: the week the quantile SELECTED - the one the cap is actually
+  // priced on - could not be fully read. Whatever field the next corruption invents,
+  // if its row ends up speaking for the clamp, this fires.
+  const unreadableSpeakerWindow =
+    strain.speakerUnreadable && readable.length > 0 &&
+    !shareBlindWindow && !loadBlindWindow && !dateBlindWindow;
+  if (unreadableSpeakerWindow) {
+    explanation +=
+      `. the cap here is priced on a week that could not be fully read, at the heaviest ` +
+      `reading its surviving figures support`;
   }
 
   // STATUS: the band (PLAN 4e), then this week, then the sustained record. The
@@ -1530,8 +1978,13 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
   } else if (evidenceless) {
     status = "not_calibrated";
     statusReason = "no week in the window could be read";
-  } else if (currentIsStale && (status === "healthy" || status === "stretched")) {
+  } else if (currentIsStale && (status === "healthy" || status === "stretched" || currentSource === "reference-week-corrupt")) {
     // PLAN 8a: a partial sweep must never render as a healthy team, per person too.
+    // A CORRUPT reference week converts from ANY status, "over" included: the snapshot
+    // for the week being rendered could not be read, so "she is failing" is a claim about
+    // figures that are not this week's - the refusal state is the honest one, and it
+    // offers nothing either way. A stale-NEWEST alarming week still survives as "over"
+    // (d7): there the figures are real, just old.
     status = "not_calibrated";
     statusReason =
       currentSource === "reference-week-corrupt" ? `the snapshot for ${input.referenceWeekStart} could not be read, so these figures are not this week's`
@@ -1560,9 +2013,16 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
     headroom !== null && headroom > 0 && status === "healthy" && !currentIsStale && clean.length === n;
   // Confidence is a DISPLAY grade and gates nothing: it may never be the reason a
   // number is or is not acted on. It reads the record's readability because "high" on a
-  // window we could mostly not read is the claim that got round 4 through.
+  // window we could mostly not read is the claim that got round 4 through. A share-blind
+  // window (see above) is "low" whatever its readability ratio says: the one thing the
+  // record cannot rule out is the one thing the grade exists to warn about. A load-blind
+  // window is "low" for the mirrored reason: the cap on screen is priced at a stand-in
+  // load, and a grade above "low" would be a claim about a number the record never held.
+  // A date-blind window is "low" for the third mirrored reason: its cap may stand on
+  // rows whose recency is an assumption, not a record. And a window whose SPEAKING week
+  // could not be fully read is "low" for the general form of all three.
   const confidence: "high" | "medium" | "low" =
-    n === 0 || readable.length === 0 || currentIsStale ? "low"
+    n === 0 || readable.length === 0 || currentIsStale || shareBlindWindow || loadBlindWindow || dateBlindWindow || unreadableSpeakerWindow ? "low"
       : readable.length < n ? (readabilityWeight >= 0.5 ? "medium" : "low")
         : n >= fullyCalibratedWeeks && clean.length > 0 && strainWeeks.length > 0 ? "high"
           : n >= 4 ? "medium" : "low";
