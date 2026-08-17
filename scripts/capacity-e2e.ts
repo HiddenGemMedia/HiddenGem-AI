@@ -56,6 +56,31 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { AddressInfo } from "node:net";
 
+// ── FIXTURE DATES ARE DERIVED, NOT FIXED (17 Aug 2026) ─────────────────────────
+// This file was written in the ISO week of 2026-08-10 with that week's dates spelled
+// out literally, and one stamp in the pipeline under test is the REAL clock: the cron
+// ledger row (see the note where the cron is invoked). The morning the calendar left
+// that ISO week, the cron's rows landed in the new week, latestWeekStart() followed
+// them, and the reader rendered an empty week: 17 assertions red on a pristine
+// checkout, with not one line of code at fault. The dates were always relative in
+// intent ("the Monday of that ISO week", "eight days back from RUN_NOW"), so they are
+// now relative in fact: every 2026-08-XX literal below is shifted by whole weeks to
+// land in the CURRENT ISO week, which preserves every weekday, every gap and every
+// age-bound relationship the fixtures encode.
+function mondayOfUtc(d: Date): number {
+  const day = d.getUTCDay(); // 0 Sun .. 6 Sat; ISO Monday start
+  const back = day === 0 ? 6 : day - 1;
+  return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back);
+}
+const FIXTURE_MONDAY = Date.UTC(2026, 7, 10); // the week the literals were written in
+const WEEK_SHIFT_MS = mondayOfUtc(new Date()) - FIXTURE_MONDAY;
+function shifted(iso: string): string {
+  const dateOnly = !iso.includes("T");
+  const t = Date.parse(dateOnly ? `${iso}T00:00:00.000Z` : iso) + WEEK_SHIFT_MS;
+  const out = new Date(t).toISOString();
+  return dateOnly ? out.slice(0, 10) : out;
+}
+
 const REPO = join(__dirname, "..");
 const MIGRATIONS = join(REPO, "supabase", "migrations");
 
@@ -519,9 +544,9 @@ function startPostgrest(schema: Map<string, TableSchema>, store: Store) {
 // 4. The fixtures. Asana JSON exactly as the API returns it.
 // ══════════════════════════════════════════════════════════════════════════════════
 
-const TODAY = "2026-08-13";
-const WEEK_START = "2026-08-10"; // the Monday of that ISO week
-const SOON = "2026-08-20";
+const TODAY = shifted("2026-08-13");
+const WEEK_START = shifted("2026-08-10"); // the Monday of that ISO week
+const SOON = shifted("2026-08-20");
 const ESTIMATE_FIELD = "1208718077621889";
 
 const NICOLE = "nicole@hiddengem.media";
@@ -556,11 +581,11 @@ const DANA = "dana@hiddengem.media";
 /** A board the previous run read and this one does not list at all: archived, or the PAT lost access. */
 const GONE_BOARD = "1400";
 /** The run before this one, half an hour earlier. */
-const PRIOR_SWEEP = "2026-08-13T13:30:00.000Z";
+const PRIOR_SWEEP = shifted("2026-08-13T13:30:00.000Z");
 /** Eight days back, past TASK_MAX_AGE_MS (7 days) measured from RUN_NOW. */
-const ANCIENT = "2026-08-05T13:30:00.000Z";
+const ANCIENT = shifted("2026-08-05T13:30:00.000Z");
 /** Fixed, so the age-out cutoff does not move with the wall clock. */
-const RUN_NOW = new Date("2026-08-13T14:00:14.200Z");
+const RUN_NOW = new Date(shifted("2026-08-13T14:00:14.200Z"));
 
 function priorTask(
   gid: string,
@@ -574,10 +599,10 @@ function priorTask(
     assignee_gid: null,
     assignee_email: email,
     assignee_name: email,
-    due_date: "2026-08-11",
+    due_date: shifted("2026-08-11"),
     kind: "overdue",
     task_created_at: "2026-07-01T10:00:00.000Z",
-    task_modified_at: "2026-08-01T10:00:00.000Z",
+    task_modified_at: shifted("2026-08-01T10:00:00.000Z"),
     permalink_url: `https://app.asana.com/0/0/${gid}`,
     project_gids: projectGids,
     project_names: projectGids.map((g) => `board ${g}`),
@@ -606,7 +631,7 @@ function priorLoad(email: string, sweptAt: string, projectGids: string[]): Recor
     with_estimate: 0,
     estimate_coverage: 0,
     estimated_minutes: 0,
-    oldest_overdue_date: "2026-08-11",
+    oldest_overdue_date: shifted("2026-08-11"),
     project_gids: projectGids,
     // FALSE on every carried row on purpose. This is what a complete previous run
     // leaves behind, and it is the value markCarriedRowsUnconfirmed has to change.
@@ -620,7 +645,7 @@ function priorSweep(over: Record<string, unknown> = {}): Record<string, unknown>
   return {
     sweep_id: PRIOR_SWEEP,
     started_at: PRIOR_SWEEP,
-    finished_at: "2026-08-13T13:30:14.000Z",
+    finished_at: shifted("2026-08-13T13:30:14.000Z"),
     duration_ms: 14000,
     status: "succeeded",
     truncated: false,
@@ -656,7 +681,7 @@ function asanaTask(over: Record<string, unknown>): Record<string, unknown> {
     due_on: null,
     due_at: null,
     created_at: "2026-07-01T10:00:00.000Z",
-    modified_at: "2026-08-01T10:00:00.000Z",
+    modified_at: shifted("2026-08-01T10:00:00.000Z"),
     permalink_url: "https://app.asana.com/0/0/0",
     assignee: null,
     custom_fields: [],
@@ -669,23 +694,23 @@ const assignee = (email: string, name: string, gid: string) => ({ gid, name, ema
 
 const FIXTURE: Array<{ project: typeof PROJ_PARADISE; task: Record<string, unknown> }> = [
   // Nicole on Paradise Pointe: 4 open, 3 dated, 2 overdue.
-  { project: PROJ_PARADISE, task: asanaTask({ gid: "1", name: "Overdue A", due_on: "2026-08-01", assignee: assignee(NICOLE, "Nicole Brown", "9001"), custom_fields: estimate(30) }) },
-  { project: PROJ_PARADISE, task: asanaTask({ gid: "2", name: "Overdue B", due_on: "2026-08-05", assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
-  { project: PROJ_PARADISE, task: asanaTask({ gid: "3", name: "Due later", due_on: "2026-08-25", assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
+  { project: PROJ_PARADISE, task: asanaTask({ gid: "1", name: "Overdue A", due_on: shifted("2026-08-01"), assignee: assignee(NICOLE, "Nicole Brown", "9001"), custom_fields: estimate(30) }) },
+  { project: PROJ_PARADISE, task: asanaTask({ gid: "2", name: "Overdue B", due_on: shifted("2026-08-05"), assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
+  { project: PROJ_PARADISE, task: asanaTask({ gid: "3", name: "Due later", due_on: shifted("2026-08-25"), assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
   { project: PROJ_PARADISE, task: asanaTask({ gid: "4", name: "Undated", assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
   // Nicole on an unmapped internal board: 1 open, dated, not overdue. PLAN 8c work
   // that exists is work she is doing, and it has no client.
-  { project: PROJ_INTERNAL, task: asanaTask({ gid: "5", name: "Ops chore", due_on: "2026-08-19", assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
+  { project: PROJ_INTERNAL, task: asanaTask({ gid: "5", name: "Ops chore", due_on: shifted("2026-08-19"), assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
   // Anna on Ridge and Falls: 2 open, 2 dated, 0 overdue.
-  { project: PROJ_RIDGE, task: asanaTask({ gid: "6", name: "Kick Off Call", due_on: "2026-08-18", assignee: assignee(ANNA, "Ananya Arora", "9002"), custom_fields: estimate(75) }) },
-  { project: PROJ_RIDGE, task: asanaTask({ gid: "7", name: "Client Overview", due_on: "2026-08-14", assignee: assignee(ANNA, "Ananya Arora", "9002") }) },
+  { project: PROJ_RIDGE, task: asanaTask({ gid: "6", name: "Kick Off Call", due_on: shifted("2026-08-18"), assignee: assignee(ANNA, "Ananya Arora", "9002"), custom_fields: estimate(75) }) },
+  { project: PROJ_RIDGE, task: asanaTask({ gid: "7", name: "Client Overview", due_on: shifted("2026-08-14"), assignee: assignee(ANNA, "Ananya Arora", "9002") }) },
   // Somebody not on the capacity board. PLAN section 7: dropped from the snapshot and
   // counted, never joined by name.
-  { project: PROJ_RIDGE, task: asanaTask({ gid: "8", name: "Engineering", due_on: "2026-08-02", assignee: assignee(OUTSIDER, "Kyle", "9003") }) },
+  { project: PROJ_RIDGE, task: asanaTask({ gid: "8", name: "Engineering", due_on: shifted("2026-08-02"), assignee: assignee(OUTSIDER, "Kyle", "9003") }) },
   // Unassigned. Real work nobody owns; counted, never dropped.
   { project: PROJ_RIDGE, task: asanaTask({ gid: "9", name: "Nobody's" }) },
   // Completed. Not this week's load, and it must not appear anywhere.
-  { project: PROJ_PARADISE, task: asanaTask({ gid: "10", name: "Done", completed: true, due_on: "2026-08-02", assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
+  { project: PROJ_PARADISE, task: asanaTask({ gid: "10", name: "Done", completed: true, due_on: shifted("2026-08-02"), assignee: assignee(NICOLE, "Nicole Brown", "9001") }) },
 ];
 
 const TENANT_PARADISE = "aaaaaaaa-0000-4000-8000-000000000001";
