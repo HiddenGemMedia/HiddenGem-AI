@@ -3,14 +3,14 @@ import type { Config } from "@netlify/functions";
 // Scheduled stub for the Meta CAPI reservation push (every 4 hours, :30, after
 // the PMS sync at :00 so new bookings are already stored).
 //
-// The work lives in meta-capi-sync-bg-background, which gets 900s; a scheduled
-// function gets 30s, and this one USED TO DO THE WORK ITSELF - a serial loop
-// over ~24 clients that the platform killed mid-list every run. Each tick
-// processed whatever prefix fit, and the heaviest clients starved: measured
-// 18 Aug 2026, Flohom had been cut off since 28 Jul and Taberg Falls since
-// 7 Jul, with 197 eligible direct bookings between them sitting unsent while
-// every Meta-side check read healthy. Identical stub -> background shape to
-// capacity-sweep, pms-sync, site-health, asana-due-alerts and update-nudges.
+// The work lives in meta-capi-sync-bg-background, which gets 900s where a
+// scheduled function gets 30s. NOTE: this split was first shipped under a
+// wrong outage story (see the correction note in the background function -
+// the "starved" clients were paused via capi_enabled=false, working as
+// designed). It is kept as headroom: a serial ~20-client fan-out in a 30s
+// window has no margin, and this is the identical stub -> background shape
+// capacity-sweep, pms-sync, site-health, asana-due-alerts and update-nudges
+// already use.
 export default async function handler() {
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;
   const secret = process.env.CRON_SECRET;

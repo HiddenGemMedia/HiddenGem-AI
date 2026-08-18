@@ -1,27 +1,32 @@
 import { createClient } from "@supabase/supabase-js";
 
-// The Meta CAPI fan-out, moved to a background function (900s) from the
-// scheduled stub (30s). THE 30s BUDGET WAS THE OUTAGE: the old scheduled
-// function looped every pixel client SERIALLY inside its own invocation, so
-// each run processed whatever prefix of the client list fit in 30 seconds and
-// Netlify killed the rest mid-loop. Which clients got reached varied run to
-// run - the staggered capi_last_sent_at stamps across clients (12:30 for one,
-// 04:30 for another, 20:30 the day before for a third) are that prefix moving.
-// The two heaviest fell off the end almost every run: measured 18 Aug 2026,
-// Flohom frozen since 28 Jul with 103 eligible unsent direct bookings, Taberg
-// Falls frozen since 7 Jul with 94 - while Meta's own side was verified
-// healthy (pixels firing nightly, token live, the results route reading
-// stats), no alert ever fired and nothing was stamped, because the per-client
-// sync was never INVOKED for them: a killed parent looks exactly like nothing
-// happened. Same trap netlify.toml documents for capacity-sweep, same fix,
-// same stub -> background shape as pms-sync, site-health, asana-due-alerts
-// and update-nudges.
+// The Meta CAPI fan-out: one POST per enabled pixel client to the sync route,
+// which owns all send logic and stamps per batch.
 //
-// STARVED CLIENTS DRAIN FIRST: assignments are ordered by capi_last_sent_at
-// ascending with nulls first, so whoever has waited longest is at the head of
-// the loop. Under the 900s budget the whole list fits with room to spare; if
-// anything ever slows the loop down again, the ordering makes the failure
-// rotate instead of starving the same clients forever.
+// ── A CORRECTION LIVES HERE (18 Aug 2026) ──────────────────────────────────
+// This file's first version told an outage story that was WRONG. Two clients'
+// capi_last_sent_at stamps were frozen weeks back with eligible bookings
+// unstamped, and that was read as the 30s scheduled-function budget killing a
+// serial loop mid-list - a real trap netlify.toml documents for capacity-sweep.
+// The actual cause was the per-client kill switch: capi_enabled = false
+// (migration 00065), which the sync route honours BEFORE stamping anything, so
+// a paused client is byte-identical to a never-invoked one from the database
+// side. The frozen dates were the dates somebody turned each client off.
+// Verified: with the four paused clients excluded, every enabled client has
+// ZERO eligible unsent bookings - the pipeline was never behind.
+//
+// The stub -> background shape is kept anyway: it is the repo's established
+// idiom for serial fan-outs (pms-sync, site-health, asana-due-alerts,
+// update-nudges, capacity-sweep), and a ~20-client serial loop inside a 30s
+// scheduled window has no headroom the day a client gets slow. That is a
+// margin argument, not an outage claim.
+//
+// PAUSED CLIENTS ARE NOT INVOKED. The route would refuse them anyway; skipping
+// them here keeps the log honest (a "sent=0" line for a paused client reads
+// like a problem) and keeps the longest-starved-first ordering meaningful -
+// paused clients otherwise sit at the head of every run forever. The filter
+// tolerates the column being absent (or() with is.null) for the same reason
+// the route's fallback does: migrations here are applied by hand.
 function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
@@ -44,17 +49,18 @@ export default async function handler(req: Request) {
   const db = getDb();
   const { data: assignments } = await db
     .from("meta_client_assignments")
-    .select("tenant_id, pixel_id, capi_last_sent_at")
+    .select("tenant_id, pixel_id, capi_last_sent_at, capi_enabled")
     .not("pixel_id", "is", null)
     .eq("is_active", true)
+    .or("capi_enabled.is.null,capi_enabled.eq.true")
     .order("capi_last_sent_at", { ascending: true, nullsFirst: true });
 
   if (!assignments?.length) {
-    console.log("[meta-capi-sync-bg] No clients with Pixel ID configured");
+    console.log("[meta-capi-sync-bg] No enabled clients with a Pixel ID");
     return new Response("ok: nothing to do", { status: 200 });
   }
 
-  console.log(`[meta-capi-sync-bg] Sending reservations for ${assignments.length} clients, longest-starved first`);
+  console.log(`[meta-capi-sync-bg] Sending reservations for ${assignments.length} enabled clients, oldest stamp first`);
   let ok = 0;
   let failed = 0;
   for (const { tenant_id } of assignments) {
