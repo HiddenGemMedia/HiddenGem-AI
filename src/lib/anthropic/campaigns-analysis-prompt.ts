@@ -53,6 +53,12 @@ export interface CampaignAnalysisInput {
   adsRoiRows: AdsRoiRow[];
   strategyDocs: Array<{ name: string; text: string }>;
   integrations: ClientIntegrations;
+  /** Coupon/promo usage on bookings inside the SAME analysis window, from the
+   *  PMS booking payloads (windowed, uncached - see getCouponReportWindowed).
+   *  Optional and omitted when the client has no PMS or the report fails: the
+   *  strategist must never see an empty list and read it as "promos ran and
+   *  nobody used them" when the truth is "we could not look". */
+  coupons?: Array<{ code: string; uses: number; revenue: number; discountTotal: number | null }>;
 }
 
 export interface CampaignAnalysisOutput {
@@ -158,6 +164,19 @@ Campaign: "${c.name}"
     ? `\n## Client Connected Tools (factor these into recommendations)\n${intLines.join("\n")}\n`
     : "";
 
+  // Coupon usage inside the same window. Three states, said differently:
+  // omitted (no PMS / report failed) -> say nothing at all; present-but-empty
+  // -> promos measurable and unused, which IS a finding; present -> the rows.
+  let couponBlock = "";
+  if (Array.isArray(input.coupons)) {
+    couponBlock = input.coupons.length === 0
+      ? "\n## Coupon / Promo Usage (this window)\nBooking data is connected and NO coupon or promo usage appears on bookings in this window.\n"
+      : "\n## Coupon / Promo Usage (this window, from PMS bookings - real redemptions, not ad-platform attribution)\n" +
+        input.coupons.map((c) =>
+          `Code "${c.code}": ${c.uses} booking(s), $${fmt(c.revenue)} booking revenue${c.discountTotal != null ? `, $${fmt(c.discountTotal)} discounted` : ""}`
+        ).join("\n") + "\n";
+  }
+
   return `Client: ${clientName}
 Analysis window: ${rangeLabel}
 
@@ -166,6 +185,6 @@ ${campaignBlock.trim()}
 
 ## Aggregate Totals
 Total spend: $${fmt(totalSpend)} | Total attributed revenue: $${fmt(totalRevenue)} | Blended ROAS: ${blendedRoas > 0 ? fmt(blendedRoas) + "x" : "N/A"} | Total attributed bookings: ${totalBookings}
-${roiBlock}${integrationsBlock}${strategyBlock}
+${roiBlock}${couponBlock}${integrationsBlock}${strategyBlock}
 Analyze the above and return the JSON. Address each campaign by exact name. Be direct — tell us what to do, not what we already know.`;
 }

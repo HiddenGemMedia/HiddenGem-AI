@@ -9,6 +9,7 @@ import {
   type AdsRoiRow,
   type ClientIntegrations,
 } from "@/lib/anthropic/campaigns-analysis-prompt";
+import { getCouponReportWindowed } from "@/lib/revenue/coupons";
 
 export const runtime = "edge";
 export const maxDuration = 60;
@@ -212,6 +213,12 @@ export async function GET(
     hasAiWebsite: !!(clientRow?.name), // proxy — all tenants with a name have the AI dashboard
   };
 
+  // Coupon usage inside the SAME window the campaigns are analysed over.
+  // Soft: an undefined coupons field renders NO section, so a failed report
+  // never masquerades as "promos ran and nobody used them". Edge-safe: the
+  // coupons lib is WebCrypto + fetch throughout.
+  const couponReport = await getCouponReportWindowed(id, sinceStr).catch(() => null);
+
   const userMessage = buildUserMessage({
     clientName: clientRow?.name ?? "the client",
     rangeDays,
@@ -220,6 +227,7 @@ export async function GET(
     adsRoiRows,
     strategyDocs,
     integrations,
+    coupons: couponReport ? couponReport.coupons : undefined,
   });
 
   const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });

@@ -14,6 +14,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateApiKey, requireScope } from "@/lib/api/auth";
 import { getRevenueIntelligence } from "@/lib/pms/revenue-intelligence";
+import { getCouponReport } from "@/lib/revenue/coupons";
 
 export const maxDuration = 30;
 
@@ -32,7 +33,15 @@ export async function GET(req: NextRequest) {
   if (!auth) return NextResponse.json({ error: "Unauthorized - provide a valid Bearer token" }, { status: 401, headers: CORS });
   if (!requireScope(auth, "read")) return NextResponse.json({ error: "Forbidden - key requires 'read' scope" }, { status: 403, headers: CORS });
 
-  const data = await getRevenueIntelligence(auth.tenantId);
+  // Coupons join the payload as a first-class field (18 Aug 2026): usage per
+  // code with revenue and discount totals, all-time, 6h-cached. It rides the
+  // same ?fields= filter as every other section, so existing callers see it
+  // only if they ask for everything - additive, never a breaking change.
+  const [ri, couponReport] = await Promise.all([
+    getRevenueIntelligence(auth.tenantId),
+    getCouponReport(auth.tenantId).catch(() => null),
+  ]);
+  const data = { ...ri, coupons: couponReport?.coupons ?? [] };
 
   const fieldsParam = req.nextUrl.searchParams.get("fields");
   const out = fieldsParam

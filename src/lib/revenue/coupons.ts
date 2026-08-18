@@ -106,7 +106,48 @@ export async function resolveHostawayCouponNames(tenantId: string): Promise<Map<
   return map;
 }
 
-async function computeCouponReport(tenantId: string): Promise<CouponReport | null> {
+/**
+ * Coupon hits straight off one booking's raw_data, for callers that already hold
+ * the full payload (roi-export scans windowed bookings with raw_data in memory -
+ * re-projecting per tenant would add a second paged scan for nothing). Handles
+ * the same four providers as the projected path above; Hostaway exposes only a
+ * usage ID here, rendered "#<id>" exactly like the report's unresolved fallback,
+ * because resolving names costs a per-tenant API call this path must not make.
+ * KEEP THE PATHS IN SYNC with the `select` projection in computeCouponReport.
+ */
+export function couponHitsFromRawData(raw: Record<string, unknown> | null): Array<{ code: string; amount: number | null }> {
+  if (!raw) return [];
+  const hits: Array<{ code: string; amount: number | null }> = [];
+  const hostawayId = raw.reservationCouponId != null ? String(raw.reservationCouponId) : "";
+  if (hostawayId) hits.push({ code: `#${hostawayId}`, amount: null });
+  for (const d of [
+    ...(Array.isArray(raw.booking_discounts) ? raw.booking_discounts : []),
+    ...(Array.isArray(raw.booking_promotions) ? raw.booking_promotions : []),
+  ] as Array<{ name?: string; amount?: number }>) {
+    if (d?.name) hits.push({ code: String(d.name), amount: d.amount != null ? Number(d.amount) : null });
+  }
+  const fin = (raw.financials as Record<string, unknown> | undefined)?.guest as Record<string, unknown> | undefined;
+  for (const d of (Array.isArray(fin?.discounts) ? fin.discounts : []) as Array<{ label?: string; amount?: number }>) {
+    if (d?.label) hits.push({ code: String(d.label), amount: d.amount != null ? Number(d.amount) / 100 : null });
+  }
+  for (const d of (Array.isArray(raw._discounts) ? raw._discounts : []) as Array<{ title?: string; amount?: number }>) {
+    if (d?.title) hits.push({ code: String(d.title), amount: d.amount != null ? Number(d.amount) : null });
+  }
+  return hits;
+}
+
+/**
+ * The report, windowed and uncached: only bookings whose booked_at (check_in
+ * fallback) is on or after `sinceIso` count. Uncached BECAUSE windowed - the
+ * cache key carries no window, and serving a 30-day answer from the all-time
+ * entry (or vice versa) would be the exact silent mismatch the report exists to
+ * avoid. The all-time getCouponReport below keeps its 6h cache untouched.
+ */
+export async function getCouponReportWindowed(tenantId: string, sinceIso: string): Promise<CouponReport | null> {
+  return computeCouponReport(tenantId, sinceIso);
+}
+
+async function computeCouponReport(tenantId: string, sinceIso?: string): Promise<CouponReport | null> {
   const db = getServiceClient();
 
   const { data: conn } = await db.from("pms_connections")
@@ -156,6 +197,12 @@ async function computeCouponReport(tenantId: string): Promise<CouponReport | nul
 
   for (const r of rows) {
     if (!REVENUE_STATUSES.has((r.status ?? "").toLowerCase())) continue;
+    // Windowed callers count only usage inside their window, on the same date
+    // the report itself ranks by (booked_at, check_in fallback).
+    if (sinceIso) {
+      const used = r.booked_at ?? r.check_in;
+      if (!used || used < sinceIso) continue;
+    }
     let hit = false;
 
     if (r.hostaway_coupon) {

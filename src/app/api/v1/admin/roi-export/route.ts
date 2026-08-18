@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { couponHitsFromRawData } from "@/lib/revenue/coupons";
 import { getServiceClient } from "@/lib/supabase/service";
 import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
@@ -207,8 +208,9 @@ export async function GET(req: NextRequest) {
 
     // Group campaigns per tenant
     type DirectBooking = { check_in: string | null; revenue: number; guest: string | null; email: string | null };
-    type TenantAgg = { campaigns: CampaignAgg[]; direct_booking_revenue: number; direct_booking_count: number; ig_bio_leads: number; direct_bookings: DirectBooking[] };
-    const emptyTenant = (): TenantAgg => ({ campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0, ig_bio_leads: 0, direct_bookings: [] });
+    type CouponAgg = { code: string; uses: number; revenue: number; discount_total: number | null };
+    type TenantAgg = { campaigns: CampaignAgg[]; direct_booking_revenue: number; direct_booking_count: number; ig_bio_leads: number; direct_bookings: DirectBooking[]; coupons: CouponAgg[] };
+    const emptyTenant = (): TenantAgg => ({ campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0, ig_bio_leads: 0, direct_bookings: [], coupons: [] });
     const tenants: Record<string, TenantAgg> = {};
     for (const agg of byCampaign.values()) {
       (tenants[agg.tenant_id] ??= emptyTenant()).campaigns.push(agg);
@@ -217,6 +219,18 @@ export async function GET(req: NextRequest) {
       const t = (tenants[b.tenant_id] ??= emptyTenant());
       t.direct_booking_revenue += clampBookingRevenue(b.total_revenue);
       t.direct_booking_count += 1;
+      // Coupon/promo usage on the SAME windowed direct bookings the revenue
+      // above counts - no second scan, the raw_data is already in hand. Guesty
+      // codes arrive via raw_data._discounts (the slice the sync distils from
+      // money.invoiceItems); Hostaway shows as "#<usage id>" because resolving
+      // names would cost a per-tenant API call this export must not make.
+      for (const hit of couponHitsFromRawData(b.raw_data as Record<string, unknown> | null)) {
+        let c = t.coupons.find((x) => x.code === hit.code);
+        if (!c) { c = { code: hit.code, uses: 0, revenue: 0, discount_total: null }; t.coupons.push(c); }
+        c.uses += 1;
+        c.revenue += clampBookingRevenue(b.total_revenue);
+        if (hit.amount != null && Number.isFinite(hit.amount)) c.discount_total = (c.discount_total ?? 0) + Math.abs(hit.amount);
+      }
       // Guest identity for the report's Bookings (Email) column - same
       // extraction the CAPI sender uses, so coverage matches what Meta gets.
       const g = b.raw_data ? extractGuestData(b.raw_data as Record<string, unknown>) : null;
