@@ -1,9 +1,15 @@
 // Coupon usage, extracted from the booking payloads the PMS syncs already
-// store. Three providers expose it today:
+// store. Four providers expose it today:
 //   - Hostaway:   raw_data.reservationCouponId (an ID; resolved to the coupon
 //                 name via GET /v1/coupons with the client's own credentials)
 //   - Uplisting:  raw_data.booking_discounts[] / booking_promotions[] (named)
 //   - Hospitable: raw_data.financials.guest.discounts[] (labelled, cents)
+//   - Guesty:     raw_data._discounts[] - the discount rows the sync distils out
+//                 of money.invoiceItems before dropping the money object (a
+//                 coupon CODE arrives typed "DISCOUNT" with the code as its
+//                 title, e.g. VIP100; promotions "PROMOTION"; length-of-stay
+//                 "AFWD"). Measured on live accounts 18 Aug 2026; populated for
+//                 each booking as the 4-hourly sync re-touches it.
 // NOTE: relative imports only - bundled into the Netlify weekly cron.
 // Everything is read from our own database except the one Hostaway lookup;
 // nothing is written back to any PMS. Fails soft to null on any error.
@@ -44,6 +50,7 @@ type Row = {
   uplisting_discounts: Array<{ name?: string; amount?: number }> | null;
   uplisting_promotions: Array<{ name?: string; amount?: number }> | null;
   hospitable_discounts: Array<{ label?: string; amount?: number }> | null;
+  guesty_discounts: Array<{ title?: string; type?: string; amount?: number }> | null;
 };
 
 export async function resolveHostawayCouponNames(tenantId: string): Promise<Map<string, string>> {
@@ -115,6 +122,7 @@ async function computeCouponReport(tenantId: string): Promise<CouponReport | nul
     "uplisting_discounts:raw_data->booking_discounts",
     "uplisting_promotions:raw_data->booking_promotions",
     "hospitable_discounts:raw_data->financials->guest->discounts",
+    "guesty_discounts:raw_data->_discounts",
   ].join(",");
 
   const rows: Row[] = [];
@@ -161,6 +169,13 @@ async function computeCouponReport(tenantId: string): Promise<CouponReport | nul
     for (const d of r.hospitable_discounts ?? []) {
       // Hospitable financial amounts are integer cents
       if (d?.label) { hit = true; bump(`name:${d.label}`, r, d.amount != null ? Number(d.amount) / 100 : null); }
+    }
+    for (const d of r.guesty_discounts ?? []) {
+      // Guesty amounts are plain currency, negative on the invoice; bump() takes
+      // the absolute value. The title IS the coupon code for DISCOUNT-typed rows
+      // and the promotion's display name otherwise - both belong in the report,
+      // exactly as Uplisting's promotions already do.
+      if (d?.title) { hit = true; bump(`name:${d.title}`, r, d.amount != null ? Number(d.amount) : null); }
     }
     if (hit) withCoupon += 1;
   }

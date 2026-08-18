@@ -463,11 +463,35 @@ export class GuestyAdapter implements PMSAdapter {
       if (guestName) enrichedRawData._guestName = guestName;
       if (res.confirmationCode) enrichedRawData._confirmationCode = res.confirmationCode;
       if (res.nightsCount) enrichedRawData._nights = res.nightsCount;
+      // COUPONS AND PROMOTIONS, extracted before money is dropped (18 Aug 2026).
+      // Guesty puts them in money.invoiceItems as typed line items - measured on
+      // live accounts: a coupon CODE arrives as type "DISCOUNT" with the code as
+      // its title ("VIP100", -100), automatic promotions as type "PROMOTION"
+      // ("Last minute", "Early bird", "Member Price"), and length-of-stay
+      // discounts as type "AFWD". The whole money object stays dropped (~93% of
+      // the payload, see below); this keeps only the handful of discount rows,
+      // title/type/amount, so getCouponReport can grow a guesty arm exactly like
+      // the hospitable one. No extra API call: money already rides every sync.
+      const invoiceItems = Array.isArray(money.invoiceItems) ? (money.invoiceItems as Array<Record<string, unknown>>) : [];
+      const discountItems = invoiceItems
+        .filter((it) => {
+          const type = String(it.type ?? it.normalType ?? "").toUpperCase();
+          return type === "DISCOUNT" || type === "PROMOTION" || type === "COUPON" || type === "AFWD";
+        })
+        .map((it) => ({
+          title: String(it.title ?? "").slice(0, 120),
+          type: String(it.type ?? it.normalType ?? "").toUpperCase(),
+          amount: Number(it.amount ?? 0),
+        }))
+        .filter((it) => it.title !== "");
+      if (discountItems.length > 0) enrichedRawData._discounts = discountItems;
+
       // Trim the three heavy, unread sub-objects (~93% of a Guesty booking's
       // stored payload). money/integration/listing are consumed ONLY here at
       // sync time - totalRevenue, platform and propertyExternalId above are
-      // already extracted into dedicated columns; no read path touches these
-      // keys (audited). guest contact + timestamps are preserved untouched.
+      // already extracted into dedicated columns; no OTHER read path touches
+      // these keys (audited; _discounts above is the one distilled slice that
+      // survives). guest contact + timestamps are preserved untouched.
       // Keep in sync with migration 00058's jsonb strip.
       for (const k of GUESTY_RAWDATA_DROP_KEYS) delete enrichedRawData[k];
 
