@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { couponHitsFromRawData } from "@/lib/revenue/coupons";
+import { couponHitsFromRawData, resolveHostawayCoupons, type HostawayCoupon } from "@/lib/revenue/coupons";
 import { getServiceClient } from "@/lib/supabase/service";
 import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-booking-platforms";
 import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
@@ -207,14 +207,58 @@ export async function GET(req: NextRequest) {
     }
 
     // Group campaigns per tenant
-    type DirectBooking = { check_in: string | null; revenue: number; guest: string | null; email: string | null };
-    type CouponAgg = { code: string; uses: number; revenue: number; discount_total: number | null };
+    type DirectBooking = {
+      check_in: string | null; revenue: number; guest: string | null; email: string | null;
+      /** The code on THIS booking, and what it took off. Null when the booking
+       *  carries no coupon. Per-row rather than only per-tenant because the
+       *  report needs to know WHICH guest redeemed WHICH code - an aggregate
+       *  says "WELCOME10: 2 uses, $1,070" and cannot answer that. Multiple
+       *  codes on one booking join with " + "; discount_amount sums them. */
+      coupon_code: string | null; discount_amount: number | null;
+    };
+    type CouponAgg = {
+      code: string; uses: number; revenue: number; discount_total: number | null;
+      /** False when `code` is a bare "#<id>" reference we could not turn into a
+       *  real coupon name. Explicit rather than leaving the consumer to sniff a
+       *  leading "#": these rows can never be mapped to a campaign and want
+       *  filtering out, and a flag says so without a regex on a money report.
+       *  Measured 18 Aug: every unresolved id belongs to Best Texas Travel and
+       *  Hostaway answers GET /reservationCoupons/<id> with a 404 - the usage
+       *  records were deleted upstream, so they are permanently unresolvable
+       *  rather than merely unfetched. That also explains why the export showed
+       *  12 coupon rows where the account manager sheet has 2 real promo
+       *  bookings: the other ten are dead references, not agency codes. */
+      resolved: boolean;
+    };
     type TenantAgg = { campaigns: CampaignAgg[]; direct_booking_revenue: number; direct_booking_count: number; ig_bio_leads: number; direct_bookings: DirectBooking[]; coupons: CouponAgg[] };
     const emptyTenant = (): TenantAgg => ({ campaigns: [], direct_booking_revenue: 0, direct_booking_count: 0, ig_bio_leads: 0, direct_bookings: [], coupons: [] });
     const tenants: Record<string, TenantAgg> = {};
     for (const agg of byCampaign.values()) {
       (tenants[agg.tenant_id] ??= emptyTenant()).campaigns.push(agg);
     }
+    // HOSTAWAY NAME + AMOUNT RESOLUTION, once per tenant, before aggregating.
+    // A Hostaway booking stores its coupon as reservationCouponId and nothing
+    // else - no name, no money - so without this pass 92% of exported coupon
+    // rows read "#734168" with a null discount, which is unmappable to a
+    // campaign and was the blocker reported 18 Aug. The resolve is scoped to
+    // tenants that actually HAVE a coupon-bearing booking in this window, so a
+    // window with no Hostaway coupons costs nothing, and it is bounded: one
+    // token call plus paged reads per such tenant, in parallel, each failing
+    // soft to an empty map (the row then falls back to "#id" exactly as before
+    // - degraded, never broken, and never blocking the export).
+    const hostawayTenants = new Set<string>();
+    for (const b of scopedBookings) {
+      const raw = b.raw_data as Record<string, unknown> | null;
+      if (raw?.reservationCouponId != null) hostawayTenants.add(b.tenant_id);
+    }
+    const hostawayMaps = new Map<string, Map<string, HostawayCoupon>>();
+    if (hostawayTenants.size > 0) {
+      const resolved = await Promise.all(
+        [...hostawayTenants].map(async (tid) => [tid, await resolveHostawayCoupons(tid).catch(() => new Map<string, HostawayCoupon>())] as const),
+      );
+      for (const [tid, map] of resolved) hostawayMaps.set(tid, map);
+    }
+
     for (const b of scopedBookings) {
       const t = (tenants[b.tenant_id] ??= emptyTenant());
       t.direct_booking_revenue += clampBookingRevenue(b.total_revenue);
@@ -224,9 +268,10 @@ export async function GET(req: NextRequest) {
       // codes arrive via raw_data._discounts (the slice the sync distils from
       // money.invoiceItems); Hostaway shows as "#<usage id>" because resolving
       // names would cost a per-tenant API call this export must not make.
-      for (const hit of couponHitsFromRawData(b.raw_data as Record<string, unknown> | null)) {
+      const hits = couponHitsFromRawData(b.raw_data as Record<string, unknown> | null, hostawayMaps.get(b.tenant_id));
+      for (const hit of hits) {
         let c = t.coupons.find((x) => x.code === hit.code);
-        if (!c) { c = { code: hit.code, uses: 0, revenue: 0, discount_total: null }; t.coupons.push(c); }
+        if (!c) { c = { code: hit.code, uses: 0, revenue: 0, discount_total: null, resolved: !/^#\d+$/.test(hit.code) }; t.coupons.push(c); }
         c.uses += 1;
         c.revenue += clampBookingRevenue(b.total_revenue);
         if (hit.amount != null && Number.isFinite(hit.amount)) c.discount_total = (c.discount_total ?? 0) + Math.abs(hit.amount);
@@ -234,7 +279,10 @@ export async function GET(req: NextRequest) {
       // Guest identity for the report's Bookings (Email) column - same
       // extraction the CAPI sender uses, so coverage matches what Meta gets.
       const g = b.raw_data ? extractGuestData(b.raw_data as Record<string, unknown>) : null;
+      const rowAmounts = hits.filter((h) => h.amount != null && Number.isFinite(h.amount));
       t.direct_bookings.push({
+        coupon_code: hits.length > 0 ? hits.map((h) => h.code).join(" + ") : null,
+        discount_amount: rowAmounts.length > 0 ? Math.round(rowAmounts.reduce((sum, h) => sum + Math.abs(h.amount as number), 0) * 100) / 100 : null,
         check_in: b.check_in ?? null,
         revenue: clampBookingRevenue(b.total_revenue),
         guest: g?.name ?? null,

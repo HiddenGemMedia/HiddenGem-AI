@@ -53,8 +53,40 @@ type Row = {
   guesty_discounts: Array<{ title?: string; type?: string; amount?: number }> | null;
 };
 
+/** What one Hostaway reservationCoupons row is worth to us: the code the guest
+ *  typed, and the money it took off. `couponPrice` is the DISCOUNT AMOUNT, not
+ *  the resulting price - established 18 Aug 2026 by the one booking that
+ *  settles it: coupon 733305 ("9OFF", reservationBasePrice 1485, couponPrice
+ *  1483.52) belongs to a booking whose recorded revenue is $1.13. Read the
+ *  other way that booking would have been $1,483, which it is not. */
+export type HostawayCoupon = { name: string; discount: number | null };
+
+/** Names only, for callers that never needed the money (push-reservations).
+ *  A thin wrapper so there is ONE fetch implementation, not two that drift. */
 export async function resolveHostawayCouponNames(tenantId: string): Promise<Map<string, string>> {
-  const map = new Map<string, string>();
+  const rich = await resolveHostawayCoupons(tenantId);
+  const names = new Map<string, string>();
+  for (const [id, c] of rich) names.set(id, c.name);
+  return names;
+}
+
+/** Cached 6h. The uncached resolve costs a token grant plus paged reads per
+ *  tenant (measured 0.5-3.8s each, 8.9s serially across the seven Hostaway
+ *  accounts we hold), and the roi-export calls it for every Hostaway tenant in
+ *  the window on every run. Coupon definitions change on the order of weeks, so
+ *  re-fetching per export is load on the client's Hostaway account for nothing.
+ *  Serialised as entries because a Map does not survive JSON. */
+export async function resolveHostawayCoupons(tenantId: string): Promise<Map<string, HostawayCoupon>> {
+  const { value } = await cachedJson<Array<[string, HostawayCoupon]>>(
+    `hostaway-coupons:${couponsCacheKey(tenantId)}`,
+    6 * 60 * 60,
+    async () => [...(await resolveHostawayCouponsUncached(tenantId))],
+  );
+  return new Map(value);
+}
+
+async function resolveHostawayCouponsUncached(tenantId: string): Promise<Map<string, HostawayCoupon>> {
+  const map = new Map<string, HostawayCoupon>();
   try {
     const db = getServiceClient();
     const { data: conn } = await db.from("pms_connections")
@@ -96,7 +128,12 @@ export async function resolveHostawayCouponNames(tenantId: string): Promise<Map<
       for (const c of rows) {
         const id = String(c.id ?? "");
         const name = String(c.couponName ?? "").trim();
-        if (id && name) map.set(id, name);
+        // couponPrice is the amount taken off; absent or unparseable stays null
+        // rather than becoming 0, because "we do not know" and "no discount"
+        // are different answers and this column is read as money.
+        const raw = Number(c.couponPrice);
+        const discount = Number.isFinite(raw) && raw !== 0 ? Math.abs(raw) : null;
+        if (id && name) map.set(id, { name, discount });
       }
       if (rows.length < LIMIT) break;
     }
@@ -115,11 +152,24 @@ export async function resolveHostawayCouponNames(tenantId: string): Promise<Map<
  * because resolving names costs a per-tenant API call this path must not make.
  * KEEP THE PATHS IN SYNC with the `select` projection in computeCouponReport.
  */
-export function couponHitsFromRawData(raw: Record<string, unknown> | null): Array<{ code: string; amount: number | null }> {
+export function couponHitsFromRawData(
+  raw: Record<string, unknown> | null,
+  /** Hostaway id -> {name, discount}. Without it a Hostaway booking can only
+   *  report "#<usage id>" with no amount, because its stored payload carries
+   *  the id ALONE - no name, no money (verified across every Hostaway booking
+   *  we hold: reservationCouponId is the only coupon-ish key present). Pass the
+   *  map and the same booking reports WELCOME10 and what it cost. */
+  hostawayCoupons?: Map<string, HostawayCoupon>,
+): Array<{ code: string; amount: number | null }> {
   if (!raw) return [];
   const hits: Array<{ code: string; amount: number | null }> = [];
   const hostawayId = raw.reservationCouponId != null ? String(raw.reservationCouponId) : "";
-  if (hostawayId) hits.push({ code: `#${hostawayId}`, amount: null });
+  if (hostawayId) {
+    const resolved = hostawayCoupons?.get(hostawayId);
+    hits.push(resolved
+      ? { code: resolved.name, amount: resolved.discount }
+      : { code: `#${hostawayId}`, amount: null });
+  }
   for (const d of [
     ...(Array.isArray(raw.booking_discounts) ? raw.booking_discounts : []),
     ...(Array.isArray(raw.booking_promotions) ? raw.booking_promotions : []),
@@ -231,7 +281,16 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
   let note: string | undefined;
   let names = new Map<string, string>();
   if (hostawayIds.size > 0) {
-    names = await resolveHostawayCouponNames(tenantId);
+    // Rich resolve: the report gains discount totals for Hostaway at the same
+    // time it gains names, from the same single fetch.
+    const rich = await resolveHostawayCoupons(tenantId);
+    for (const [hid, c] of rich) {
+      names.set(hid, c.name);
+      if (c.discount != null) {
+        const a = acc.get(`hostaway:${hid}`);
+        if (a) { a.discount += c.discount * a.uses; a.hasDiscount = true; }
+      }
+    }
     if (names.size === 0) note = "Hostaway coupon names could not be resolved; showing coupon IDs.";
   }
 
