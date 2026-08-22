@@ -17,6 +17,7 @@
 import { getServiceClient } from "../supabase/service";
 import { decryptCredentials } from "../crypto/credentials";
 import { pmsFetch } from "../pms/safe-fetch";
+import { resolvePropertyIds } from "../pms/property-filter";
 import { cachedJson, couponsCacheKey } from "../data-cache";
 
 const COUPONS_TTL_SECONDS = 6 * 60 * 60; // invalidated on PMS sync anyway
@@ -216,12 +217,29 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
     "guesty_discounts:raw_data->_discounts",
   ].join(",");
 
+  // PROPERTY SCOPING. Tenants sharing one PMS account each store the WHOLE
+  // account's bookings under their own tenant_id, so tenant_id alone is not a
+  // client's book of business - the invariant every pms_bookings reader has to
+  // apply (src/lib/pms/property-filter.ts). This report was missing it, and the
+  // Guesty coupon backfill on 19 Aug 2026 made the gap loud: four tenants share
+  // one 295-property account, and each was reporting all 2,561 of its coupon
+  // bookings as its own. Measured against live data that day, scoping corrects
+  // Stay Saluda 2561 -> 10, Inspired Retreats 2561 -> 118, Paradise Pointe
+  // 2561 -> 462 and Stay With Branch 59 -> 47; every other tenant on every
+  // provider is unchanged, because null means "no filter configured".
+  // Treetop Escapes still reads 2,561: its pms_property_filter is "Treetop",
+  // which matches no property name, so resolvePropertyIds returns null. That is
+  // a tenant misconfiguration, not something this function can infer.
+  const includedPropertyIds = await resolvePropertyIds(db, tenantId);
+
   const rows: Row[] = [];
   let offset = 0;
   for (;;) {
-    const { data, error } = await db.from("pms_bookings")
+    let q = db.from("pms_bookings")
       .select(select)
-      .eq("tenant_id", tenantId)
+      .eq("tenant_id", tenantId);
+    if (includedPropertyIds) q = q.in("property_id", includedPropertyIds);
+    const { data, error } = await q
       .order("id", { ascending: true })
       .range(offset, offset + 999);
     if (error) throw new Error(error.message);
