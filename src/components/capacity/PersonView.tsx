@@ -329,7 +329,7 @@ export default function PersonView({
                   {fmt(person.open)} open tasks across {fmt(book)} clients.{" "}
                   <b>{fmt(person.dated)}</b> carry a due date and <b>{fmt(person.overdue)}</b> of
                   those have passed it.{" "}
-                  {am ? "Nothing here is a score." : `That is ${pct(share)} of her dated work.`}
+                  {am ? "Nothing here is a score." : `That is ${pct(share)} of their dated work.`}
                 </p>
               </div>
 
@@ -337,7 +337,7 @@ export default function PersonView({
                 <h3>What this does not cover</h3>
                 <p>
                   <b>
-                    {fmt(undated(person))} of {am ? "your" : "her"} {fmt(person.open)} open tasks
+                    {fmt(undated(person))} of {am ? "your" : "their"} {fmt(person.open)} open tasks
                     carry no due date
                   </b>
                   , so nothing above can see them. Escalations, client calls and firefighting never
@@ -366,7 +366,7 @@ export default function PersonView({
                     {mostRoom.room} more clients on a seeded estimate.
                   </p>
                   <Link href={`/capacity/${mostRoom.person.slug}`} className={s.link}>
-                    <span>Open her week</span>{" "}
+                    <span>Open their week</span>{" "}
                     <span className={s.arw} aria-hidden="true">
                       &rsaquo;
                     </span>
@@ -410,7 +410,7 @@ function ReadOnlySelfReport({ row }: { row: WithRoom }) {
   if (!p.selfReport) {
     return (
       <>
-        <span className={s.said}>Her own read</span>
+        <span className={s.said}>Own read</span>
         <span className={s.nosay}>{p.name} has not reported this week.</span>
         <span className={s.saidsub}>
           Without it there is only the calculated band, which cannot see anything that never
@@ -425,11 +425,11 @@ function ReadOnlySelfReport({ row }: { row: WithRoom }) {
   const agrees = !selfReportDisagrees(row);
   return (
     <>
-      <span className={s.said}>Her own read</span>
+      <span className={s.said}>Own read</span>
       <span className={s.saidline}>
         {p.name} says <b>{selfReportPhrase(p.selfReport)}</b>.
         <span className={s.saidsub}>
-          The data has her <b>{bandLabel(row.band).toLowerCase()}</b>, at {fmt(p.load)} against a
+          The data has them <b>{bandLabel(row.band).toLowerCase()}</b>, at {fmt(p.load)} against a
           seeded ceiling of {fmt(p.ceiling)}.
         </span>
       </span>

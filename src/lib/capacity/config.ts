@@ -98,6 +98,12 @@ export const CAPACITY_THRESHOLDS = {
 
   // ---- The hours gate, PLAN 8b -------------------------------------------------
   hoursCoverageGate: 0.95,
+  // The sweep is scheduled at :09 and :39 (netlify.toml), so two clear hours with
+  // no run at all means it stopped rather than slipped. Measured over 432 runs
+  // between 2026-08-13 and 2026-08-22 the only gaps ever recorded were 4h21m on
+  // deploy day and 2h00m the day after, so this fires on those and on nothing a
+  // healthy cron does.
+  staleSweepHours: 2,
 } as const;
 
 export const WEIGHT_TUNABLES = {
@@ -224,6 +230,27 @@ export const WEIGHT_TUNABLES = {
   // calibrateHoursPerPoint() over a week where both numbers exist, then stored and
   // passed in. Until that happens hours are reported 1:1 as points.
   defaultHoursPerPoint: 1.0,
+  /**
+   * THE MEASURED conversion, or null while nobody has measured it. This is the
+   * "then stored and passed in" the note above promises, and until it holds a
+   * number the reader REFUSES to switch a load into hours at all
+   * (src/components/capacity/read.ts). That refusal is the point.
+   *
+   * The comment above said hours would be "reported 1:1 as points" until the real
+   * value arrived, and nothing enforced it. Measured on the live week of
+   * 2026-08-17, the switch was one empty client row from firing on Nicole Araya
+   * (38 of 38 open tasks priced, against a 0.95 gate) and defaultHoursPerPoint of
+   * 1.0 was roughly five times too large: calibrateHoursPerPoint over the clients
+   * whose every open task is priced returned about 0.2. At 1.0 her load would have
+   * fallen 27.2 -> 8.6 against an unchanged ceiling of 38, turning a manager at
+   * 72% of her ceiling into one reading 23%, with no visible cause.
+   *
+   * To set it: run calibrateHoursPerPoint over a week where both numbers exist for
+   * a decent share of clients, sanity-check that loads do not jump on switchover,
+   * and put the number here. Setting it opens the gate; leaving it null keeps every
+   * load on the proxy scale the seeded ceilings were fitted on.
+   */
+  calibratedHoursPerPoint: null as number | null,
   // calibrateHoursPerPoint drops any client whose own hours-per-point ratio is more
   // than this factor away from the median in either direction before it takes the
   // ratio of sums. One mis-keyed 400 hour estimate must not rescale the company.

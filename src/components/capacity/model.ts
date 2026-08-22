@@ -204,6 +204,23 @@ export type FleetSnapshot = {
    *  a healthy team. When this is true the page says so above the numbers. */
   truncated: boolean;
   /**
+   * How long it has been since a sweep ran at all, as one sentence, or null when
+   * the cron is keeping up.
+   *
+   * A THIRD DIFFERENT FAILURE, for the reason the field below spells out. A sweep
+   * that ran and could not read every board is `truncated`. A sweep that has not
+   * run AT ALL leaves the newest ledger row complete and healthy-looking, so
+   * nothing on this page moved and every number on it silently aged. The board
+   * shows "Read N ago" in the header, which is the truth and is also easy to read
+   * past when the figure is what you came for.
+   *
+   * latestSweepIncomplete already SELECTed started_at and never looked at it, so
+   * the check appeared to exist and did not. The cron runs at :09 and :39, so
+   * anything past staleSweepHours means it stopped: a disabled scheduled function,
+   * a rotated CRON_SECRET, or a deploy that dropped the function.
+   */
+  sweepStale: string | null;
+  /**
    * Why capacity_people could not be read, or null when it was.
    *
    * THIS FIELD EXISTS BECAUSE ITS ABSENCE PRODUCED A FALSE SENTENCE ON SCREEN.
@@ -248,7 +265,7 @@ export function withheldHeadline(w: WithheldRows): string {
   const n = w.unknownToRegistry + w.unnamed;
   return (
     `${fmt(n)} account manager${n === 1 ? "" : "s"} could not be drawn, and no figure here ` +
-    `counts ${n === 1 ? "her" : "them"}`
+    `counts them`
   );
 }
 
@@ -261,7 +278,7 @@ export function withheldDetail(w: WithheldRows): string {
   ].filter((x): x is string => x !== null);
   const fix =
     w.unknownToRegistry > 0
-      ? "Add her at /admin/capacity-people, or check that the address there matches the one Asana stamps."
+      ? "Add them at /admin/capacity-people, or check that the address there matches the one Asana stamps."
       : "The sweep stored no name for the row, so the fix is in the sweep rather than in the registry.";
   return (
     `This week holds a row for ${reasons.join(", and ")}. Between them they carry ` +
@@ -511,7 +528,7 @@ export function avgWeightPerClient(people: PersonWeek[]): number | null {
  * figure. This used to return 0 for that case and every caller read the 0 as a
  * measurement. MEASURED, before the change, on a board where nothing resolved
  * onto the sheet's management tab: Nicole at load 5.7 of a ceiling of 38, low
- * overdue, band healthy, came back room 0, which rendered as "at her ceiling" on
+ * overdue, band healthy, came back room 0, which rendered as "at their ceiling" on
  * her tile, as a Headroom KPI of 0, as "Nobody on the board has room for another
  * client right now", and as the ranked-actions all-clear card, "Nothing to act
  * on this week - Nobody is past their ceiling and nobody is sitting on obvious
@@ -634,26 +651,26 @@ export function totalHeadroom(rows: WithRoom[]): Headroom {
  *
  * The two non-healthy cases are NOT the same sentence, and collapsing them was
  * a real defect: Alicia at 1.00 utilisation and 11% late came out as "no room
- * while she is behind", which is a statement about her due dates that her due
- * dates do not support. She is at her ceiling. Nicole, at 0.84 utilisation and
+ * while they are behind", which is a statement about her due dates that her due
+ * dates do not support. Alicia is at her ceiling. Nicole, at 0.84 utilisation and
  * 65% late, is the one who is behind. Same band, two different findings, and
  * the fix an operations lead would take is different for each.
  */
 export function roomLabel(r: WithRoom): string {
   // NO CEILING MEANS NO SENTENCE ABOUT A CEILING. With ceiling 0 the subtraction
-  // below returns the whole load, and the label read "32 past her ceiling" -
+  // below returns the whole load, and the label read "32 past their ceiling" -
   // quoting a limit that does not exist, and quoting it as if it had been
   // exceeded by exactly the amount she is carrying. Every caller of this reaches
   // it through rankPeople, so the guard belongs here rather than at each caller.
   if (r.person.ceiling <= 0) {
     return overdueShare(r.person) > CAPACITY_THRESHOLDS.healthyMaxOverdueShare
-      ? "behind, and no ceiling to measure her against"
+      ? "behind, and no ceiling to measure them against"
       : "no ceiling on record";
   }
   const over = -spare(r.person);
-  if (over > 0) return `${fmt(over)} past her ceiling`;
+  if (over > 0) return `${fmt(over)} past their ceiling`;
   if (overdueShare(r.person) > CAPACITY_THRESHOLDS.healthyMaxOverdueShare) {
-    return "no room while she is behind";
+    return "no room while they are behind";
   }
   // "AT HER CEILING" HAS TO LOOK AT THE CEILING, and this branch did not.
   // `r.room === 0` fired for every reason roomFor could return 0, including the
@@ -662,16 +679,16 @@ export function roomLabel(r: WithRoom): string {
   //
   // MEASURED, before the change: Alicia at load 32 against a ceiling of 38,
   // utilisation 0.84, band healthy, on a board whose average read 14.0 weight
-  // per client. floor(6 / 14) is 0, so this returned "at her ceiling" while
+  // per client. floor(6 / 14) is 0, so this returned "at their ceiling" while
   // PersonView printed "6 to spare" from the same two numbers, on the same
   // screen. One page, two opposite answers about one row.
   if (r.room === null) return "room not measured";
   const left = spare(r.person);
-  if (r.band !== "healthy") return left > 0 ? `${fmt(left)} to spare, and stretched` : "at her ceiling";
+  if (r.band !== "healthy") return left > 0 ? `${fmt(left)} to spare, and stretched` : "at their ceiling";
   if (r.room === 0) {
     // Room for nobody is not the same fact as nothing left. She has headroom; it
     // is just less than one more client costs at the team's average.
-    return left > 0 ? `${fmt(left)} to spare, under one client` : "at her ceiling";
+    return left > 0 ? `${fmt(left)} to spare, under one client` : "at their ceiling";
   }
   return `room for ${r.room} more`;
 }
@@ -693,27 +710,61 @@ export function roomLabel(r: WithRoom): string {
 // config.ts: dead code is a lie. A published helper for "is this ceiling an
 // estimate" invites the next person to branch on it, and today it cannot be false.
 
+/**
+ * THESE THREE BRANCH ON PROVENANCE, and until now none of them did.
+ *
+ * All three stated "is a seeded estimate ... not calculated from her own history"
+ * as literal prose, while PersonWeek has carried a `ceilingProvenance` field that
+ * nothing ever read. Every one of them is true today, because read.ts hardcodes
+ * the seed. Every one of them becomes a lie on the first render after calibration
+ * is wired, and a page that describes a calibrated number as "not calibrated" is
+ * worse than one that says nothing - it teaches the reader to discount a figure
+ * that has just become worth trusting.
+ *
+ * "seeded" is the only wording the seed may use; anything derived from real weeks
+ * says so and names how many. Keep the three in step: they are one claim in three
+ * registers, and the next edit must land in all of them.
+ */
+function calibratedFrom(p: PersonWeek): boolean {
+  return p.ceilingProvenance !== "seed" && p.ceilingProvenance !== "uncalibrated";
+}
+
 /** Third person, for management reading somebody else's week. */
 export function ceilingSentence(p: PersonWeek): string {
+  if (!calibratedFrom(p)) {
+    return (
+      `${p.name}'s ceiling of ${fmt(p.ceiling)} is a seeded estimate. It was not calculated ` +
+      `from ${p.name}'s own history, because there is no history yet: weekly snapshots started ` +
+      `with this dashboard. Treat it as a starting point rather than a measured limit.`
+    );
+  }
   return (
-    `${p.name}'s ceiling of ${fmt(p.ceiling)} is a seeded estimate. It was not calculated ` +
-    `from her own history, because there is no history yet: weekly snapshots started with ` +
-    `this dashboard. Treat it as a starting point rather than a measured limit.`
+    `${p.name}'s ceiling of ${fmt(p.ceiling)} is calculated from ${p.name}'s own recorded ` +
+    `weeks, not seeded. It is the load at which the overdue share starts to climb, so treat ` +
+    `it as measured rather than assigned.`
   );
 }
 
 /** Second person, for her own week. */
 export function ceilingSentenceOwn(p: PersonWeek): string {
+  if (!calibratedFrom(p)) {
+    return (
+      `Your ceiling of ${fmt(p.ceiling)} is a seeded estimate. Nobody measured it from your ` +
+      `work, and it is not a target anyone set for you. It starts being calculated from your ` +
+      `own weeks once enough of them have been recorded.`
+    );
+  }
   return (
-    `Your ceiling of ${fmt(p.ceiling)} is a seeded estimate. Nobody measured it from your ` +
-    `work, and it is not a target anyone set for you. It starts being calculated from your ` +
-    `own weeks once enough of them have been recorded.`
+    `Your ceiling of ${fmt(p.ceiling)} is calculated from your own recorded weeks. It is the ` +
+    `load at which your overdue share starts to climb, not a target anyone set for you.`
   );
 }
 
 /** The short form that sits inside the hover card, under the load bar. */
-export function ceilingShort(): string {
-  return "Ceiling is a seeded estimate, not calibrated.";
+export function ceilingShort(p?: PersonWeek): string {
+  return p && calibratedFrom(p)
+    ? "Ceiling is calculated from recorded weeks."
+    : "Ceiling is a seeded estimate, not calibrated.";
 }
 
 // ---------------------------------------------------------------------------
@@ -807,10 +858,10 @@ export function weekForSelfReport(
  *  has room". Taking a name here produced "Nicole says Nicole has room". */
 export function selfReportPhrase(v: SelfReportValue): string {
   return v === "room"
-    ? "she has room"
+    ? "they have room"
     : v === "about_right"
-      ? "her week is about right"
-      : "she is underwater";
+      ? "their week is about right"
+      : "they are underwater";
 }
 
 export function selfReportShort(v: SelfReportValue): string {
@@ -884,8 +935,8 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
       band: over[0].band,
       act: `Do not add to ${p.name}`,
       why:
-        `${pct(overdueShare(p))} of her dated work is already past its due date, ` +
-        `${fmt(p.overdue)} of ${fmt(p.dated)}. She needs support, not more work.`,
+        `${pct(overdueShare(p))} of their dated work is already past its due date, ` +
+        `${fmt(p.overdue)} of ${fmt(p.dated)}. They need support, not more work.`,
     });
     used.add(p.slug);
   }
@@ -935,7 +986,7 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
     // clients at 2.9 weight each, the densest book after Nicole. That is a heavy
     // book rather than a due-date problem." Dates sits at 0.53 utilisation with
     // eighteen points of ceiling unused; the ONLY thing banding her is the 45%
-    // of her dated work that is late. The card printed the one sentence that is
+    // of their dated work that is late. The card printed the one sentence that is
     // false about her, denied the one problem she has, named an action that
     // would not touch it, and contradicted roomLabel's "no room while she is
     // behind" on the same screen.
@@ -955,7 +1006,7 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
             why:
               book +
               (behind
-                ? ` She is also behind on ${pct(overdueShare(p))} of her dated work, so moving a client is half of the fix rather than all of it.`
+                ? ` They are also behind on ${pct(overdueShare(p))} of their dated work, so moving a client is half of the fix rather than all of it.`
                 : " That is a heavy book rather than a due-date problem."),
           }
         : {
@@ -965,8 +1016,8 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
             act: `Clear ${p.name}'s late work before adding`,
             why:
               book +
-              ` Her load is ${fmt(p.load)} against a ceiling of ${fmt(p.ceiling)}, so what bands her is the ` +
-              `${pct(overdueShare(p))} of her dated work past its due date rather than the size of the book. ` +
+              ` Their load is ${fmt(p.load)} against a ceiling of ${fmt(p.ceiling)}, so what bands them is the ` +
+              `${pct(overdueShare(p))} of their dated work past its due date rather than the size of the book. ` +
               "Rebalancing it would not touch that.",
           }
     );
@@ -1052,7 +1103,7 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   if (p.ceiling <= 0) {
     return ownWeek
       ? "There is no ceiling on record for your week, so nothing here compares your load to a limit."
-      : `${p.name} has no ceiling on record, so her load is not being compared to a limit.`;
+      : `${p.name} has no ceiling on record, so their load is not being compared to a limit.`;
   }
   // AN EMPTY BOOK IS BOTH COUNTS AT ZERO, NOT THE SHEET'S COUNT AT ZERO. p.clients
   // is the management tab alone (PLAN 8c) and capacity_client_map ships empty, so
@@ -1079,7 +1130,7 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   if (r.room !== null && r.room > 0) {
     return ownWeek
       ? "Your week is inside the estimate, with room to spare."
-      : `${p.name} is inside her ceiling, with room for about ${r.room} more.`;
+      : `${p.name} is inside their ceiling, with room for about ${r.room} more.`;
   }
   // ── THE LAST BRANCH USED TO SAY "RIGHT AT THE ESTIMATE" FOR THREE DIFFERENT
   // FACTS, AND IT WAS ONLY TRUE FOR ONE OF THEM. Falling through here means
@@ -1101,12 +1152,12 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   if (r.room === null) {
     return ownWeek
       ? `Your week is inside the estimate, with ${fmt(left)} to spare. Nothing on the board says what a client weighs yet, so nothing here says how many more that is.`
-      : `${p.name} is inside her ceiling with ${fmt(left)} to spare. There is no observed weight per client on this board, so that is not being turned into a number of clients.`;
+      : `${p.name} is inside their ceiling with ${fmt(left)} to spare. There is no observed weight per client on this board, so that is not being turned into a number of clients.`;
   }
   if (left > 0) {
     return ownWeek
       ? `Your week is inside the estimate, with ${fmt(left)} to spare - less than one more client at the team's average.`
-      : `${p.name} is inside her ceiling with ${fmt(left)} to spare, which is less than one more client at the team's average.`;
+      : `${p.name} is inside their ceiling with ${fmt(left)} to spare, which is less than one more client at the team's average.`;
   }
   return ownWeek
     ? "Your week is right at the estimate."
@@ -1122,20 +1173,20 @@ export function personVerdict(r: WithRoom): string {
   // stops working if we add to it." over a person with no ceiling at all.
   if (p.ceiling <= 0) {
     return r.band === "unknown"
-      ? "No ceiling on record, so there is no capacity verdict here. Her counts below are still measured."
-      : `No ceiling on record, so this is a due-date reading only: ${pct(share)} of her dated work is late.`;
+      ? "No ceiling on record, so there is no capacity verdict here. Their counts below are still measured."
+      : `No ceiling on record, so this is a due-date reading only: ${pct(share)} of their dated work is late.`;
   }
   // Both counts, per PLAN 8c. See the same guard in personLede.
   if (p.clients + p.clientsOffSheet === 0) {
-    return "Nothing to measure yet. Her ceiling is a seed until she has a book.";
+    return "Nothing to measure yet. Their ceiling is a seed until they have a book.";
   }
   if (r.band === "over") {
     return p.load > p.ceiling
-      ? `Do not add. She is over the estimate and ${pct(share)} of her dated work is late.`
-      : `Do not add. ${pct(share)} of her dated work is late, whatever the estimate says.`;
+      ? `Do not add. They are over the estimate and ${pct(share)} of their dated work is late.`
+      : `Do not add. ${pct(share)} of their dated work is late, whatever the estimate says.`;
   }
   if (r.band === "stretched") {
-    return "Nothing new without moving something off her first.";
+    return "Nothing new without moving something off them first.";
   }
   if (r.room !== null && r.room > 0) {
     return `Clear room, on a seeded estimate. Room for about ${r.room} more.`;
@@ -1149,7 +1200,7 @@ export function personVerdict(r: WithRoom): string {
   // Same branch, same reason, same proof. See the note in personLede.
   if (r.room === null) {
     return (
-      `No room verdict. She is inside the estimate with ${fmt(left)} to spare, and nothing on this board ` +
+      `No room verdict. They are inside the estimate with ${fmt(left)} to spare, and nothing on this board ` +
       "says what a client weighs, so there is no figure here to place work against."
     );
   }

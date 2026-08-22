@@ -23,7 +23,9 @@ import {
   Activity,
   MoreHorizontal,
   ChevronUp,
+  Gauge,
 } from "lucide-react";
+import Link from "next/link";
 import { cn } from "@/lib/utils";
 import ClientSwitcher from "./ClientSwitcher";
 import type { Client } from "./ChatInterface";
@@ -245,6 +247,20 @@ export default function ConversationSidebar({
         {/* Expanded options — slide up when open */}
         {moreOpen && (
           <div className="mb-1 space-y-0.5 border-t border-[var(--border)] pt-1.5">
+            {/* Capacity is UNGATED here on purpose. /capacity does its own access
+                work and has three honest answers: management sees the team, an
+                account manager is redirected to her own week, and anyone else gets
+                a page saying she is not on the board. Hiding the link behind a
+                permission the client cannot check would mean fetching capacity
+                access on every chat render, and the route already fails closed.
+                Until now there was no link to it at all, from anywhere - the board
+                shipped reachable only by typing the URL. */}
+            <Link href="/capacity" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
+              <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">
+                <Gauge size={13} strokeWidth={1.75} />
+              </div>
+              <span className="text-[11px] font-bold uppercase tracking-[0.07em]">Capacity</span>
+            </Link>
             {canAgents && (
               <a href="/agents" className="flex w-full items-center gap-2.5 rounded-lg px-2 py-1.5 text-left text-slate-500 hover:bg-white/70 hover:text-slate-800 transition-all">
                 <div className="flex h-6 w-6 shrink-0 items-center justify-center rounded-md bg-[rgba(15,23,42,0.06)]">

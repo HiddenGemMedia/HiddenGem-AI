@@ -73,7 +73,7 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 import { getOpsDb } from "../../lib/supabase/ops-service";
-import { CAPACITY_THRESHOLDS } from "../../lib/capacity/config";
+import { CAPACITY_THRESHOLDS, WEIGHT_TUNABLES } from "../../lib/capacity/config";
 import { selectWeightMode, type EstimateCoverage } from "../../lib/capacity/coverage";
 import { HARDCODED_TITLES } from "../../lib/capacity/people";
 import {
@@ -479,6 +479,32 @@ async function loadRegistry(): Promise<RegistryResult> {
 }
 
 /**
+ * Why a signed-in colleague has no week of her own, in the only two shapes that
+ * differ to the person reading.
+ *
+ * /capacity/me used to answer both with "Nothing has been swept against your login
+ * yet, and you are not missing anything by not seeing it." Measured 2026-08-22 that
+ * sentence was FALSE for four registered people: Vicky Si (72 open tasks, 30
+ * overdue), Lucca Maggiolo (61/29), Lily Phanthavong (59) and Kristal Mae Puguan
+ * (19) all had work swept against their logins and were simply not on the board.
+ * Telling somebody carrying thirty overdue tasks that nothing was found and she is
+ * missing nothing is the worst thing this page could say to her.
+ *
+ * loadRegistry already draws the distinction and nothing asked it for: `entries` is
+ * the people the board covers, `known` is every address anybody registered. The
+ * difference between them is exactly this answer.
+ */
+export async function boardMembership(
+  email: string
+): Promise<"on-board" | "registered-off-board" | "unregistered"> {
+  const reg = await loadRegistry();
+  const e = email.trim().toLowerCase();
+  if (reg.entries.has(e)) return "on-board";
+  if (reg.known.has(e)) return "registered-off-board";
+  return "unregistered";
+}
+
+/**
  * The registry fault as one sentence a view can print, or null.
  *
  * A string rather than the CapacityFault itself because FleetSnapshot and
@@ -589,8 +615,27 @@ function derivePerson(
   // retraction used to delete a whole client week to avoid. A STALE row does count -
   // PLAN 8c, err toward showing more load, never less - and is labelled.
   const inputs = clientRows.filter((r) => countsTowardLoad(classifyRow(toConfirmationRow(r), week))).map(toWeightInput);
-  const mode: WeightMode = selectWeightMode(coverageOf(weekRow), inputs).mode;
-  const load = computePersonLoad({ clients: inputs, unquantifiedWeight: self.unquantified }, mode);
+  // THE SCALE GATE, and it is a second question from the one selectWeightMode
+  // answers. That function decides whether the ESTIMATES are complete enough to
+  // price this book in hours, and it is right about that. It cannot decide whether
+  // we know what an hour is worth in points, and without that number hours and
+  // points are not the same scale - while the ceiling they are both measured
+  // against was fitted on the proxy one (config.ts records the fit: Alicia 38,
+  // Charlotte 43, Makenna 43, Nicole 32).
+  //
+  // Measured 2026-08-22: the estimate gate was ALREADY passed for Nicole Araya
+  // (38 of 38 open tasks priced against a 0.95 gate) and the only thing still
+  // holding her on the proxy was one client row carrying no work at all. Pricing
+  // it would have moved her load 27.2 -> 8.6 against an unchanged ceiling of 38.
+  // So this is not a hypothetical guard: without it the board was one Asana field
+  // away from silently restating every load in a different unit.
+  const hoursPerPoint = WEIGHT_TUNABLES.calibratedHoursPerPoint;
+  const estimatesReady = selectWeightMode(coverageOf(weekRow), inputs).mode === "hours";
+  const mode: WeightMode = estimatesReady && hoursPerPoint !== null ? "hours" : "proxy";
+  const load = computePersonLoad(
+    { clients: inputs, unquantifiedWeight: self.unquantified, ...(hoursPerPoint !== null ? { hoursPerPoint } : {}) },
+    mode
+  );
 
   return {
     slug,
@@ -777,15 +822,37 @@ const NO_SELF_REPORT = { value: null, unquantified: null } as const;
  * row, and the page has to say so - that is the whole reason the ledger is stamped
  * 'running' before the writes and finalised after them.
  */
-async function latestSweepIncomplete(faults: CapacityFault[]): Promise<boolean> {
+async function latestSweepIncomplete(
+  faults: CapacityFault[],
+  now: Date = new Date()
+): Promise<{ incomplete: boolean; stale: string | null }> {
   const rows = await softSelect(
     SWEEPS,
     (db) => db.from(SWEEPS).select("status,truncated,started_at").order("started_at", { ascending: false }).limit(1),
     faults
   );
-  if (rows.length === 0) return false;
+  if (rows.length === 0) return { incomplete: false, stale: null };
   const status = str(rows[0].status);
-  return bool(rows[0].truncated) || status === "failed" || status === "partial";
+  const incomplete = bool(rows[0].truncated) || status === "failed" || status === "partial";
+
+  // started_at WAS ALREADY SELECTED HERE AND NEVER READ. That is worse than not
+  // checking at all: the column in the query made the staleness check look done.
+  // A cron that stops leaves this row complete and healthy, so `incomplete` stays
+  // false, nothing on the page moves, and every figure on it quietly ages. The
+  // sweep runs twice an hour, so a gap this long is a stopped function, not a slow
+  // one - and the operator needs different words for it than a partial read.
+  const startedAt = str(rows[0].started_at);
+  const startedMs = startedAt ? Date.parse(startedAt) : NaN;
+  if (!Number.isFinite(startedMs)) return { incomplete, stale: null };
+  const hours = (now.getTime() - startedMs) / 3_600_000;
+  if (hours < CAPACITY_THRESHOLDS.staleSweepHours) return { incomplete, stale: null };
+  const rounded = hours >= 48 ? `${Math.floor(hours / 24)} days` : `${Math.floor(hours)} hours`;
+  return {
+    incomplete,
+    stale:
+      `No sweep has run for ${rounded}. It is scheduled twice an hour, so the numbers below ` +
+      `are as old as that and nothing on this page will change until it runs again.`,
+  };
 }
 
 const SWEEP_UNASSIGNED_COLUMNS = [
@@ -1267,8 +1334,9 @@ export async function loadFleet(): Promise<FleetRead> {
         truncated:
           shownRows.some((r) => !bool(r.sweep_complete)) ||
           shownClientRows.some((r) => !bool(r.sweep_complete)) ||
-          sweepIncomplete ||
+          sweepIncomplete.incomplete ||
           faults.length > 0,
+        sweepStale: sweepIncomplete.stale,
         // Null in the healthy case. When set, the names on this page are the ones
         // stamped at capture time and the titles are missing, and the page says so.
         registryFault: registryFaultLine(reg.fault),
@@ -1555,7 +1623,7 @@ export async function loadPerson(
         truncated:
           !bool(weekRows[0].sweep_complete) ||
           clientRows.some((r) => !bool(r.sweep_complete)) ||
-          sweepIncomplete ||
+          sweepIncomplete.incomplete ||
           faults.length > 0,
         registryFault: registryFaultLine(reg.fault),
         others,

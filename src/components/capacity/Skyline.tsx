@@ -120,7 +120,7 @@ function Column({
         aria-label={
           `${p.name}, ${bandLabel(row.band)}. ${pct(share)} of dated work is late, ` +
           `${fmt(p.overdue)} of ${fmt(p.dated)}. Load ${fmt(p.load)} against a seeded ` +
-          `ceiling estimate of ${fmt(p.ceiling)}. Open her week.`
+          `ceiling estimate of ${fmt(p.ceiling)}. Open their week.`
         }
       />
       <span className={s.colpct} style={{ color: ink }}>
@@ -244,24 +244,24 @@ function HoverCard({
           "Nothing to measure yet."
         ) : row.band === "over" ? (
           <>
-            At <b>{pct(share)}</b> late she is not clearing what she holds.
+            At <b>{pct(share)}</b> late they are not clearing what they hold.
           </>
         ) : (
           <>
-            At <b>{pct(share)}</b> late she is clearing what she holds.
+            At <b>{pct(share)}</b> late they are clearing what they hold.
           </>
         )}{" "}
-        {ceilingShort()}
+        {ceilingShort(p)}
       </span>
 
       <span className={`${s.cpSaid}${clash ? ` ${s.clash}` : ""}`}>
         {p.selfReport ? (
           <>
-            Her own read: <b>{selfReportShort(p.selfReport)}</b>
+            Own read: <b>{selfReportShort(p.selfReport)}</b>
             {clash ? ". That disagrees with the band." : "."}
           </>
         ) : (
-          "She has not reported this week."
+          "No self-report this week."
         )}
       </span>
 

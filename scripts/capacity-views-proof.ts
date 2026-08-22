@@ -697,7 +697,7 @@ async function main(): Promise<void> {
   eq("her room is a measured zero: floor(6 / 8)", alicia.room, 0);
   eq("and she has six points of headroom", model.spare(alicia.person), 6);
 
-  neverSays("roomLabel does not call her at her ceiling", model.roomLabel(alicia), "at her ceiling");
+  neverSays("roomLabel does not call her at their ceiling", model.roomLabel(alicia), "at their ceiling");
   says("roomLabel states the headroom it can see", model.roomLabel(alicia), "6 to spare");
 
   const ledeMgt = model.personLede(alicia, false);
@@ -717,7 +717,7 @@ async function main(): Promise<void> {
 
   // Genuinely at the line is still the sentence it always was.
   const atLine = model.rankPeople([person({ name: "Exact", load: 38, clients: 4, clientsOffSheet: 0 })]);
-  eq("a person exactly at her ceiling still reads at her ceiling", model.roomLabel(atLine[0]), "at her ceiling");
+  eq("a person exactly at their ceiling still reads at their ceiling", model.roomLabel(atLine[0]), "at their ceiling");
 
   // ==========================================================================
   // DEFECT 3. No average is not "no room". Null is the third answer.
@@ -733,7 +733,7 @@ async function main(): Promise<void> {
   eq("the Headroom KPI is not a number", headC.total, null);
   eq("and it says how much of the board it failed on", [headC.measured, headC.unmeasured], [0, 2]);
 
-  neverSays("roomLabel does not say at her ceiling for a person at 5.7 of 38", model.roomLabel(rowsC[0]), "at her ceiling");
+  neverSays("roomLabel does not say at their ceiling for a person at 5.7 of 38", model.roomLabel(rowsC[0]), "at their ceiling");
   says("roomLabel says the figure was not measured", model.roomLabel(rowsC[0]), "not measured");
 
   const subC = model.fleetSublede(rowsC);
@@ -916,10 +916,10 @@ async function main(): Promise<void> {
     "heavy book rather than a due-date problem"
   );
   says("it quotes the load and the ceiling that rule the book out", actionsF[2]?.why ?? "", "load is 20 against a ceiling of 38");
-  says("and the share that rules the dates in", actionsF[2]?.why ?? "", "45% of her dated work past its due date");
+  says("and the share that rules the dates in", actionsF[2]?.why ?? "", "45% of their dated work past its due date");
   // The property the function's own docblock claims: a card cannot contradict
   // the row beside it. This is that comparison, made rather than asserted.
-  eq("the bar caption beside it says she is behind", model.roomLabel(dates), "no room while she is behind");
+  eq("the bar caption beside it says she is behind", model.roomLabel(dates), "no room while they are behind");
   check(
     "and the card agrees with it instead of denying it",
     (actionsF[2]?.why ?? "").includes("past its due date"),
@@ -943,7 +943,7 @@ async function main(): Promise<void> {
   // the card recommends the rebalance and says it is not the whole fix.
   const makenna = model.rankedActions(model.rankPeople(BOARD_A))[2];
   says("a book that is heavy AND late is still rebalanced", makenna?.act ?? "", "Rebalance Makenna before adding");
-  says("and the card says so rather than denying the dates", makenna?.why ?? "", "She is also behind on 25% of her dated work");
+  says("and the card says so rather than denying the dates", makenna?.why ?? "", "They are also behind on 25% of their dated work");
   neverSays(
     "so it never claims the dates are not a problem for her either",
     makenna?.why ?? "",
@@ -1493,6 +1493,7 @@ async function main(): Promise<void> {
     weekStart: WEEK,
     readAt: FRESH,
     truncated: false,
+    sweepStale: null,
     registryFault: null,
     unassignedClients: null,
     withheld: null,
@@ -1601,6 +1602,23 @@ async function main(): Promise<void> {
   // the same red output.
   neverSays("a board whose sweep finished does not raise it", fleetD, "This sweep did not finish");
 
+  // THE STOPPED CRON, which is a different failure from a partial read and used to
+  // have no banner at all: latestSweepIncomplete selected started_at and never
+  // looked at it, so a cron that died left every figure on this page ageing behind
+  // a header that still read healthy. The two banners must not be confused for one
+  // another - the truncation copy tells the operator to wait for a complete sweep,
+  // and waiting is the one thing that never fixes a function that stopped firing.
+  const fleetStale = render(
+    React.createElement(FleetView, {
+      snapshot: snapshotOf(BOARD_D, { sweepStale: "No sweep has run for 9 hours." }),
+      series: NO_TREND,
+    })
+  );
+  says("a stopped sweep raises its own banner", fleetStale, "The sweep has stopped running");
+  says("and the banner carries the age it was given", fleetStale, "No sweep has run for 9 hours.");
+  neverSays("and it is NOT the partial-sweep banner", fleetStale, "This sweep did not finish");
+  neverSays("a board with a live cron does not raise it", fleetD, "The sweep has stopped running");
+
   // Her own page, the two ways round, off one prop bag so the only difference
   // between the two renders is the flag under test.
   const herPage = (truncated: boolean): string =>
@@ -1707,7 +1725,7 @@ async function main(): Promise<void> {
   const panelF = between(fleetF, "What I would do", "Where these numbers come from");
   says("the card the page prints for Dates names the right action", panelF, "Clear Dates's late work before adding");
   neverSays("and does not deny her due dates on screen", panelF, "heavy book rather than a due-date problem");
-  says("while the bar caption beside it says the same thing", fleetF, "no room while she is behind");
+  says("while the bar caption beside it says the same thing", fleetF, "no room while they are behind");
 
   // -- the person view --------------------------------------------------------
   const sevenClient = person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 });
@@ -1762,7 +1780,7 @@ async function main(): Promise<void> {
     leadSay,
     "Does this match how your week feels?"
   );
-  says("and reads it back instead", leadSay, "Her own read");
+  says("and reads it back instead", leadSay, "Own read");
 
   // ── ONE THING HERE HAS NO ASSERTION, AND THAT IS THE FINDING ──────────────
   // PersonView filters a colleague whose room is null out of the "if you need to

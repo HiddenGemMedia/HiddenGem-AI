@@ -69,7 +69,14 @@ export default function FleetView({
     { clients: 0, open: 0, dated: 0, overdue: 0, undated: 0, offSheet: 0 }
   );
 
-  const anyHours = snapshot.people.some((p) => p.weightMode === "hours");
+  // THE UNIT OF THE BOARD, not of whoever happens to be first. weightMode is chosen
+  // per person in read.ts, so a fleet that is part-way through the switch is the
+  // normal state at switchover rather than an edge case, and `.some()` printed
+  // "Load is in hours" over five proxy bars the moment ONE person crossed. Three
+  // states, because two cannot describe a mixed board honestly.
+  const inHours = snapshot.people.filter((p) => p.weightMode === "hours").length;
+  const unit: "hours" | "mixed" | "proxy" =
+    inHours === 0 ? "proxy" : inHours === snapshot.people.length ? "hours" : "mixed";
 
   return (
     <div className={s.app} data-view="fleet" data-role="lead">
@@ -167,6 +174,25 @@ export default function FleetView({
                 {withheldHeadline(snapshot.withheld)}
               </span>
               <p className={s.sublede}>{withheldDetail(snapshot.withheld)}</p>
+            </section>
+          ) : null}
+
+          {/* A THIRD, DIFFERENT FAILURE, and it gets its own words for the reason
+              the registry banner above already argues. "This sweep did not finish"
+              is about a run that happened; this is about runs that did not. The
+              fix is different too - the truncation banner says wait for a complete
+              sweep, and waiting is exactly what does not help when the cron has
+              stopped. */}
+          {snapshot.sweepStale ? (
+            <section
+              className={s.panel}
+              style={{ gridColumn: "1 / -1", order: -2, borderColor: "var(--crit)" }}
+              aria-labelledby="sweep-stale"
+            >
+              <span id="sweep-stale" className={s.said} style={{ color: "var(--crit)" }}>
+                The sweep has stopped running
+              </span>
+              <p className={s.sublede}>{snapshot.sweepStale}</p>
             </section>
           ) : null}
 
@@ -309,17 +335,32 @@ export default function FleetView({
                 </p>
               </div>
               <div className={s.att}>
-                <h3>{anyHours ? "Load is in hours" : "Load is a proxy, not hours"}</h3>
+                <h3>
+                  {unit === "hours"
+                    ? "Load is in hours"
+                    : unit === "mixed"
+                      ? "Load is in mixed units"
+                      : "Load is a proxy, not hours"}
+                </h3>
                 <p>
-                  {anyHours ? (
+                  {unit === "hours" ? (
                     <>
-                      Estimated time now covers enough open work to express load in hours, so it is.
-                      The band is still the verdict.
+                      Estimated time covers enough open work to express load in hours, so it is. The
+                      band is still the verdict.
+                    </>
+                  ) : unit === "mixed" ? (
+                    <>
+                      {inHours} of {snapshot.people.length} managers are priced in hours and the rest
+                      are on the proxy, so the bars are not comparable to each other. Compare each
+                      against its own ceiling, not against the person beside it.
                     </>
                   ) : (
                     <>
-                      A weight point stands for effort we cannot yet measure. It becomes hours on
-                      its own, with no deploy, once <b>Estimated time</b> covers 95% of open tasks.
+                      A weight point stands for effort we cannot yet measure. Two things turn it into
+                      hours: <b>Estimated time</b> covering 95% of open tasks, and a measured
+                      conversion between an hour and a point. The first is nearly there; the second
+                      has not been measured, so the board stays on the proxy the ceilings were fitted
+                      on.
                     </>
                   )}
                 </p>

@@ -1,6 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { resolveCapacityViewer } from "@/components/capacity/access";
-import { loadLateShareSeries, loadPerson } from "@/components/capacity/read";
+import { boardMembership, loadLateShareSeries, loadPerson } from "@/components/capacity/read";
 import AwaitingSweep from "@/components/capacity/AwaitingSweep";
 import SchemaFault from "@/components/capacity/SchemaFault";
 import PersonView from "@/components/capacity/PersonView";
@@ -106,24 +106,44 @@ export default async function CapacityPersonPage({
       // Her own URL, and nothing enumerable about it. Management landing here
       // means they carry no client book, which is true of all three of them, so
       // they get the way back to the board they actually use.
-      return viewer.isManagement ? (
-        <AwaitingSweep
-          role="lead"
-          heading="You are not on the capacity board"
-          body={
-            "This page shows an account manager's own week, and no client book is assigned to " +
-            "your login. The team view is what you want."
-          }
-          backToFleet
-        />
-      ) : (
+      if (viewer.isManagement) {
+        return (
+          <AwaitingSweep
+            role="lead"
+            heading="You are not on the capacity board"
+            body={
+              "This page shows an account manager's own week, and no client book is assigned to " +
+              "your login. The team view is what you want."
+            }
+            backToFleet
+          />
+        );
+      }
+      // TWO DIFFERENT TRUTHS, and this used to tell everybody the second one. A
+      // person the board covers but has not swept yet is genuinely waiting; a
+      // person the board does not cover is not, and telling her "nothing has been
+      // swept against your login" is false the moment she has any Asana work at
+      // all - which four registered people did when this was measured.
+      const membership = await boardMembership(viewer.email);
+      return membership === "on-board" ? (
         <AwaitingSweep
           role="am"
           heading="Your own week is coming"
           body={
             "Your clients, your open and overdue work, and where that puts you against a seeded " +
-            "estimate of what you can carry. Nothing has been swept against your login yet, and " +
-            "you are not missing anything by not seeing it."
+            "estimate of what you can carry. You are on the board and no week has been swept " +
+            "against your login yet, so there is nothing to show until the next sweep runs."
+          }
+        />
+      ) : (
+        <AwaitingSweep
+          role="am"
+          heading="You are not on the capacity board"
+          body={
+            "This board covers the account managers who carry a client book, and your login is " +
+            "not one of them. That is a decision about who the board tracks, not a reading of " +
+            "your workload - work assigned to you in Asana is not counted here either way. Ask " +
+            "an operations lead if you think you should be on it."
           }
         />
       );
