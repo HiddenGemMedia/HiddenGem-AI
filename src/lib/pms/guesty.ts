@@ -48,6 +48,42 @@ const LISTING_FIELDS = [
 // platform extraction. Audited as unread by every consumer; ~93% of the bytes.
 export const GUESTY_RAWDATA_DROP_KEYS = ["money", "integration", "listing"] as const;
 
+export type GuestyDiscount = { title: string; type: string; amount: number };
+
+/**
+ * Coupons and promotions, distilled from a reservation's money object before
+ * GUESTY_RAWDATA_DROP_KEYS drops it. Guesty puts them in money.invoiceItems as
+ * typed line items - measured on live accounts: a coupon CODE arrives as type
+ * "DISCOUNT" with the code as its title ("VIP100", -100), automatic promotions
+ * as type "PROMOTION" ("Last minute", "Early bird", "Member Price"), and
+ * length-of-stay discounts as type "AFWD". Keeping title/type/amount is what
+ * lets getCouponReport grow a guesty arm exactly like the hospitable one, at no
+ * extra API call: money already rides every sync.
+ *
+ * Named and exported rather than left inline so the rule has ONE home. The
+ * historical backfill (scripts/guesty-coupon-backfill.ts) reaches it through
+ * fetchBookings rather than re-deriving discounts from its own copy: two copies
+ * would let backfilled months disagree with live-synced ones about what counts
+ * as a coupon, and that disagreement would only ever surface as a quiet gap in
+ * a client's report.
+ */
+export function guestyDiscountsFromMoney(money: Record<string, unknown>): GuestyDiscount[] {
+  const invoiceItems = Array.isArray(money?.invoiceItems)
+    ? (money.invoiceItems as Array<Record<string, unknown>>)
+    : [];
+  return invoiceItems
+    .filter((it) => {
+      const type = String(it.type ?? it.normalType ?? "").toUpperCase();
+      return type === "DISCOUNT" || type === "PROMOTION" || type === "COUPON" || type === "AFWD";
+    })
+    .map((it) => ({
+      title: String(it.title ?? "").slice(0, 120),
+      type: String(it.type ?? it.normalType ?? "").toUpperCase(),
+      amount: Number(it.amount ?? 0),
+    }))
+    .filter((it) => it.title !== "");
+}
+
 // Fields we request from /reservations - without this Guesty returns only minimal data
 const RESERVATION_FIELDS = [
   "_id status checkInDateLocalized checkOutDateLocalized checkIn checkOut",
@@ -401,15 +437,25 @@ export class GuestyAdapter implements PMSAdapter {
       results = [];
       while (sliceStart <= end) {
         const nextMonth = new Date(Date.UTC(sliceStart.getUTCFullYear(), sliceStart.getUTCMonth() + 1, 1));
-        const sliceEnd = nextMonth <= end ? new Date(nextMonth.getTime() - 86400000) : end;
+        // HALF-OPEN slices: [sliceStart, sliceEndExclusive). This was "$lte
+        // <last day of month>", and checkIn is a TIMESTAMP while the filter value
+        // is a bare date, which Guesty resolves to 00:00:00Z. So a reservation
+        // checking in at 2026-03-31T20:00Z was greater than the "$lte 2026-03-31"
+        // bound, and the next slice began "$gte 2026-04-01" - it fell through
+        // BOTH slices and was never fetched. Measured on live data 19 Aug 2026:
+        // of 247 Mar-Jun reservations checking in on a month's last day, 0 had
+        // been seen by this path, against a 15.1% coupon rate on every other day.
+        // Silent, recurring, and it hit every tenant. An exclusive upper bound at
+        // the next slice's start covers the whole final day with no overlap.
+        const sliceEndExclusive = nextMonth <= end ? nextMonth : new Date(end.getTime() + 86400000);
         results.push(...await this.getAll<unknown>("/reservations", {
           fields: RESERVATION_FIELDS,
           "filters[0][field]": "checkIn",
           "filters[0][operator]": "$gte",
           "filters[0][value]": iso(sliceStart),
           "filters[1][field]": "checkIn",
-          "filters[1][operator]": "$lte",
-          "filters[1][value]": iso(sliceEnd),
+          "filters[1][operator]": "$lt",
+          "filters[1][value]": iso(sliceEndExclusive),
         }));
         sliceStart = nextMonth;
       }
@@ -464,26 +510,7 @@ export class GuestyAdapter implements PMSAdapter {
       if (res.confirmationCode) enrichedRawData._confirmationCode = res.confirmationCode;
       if (res.nightsCount) enrichedRawData._nights = res.nightsCount;
       // COUPONS AND PROMOTIONS, extracted before money is dropped (18 Aug 2026).
-      // Guesty puts them in money.invoiceItems as typed line items - measured on
-      // live accounts: a coupon CODE arrives as type "DISCOUNT" with the code as
-      // its title ("VIP100", -100), automatic promotions as type "PROMOTION"
-      // ("Last minute", "Early bird", "Member Price"), and length-of-stay
-      // discounts as type "AFWD". The whole money object stays dropped (~93% of
-      // the payload, see below); this keeps only the handful of discount rows,
-      // title/type/amount, so getCouponReport can grow a guesty arm exactly like
-      // the hospitable one. No extra API call: money already rides every sync.
-      const invoiceItems = Array.isArray(money.invoiceItems) ? (money.invoiceItems as Array<Record<string, unknown>>) : [];
-      const discountItems = invoiceItems
-        .filter((it) => {
-          const type = String(it.type ?? it.normalType ?? "").toUpperCase();
-          return type === "DISCOUNT" || type === "PROMOTION" || type === "COUPON" || type === "AFWD";
-        })
-        .map((it) => ({
-          title: String(it.title ?? "").slice(0, 120),
-          type: String(it.type ?? it.normalType ?? "").toUpperCase(),
-          amount: Number(it.amount ?? 0),
-        }))
-        .filter((it) => it.title !== "");
+      const discountItems = guestyDiscountsFromMoney(money);
       if (discountItems.length > 0) enrichedRawData._discounts = discountItems;
 
       // Trim the three heavy, unread sub-objects (~93% of a Guesty booking's
