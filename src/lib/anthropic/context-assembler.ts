@@ -283,7 +283,7 @@ For support or technical issues: direct to Leshan at leshan@hiddengem.media.
 - \`platform\` - booking source (e.g. "direct", "airbnb", "vrbo", "booking.com")
 - \`property.name\` - which property
 
-**Revenue Summary** (\`data_type: "revenue_summary"\`) - Aggregated by period:
+**Revenue Summary** (\`data_type: "revenue_summary"\`) - Aggregated by period, windowed by BOOKING DATE by default (the basis the team's performance sheet and monthly reports use; pass \`date_basis: "check_in"\` only for stay-calendar questions, and always tell the user which basis a number is on):
 - \`total_revenue\` - gross revenue across all bookings
 - \`booking_count\` - number of confirmed bookings
 - \`by_platform\` - revenue broken down by booking source (this is the direct booking split)

@@ -98,7 +98,7 @@ export async function computeScopedDailyPmsMetrics(
 export const getPmsDataTool = {
   name: "query_pms_data",
   description:
-    "Query property management data: bookings, revenue, occupancy rates, reviews, and property details. Use for questions about bookings, reservations, check-ins, check-outs, guest counts, revenue, or property performance.",
+    "Query property management data: bookings, revenue, occupancy rates, reviews, and property details. Use for questions about bookings, reservations, check-ins, check-outs, guest counts, revenue, or property performance. revenue_summary windows by BOOKING DATE by default (the basis the team's performance sheet and monthly reports use); pass date_basis check_in only for stay-calendar questions.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -118,6 +118,15 @@ export const getPmsDataTool = {
         type: "number",
         description: "Max records to return (default 20)",
       },
+      date_basis: {
+        type: "string",
+        enum: ["booked", "check_in"],
+        description:
+          "revenue_summary only. 'booked' (default) windows bookings by the date the guest BOOKED - " +
+          "the basis the team's performance sheet and monthly reports use, and the right one for " +
+          "marketing/ads/ROI questions. 'check_in' windows by stay date - use it only when the " +
+          "question is about what a calendar period physically held (occupancy-style questions).",
+      },
     },
     required: ["data_type"],
   },
@@ -129,6 +138,7 @@ export async function executeGetPmsData(
     data_type: "bookings" | "revenue_summary" | "occupancy" | "reviews" | "properties";
     date_range?: { start: string; end: string };
     limit?: number;
+    date_basis?: "booked" | "check_in";
   }
 ) {
   const db = getServiceClient();
@@ -163,6 +173,27 @@ export async function executeGetPmsData(
       const start = input.date_range?.start ?? new Date(Date.now() - 365 * 86400000).toISOString().split("T")[0];
       const end = input.date_range?.end ?? new Date().toISOString().split("T")[0];
 
+      // BOOKING-DATE BASIS BY DEFAULT, per Shawal (24 Aug 2026). This tool
+      // answered every revenue question on check-in basis, and the team's
+      // convention - the AM performance sheet and the monthly client reports -
+      // is the date the guest BOOKED, because that is when the marketing that
+      // won the booking was running. The gap was not subtle: Feb-Jul, one
+      // client's sheet said $283,954 and this tool said $335,932, and Jarvis
+      // then told the team in chat that a booking date "doesn't exist in the
+      // payload". It exists: pms_bookings.booked_at (migration 00069), populated
+      // for 97.7-100% of rows on every active provider, measured 24 Aug. Rows
+      // with no booked_at fall back to check_in, the same rule the coupon report
+      // uses. The caller can still ask for check_in basis explicitly when the
+      // question is about what a calendar period physically held.
+      //
+      // booked_at is a timestamptz: the upper bound must be EXCLUSIVE at the
+      // next day, or everything booked after midnight on the last day vanishes
+      // (the Guesty month-end bug, d313a42, in new clothes).
+      const basis = input.date_basis === "check_in" ? "check_in" : "booked";
+      const endExclusive = new Date(new Date(`${end}T00:00:00Z`).getTime() + 86400000)
+        .toISOString()
+        .split("T")[0];
+
       // Supabase has a server-side max_rows cap (usually 1000). Paginate in batches to get all bookings.
       const PAGE = 1000;
       const allBookings: { total_revenue: number | null; check_in: string | null; platform: string | null }[] = [];
@@ -171,13 +202,21 @@ export async function executeGetPmsData(
       while (true) {
         let revQuery = db
           .from("pms_bookings")
-          .select("total_revenue, check_in, platform")
+          .select("total_revenue, check_in, booked_at, platform")
           .eq("tenant_id", tenantId)
           .in("status", REVENUE_STATUSES)
-          .gte("check_in", start)
-          .lte("check_in", end)
           .order("check_in", { ascending: true })
           .range(offset, offset + PAGE - 1);
+        revQuery =
+          basis === "booked"
+            ? // Two-window or-group: booked_at in range, or no booked_at and
+              // check_in in range. Verified against production that an .or()
+              // group ANDs with the query's other filters (24 Aug).
+              revQuery.or(
+                `and(booked_at.gte.${start},booked_at.lt.${endExclusive}),` +
+                  `and(booked_at.is.null,check_in.gte.${start},check_in.lte.${end})`
+              )
+            : revQuery.gte("check_in", start).lte("check_in", end);
         if (includedIds) revQuery = revQuery.in("property_id", includedIds);
         const { data, error } = await revQuery;
 
@@ -210,7 +249,14 @@ export async function executeGetPmsData(
       const guestBookings = split.direct.bookings + split.ota.bookings;
 
       return {
-        note: "Each booking's full revenue is attributed to its check-in date (the 'occupancy' data_type pro-rates revenue per night instead, so monthly totals can differ slightly between the two).",
+        // The basis is stated IN the answer so the model repeats it to the human.
+        // Two teams spent a week comparing a check-in-basis number against a
+        // booking-date sheet because neither figure said which it was.
+        date_basis:
+          basis === "booked"
+            ? "booking date (booked_at; the <3% of rows with no booked_at fall back to check-in date). This matches the team's performance sheet and monthly reports."
+            : "check-in date (explicitly requested). The team's performance sheet uses booking date, so totals will not match it.",
+        note: "Each booking's full revenue is attributed to one date on the basis above (the 'occupancy' data_type pro-rates revenue per night instead, so monthly totals can differ slightly between the two).",
         period: { start, end },
         total_revenue: Math.round(totalRevenue * 100) / 100,
         booking_count: allBookings.length,

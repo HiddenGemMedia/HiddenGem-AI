@@ -98,11 +98,35 @@ export async function GET(req: NextRequest) {
         return q;
       }),
       fetchAll((afterId, page) => {
+        // BOOKING-DATE BASIS, per Shawal (24 Aug 2026). This windowed on check_in,
+        // and the team's convention - the performance sheet the AMs fill, and the
+        // monthly reports built from it - windows on the date the guest BOOKED,
+        // because that is when the marketing that won the booking was running. The
+        // mismatch was visible: Feb-Jul sheet $283,954 vs check-in-basis $335,932.
+        //
+        // booked_at (migration 00069) is populated for 97.7-100% of rows on every
+        // active provider, measured 24 Aug. The null remainder falls back to
+        // check_in rather than vanishing - same rule getCouponReportWindowed has
+        // used since it shipped, so the export and the coupon report agree on
+        // which bookings a month owns.
+        //
+        // booked_at is a timestamptz, so the upper bound is EXCLUSIVE at the next
+        // day (toExclusive) - `lte` against a bare date resolves to midnight and
+        // drops everything booked later that day. That is the same off-by-one that
+        // silently starved Guesty month-ends (fixed in d313a42); not reintroducing
+        // it here is the point of the comment.
+        //
+        // Two .or() groups on one query AND together - verified empirically
+        // against production on 24 Aug (PostgREST count 909 = SQL truth 909, with
+        // the date-only and platform-only counts at 17,768 and 14,057 proving
+        // neither group swallowed the other).
         let q = db
           .from("pms_bookings")
-          .select("id, tenant_id, property_id, total_revenue, platform, check_in, raw_data")
-          .gte("check_in", from)
-          .lte("check_in", to)
+          .select("id, tenant_id, property_id, total_revenue, platform, check_in, booked_at, raw_data")
+          .or(
+            `and(booked_at.gte.${from},booked_at.lt.${toExclusive}),` +
+              `and(booked_at.is.null,check_in.gte.${from},check_in.lte.${to})`
+          )
           .in("status", REVENUE_STATUSES)
           .gt("total_revenue", 0)
           .or(DIRECT_BOOKING_OR_FILTER)
@@ -208,7 +232,12 @@ export async function GET(req: NextRequest) {
 
     // Group campaigns per tenant
     type DirectBooking = {
-      check_in: string | null; revenue: number; guest: string | null; email: string | null;
+      check_in: string | null;
+      /** The date the guest booked - the date this row was WINDOWED by. Null only
+       *  on the <3% of rows whose provider payload had no booking timestamp, which
+       *  were windowed by check_in instead. */
+      booked_at: string | null;
+      revenue: number; guest: string | null; email: string | null;
       /** The code on THIS booking, and what it took off. Null when the booking
        *  carries no coupon. Per-row rather than only per-tenant because the
        *  report needs to know WHICH guest redeemed WHICH code - an aggregate
@@ -284,19 +313,25 @@ export async function GET(req: NextRequest) {
         coupon_code: hits.length > 0 ? hits.map((h) => h.code).join(" + ") : null,
         discount_amount: rowAmounts.length > 0 ? Math.round(rowAmounts.reduce((sum, h) => sum + Math.abs(h.amount as number), 0) * 100) / 100 : null,
         check_in: b.check_in ?? null,
+        booked_at: b.booked_at ? String(b.booked_at).slice(0, 10) : null,
         revenue: clampBookingRevenue(b.total_revenue),
         guest: g?.name ?? null,
         email: g?.email ?? null,
       });
     }
     for (const t of Object.values(tenants)) {
-      t.direct_bookings.sort((a, b) => (a.check_in ?? "").localeCompare(b.check_in ?? ""));
+      t.direct_bookings.sort((a, b) =>
+        (a.booked_at ?? a.check_in ?? "").localeCompare(b.booked_at ?? b.check_in ?? "")
+      );
     }
     for (const lead of igLeads) {
       (tenants[lead.tenant_id] ??= emptyTenant()).ig_bio_leads += 1;
     }
 
-    return NextResponse.json({ from, to, tenants });
+    // The basis is stated rather than implied: the whole reason this field exists
+    // is that two teams were comparing a check-in-basis number against a
+    // booking-date sheet without either one saying so.
+    return NextResponse.json({ from, to, window_basis: "booked_at (check_in when booked_at is null)", tenants });
   } catch (e) {
     const msg = e instanceof Error ? e.message : String(e);
     console.error("[admin/roi-export]", msg);
