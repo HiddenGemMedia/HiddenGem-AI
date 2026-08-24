@@ -69,6 +69,14 @@ export type PersonWeek = {
   load: number;
   ceiling: number;
   ceilingProvenance: CeilingProvenance;
+  /** band.ts's own grade of the calibrated ceiling, or null when the ceiling is
+   *  the seed (nothing was calibrated, so there is nothing to grade). "high"
+   *  requires eight readable weeks including at least one strained one - a
+   *  limit nobody was ever seen to hit stays "medium" at best, on purpose. */
+  ceilingConfidence: "high" | "medium" | "low" | null;
+  /** Weeks of recorded history behind the ceiling, or null on the seed. The
+   *  sentences print it so nobody has to guess how much record backs a number. */
+  ceilingWeeks: number | null;
 
   open: number;
   dated: number;
@@ -738,10 +746,11 @@ export function ceilingSentence(p: PersonWeek): string {
       `with this dashboard. Treat it as a starting point rather than a measured limit.`
     );
   }
+  const weeks = p.ceilingWeeks !== null ? `${fmt(p.ceilingWeeks)} recorded week${p.ceilingWeeks === 1 ? "" : "s"}` : "recorded weeks";
   return (
-    `${p.name}'s ceiling of ${fmt(p.ceiling)} is calculated from ${p.name}'s own recorded ` +
-    `weeks, not seeded. It is the load at which the overdue share starts to climb, so treat ` +
-    `it as measured rather than assigned.`
+    `${p.name}'s ceiling of ${fmt(p.ceiling)} is calculated from ${weeks} of ${p.name}'s own ` +
+    `history - the load at which the overdue share starts to climb. Confidence is ` +
+    `${p.ceilingConfidence ?? "low"}${p.ceilingConfidence === "high" ? "" : ": treat it as an estimate that tightens as weeks land"}.`
   );
 }
 
@@ -754,16 +763,18 @@ export function ceilingSentenceOwn(p: PersonWeek): string {
       `own weeks once enough of them have been recorded.`
     );
   }
+  const weeks = p.ceilingWeeks !== null ? `${fmt(p.ceilingWeeks)} recorded week${p.ceilingWeeks === 1 ? "" : "s"}` : "your recorded weeks";
   return (
-    `Your ceiling of ${fmt(p.ceiling)} is calculated from your own recorded weeks. It is the ` +
-    `load at which your overdue share starts to climb, not a target anyone set for you.`
+    `Your ceiling of ${fmt(p.ceiling)} is calculated from ${weeks} of your own history. It is ` +
+    `the load at which your overdue share starts to climb, not a target anyone set for you. ` +
+    `Confidence is ${p.ceilingConfidence ?? "low"}.`
   );
 }
 
 /** The short form that sits inside the hover card, under the load bar. */
 export function ceilingShort(p?: PersonWeek): string {
   return p && calibratedFrom(p)
-    ? "Ceiling is calculated from recorded weeks."
+    ? `Ceiling is calculated from ${p.ceilingWeeks !== null ? `${fmt(p.ceilingWeeks)} recorded weeks` : "recorded weeks"}, confidence ${p.ceilingConfidence ?? "low"}.`
     : "Ceiling is a seeded estimate, not calibrated.";
 }
 
@@ -913,7 +924,7 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
       why:
         `Room for about ${first.room}, the most on the team` +
         (second ? `. ${second.person.name} is second with room for about ${second.room}.` : ".") +
-        " Both figures rest on seeded ceilings, so treat them as estimates.",
+        " Both figures rest on each person's ceiling estimate, so treat them as estimates.",
     });
     used.add(first.person.slug);
   }
@@ -969,7 +980,7 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
     // exactly the failure that makes a dashboard stop being believed.
     const isDensest = densestOverall.person.slug === p.slug;
     const book =
-      `${fmt(bookOf(r))} clients at ${density(r).toFixed(1)} weight each, ` +
+      `${fmt(bookOf(r))} clients at ${density(r).toFixed(1)} open tasks each, ` +
       (isDensest
         ? "the densest book on the board."
         : `the densest book after ${densestOverall.person.name}.`);
@@ -1112,7 +1123,7 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   // line PersonView prints from the same row, "plus 7 not on the management tab".
   if (p.clients + p.clientsOffSheet === 0) {
     return ownWeek
-      ? "You have no clients on the board yet, so this page starts from a seeded ceiling."
+      ? "You have no clients on the board yet, so this page starts from a starting-estimate ceiling."
       : `${p.name} has no clients on the board yet, so this page starts from a seeded ceiling.`;
   }
   if (over > 0) {

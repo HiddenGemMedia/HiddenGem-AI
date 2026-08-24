@@ -69,14 +69,12 @@ export default function FleetView({
     { clients: 0, open: 0, dated: 0, overdue: 0, undated: 0, offSheet: 0 }
   );
 
-  // THE UNIT OF THE BOARD, not of whoever happens to be first. weightMode is chosen
-  // per person in read.ts, so a fleet that is part-way through the switch is the
-  // normal state at switchover rather than an edge case, and `.some()` printed
-  // "Load is in hours" over five proxy bars the moment ONE person crossed. Three
-  // states, because two cannot describe a mixed board honestly.
-  const inHours = snapshot.people.filter((p) => p.weightMode === "hours").length;
-  const unit: "hours" | "mixed" | "proxy" =
-    inHours === 0 ? "proxy" : inHours === snapshot.people.length ? "hours" : "mixed";
+  // How many ceilings on this board are calculated from the person's own record
+  // vs still the seeded default. The footer and the explainer both read it, so
+  // the page describes whichever mixture is actually on screen.
+  const calibrated = snapshot.people.filter(
+    (p) => p.ceilingProvenance !== "seed" && p.ceilingProvenance !== "uncalibrated"
+  ).length;
 
   return (
     <div className={s.app} data-view="fleet" data-role="lead">
@@ -243,8 +241,8 @@ export default function FleetView({
                     (headroom.cause ??
                       "no account manager came back for this week, so there is nothing here to measure")
                   : headroom.unmeasured > 0
-                    ? `more clients the team could take, estimated from seeded ceilings over the ${headroom.measured} of ${headroom.measured + headroom.unmeasured} account managers whose room could be computed`
-                    : "more clients the team could take, estimated from seeded ceilings"}
+                    ? `more clients the team could take, estimated from each person's ceiling over the ${headroom.measured} of ${headroom.measured + headroom.unmeasured} account managers whose room could be computed`
+                    : "more clients the team could take, estimated from each person's ceiling"}
               </div>
             </div>
 
@@ -319,50 +317,42 @@ export default function FleetView({
               <div className={s.att}>
                 <h3>Ceilings are estimates</h3>
                 <p>
-                  Every ceiling on this page is a <b>seeded</b> starting value. None of them was
-                  calculated from what that person has actually cleared, because the weekly history
-                  that calculation needs starts with this dashboard. Headroom rests on them, so
-                  headroom is an estimate too.
+                  {calibrated === 0 ? (
+                    <>
+                      Every ceiling on this page is a <b>seeded</b> starting value - none has been
+                      calculated from that person&rsquo;s own record yet.
+                    </>
+                  ) : (
+                    <>
+                      {calibrated} of {snapshot.people.length} ceilings are <b>calculated</b> from
+                      that person&rsquo;s own recorded weeks - the load at which their overdue share
+                      starts to climb. The rest are seeded starting values. Part of the early record
+                      was reconstructed from Asana task history, which understates past lateness for
+                      anyone who tidies due dates, so early calibrated ceilings can read generous;
+                      they tighten as live weeks replace reconstructed ones.
+                    </>
+                  )}{" "}
+                  Headroom rests on the ceilings, so headroom is an estimate too.
                 </p>
               </div>
               <div className={s.att}>
                 <h3>What is observed</h3>
                 <p>
-                  Open, dated and overdue counts, the client book and each person&rsquo;s weighted
-                  load are all read from Asana and the client sheet. Those are measurements. The
-                  band on each column is the worse of the two readings, load against ceiling and
-                  overdue share, so a manager who is behind never reads as healthy.
+                  Load is the count of open tasks assigned to that person in Asana - work actually
+                  on their plate, not an abstraction of their client list. Open, dated and overdue
+                  counts come from the same sweep; the client book comes from the sheet. The band on
+                  each column is the worse of the two readings, load against ceiling and overdue
+                  share, so a manager who is behind never reads as healthy.
                 </p>
               </div>
               <div className={s.att}>
-                <h3>
-                  {unit === "hours"
-                    ? "Load is in hours"
-                    : unit === "mixed"
-                      ? "Load is in mixed units"
-                      : "Load is a proxy, not hours"}
-                </h3>
+                <h3>What load counts</h3>
                 <p>
-                  {unit === "hours" ? (
-                    <>
-                      Estimated time covers enough open work to express load in hours, so it is. The
-                      band is still the verdict.
-                    </>
-                  ) : unit === "mixed" ? (
-                    <>
-                      {inHours} of {snapshot.people.length} managers are priced in hours and the rest
-                      are on the proxy, so the bars are not comparable to each other. Compare each
-                      against its own ceiling, not against the person beside it.
-                    </>
-                  ) : (
-                    <>
-                      A weight point stands for effort we cannot yet measure. Two things turn it into
-                      hours: <b>Estimated time</b> covering 95% of open tasks, and a measured
-                      conversion between an hour and a point. The first is nearly there; the second
-                      has not been measured, so the board stays on the proxy the ceilings were fitted
-                      on.
-                    </>
-                  )}
+                  One point of load is one open task assigned to that person in Asana, per
+                  Leshan&rsquo;s call of 25 Aug 2026: the board measures work actually assigned to
+                  the AM, nothing inferred. Tasks nobody is assigned to are counted in their own
+                  tile and nowhere else. Client weights still order the books inside a
+                  person&rsquo;s week, but they no longer set the bar heights.
                 </p>
               </div>
             </details>
@@ -381,7 +371,11 @@ export default function FleetView({
           carry a due date
         </span>
         <span>Read {new Date(snapshot.readAt).toUTCString()}</span>
-        <span>Ceilings are seeded estimates. Calibration against real weekly history has not started</span>
+        <span>
+          {calibrated === 0
+            ? "Ceilings are seeded estimates. Calibration against recorded weekly history has not started"
+            : `${calibrated} of ${snapshot.people.length} ceilings calibrated from recorded weeks; the rest are seeded estimates. Recalibrates as each week lands`}
+        </span>
       </footer>
     </div>
   );

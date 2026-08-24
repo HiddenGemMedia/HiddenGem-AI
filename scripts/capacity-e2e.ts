@@ -1278,15 +1278,22 @@ async function main(): Promise<void> {
   // PLAN 8c: the client COUNT follows the sheet, the LOAD counts everything.
   eq("Nicole's client count follows the sheet", nicole.clients, 1);
   eq("and the unmapped board shows as off-sheet rather than vanishing", nicole.clientsOffSheet, 1);
-  eq(
-    "Nicole's load is Paradise Pointe plus the unmapped board plus her self-reported work",
-    nicole.load,
-    Number((W_PARADISE + W_INTERNAL + NICOLE_UNQUANTIFIED).toFixed(2))
-  );
-  eq("Anna's load is Ridge and Falls alone", anna.load, W_RIDGE);
-  eq("nobody is on hours yet, because coverage is nowhere near the 95% gate", nicole.weightMode, "proxy");
-  eq("the ceiling is the seed, labelled as one", nicole.ceiling, 38);
-  eq("and its provenance says so", nicole.ceilingProvenance, "seed");
+  // LOAD IS ASSIGNED OPEN TASKS since 25 Aug 2026 (Leshan: "only focus on work
+  // actually assigned to the AM in Asana"). The weights survive in the BOOK below,
+  // where they rank clients; they no longer set the headline load, and the
+  // self-report's unquantified term no longer sums into it (weight points added
+  // to task counts is a number in no unit).
+  eq("Nicole's load is her assigned open tasks", nicole.load, EXPECT.nicole.open);
+  eq("Anna's load is her assigned open tasks", anna.load, EXPECT.anna.open);
+  eq("weightMode is fixed at proxy - the field describes the book's ranking, not the load unit", nicole.weightMode, "proxy");
+  // THE CEILING IS CALIBRATED NOW (PLAN 4f's wait overridden 25 Aug 2026). This
+  // fixture gives Nicole one recorded week at load 5 with 2 of 3 dated tasks
+  // late (67% - strained), so band.ts prices the ceiling BELOW that strained
+  // load: 5 x (1 - 0.35 x 0.667) = 3.83 -> 4, provenance "own". A strained-week
+  // ceiling under the load is the calibration doing its one job.
+  eq("the ceiling is calibrated from her one strained recorded week", nicole.ceiling, 4);
+  eq("and its provenance says it came from her own record", nicole.ceilingProvenance, "own");
+  check("and the calibration graded its own confidence low on one week", nicole.ceilingConfidence === "low", String(nicole.ceilingConfidence));
   eq("her self-report round-tripped", nicole.selfReport, "underwater");
   eq("Anna answered nothing and that is null, not a default", anna.selfReport, null);
 
@@ -1306,7 +1313,10 @@ async function main(): Promise<void> {
     model.bandOf(nicole),
     "over"
   );
-  check("and she is nowhere near that ceiling", nicole.load < nicole.ceiling, `${nicole.load} of ${nicole.ceiling}`);
+  // Under the seed she read "nowhere near" a 38 nobody measured. Calibrated, her
+  // one strained week puts the ceiling UNDER her load, so the same card now says
+  // she is past it - which is what a 67% late share always meant.
+  check("and her strained record puts the ceiling at or under her load", nicole.load >= nicole.ceiling, `${nicole.load} of ${nicole.ceiling}`);
 
   // ── one person, through the real access-aware path ─────────────────────────
   const own = await read.loadPerson("me", NICOLE, false);

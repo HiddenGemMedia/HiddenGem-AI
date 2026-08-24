@@ -464,7 +464,9 @@ type Person = {
   clientsOffSheet: number;
   load: number;
   ceiling: number;
-  ceilingProvenance: "seed";
+  ceilingProvenance: "seed" | "own" | "blend" | "borrowed" | "clamped" | "uncalibrated";
+  ceilingConfidence: "high" | "medium" | "low" | null;
+  ceilingWeeks: number | null;
   open: number;
   dated: number;
   overdue: number;
@@ -490,6 +492,8 @@ function person(over: Partial<Person> & { name: string; load: number }): Person 
     clientsOffSheet: 0,
     ceiling: CEILING,
     ceilingProvenance: "seed",
+    ceilingConfidence: null,
+    ceilingWeeks: null,
     open: 30,
     dated: 20,
     overdue: 1, // 5% late, comfortably inside the 15% healthy boundary
@@ -681,7 +685,7 @@ async function main(): Promise<void> {
   says(
     "and its client count is the whole book, not the sheet's two",
     actionsA[2]?.why ?? "",
-    "7 clients at 5.7 weight each"
+    "7 clients at 5.7 open tasks each"
   );
 
   // ==========================================================================

@@ -387,11 +387,13 @@ export default function PersonView({
       <footer className={s.foot}>
         <span>Read {new Date(readAt).toUTCString()}</span>
         <span>
-          {person.weightMode === "hours"
-            ? "Load is in hours"
-            : "Load is a weighted proxy, not hours"}
+          Load is open tasks assigned in Asana
         </span>
-        <span>The ceiling on this page is a seeded estimate, not a calibrated one</span>
+        <span>
+          {person.ceilingProvenance === "seed" || person.ceilingProvenance === "uncalibrated"
+            ? "The ceiling on this page is a seeded estimate, not a calibrated one"
+            : `The ceiling on this page is calculated from ${person.ceilingWeeks ?? "recorded"} recorded week${person.ceilingWeeks === 1 ? "" : "s"} (confidence ${person.ceilingConfidence ?? "low"})`}
+        </span>
       </footer>
     </div>
   );

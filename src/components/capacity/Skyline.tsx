@@ -119,7 +119,7 @@ function Column({
         className={s.colHit}
         aria-label={
           `${p.name}, ${bandLabel(row.band)}. ${pct(share)} of dated work is late, ` +
-          `${fmt(p.overdue)} of ${fmt(p.dated)}. Load ${fmt(p.load)} against a seeded ` +
+          `${fmt(p.overdue)} of ${fmt(p.dated)}. Load ${fmt(p.load)} open tasks against a ` +
           `ceiling estimate of ${fmt(p.ceiling)}. Open their week.`
         }
       />
@@ -202,7 +202,7 @@ function HoverCard({
           beside it divided the whole load by two of the seven. */}
       <span className={s.cpSub}>
         {perClient !== null
-          ? `${fmt(bookSize(p))} clients at ${perClient.toFixed(1)} weight each`
+          ? `${fmt(bookSize(p))} clients at ${perClient.toFixed(1)} open tasks each`
           : "No clients assigned yet"}
         {p.clientsOffSheet > 0
           ? `, ${fmt(p.clientsOffSheet)} of them not on the management tab`

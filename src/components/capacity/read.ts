@@ -73,12 +73,11 @@
 // ══════════════════════════════════════════════════════════════════════════
 
 import { getOpsDb } from "../../lib/supabase/ops-service";
-import { CAPACITY_THRESHOLDS, WEIGHT_TUNABLES } from "../../lib/capacity/config";
-import { selectWeightMode, type EstimateCoverage } from "../../lib/capacity/coverage";
+import { CAPACITY_THRESHOLDS } from "../../lib/capacity/config";
+import { calibrateCeiling, teamMedianCeiling, type CeilingEstimate, type ObservedWeek } from "../../lib/capacity/band";
 import { HARDCODED_TITLES } from "../../lib/capacity/people";
 import {
   computeClientWeight,
-  computePersonLoad,
   type ClientWeightInput,
   type WeightMode,
 } from "../../lib/capacity/weight";
@@ -554,39 +553,96 @@ function toWeightInput(r: Row): ClientWeightInput {
 }
 
 /**
- * The PLAN 8b coverage gate, measured from what is stored.
+ * CEILING CALIBRATION, live. PLAN 4f's phase-1 rule ("no calibration until the
+ * five gates pass") was OVERRIDDEN by Leshan on 25 Aug 2026: "turn the ceiling
+ * on now, use previous data in Asana if needed for calibration. Make it
+ * continue calibrating over time", scoped to "work actually assigned to the AM
+ * in Asana". So:
  *
- * The amendment of 12 Aug settled what coverage means: "the share of open tasks whose
- * `Estimated time` is not null", which is estimated_minutes_tasks over open_tasks, both
- * columns on the weekly row. There is no task-type mapper and there is no estimates
- * table, so the type-level fields below are honestly zero rather than invented.
+ *   - The LOAD this board measures is now the person's ASSIGNED OPEN TASKS
+ *     (capacity_person_weeks.open_tasks), not the book-weight proxy. The proxy
+ *     weights survive only to rank clients inside one person's week.
+ *   - History is capacity_person_weeks: live sweeps from 2026-08-10, plus
+ *     rows reconstructed from Asana task history (source 'asana-backfill')
+ *     before that. A person's week with no row is ABSENT from the window -
+ *     never fed as load 0, which band.ts would rightly read as strain.
+ *   - Calibration recomputes on every read, so it sharpens automatically as
+ *     the sweep writes each new week: that is the "continue calibrating over
+ *     time" half of the instruction, with no extra cron.
  *
- * Two failure modes, both explicit. Zero open tasks is not 100% coverage; it is no
- * measurement, so the mode stays proxy. And an empty book cannot switch to hours no
- * matter what the coverage says, which is selectWeightMode's job and the reason the
- * decision goes through it rather than through a comparison here.
+ * TWO PASSES, per band.ts's own contract: everybody calibrates once with no
+ * team median, the median is taken over the ceilings ELIGIBLE to vote
+ * (band.ts:eligibleForTeamMedian - eight readable weeks, corroborated, never a
+ * borrowed value voting for itself), then everybody recomputes with it so the
+ * uncalibrated can borrow. calibrateCeiling is pure; two passes are two cheap
+ * function calls over rows already in memory.
  */
-function coverageOf(personWeek: Row): EstimateCoverage {
-  const openTasks = num(personWeek.open_tasks);
-  const coveredTasks = num(personWeek.estimated_minutes_tasks);
-  const coverage = openTasks > 0 ? coveredTasks / openTasks : null;
-  const gate = CAPACITY_THRESHOLDS.hoursCoverageGate;
-  return {
-    openTasks,
-    coveredTasks,
-    unmappedTasks: 0,
-    coverage,
-    gate,
-    mode: coverage !== null && coverage >= gate ? "hours" : "proxy",
-    reason:
-      coverage === null
-        ? "No open work this week, so there is nothing to measure estimate coverage against."
-        : `${Math.round(coverage * 100)}% of open tasks carry an Estimated time, against a ${Math.round(gate * 100)}% gate.`,
-    distinctTypes: 0,
-    typesWithEstimate: 0,
-    typesMissingEstimate: 0,
-    rollupWithinTarget: false,
-  };
+async function loadCeilings(week: string, faults: CapacityFault[]): Promise<Map<string, CeilingEstimate>> {
+  const horizon = new Date(new Date(`${week}T00:00:00Z`).getTime() - 12 * 7 * 86400000)
+    .toISOString()
+    .split("T")[0];
+  const rows = await softSelect(
+    PERSON_WEEKS,
+    (db) =>
+      db
+        .from(PERSON_WEEKS)
+        .select("week_start, person_email, open_tasks, dated_tasks, overdue_tasks")
+        .gte("week_start", horizon)
+        .lte("week_start", week)
+        .order("week_start", { ascending: true }),
+    faults
+  );
+  const byPerson = new Map<string, ObservedWeek[]>();
+  const current = new Map<string, { load: number; share: number }>();
+  for (const r of rows) {
+    const email = str(r.person_email)?.toLowerCase();
+    const weekStart = str(r.week_start);
+    if (!email || !weekStart) continue;
+    const open = num(r.open_tasks);
+    const dated = num(r.dated_tasks);
+    const overdue = num(r.overdue_tasks);
+    const share = dated > 0 ? overdue / dated : 0;
+    if (!byPerson.has(email)) byPerson.set(email, []);
+    byPerson.get(email)!.push({
+      week_start: weekStart,
+      load: open,
+      overdue_share: share,
+      dated_tasks: dated,
+      open_tasks: open,
+    });
+    if (weekStart === week) current.set(email, { load: open, share });
+  }
+  const pass1 = new Map<string, CeilingEstimate>();
+  for (const [email, weeksAsc] of byPerson) {
+    pass1.set(
+      email,
+      calibrateCeiling({
+        weeksAsc,
+        teamMedianCeiling: null,
+        referenceWeekStart: week,
+        currentLoad: current.get(email)?.load ?? null,
+        currentOverdueShare: current.get(email)?.share ?? null,
+      })
+    );
+  }
+  const median = teamMedianCeiling(
+    [...pass1.values()].filter((e) => e.eligibleForTeamMedian).map((e) => e.ceiling)
+  );
+  if (median === null) return pass1;
+  const pass2 = new Map<string, CeilingEstimate>();
+  for (const [email, weeksAsc] of byPerson) {
+    pass2.set(
+      email,
+      calibrateCeiling({
+        weeksAsc,
+        teamMedianCeiling: median,
+        referenceWeekStart: week,
+        currentLoad: current.get(email)?.load ?? null,
+        currentOverdueShare: current.get(email)?.share ?? null,
+      })
+    );
+  }
+  return pass2;
 }
 
 /** Everything the page says about one person, from one weekly row and her book. */
@@ -596,7 +652,8 @@ function derivePerson(
   registry: Map<string, RegistryEntry>,
   slugs: Map<string, string>,
   self: { value: SelfReportValue | null; unquantified: number | null },
-  week: WeekConfirmations
+  week: WeekConfirmations,
+  estimate: CeilingEstimate | undefined
 ): PersonWeek | null {
   const email = str(weekRow.person_email)?.toLowerCase();
   if (!email) return null;
@@ -608,54 +665,42 @@ function derivePerson(
   if (!name) return null;
   const slug = slugs.get(email) ?? slugFormsOf(name).full;
 
-  // A SUPERSEDED ROW IS THE ONLY ONE THAT DOES NOT COUNT, and it is excluded here
-  // rather than filtered out of the query, because the page still shows it. It is this
-  // client under her PREVIOUS manager: the sweep that moved it wrote the new row and
-  // stopped confirming the old one, and counting both is the double count the writer's
-  // retraction used to delete a whole client week to avoid. A STALE row does count -
-  // PLAN 8c, err toward showing more load, never less - and is labelled.
-  const inputs = clientRows.filter((r) => countsTowardLoad(classifyRow(toConfirmationRow(r), week))).map(toWeightInput);
-  // THE SCALE GATE, and it is a second question from the one selectWeightMode
-  // answers. That function decides whether the ESTIMATES are complete enough to
-  // price this book in hours, and it is right about that. It cannot decide whether
-  // we know what an hour is worth in points, and without that number hours and
-  // points are not the same scale - while the ceiling they are both measured
-  // against was fitted on the proxy one (config.ts records the fit: Alicia 38,
-  // Charlotte 43, Makenna 43, Nicole 32).
+  // LOAD IS ASSIGNED OPEN TASKS, per Leshan 25 Aug 2026: "only focus on work
+  // actually assigned to the AM in Asana". The book-weight proxy no longer feeds
+  // the headline number - it survives in deriveClients to RANK clients inside a
+  // week, where relative weight is all it ever proved. This also puts the load on
+  // the same scale the calibrated ceiling is measured on: both are counts of
+  // assigned open tasks, this week and across the recorded window.
   //
-  // Measured 2026-08-22: the estimate gate was ALREADY passed for Nicole Araya
-  // (38 of 38 open tasks priced against a 0.95 gate) and the only thing still
-  // holding her on the proxy was one client row carrying no work at all. Pricing
-  // it would have moved her load 27.2 -> 8.6 against an unchanged ceiling of 38.
-  // So this is not a hypothetical guard: without it the board was one Asana field
-  // away from silently restating every load in a different unit.
-  const hoursPerPoint = WEIGHT_TUNABLES.calibratedHoursPerPoint;
-  const estimatesReady = selectWeightMode(coverageOf(weekRow), inputs).mode === "hours";
-  const mode: WeightMode = estimatesReady && hoursPerPoint !== null ? "hours" : "proxy";
-  const load = computePersonLoad(
-    { clients: inputs, unquantifiedWeight: self.unquantified, ...(hoursPerPoint !== null ? { hoursPerPoint } : {}) },
-    mode
-  );
+  // self.unquantified (the self-report's off-Asana work estimate) is NOT added:
+  // it is priced in weight points, and a sum of tasks and points is a number in
+  // no unit at all - the exact mixed-unit failure the old hours gate existed to
+  // block. The self-report still renders in words beside the band.
+  const load = num(weekRow.open_tasks);
 
   return {
     slug,
     email,
     name,
     title: entry?.title ?? null,
-    // PLAN 8c: the client COUNT follows the sheet, the LOAD counts everything, and
-    // the difference is shown rather than folded away.
-    clients: load.clientCount,
-    clientsOffSheet: load.offSheetClientCount,
-    load: load.load,
-    // PLAN 4f: phase 1 ships a SEEDED ceiling labelled as an estimate. There is no
-    // calibration here and there must not be one until 4f's five gates pass. band.ts
-    // is not imported by this file, by any path.
-    ceiling: CAPACITY_THRESHOLDS.seedCeiling,
-    ceilingProvenance: "seed",
+    // PLAN 8c: the client COUNT follows the sheet, the difference from the whole
+    // book is shown rather than folded away. Both counts come off the weekly row,
+    // where the sweep already recorded them.
+    clients: num(weekRow.clients_on_management_tab),
+    clientsOffSheet: num(weekRow.clients_off_management_tab),
+    load,
+    // CALIBRATED where the record allows it. PLAN 4f's "no calibration until the
+    // five gates pass" was overridden by Leshan on 25 Aug 2026 (see loadCeilings
+    // above, which records the instruction). A person with no estimate - no
+    // recorded weeks at all - still gets the seed, still labelled as one.
+    ceiling: estimate ? estimate.ceiling : CAPACITY_THRESHOLDS.seedCeiling,
+    ceilingProvenance: estimate ? estimate.provenance : "seed",
+    ceilingConfidence: estimate ? estimate.confidence : null,
+    ceilingWeeks: estimate ? estimate.weeksObserved : null,
     open: num(weekRow.open_tasks),
     dated: num(weekRow.dated_tasks),
     overdue: num(weekRow.overdue_tasks),
-    weightMode: mode,
+    weightMode: "proxy",
     selfReport: self.value,
     // NO BAND IS SET HERE AND THERE IS NO FIELD FOR ONE. model.ts derives it from
     // load, ceiling and overdue share on every render. PersonWeek used to carry a
@@ -1159,12 +1204,13 @@ export async function loadFleet(): Promise<FleetRead> {
     );
     if (weekRows.length === 0) return { status: "awaiting" };
 
-    const [reg, clientWeeks, reports, sweepIncomplete, unassigned] = await Promise.all([
+    const [reg, clientWeeks, reports, sweepIncomplete, unassigned, ceilings] = await Promise.all([
       loadRegistry(),
       loadClientWeeks(week),
       loadSelfReports(week, faults),
       latestSweepIncomplete(faults),
       loadUnassignedClients(week),
+      loadCeilings(week, faults),
     ]);
     const registry = reg.entries;
     const { byPerson, confirmations } = clientWeeks;
@@ -1278,7 +1324,7 @@ export async function loadFleet(): Promise<FleetRead> {
     const shownClientRows: Row[] = [];
     for (const x of named) {
       const clientRows = byPerson.get(x.email) ?? [];
-      const person = derivePerson(x.row, clientRows, registry, slugs, reports.get(x.email) ?? NO_SELF_REPORT, confirmations);
+      const person = derivePerson(x.row, clientRows, registry, slugs, reports.get(x.email) ?? NO_SELF_REPORT, confirmations, ceilings.get(x.email));
       // Unreachable while the loop above holds an email and a name for every row it
       // pushed, which is exactly what derivePerson re-checks. Counted rather than
       // dropped anyway: if that ever stops being true, the row goes missing from the
@@ -1576,7 +1622,7 @@ export async function loadPerson(
     );
     if (weekRows.length === 0) return { status: "none" };
 
-    const [clientWeeks, reports, sweepIncomplete] = await Promise.all([
+    const [clientWeeks, reports, sweepIncomplete, ceilings] = await Promise.all([
       loadClientWeeks(week, email),
       // Scoped to her for a non-management viewer, so a colleague's answer is never
       // fetched into a render she can see. Management gets the whole week's answers,
@@ -1584,6 +1630,10 @@ export async function loadPerson(
       // see who said they were underwater is recommending into the dark.
       loadSelfReports(week, faults, isManagement ? undefined : email),
       latestSweepIncomplete(faults),
+      // The whole team's, not just hers: the calibration's team median needs every
+      // eligible ceiling no matter whose page is open, and the read is one bounded
+      // query over rows already indexed by (week_start, person_email).
+      loadCeilings(week, faults),
     ]);
 
     const roster = [...registry.values()].map((p) => ({ email: p.email, name: p.name }));
@@ -1593,7 +1643,7 @@ export async function loadPerson(
 
     const { byPerson, confirmations } = clientWeeks;
     const clientRows = byPerson.get(email) ?? [];
-    const person = derivePerson(weekRows[0], clientRows, registry, slugs, reports.get(email) ?? NO_SELF_REPORT, confirmations);
+    const person = derivePerson(weekRows[0], clientRows, registry, slugs, reports.get(email) ?? NO_SELF_REPORT, confirmations, ceilings.get(email));
     if (!person) return { status: "none" };
 
     // Belt to the query's braces. If the filter above were ever loosened, this still
@@ -1603,7 +1653,7 @@ export async function loadPerson(
     // nothing rather than somebody else's week.
     if (wantsSelf && person.email !== viewer) return { status: "none" };
 
-    const others = isManagement ? await loadOthers(week, email, registry, slugs, reports, faults) : [];
+    const others = isManagement ? await loadOthers(week, email, registry, slugs, reports, faults, ceilings) : [];
 
     return {
       status: "ok",
@@ -1664,7 +1714,8 @@ async function loadOthers(
   registry: Map<string, RegistryEntry>,
   slugs: Map<string, string>,
   reports: Map<string, { value: SelfReportValue | null; unquantified: number | null }>,
-  faults: CapacityFault[]
+  faults: CapacityFault[],
+  ceilings: Map<string, CeilingEstimate>
 ): Promise<PersonWeek[]> {
   const rows = await softSelect(
     PERSON_WEEKS,
@@ -1698,7 +1749,7 @@ async function loadOthers(
   for (const r of gated) {
     const other = str(r.person_email)?.toLowerCase();
     if (!other) continue;
-    const p = derivePerson(r, byPerson.get(other) ?? [], registry, slugs, reports.get(other) ?? NO_SELF_REPORT, confirmations);
+    const p = derivePerson(r, byPerson.get(other) ?? [], registry, slugs, reports.get(other) ?? NO_SELF_REPORT, confirmations, ceilings.get(other));
     if (p) out.push(p);
   }
   return out;
