@@ -142,10 +142,55 @@ function toChatFormat(md: string): string {
     .replace(/\*\*(.+?)\*\*/g, "*$1*");
 }
 
+/**
+ * A reply that satisfies BOTH Chat infrastructures at once.
+ *
+ * `reply` below picks the right shape from the parsed event, which is only
+ * possible once the body has been read. The catch-all in POST has to answer
+ * without that, so it sends both keys: classic Chat reads `text`, the Workspace
+ * Add-ons wrapper reads `hostAppDataAction`, and each ignores the other.
+ */
+function replyEitherShape(text: string) {
+  return NextResponse.json({
+    text,
+    hostAppDataAction: { chatDataAction: { createMessageAction: { message: { text } } } },
+  });
+}
+
+/**
+ * NOTHING BELOW MAY FAIL SILENTLY, and until now most of it could.
+ *
+ * Google Chat prints its own "Jarvis is unavailable" whenever this endpoint
+ * fails to answer - a 500, a crash, or a timeout all look identical to the
+ * person typing, and identical to us afterwards, because a throw left no row
+ * anywhere. Between the JWT check and the agent there were three unprotected
+ * awaits (req.json, canUseAgents, getOrCreateServiceSession); a throw in any of
+ * them produced exactly the signature seen on 2026-08-24 while diagnosing
+ * AnhTuan Bui's DM: no ops_messages row, no debug row, nothing but Google's
+ * generic error.
+ *
+ * So the handler is wrapped. Every escape now records what happened and answers
+ * the user in words. The 401 stays OUTSIDE the try: an unverified caller must
+ * still get a bare 401 and must never be told anything about why.
+ */
 export async function POST(req: NextRequest) {
   if (!(await isFromGoogleChat(req.headers.get("authorization")))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
+  try {
+    return await handleVerifiedEvent(req);
+  } catch (err) {
+    const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+    console.error("[chat-events] handler threw:", detail);
+    await logDebug("handler-threw", { error: detail.slice(0, 600) });
+    return replyEitherShape(
+      "Something broke on my end before I could answer - it has been logged. Try again, " +
+        "and if it keeps happening tell Leshan it was a chat-events handler error."
+    );
+  }
+}
+
+async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
 
   const event = (await req.json()) as ChatEvent;
 
@@ -218,14 +263,59 @@ export async function POST(req: NextRequest) {
 
   const sessionId = await getOrCreateServiceSession(sessionKey, { title: sessionTitle, ownerEmail: email });
 
+  // A HARD TIME BUDGET, because overrunning it is the single measured way this
+  // endpoint fails. Google Chat waits about 30s and this function is capped at
+  // maxDuration 26; when the agent runs past that, Netlify kills the invocation,
+  // Google gets nothing, and the person sees "Jarvis is unavailable" with no
+  // clue why. Measured across AnhTuan Bui's 83 turns on 2026-08-24: mean 11.6s,
+  // worst 45.2s, and NINE turns over 26s. Nobody else had more than one, because
+  // nobody else uses it as heavily.
+  //
+  // 21s leaves room for the reply itself to travel inside the 26s cap. On
+  // overrun we answer with whatever text the agent had produced by then rather
+  // than dying: a partial answer plus an honest note beats Google's generic
+  // error, and the turn is still recorded because the agent persists the user
+  // message before the model runs.
+  const BUDGET_MS = 21_000;
+  const startedAt = Date.now();
   let answer = "";
-  try {
+  let overran = false;
+
+  const drain = (async () => {
     for await (const ev of runOpsAgentStream(text, sessionId, { source: "google-chat", user: { name, email } })) {
       if (ev.type === "delta") answer += ev.text;
+      if (Date.now() - startedAt > BUDGET_MS) { overran = true; break; }
     }
+  })();
+  // The rejection handler is attached HERE, not awaited later: once the race
+  // below resolves on the timer, this promise is still running, and an
+  // unhandled rejection from it can take the whole instance down.
+  drain.catch((err) => {
+    console.error("[chat-events]", err instanceof Error ? err.message : err);
+  });
+
+  try {
+    await Promise.race([
+      drain,
+      new Promise<void>((resolve) => setTimeout(() => { overran = true; resolve(); }, BUDGET_MS)),
+    ]);
   } catch (err) {
     console.error("[chat-events]", err instanceof Error ? err.message : err);
+    await logDebug("agent-threw", {
+      email,
+      error: (err instanceof Error ? err.message : String(err)).slice(0, 400),
+    });
     answer = "Something went wrong on my end - try again in a moment.";
+  }
+
+  if (overran) {
+    const elapsed = Math.round((Date.now() - startedAt) / 1000);
+    await logDebug("agent-over-budget", { email, elapsed_s: elapsed, partial_chars: answer.length });
+    answer = answer.trim()
+      ? `${answer.trim()}\n\n_(Cut off at ${elapsed}s - Google Chat will not wait longer than that. ` +
+        `Ask me for the rest, or narrow the question and I will be quicker.)_`
+      : `That one is taking longer than Google Chat allows me (${elapsed}s and counting), so it got cut off ` +
+        `rather than answered. Narrow it down - one client, or one week - and ask again.`;
   }
   if (!answer.trim()) answer = "(Done - no further details.)";
 
