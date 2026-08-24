@@ -22,6 +22,11 @@ export default async function handler() {
   console.log(`[asana-due-alerts] dispatched, status=${res.status}`);
 }
 
-export const config: Config = {
-  schedule: "37 * * * *", // hourly at :37 (first in-window run lands ~9:37 ET); the quiet-hours gate decides delivery
-};
+// PAUSED 24 Aug 2026 at Leshan's request - no Asana messages in the Chat space.
+// THE SCHEDULE LIVES IN TWO PLACES and both must be empty to actually stop it:
+// this in-file config AND netlify.toml. Commenting out only the netlify.toml
+// line left the function still registered at "37 * * * *" - verified against
+// the Netlify functions API after that deploy went ready, which is how this
+// second declaration was found.
+// Restore with: schedule: "37 * * * *"  (and the matching netlify.toml line)
+export const config: Config = {};
