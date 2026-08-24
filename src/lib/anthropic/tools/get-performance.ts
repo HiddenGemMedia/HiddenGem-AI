@@ -3,7 +3,7 @@ import { getServiceClient } from "@/lib/supabase/service";
 export const getPerformanceTool = {
   name: "get_performance_metrics",
   description:
-    "Retrieve internal KPI metrics like occupancy rate, ADR (average daily rate), RevPAR, and total revenue. Use for high-level performance questions and trend analysis.",
+    "Retrieve internal KPI metrics like occupancy rate, ADR (average daily rate), RevPAR, and total revenue. Use for occupancy/ADR/RevPAR trend questions. IMPORTANT: total_revenue here is STAY-basis (pro-rated per occupied night) - for revenue recaps, marketing/ads questions, or anything compared against the team's performance sheet, use query_pms_data revenue_summary instead, which windows by booking date.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -57,6 +57,11 @@ export async function executeGetPerformance(
 
   if (error) throw new Error(error.message);
   return {
+    // Stated in the payload so the model repeats it: revenue here is pro-rated
+    // across occupied nights (stay basis). It will NOT match the team's
+    // performance sheet or the booking-date figures from revenue_summary, and
+    // that difference is a basis difference, not an error.
+    basis: "stay (revenue pro-rated per occupied night). For booking-date revenue - the performance-sheet convention - use query_pms_data revenue_summary.",
     period: { start, end },
     metrics: data ?? [],
   };

@@ -59,11 +59,19 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
       .select("capi_status, capi_sent_at")
       .eq("tenant_id", id)
       .not("capi_status", "is", null),
+    // BOOKING-DATE window (per Shawal, 24 Aug 2026): this is a marketing
+    // attribution read, and the team's convention for those is the date the
+    // guest booked, not the stay date - matching roi-export and the chat's
+    // revenue_summary. Rows with no booked_at (<3%, old Hospitable payloads)
+    // fall back to check_in, the same rule everywhere else.
     db.from("pms_bookings")
-      .select("platform, total_revenue, status, check_in")
+      .select("platform, total_revenue, status, check_in, booked_at")
       .eq("tenant_id", id)
       .in("status", REVENUE_STATUSES)
-      .gte("check_in", since.toISOString().slice(0, 10)),
+      .or(
+        `booked_at.gte.${since.toISOString().slice(0, 10)},` +
+          `and(booked_at.is.null,check_in.gte.${since.toISOString().slice(0, 10)})`
+      ),
     db.from("ads_roi")
       .select("month, spend, ad_revenue, fb_ads_revenue, fb_bookings, email_bookings")
       .eq("tenant_id", id)

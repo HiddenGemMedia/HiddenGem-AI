@@ -104,8 +104,17 @@ export async function GET(
           .select("check_in, check_out, total_revenue, status, raw_data")
           .eq("tenant_id", id)
           .in("status", REVENUE_STATUSES)
-          .gte("check_in", windowStart)
-          .lte("check_in", windowEnd)
+          // BOTH populations in one window (24 Aug 2026): the stay series needs
+          // rows whose CHECK-IN is in the window; the "Revenue by Month" bar
+          // chart is a BOOKED-month view (madeRevMap below) and needs rows
+          // BOOKED in the window even when their stay is beyond it. Windowing
+          // on check_in alone left the bars short - Stay on 30a's July bar was
+          // missing $34,216 of revenue booked in July for later stays. The
+          // timestamptz arm gets an exclusive next-day bound.
+          .or(
+            `and(check_in.gte.${windowStart},check_in.lte.${windowEnd}),` +
+              `and(booked_at.gte.${windowStart},booked_at.lt.${new Date(new Date(`${windowEnd}T00:00:00Z`).getTime() + 86400000).toISOString().split("T")[0]})`
+          )
           .order("check_in", { ascending: true })
           .range(pageOffset, pageOffset + PAGE - 1);
         if (propertyIds) q = q.in("property_id", propertyIds);
@@ -150,13 +159,19 @@ export async function GET(
         );
         if (nights <= 0) continue;
         const rev = Number(b.total_revenue) || 0;
+        // The widened pull carries rows merely BOOKED in the window whose stays
+        // are outside it; they feed madeRevMap below but must not move the
+        // stay-month series, the nights average, or the stay-length buckets.
+        const inStayWindow = b.check_in >= windowStart && b.check_in <= windowEnd;
 
         // Nights + ADR → stay (check-in) month.
-        const stayKey = String(b.check_in).slice(0, 7);
-        const s = stayMap.get(stayKey) ?? { revenue: 0, nights: 0 };
-        s.revenue += rev;
-        s.nights += nights;
-        stayMap.set(stayKey, s);
+        if (inStayWindow) {
+          const stayKey = String(b.check_in).slice(0, 7);
+          const s = stayMap.get(stayKey) ?? { revenue: 0, nights: 0 };
+          s.revenue += rev;
+          s.nights += nights;
+          stayMap.set(stayKey, s);
+        }
 
         // Revenue bars → the month the booking was MADE. No fallback: a booking
         // with no recorded creation date is left out of this chart rather than
@@ -164,14 +179,16 @@ export async function GET(
         const madeKey = madeMonthKey(b.raw_data);
         if (madeKey) madeRevMap.set(madeKey, (madeRevMap.get(madeKey) ?? 0) + rev);
 
-        nightsSum += nights;
-        nightsCount++;
+        if (inStayWindow) {
+          nightsSum += nights;
+          nightsCount++;
 
-        if (nights === 1)      stayBuckets[0]++;
-        else if (nights === 2) stayBuckets[1]++;
-        else if (nights <= 4)  stayBuckets[2]++;
-        else if (nights <= 7)  stayBuckets[3]++;
-        else                   stayBuckets[4]++;
+          if (nights === 1)      stayBuckets[0]++;
+          else if (nights === 2) stayBuckets[1]++;
+          else if (nights <= 4)  stayBuckets[2]++;
+          else if (nights <= 7)  stayBuckets[3]++;
+          else                   stayBuckets[4]++;
+        }
       }
 
       const revenueByMonth = months12.map(({ key, monthShort }) => {

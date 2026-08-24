@@ -205,7 +205,11 @@ export async function executeGetPmsData(
           .select("total_revenue, check_in, booked_at, platform")
           .eq("tenant_id", tenantId)
           .in("status", REVENUE_STATUSES)
+          // id tiebreaker: check_in has up to 126-way ties on large tenants, and
+          // range paging over a non-deterministic order can skip or duplicate
+          // rows at page boundaries while the sync writes concurrently.
           .order("check_in", { ascending: true })
+          .order("id", { ascending: true })
           .range(offset, offset + PAGE - 1);
         revQuery =
           basis === "booked"

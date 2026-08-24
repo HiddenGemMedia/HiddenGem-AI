@@ -81,11 +81,16 @@ export async function generateRoiMonth(db: SupabaseClient, monthStart: string): 
       return q;
     }),
     fetchAll((afterId, page) => {
+      // BOOKING-DATE basis, matching roi-export (24 Aug 2026). This generator is
+      // DISABLED (the roi-generate cron is a no-op; ads_roi comes from the manual
+      // sheet), but if it is ever re-enabled it must not disagree with the live
+      // export about which bookings a month owns. `to` needs an exclusive next-day
+      // bound because booked_at is a timestamptz; from/to here are YYYY-MM-DD.
+      const toEx = new Date(new Date(`${to}T00:00:00Z`).getTime() + 86400000).toISOString().split("T")[0];
       let q = db
         .from("pms_bookings")
         .select("id, tenant_id, property_id, total_revenue, platform")
-        .gte("check_in", from)
-        .lte("check_in", to)
+        .or(`and(booked_at.gte.${from},booked_at.lt.${toEx}),and(booked_at.is.null,check_in.gte.${from},check_in.lte.${to})`)
         .in("status", REVENUE_STATUSES)
         .gt("total_revenue", 0)
         .or(DIRECT_BOOKING_OR_FILTER)
