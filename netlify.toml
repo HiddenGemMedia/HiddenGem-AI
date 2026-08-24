@@ -64,16 +64,30 @@
 [functions."revenue-snapshot"]
   schedule = "30 10 * * 1"
 
+# ── ASANA CHAT MESSAGES: PAUSED 24 Aug 2026, at Leshan's request ──────────────
+# Both functions below post Asana tickets into the "Client Websites" Google Chat
+# space. Un-pausing is exactly one thing: put each `schedule` line back.
+#
+# The schedules are commented rather than the functions deleted, and NOT disabled
+# via app_config, because the two obvious config switches are both wrong here:
+#   - Clearing chat_space_webhooks."Client Websites" would ALSO silence
+#     site-health-bg, which posts to the same webhook and is not an Asana alert.
+#   - Emptying asana_alert_config.assignee_emails does the OPPOSITE of pausing:
+#     alert-config.ts treats an empty list as "no filter", so every assignee in
+#     the workspace would start alerting instead of the current four.
+# The schedule line is the only switch that stops these two and nothing else.
+
 # Jarvis Asana due-ticket alerts - hourly sweep; posts to Google Chat only
 # between 9:30AM-4:30PM ET (runtime gate), only when something NEW is due, and only
 # once the space's Jarvis webhook is configured in app_config.
 [functions."asana-due-alerts"]
-  schedule = "37 * * * *"
+  # PAUSED 24 Aug 2026 - restore with: schedule = "37 * * * *"
 
 # Quiet-ticket follow-up nudges (per Gillian): Mon/Thu, one bundled message max,
 # 7-day per-ticket cooldown, caps 3/person + 12/message - anti-nag by construction.
+# NOTE: this one was Gillian's ask, so check with her before leaving it off long.
 [functions."update-nudges"]
-  schedule = "7 15,17 * * 1,4"
+  # PAUSED 24 Aug 2026 - restore with: schedule = "7 15,17 * * 1,4"
 
 # Nightly Jarvis accuracy grader: cross-checks assistant claims against the
 # tool audit trail (fabricated links, unbacked write claims). Report stored
