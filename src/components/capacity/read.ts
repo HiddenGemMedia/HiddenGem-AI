@@ -1889,6 +1889,39 @@ async function boardsForClient(clientKey: string): Promise<{ gids: string[]; nam
 }
 
 /**
+ * The stamp of the newest sweep in capacity_tasks, or null when it cannot be read.
+ *
+ * WHY EVERY TASK READ IS BOUNDED BY THIS. capacity_tasks is described everywhere
+ * as "overwritten by every sweep", and it is not: the prune in asana-sweep.ts
+ * deletes a stale row only when EVERY board that row belongs to was read in
+ * full this run. A board that stops being readable at all - an archived
+ * offboarding project, say - can therefore never confirm its rows gone, and
+ * they sit in the table until the age-out. Measured 26 Aug 2026: 1,556 rows
+ * across THREE sweep ids, 28 of them stale and 16 older than two days.
+ *
+ * That conservatism is right for the table and wrong for the drill-down. The
+ * week's counts come from what the sweep SAW, so they said 0 for those clients
+ * while the task list, reading the table directly, showed 11 and 5 tasks. A
+ * client row reading "0 open" that opens onto eleven tasks is the board
+ * contradicting itself, and the reader is the safe place to fix it: nothing is
+ * deleted, the sweep keeps its caution, and the list can only show work the
+ * latest sweep actually confirmed.
+ *
+ * Null means the bound could not be read, and the caller then reads unbounded -
+ * showing a few stale rows is recoverable, showing nothing is not.
+ */
+async function latestTaskSweep(): Promise<string | null> {
+  try {
+    const rows = await select(TASKS, (db) =>
+      db.from(TASKS).select("swept_at").order("swept_at", { ascending: false }).limit(1)
+    );
+    return rows.length > 0 ? str(rows[0].swept_at) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * One person's open tasks for one client.
  *
  * ── THIS FUNCTION ENFORCES NO ACCESS AND MUST NOT BE CALLED AS THOUGH IT DID ──
@@ -1925,9 +1958,13 @@ export async function loadClientTasks(personEmail: string, clientKey: string): P
   // No board is not a failure. It is the client-map gap, and the view names it.
   if (gids.length === 0) return { tasks: [], boards: names, fault: null };
 
+  const sweep = await latestTaskSweep();
   const rows = await softSelect(
     TASKS,
-    (db) => db.from(TASKS).select(TASK_COLUMNS).eq("assignee_email", email).overlaps("project_gids", gids),
+    (db) => {
+      const q = db.from(TASKS).select(TASK_COLUMNS).eq("assignee_email", email).overlaps("project_gids", gids);
+      return sweep === null ? q : q.gte("swept_at", sweep);
+    },
     faults
   );
 
@@ -2008,9 +2045,13 @@ export async function loadPersonTasks(
   }
   const keyToName = new Map(book.map((c) => [c.id, c.name]));
 
+  const sweep = await latestTaskSweep();
   const rows = await softSelect(
     TASKS,
-    (db) => db.from(TASKS).select(TASK_COLUMNS).eq("assignee_email", email),
+    (db) => {
+      const q = db.from(TASKS).select(TASK_COLUMNS).eq("assignee_email", email);
+      return sweep === null ? q : q.gte("swept_at", sweep);
+    },
     faults
   );
 
