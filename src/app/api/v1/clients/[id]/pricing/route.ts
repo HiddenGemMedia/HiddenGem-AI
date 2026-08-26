@@ -7,7 +7,7 @@ function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }
 
-type WindowKey = "30" | "60" | "90";
+type WindowKey = "30" | "60" | "90" | "mtd";
 
 type BookingRow = {
   check_in: string | null;
@@ -15,6 +15,13 @@ type BookingRow = {
   total_revenue: number | null;
   status: string | null;
   platform?: string | null;
+};
+
+type BookedAtRow = {
+  property_id: string;
+  total_revenue: number | null;
+  status: string | null;
+  platform: string | null;
 };
 
 // Always parse as UTC midnight so all date arithmetic is timezone-consistent.
@@ -46,6 +53,59 @@ function isDirectBooking(platform: string | null | undefined): boolean {
   return !OTA_PATTERNS.some(ota => p.includes(ota));
 }
 
+// Shared overlap accumulation for a single [windowStart, windowEnd) range -
+// used both by the forward 30/60/90 windows and by the "month to date" window.
+function accumulateWindow(bookings: BookingRow[], windowStart: Date, windowEnd: Date) {
+  let bookedNights = 0;
+  let totalRevenue = 0;
+  let directRevenue = 0;
+
+  for (const b of bookings) {
+    if (!b.check_in || !b.check_out) continue;
+    if (!isRevenueStatus(b.status)) continue;
+
+    const bStart = parseDate(b.check_in);
+    const bEnd = parseDate(b.check_out);
+    if (bEnd <= bStart) continue; // guard against invalid/same-day dates
+
+    const overlapMs = Math.min(windowEnd.getTime(), bEnd.getTime())
+                    - Math.max(windowStart.getTime(), bStart.getTime());
+    if (overlapMs <= 0) continue; // no overlap with window
+
+    const overlapNights = Math.round(overlapMs / 86400000);
+    const totalNights = nightsBetween(bStart, bEnd);
+
+    // All platforms count toward nights/occupancy/revenue - OTA bookings are
+    // real occupancy. The direct-only slice is reported separately so any
+    // direct-focused view can use it with an explicit "Direct" label.
+    bookedNights += overlapNights;
+    // Pro-rate revenue by nights within the window vs total stay nights
+    const windowRevenue = (b.total_revenue ?? 0) * (overlapNights / totalNights);
+    totalRevenue += windowRevenue;
+    if (isDirectBooking(b.platform)) directRevenue += windowRevenue;
+  }
+
+  return { bookedNights, totalRevenue, directRevenue };
+}
+
+// Revenue attribution convention: report MTD revenue by the date the booking
+// was MADE (booked_at), not by check-in/stay date - matches the "Revenue by
+// Month" chart on this dashboard, which uses the same booking-made convention.
+// Occupancy/booked-nights still reflect actual stay dates (accumulateWindow
+// above) - only the two revenue fields on the "mtd" window get overridden by
+// this sum, computed from a separate booked_at-filtered query in GET below.
+function sumBookedAtRevenue(rows: BookedAtRow[]) {
+  let totalRevenue = 0;
+  let directRevenue = 0;
+  for (const b of rows) {
+    if (!isRevenueStatus(b.status)) continue;
+    const rev = b.total_revenue ?? 0;
+    totalRevenue += rev;
+    if (isDirectBooking(b.platform)) directRevenue += rev;
+  }
+  return { totalRevenue: Math.round(totalRevenue), directRevenue: Math.round(directRevenue) };
+}
+
 function computeWindows(bookings: BookingRow[], today: Date) {
   const result = {} as Record<WindowKey, {
     totalDays: number;
@@ -60,34 +120,7 @@ function computeWindows(bookings: BookingRow[], today: Date) {
     const windowEnd = new Date(today.getTime());
     windowEnd.setUTCDate(today.getUTCDate() + days);
 
-    let bookedNights = 0;
-    let totalRevenue = 0;
-    let directRevenue = 0;
-
-    for (const b of bookings) {
-      if (!b.check_in || !b.check_out) continue;
-      if (!isRevenueStatus(b.status)) continue;
-
-      const bStart = parseDate(b.check_in);
-      const bEnd = parseDate(b.check_out);
-      if (bEnd <= bStart) continue; // guard against invalid/same-day dates
-
-      const overlapMs = Math.min(windowEnd.getTime(), bEnd.getTime())
-                      - Math.max(today.getTime(), bStart.getTime());
-      if (overlapMs <= 0) continue; // no overlap with window
-
-      const overlapNights = Math.round(overlapMs / 86400000);
-      const totalNights = nightsBetween(bStart, bEnd);
-
-      // All platforms count toward nights/occupancy/revenue - OTA bookings are
-      // real occupancy. The direct-only slice is reported separately so any
-      // direct-focused view can use it with an explicit "Direct" label.
-      bookedNights += overlapNights;
-      // Pro-rate revenue by nights within the window vs total stay nights
-      const windowRevenue = (b.total_revenue ?? 0) * (overlapNights / totalNights);
-      totalRevenue += windowRevenue;
-      if (isDirectBooking(b.platform)) directRevenue += windowRevenue;
-    }
+    const { bookedNights, totalRevenue, directRevenue } = accumulateWindow(bookings, today, windowEnd);
 
     result[String(days) as WindowKey] = {
       totalDays: days,
@@ -98,6 +131,27 @@ function computeWindows(bookings: BookingRow[], today: Date) {
       directRevenue: Math.round(directRevenue),
     };
   }
+
+  // Month to date: day 1 of the current month through today (inclusive) - the
+  // standard MTD definition used in revenue reporting. Lets an AM see actuals
+  // (booked nights, direct revenue) for the elapsed part of the month instead
+  // of only the forward-looking 30/60/90-day windows above.
+  const monthStart = new Date(Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), 1));
+  const mtdEnd = new Date(today.getTime());
+  mtdEnd.setUTCDate(today.getUTCDate() + 1); // include all of "today" in the range
+  const daysElapsed = Math.round((mtdEnd.getTime() - monthStart.getTime()) / 86400000);
+
+  const { bookedNights: mtdBooked, totalRevenue: mtdRevenue, directRevenue: mtdDirect } =
+    accumulateWindow(bookings, monthStart, mtdEnd);
+
+  result.mtd = {
+    totalDays: daysElapsed,
+    bookedNights: mtdBooked,
+    availableNights: Math.max(0, daysElapsed - mtdBooked),
+    occupancyRate: daysElapsed > 0 ? Math.min(100, Math.round((mtdBooked / daysElapsed) * 100)) : 0,
+    totalRevenue: Math.round(mtdRevenue),
+    directRevenue: Math.round(mtdDirect),
+  };
 
   return result;
 }
@@ -123,7 +177,14 @@ export async function GET(
     .order("name", { ascending: true });
   if (includedIds) propsQuery = propsQuery.in("id", includedIds);
 
-  const [{ data: properties, error: propErr }, { data: bookings }] = await Promise.all([
+  // Shared month-start bound - reused by both the stay-based query below and
+  // the booked_at-based revenue query.
+  const now = new Date();
+  const monthStartStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+    .toISOString().split("T")[0];
+  const tomorrowStr = new Date(now.getTime() + 86400000).toISOString().split("T")[0];
+
+  const [{ data: properties, error: propErr }, { data: bookings }, { data: bookedAtRows }] = await Promise.all([
     propsQuery,
     // Forward-looking: bookings with check_in ≤ today+90 and check_out ≥ today.
     // Filter to included property IDs first (critical for large portfolios like Paradise Pointe
@@ -133,7 +194,9 @@ export async function GET(
     (() => {
       const future = new Date();
       future.setDate(future.getDate() + 90);
-      const todayStr  = new Date().toISOString().split("T")[0];
+      // Lower bound covers day 1 of the current month, not just "today" - a
+      // stay that already fully checked out earlier this month (check_out <
+      // today) still needs to count toward the "mtd" window below.
       const futureStr = future.toISOString().split("T")[0];
       const bq = (start: number, end: number) => {
         let q = db
@@ -141,7 +204,7 @@ export async function GET(
           .select("property_id, check_in, check_out, total_revenue, status, platform")
           .eq("tenant_id", id)
           .lte("check_in", futureStr)
-          .gte("check_out", todayStr)
+          .gte("check_out", monthStartStr)
           .range(start, end);
         if (includedIds) q = q.in("property_id", includedIds);
         return q;
@@ -150,6 +213,19 @@ export async function GET(
         data: [...(p0.data ?? []), ...(p1.data ?? [])],
         error: p0.error ?? p1.error,
       }));
+    })(),
+    // Revenue-by-booking-made-date, independent of stay dates: a booking made
+    // today for a December stay must still count toward this month's revenue.
+    (() => {
+      let q = db
+        .from("pms_bookings")
+        .select("property_id, total_revenue, status, platform")
+        .eq("tenant_id", id)
+        .gte("booked_at", monthStartStr)
+        .lt("booked_at", tomorrowStr)
+        .limit(2000);
+      if (includedIds) q = q.in("property_id", includedIds);
+      return q;
     })(),
   ]);
 
@@ -172,14 +248,27 @@ export async function GET(
     (byProperty[b.property_id] ??= []).push(b);
   }
 
-  const data = (properties ?? []).map((p) => ({
-    id: p.id,
-    name: p.name,
-    bedrooms: p.bedrooms,
-    base_price: p.base_price,
-    currency: p.currency ?? "USD",
-    windows: computeWindows(byProperty[p.id] ?? [], today),
-  }));
+  const bookedAtByProperty: Record<string, BookedAtRow[]> = {};
+  for (const b of bookedAtRows ?? []) {
+    (bookedAtByProperty[b.property_id] ??= []).push(b);
+  }
+
+  const data = (properties ?? []).map((p) => {
+    const windows = computeWindows(byProperty[p.id] ?? [], today);
+    // Override mtd revenue with the booked-at-date attribution (see
+    // sumBookedAtRevenue doc comment) - occupancy/nights stay stay-based.
+    const { totalRevenue, directRevenue } = sumBookedAtRevenue(bookedAtByProperty[p.id] ?? []);
+    windows.mtd.totalRevenue = totalRevenue;
+    windows.mtd.directRevenue = directRevenue;
+    return {
+      id: p.id,
+      name: p.name,
+      bedrooms: p.bedrooms,
+      base_price: p.base_price,
+      currency: p.currency ?? "USD",
+      windows,
+    };
+  });
 
   return NextResponse.json({ properties: data, lastSyncedAt: pmsConn?.last_sync_at ?? null });
 }

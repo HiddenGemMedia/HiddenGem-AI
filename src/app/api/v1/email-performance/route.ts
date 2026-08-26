@@ -52,20 +52,85 @@ export async function GET(req: NextRequest) {
   // If a tenant_id is provided, read from Supabase (fast, AI-accessible)
   if (tenantId) {
     const db = getServiceClient();
-    const { data, error } = await db
-      .from("email_campaigns")
-      .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, notes, email_link, synced_at")
-      .eq("tenant_id", tenantId)
-      .lt("date_sent", sheetDataCutoff()) // sheet data: never show the in-progress month
-      .order("date_sent", { ascending: false })
-      .limit(500);
+    const cutoff = sheetDataCutoff();
 
-    if (error) return NextResponse.json({ error: error.message }, { status: 500 });
+    // Pre-July 2026: Google Sheet data (email_campaigns) is the source of truth.
+    // July 2026+: GHL data (ghl_email_campaigns) is the source of truth — the
+    // sheet may lag or never be updated for recent sends.
+    const GHL_CUTOVER = "2026-07-01";
+
+    // Fetch all three slices in parallel:
+    // 1. Sheet data for pre-July (primary source for that period)
+    // 2. GHL data for pre-July (used to fill missing CTR/CTOR/segment on sheet rows)
+    // 3. GHL data for July 2026+ (sole source of truth for recent campaigns)
+    const [ecResult, ghlPreResult, ghlPostResult] = await Promise.all([
+      db.from("email_campaigns")
+        .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, notes, email_link, synced_at")
+        .eq("tenant_id", tenantId)
+        .lt("date_sent", GHL_CUTOVER)
+        .lt("date_sent", cutoff)
+        .order("date_sent", { ascending: false })
+        .limit(500),
+      db.from("ghl_email_campaigns")
+        .select("date_sent, subject_line, audience_segment, ctr, ctor")
+        .eq("tenant_id", tenantId)
+        .lt("date_sent", GHL_CUTOVER)   // pre-July GHL: supplement missing metrics
+        .order("date_sent", { ascending: false })
+        .limit(500),
+      db.from("ghl_email_campaigns")
+        .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, email_link, synced_at")
+        .eq("tenant_id", tenantId)
+        .gte("date_sent", GHL_CUTOVER)  // July 2026+: sole source
+        .lt("date_sent", cutoff)
+        .order("date_sent", { ascending: false })
+        .limit(500),
+    ]);
+
+    if (ecResult.error) return NextResponse.json({ error: ecResult.error.message }, { status: 500 });
+
+    type GhlRow = { date_sent: string | null; subject_line: string | null; audience_segment: string | null; audience_size: number | null; open_rate: number | null; ctr: number | null; ctor: number | null; email_link: string | null; synced_at: string | null };
+
+    // Build a lookup of pre-July GHL data keyed by date_sent for fast supplement
+    const ghlPreByDate = new Map<string, { ctr: number | null; ctor: number | null; audience_segment: string | null }>();
+    for (const g of (ghlPreResult.data ?? [])) {
+      if (g.date_sent && !ghlPreByDate.has(g.date_sent)) {
+        ghlPreByDate.set(g.date_sent, { ctr: g.ctr, ctor: g.ctor, audience_segment: g.audience_segment });
+      }
+    }
+
+    // Merge sheet rows with GHL supplement where sheet is missing CTR/CTOR/segment
+    const sheetRows = (ecResult.data ?? []).map((r) => {
+      const ghl = r.date_sent ? ghlPreByDate.get(r.date_sent) : undefined;
+      return {
+        ...r,
+        ctr:              (!r.ctr && ghl?.ctr)              ? ghl.ctr              : r.ctr,
+        ctor:             (!r.ctor && ghl?.ctor)             ? ghl.ctor             : r.ctor,
+        audience_segment: (!r.audience_segment && ghl?.audience_segment) ? ghl.audience_segment : r.audience_segment,
+      };
+    });
+
+    const combined = [
+      ...sheetRows,
+      ...(ghlPostResult.data ?? [] as GhlRow[]).map((r) => ({
+        date_sent:        r.date_sent,
+        subject_line:     r.subject_line,
+        audience_segment: r.audience_segment,
+        audience_size:    r.audience_size,
+        open_rate:        r.open_rate,
+        ctr:              r.ctr,
+        ctor:             r.ctor,
+        send_day:         null as string | null,
+        send_time:        null as string | null,
+        notes:            null as string | null,
+        email_link:       r.email_link,
+        synced_at:        r.synced_at,
+      })),
+    ].sort((a, b) => (b.date_sent ?? "").localeCompare(a.date_sent ?? ""));
 
     const maxDate = new Date(); maxDate.setDate(maxDate.getDate() + 60); // allow up to 60 days in future
     const minDate = new Date("2020-01-01");
 
-    const rows = (data ?? [])
+    const rows = combined
       .filter((r) => {
         if (!r.date_sent) return false;
         const d = new Date(r.date_sent);
@@ -86,7 +151,7 @@ export async function GET(req: NextRequest) {
         link: (r as { email_link?: string | null }).email_link ?? "",
       }));
 
-    const lastSyncedAt = (data ?? []).reduce((best: string | null, r: { synced_at?: string | null }) => {
+    const lastSyncedAt = combined.reduce((best: string | null, r: { synced_at?: string | null }) => {
       if (!r.synced_at) return best;
       return !best || r.synced_at > best ? r.synced_at : best;
     }, null);

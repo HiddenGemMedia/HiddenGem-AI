@@ -73,6 +73,35 @@ export async function GET(
         if (propertyIds?.length === 0) return NextResponse.json({ ...empty, bookingCount: 0 });
       }
 
+      // "mtd" scopes the Booking Lead Time chart to bookings MADE (booked_at)
+      // day 1 of this month through today, instead of the default rolling
+      // sample of the most recent bookings regardless of when they were made -
+      // answers "of what we've sold so far this month, how far ahead do they arrive?"
+      const leadWindow = req.nextUrl.searchParams.get("lead_window") === "mtd" ? "mtd" : "all";
+      // Same idea for Length of Stay: "of what we've sold so far this month,
+      // how long are those stays?" - independent toggle, same month bounds.
+      const stayWindow = req.nextUrl.searchParams.get("stay_window") === "mtd" ? "mtd" : "all";
+      const nowForLead = new Date();
+      const leadMonthStartStr = new Date(Date.UTC(nowForLead.getUTCFullYear(), nowForLead.getUTCMonth(), 1))
+        .toISOString().split("T")[0];
+      const leadTomorrowStr = new Date(nowForLead.getTime() + 86400000).toISOString().split("T")[0];
+
+      // Fire the MTD stay-length sample now too (independent of the lead-time
+      // sample above) so it overlaps with the revenue paging loop below.
+      const mtdStaySamplePromise = stayWindow === "mtd"
+        ? (() => {
+            let q = db.from("pms_bookings")
+              .select("check_in, check_out")
+              .eq("tenant_id", id)
+              .in("status", REVENUE_STATUSES)
+              .gte("booked_at", leadMonthStartStr)
+              .lt("booked_at", leadTomorrowStr)
+              .limit(2000);
+            if (propertyIds) q = q.in("property_id", propertyIds);
+            return q;
+          })()
+        : Promise.resolve({ data: null });
+
       // Date bounds for the rolling 25-month window (months12 already built above)
       const windowStart = months12[0].key + "-01";
       const [wLastYear, wLastMonth] = months12[24].key.split("-").map(Number);
@@ -81,14 +110,25 @@ export async function GET(
       // Fire the lead-time sample NOW so it runs concurrently with the revenue
       // paging below (the two queries are independent). Calling .then() starts
       // the request; we await the result after the paging loop completes.
-      let leadQuery = db
-        .from("pms_bookings")
-        .select("check_in, raw_data")
-        .eq("tenant_id", id)
-        .in("status", REVENUE_STATUSES)
-        .not("raw_data", "is", null)
-        .order("check_in", { ascending: false })
-        .limit(singlePropertyId ? 500 : 150); // larger sample for single property
+      // Two shapes: "all" samples the most recent bookings and reads raw_data
+      // for a creation date (unreliable JSONB extraction in .select(), so the
+      // blob is loaded and parsed in JS); "mtd" filters directly on the
+      // canonical booked_at column - no raw_data parsing needed.
+      let leadQuery = leadWindow === "mtd"
+        ? db.from("pms_bookings")
+            .select("check_in, booked_at")
+            .eq("tenant_id", id)
+            .in("status", REVENUE_STATUSES)
+            .gte("booked_at", leadMonthStartStr)
+            .lt("booked_at", leadTomorrowStr)
+            .limit(2000)
+        : db.from("pms_bookings")
+            .select("check_in, raw_data")
+            .eq("tenant_id", id)
+            .in("status", REVENUE_STATUSES)
+            .not("raw_data", "is", null)
+            .order("check_in", { ascending: false })
+            .limit(singlePropertyId ? 500 : 150); // larger sample for single property
       if (propertyIds) leadQuery = leadQuery.in("property_id", propertyIds);
       const leadSamplePromise = leadQuery.then((r) => r);
 
@@ -187,13 +227,43 @@ export async function GET(
         };
       });
 
-      const totalStay = Math.max(stayBuckets.reduce((a, b) => a + b, 0), 1);
+      let finalStayBuckets = stayBuckets;
+      let finalNightsSum = nightsSum;
+      let finalNightsCount = nightsCount;
+      let stayBookingCount = nightsCount;
+
+      if (stayWindow === "mtd") {
+        // Of bookings MADE this month, how long are those stays? Independent
+        // sample from the 25-month check-in-based one above.
+        const mtdBuckets = [0, 0, 0, 0, 0];
+        let mtdNightsSum = 0;
+        let mtdNightsCount = 0;
+        const { data: mtdStayRows } = await mtdStaySamplePromise;
+        for (const b of (mtdStayRows ?? []) as Array<{ check_in: string | null; check_out: string | null }>) {
+          if (!b.check_in || !b.check_out) continue;
+          const nights = Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000);
+          if (nights <= 0) continue;
+          mtdNightsSum += nights;
+          mtdNightsCount++;
+          if (nights === 1)      mtdBuckets[0]++;
+          else if (nights === 2) mtdBuckets[1]++;
+          else if (nights <= 4)  mtdBuckets[2]++;
+          else if (nights <= 7)  mtdBuckets[3]++;
+          else                   mtdBuckets[4]++;
+        }
+        finalStayBuckets = mtdBuckets;
+        finalNightsSum = mtdNightsSum;
+        finalNightsCount = mtdNightsCount;
+        stayBookingCount = mtdNightsCount;
+      }
+
+      const totalStay = Math.max(finalStayBuckets.reduce((a, b) => a + b, 0), 1);
       const stayDistribution = [
-        { label: "1 night",            pct: Math.round(stayBuckets[0] / totalStay * 100) },
-        { label: "2 nights (weekend)", pct: Math.round(stayBuckets[1] / totalStay * 100) },
-        { label: "3–4 nights",         pct: Math.round(stayBuckets[2] / totalStay * 100) },
-        { label: "5–7 nights",         pct: Math.round(stayBuckets[3] / totalStay * 100) },
-        { label: "7+ nights",          pct: Math.round(stayBuckets[4] / totalStay * 100) },
+        { label: "1 night",            pct: Math.round(finalStayBuckets[0] / totalStay * 100) },
+        { label: "2 nights (weekend)", pct: Math.round(finalStayBuckets[1] / totalStay * 100) },
+        { label: "3–4 nights",         pct: Math.round(finalStayBuckets[2] / totalStay * 100) },
+        { label: "5–7 nights",         pct: Math.round(finalStayBuckets[3] / totalStay * 100) },
+        { label: "7+ nights",          pct: Math.round(finalStayBuckets[4] / totalStay * 100) },
       ];
 
       // Lead time - extract creation date from raw_data in JS (PostgREST JSONB extraction
@@ -206,47 +276,72 @@ export async function GET(
       let usedCreationDates = false;
       const { data: leadSample } = await leadSamplePromise;
 
-      for (const b of leadSample ?? []) {
-        if (!b.check_in || !b.raw_data) continue;
-        const raw = b.raw_data as Record<string, unknown>;
-        const createdStr = String(
-          raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ??
-          (raw.reservation ? (raw.reservation as Record<string,unknown>).createdAt : null) ?? ""
-        );
-        if (!createdStr || createdStr === "undefined" || createdStr === "null" || createdStr === "") continue;
-        const created = new Date(createdStr);
-        if (isNaN(created.getTime())) continue;
-        const leadDays = Math.round(
-          (new Date(String(b.check_in)).getTime() - created.getTime()) / 86400000
-        );
-        if (leadDays >= 0 && leadDays < 1000) {
-          hasLeadData = true;
-          usedCreationDates = true;
-          if (leadDays <= 7)       leadBuckets[0]++;
-          else if (leadDays <= 21) leadBuckets[1]++;
-          else if (leadDays <= 45) leadBuckets[2]++;
-          else if (leadDays <= 90) leadBuckets[3]++;
-          else                     leadBuckets[4]++;
+      if (leadWindow === "mtd") {
+        // booked_at is the canonical creation-date column - no raw_data parsing.
+        for (const b of (leadSample ?? []) as Array<{ check_in: string | null; booked_at: string | null }>) {
+          if (!b.check_in || !b.booked_at) continue;
+          const created = new Date(b.booked_at);
+          if (isNaN(created.getTime())) continue;
+          const leadDays = Math.round(
+            (new Date(String(b.check_in)).getTime() - created.getTime()) / 86400000
+          );
+          if (leadDays >= 0 && leadDays < 1000) {
+            hasLeadData = true;
+            usedCreationDates = true;
+            if (leadDays <= 7)       leadBuckets[0]++;
+            else if (leadDays <= 21) leadBuckets[1]++;
+            else if (leadDays <= 45) leadBuckets[2]++;
+            else if (leadDays <= 90) leadBuckets[3]++;
+            else                     leadBuckets[4]++;
+          }
         }
-      }
+        // No arrival-window fallback here: the point of "mtd" is bookings MADE
+        // this month specifically - falling back to "arrives soon regardless of
+        // when it was booked" would silently defeat the scope the user asked for.
+      } else {
+        for (const b of (leadSample ?? []) as Array<{ check_in: string | null; raw_data: Record<string, unknown> | null }>) {
+          if (!b.check_in || !b.raw_data) continue;
+          const raw = b.raw_data as Record<string, unknown>;
+          const createdStr = String(
+            raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ??
+            (raw.reservation ? (raw.reservation as Record<string,unknown>).createdAt : null) ?? ""
+          );
+          if (!createdStr || createdStr === "undefined" || createdStr === "null" || createdStr === "") continue;
+          const created = new Date(createdStr);
+          if (isNaN(created.getTime())) continue;
+          const leadDays = Math.round(
+            (new Date(String(b.check_in)).getTime() - created.getTime()) / 86400000
+          );
+          if (leadDays >= 0 && leadDays < 1000) {
+            hasLeadData = true;
+            usedCreationDates = true;
+            if (leadDays <= 7)       leadBuckets[0]++;
+            else if (leadDays <= 21) leadBuckets[1]++;
+            else if (leadDays <= 45) leadBuckets[2]++;
+            else if (leadDays <= 90) leadBuckets[3]++;
+            else                     leadBuckets[4]++;
+          }
+        }
 
-      // Fallback: if PMS doesn't store booking creation dates in raw_data,
-      // show arrival-window distribution - how far ahead upcoming bookings check in.
-      // Equally useful for campaign timing decisions.
-      if (!hasLeadData) {
-        const todayMs = Date.now();
-        for (const b of bookings) {
-          if (!b.check_in) continue;
-          const checkInMs = new Date(String(b.check_in) + "T00:00:00Z").getTime();
-          if (checkInMs <= todayMs) continue;
-          const daysAhead = Math.round((checkInMs - todayMs) / 86400000);
-          if (daysAhead <= 7)       leadBuckets[0]++;
-          else if (daysAhead <= 21) leadBuckets[1]++;
-          else if (daysAhead <= 45) leadBuckets[2]++;
-          else if (daysAhead <= 90) leadBuckets[3]++;
-          else                      leadBuckets[4]++;
+        // Fallback: if PMS doesn't store booking creation dates in raw_data,
+        // show arrival-window distribution - how far ahead upcoming bookings check in.
+        // Equally useful for campaign timing decisions. Only applies to the "all"
+        // mode - "mtd" has no equivalent fallback (see comment above).
+        if (!hasLeadData) {
+          const todayMs = Date.now();
+          for (const b of bookings) {
+            if (!b.check_in) continue;
+            const checkInMs = new Date(String(b.check_in) + "T00:00:00Z").getTime();
+            if (checkInMs <= todayMs) continue;
+            const daysAhead = Math.round((checkInMs - todayMs) / 86400000);
+            if (daysAhead <= 7)       leadBuckets[0]++;
+            else if (daysAhead <= 21) leadBuckets[1]++;
+            else if (daysAhead <= 45) leadBuckets[2]++;
+            else if (daysAhead <= 90) leadBuckets[3]++;
+            else                      leadBuckets[4]++;
+          }
+          hasLeadData = leadBuckets.some(v => v > 0);
         }
-        hasLeadData = leadBuckets.some(v => v > 0);
       }
 
       // leadMode: 'creation' = actual lead time from booking date, 'arrival' = days until check-in (fallback).
@@ -270,9 +365,16 @@ export async function GET(
         leadDistribution,
         hasLeadData,
         leadMode,
+        leadWindow,
+        stayWindow,
+        // How many bookings fed stayDistribution/avgNights above - "all" uses
+        // the 25-month rolling count, "mtd" uses the booked_at-scoped count.
+        // Distinct from bookingCount (always the 25-month total) so the
+        // frontend can gate the Length of Stay card correctly in mtd mode.
+        stayBookingCount,
         bookingCount: bookings.length,
         // True average stay length - more accurate than reconstructing from rounded bucket pcts
-        avgNights: nightsCount > 0 ? Math.round(nightsSum / nightsCount * 10) / 10 : 0,
+        avgNights: finalNightsCount > 0 ? Math.round(finalNightsSum / finalNightsCount * 10) / 10 : 0,
       });
     } catch (err) {
       console.error("[pms/analytics] unexpected error:", err instanceof Error ? err.message : String(err));

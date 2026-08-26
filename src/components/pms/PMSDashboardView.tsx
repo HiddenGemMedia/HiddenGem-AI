@@ -331,7 +331,7 @@ function Badge({ children, color, bg }: { children: React.ReactNode; color: stri
 }
 
 /* ─────────────────────────── MAIN COMPONENT ─────────────────────────── */
-type LiveProperty = { id: string; name: string; bedrooms: number | null; currency?: string | null; windows: Record<"30"|"60"|"90", { bookedNights: number; totalDays: number; occupancyRate: number; totalRevenue: number; directRevenue?: number }> };
+type LiveProperty = { id: string; name: string; bedrooms: number | null; currency?: string | null; windows: Record<"30"|"60"|"90"|"mtd", { bookedNights: number; totalDays: number; occupancyRate: number; totalRevenue: number; directRevenue?: number }> };
 
 type BookingEntry = { check_in: string | null; check_out: string | null; status: string | null; total_revenue: number | null; platform: string | null };
 
@@ -341,6 +341,9 @@ type AnalyticsData = {
   leadDistribution: Array<{ label: string; pct: number }>;
   hasLeadData: boolean;
   leadMode?: "creation" | "arrival";
+  leadWindow?: "all" | "mtd";
+  stayWindow?: "all" | "mtd";
+  stayBookingCount?: number;
   bookingCount: number;
   avgNights?: number;
 };
@@ -355,6 +358,7 @@ const KPI_ICONS: Record<string, React.ReactNode> = {
   "🌙": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 12.79A9 9 0 1 1 11.21 3a7 7 0 0 0 9.79 9.79z"/></svg>,
   "🔓": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 9.9-1"/></svg>,
   "⏱": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>,
+  "🎯": <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/></svg>,
 };
 
 function KpiCard({ icon, value, label, delta, deltaUp, accent }: {
@@ -386,7 +390,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [liveProps, setLiveProps] = useState<LiveProperty[]>([]);
   const [selectedPropertyId, setSelectedPropertyId] = useState<string>("all");
-  const [windowState, setWindowState] = useState<"30"|"60"|"90">("30");
+  const [windowState, setWindowState] = useState<"30"|"60"|"90"|"mtd">("30");
+  const [leadWindow, setLeadWindow] = useState<"all"|"mtd">("all");
+  const [stayWindow, setStayWindow] = useState<"all"|"mtd">("all");
   const [bookings, setBookings] = useState<BookingEntry[]>([]);
   const [analytics, setAnalytics] = useState<AnalyticsData | null>(null);
   const [pageLoading, setPageLoading] = useState(true);
@@ -444,12 +450,17 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [clientId, reloadKey]); // runs once on load; analytics refetches separately when property changes
 
-  // Re-fetch analytics when property changes (separate effect so it doesn't re-run pricing/pms)
+  // Re-fetch analytics when property, lead-time window, or stay-length window
+  // changes (separate effect so it doesn't re-run pricing/pms). Runs for "all
+  // properties" too now, since switching either toggle needs a refetch there.
   useEffect(() => {
-    if (!clientId || selectedPropertyId === "all") return;
+    if (!clientId) return;
     let cancelled = false;
     const ac = new AbortController();
-    fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics&property_id=${selectedPropertyId}`, {
+    const propParam = selectedPropertyId === "all" ? "" : `&property_id=${selectedPropertyId}`;
+    const leadParam = leadWindow === "mtd" ? "&lead_window=mtd" : "";
+    const stayParam = stayWindow === "mtd" ? "&stay_window=mtd" : "";
+    fetch(`/api/v1/clients/${clientId}/pms?data_type=analytics${propParam}${leadParam}${stayParam}`, {
       headers: { "X-Dashboard-Session": "1" },
       signal: ac.signal,
     })
@@ -457,7 +468,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       .then(j => { if (!cancelled && Array.isArray(j?.revenueByMonth)) setAnalytics(j); })
       .catch(() => {});
     return () => { cancelled = true; ac.abort(); };
-  }, [clientId, selectedPropertyId]);
+  }, [clientId, selectedPropertyId, leadWindow, stayWindow]);
 
   // Fetch bookings for calendar - only when a specific property is selected
   useEffect(() => {
@@ -476,6 +487,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   // Map live API data to the shape Pooja's UI expects
   // Apply property filter and window selection
   const win = windowState;
+  // "mtd" (Month to Date) reports the elapsed part of the current month
+  // instead of a fixed forward day count - label it distinctly everywhere
+  // the window key would otherwise render as the ugly literal "mtdD".
+  const winLabel = win === "mtd" ? "MTD" : `${win}D`;
   const filteredProps = selectedPropertyId === "all"
     ? liveProps
     : liveProps.filter(p => p.id === selectedPropertyId);
@@ -488,7 +503,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const properties = filteredProps.map((p, i) => ({
     name: p.name,
     booked: p.windows[win]?.bookedNights ?? 0,
-    total: p.windows[win]?.totalDays ?? Number(win),
+    total: p.windows[win]?.totalDays ?? (win === "mtd" ? 0 : Number(win)),
     color: PROPERTY_COLORS[liveProps.indexOf(p) % PROPERTY_COLORS.length],
   }));
 
@@ -497,6 +512,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const totalAvail  = filteredProps.reduce((s, p) => s + (p.windows[win]?.totalDays ?? 0), 0);
   const avgOcc      = filteredProps.length > 0 ? Math.round(filteredProps.reduce((s, p) => s + (p.windows[win]?.occupancyRate ?? 0), 0) / filteredProps.length) : 0;
   const openNights  = Math.max(totalAvail - totalBooked, 0);
+  const totalDirectRevenue = filteredProps.reduce((s, p) => s + (p.windows[win]?.directRevenue ?? 0), 0);
 
   // Build a Set of booked ISO date strings from real booking data
   const bookedDates = useMemo(() => {
@@ -561,6 +577,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
   // ── Live chart data computed from analytics API ──────────────────────────
   const hasBookings = (analytics?.bookingCount ?? 0) > 0;
+  // Length of Stay gates on its own count in mtd mode - bookingCount always
+  // reflects the 25-month total, which would show a stale-looking chart
+  // instead of "no data" when nothing's been booked yet this month.
+  const hasStayData = stayWindow === "mtd" ? (analytics?.stayBookingCount ?? 0) > 0 : hasBookings;
 
   const liveRevData = useMemo(() => {
     if (!analytics) return null;
@@ -662,12 +682,13 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
             <option value="all">🏡 All Properties ({liveProps.length})</option>
             {liveProps.map(p => <option key={p.id} value={p.id}>🏡 {p.name}</option>)}
           </select>
-          {/* Window selector - controls 30/60/90D view */}
+          {/* Window selector - controls 30/60/90D view + Month to Date */}
           <select
             value={windowState}
-            onChange={e => setWindowState(e.target.value as "30"|"60"|"90")}
+            onChange={e => setWindowState(e.target.value as "30"|"60"|"90"|"mtd")}
             style={{ fontFamily: "inherit", fontSize: 13, fontWeight: 600, border: `1.5px solid ${C.border}`, borderRadius: 10, padding: "7px 12px", background: C.surface, cursor: "pointer", outline: "none", color: C.ink }}
           >
+            <option value="mtd">📅 Month to Date</option>
             <option value="30">Next 30 days</option>
             <option value="60">Next 60 days</option>
             <option value="90">Next 90 days</option>
@@ -703,10 +724,11 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         {/* ── KPIs ── */}
         <SectionRail num="01" title={isAllProperties ? "Portfolio Overview" : `${selectedProperty?.name ?? "Property"} Overview`}/>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
-          <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "-"} label={`Occupancy (${win}D)`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
-          <KpiCard icon="💰" value={totalBooked > 0 ? `${sym}${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "-"} label={`Avg Daily Rate (${win}D)`} delta="Revenue ÷ booked nights" deltaUp={null} />
-          <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "-"} label={`Booked Nights (${win}D)`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
-          <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "-"} label="Open Nights (Gap)" delta={openNights > 0 ? "⚡ Fill opportunity" : filteredProps.length > 0 ? "Fully booked" : "No data"} deltaUp={null} />
+          <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "-"} label={`Occupancy (${winLabel})`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
+          <KpiCard icon="💰" value={totalBooked > 0 ? `${sym}${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "-"} label={`Avg Daily Rate (${winLabel})`} delta="Revenue ÷ booked nights" deltaUp={null} />
+          <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "-"} label={`Booked Nights (${winLabel})`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
+          <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "-"} label={win === "mtd" ? "Open Nights (MTD)" : "Open Nights (Gap)"} delta={openNights > 0 ? (win === "mtd" ? "Unsold so far this month" : "⚡ Fill opportunity") : filteredProps.length > 0 ? "Fully booked" : "No data"} deltaUp={null} />
+          <KpiCard icon="🎯" value={filteredProps.length > 0 ? `${sym}${totalDirectRevenue.toLocaleString()}` : "-"} label={`Direct Revenue (${winLabel})`} delta="Booked outside OTAs" deltaUp={null} />
           <KpiCard icon="⏱" value={(() => {
             if (upcomingBookings.length > 0) {
               const avgDays = Math.round(upcomingBookings.reduce((s, b) => s + (new Date(b.check_in! + "T00:00:00").getTime() - Date.now()) / 86400000, 0) / upcomingBookings.length);
@@ -785,7 +807,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 </div>
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booked vs. total bookable nights</div>
               </div>
-              <Badge color="#059669" bg={C.emeraldBg}>{`Next ${win}D`}</Badge>
+              <Badge color="#059669" bg={C.emeraldBg}>{win === "mtd" ? "Month to Date" : `Next ${win}D`}</Badge>
             </div>
             <div style={{ display: "flex", gap: 10, marginBottom: 16 }}>
               {[
@@ -881,11 +903,28 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
 
           {/* Length of Stay */}
           <div style={card}>
-            <div style={{ marginBottom: 18 }}>
+            <div style={{ marginBottom: 14 }}>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Length of Stay</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Booking duration breakdown</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
+                {stayWindow === "mtd" ? "Of bookings made so far this month, how long are the stays?" : "Booking duration breakdown"}
+              </div>
             </div>
-            {liveStayData && hasBookings ? (
+            {/* All time / Month to Date toggle - scopes the sample to bookings made this month */}
+            <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
+              {(["all", "mtd"] as const).map(w => (
+                <button key={w} type="button" onClick={() => setStayWindow(w)}
+                  style={{
+                    fontFamily: "inherit", fontSize: 11, fontWeight: 700, padding: "5px 12px", borderRadius: 99,
+                    border: `1px solid ${stayWindow === w ? C.brand : C.border}`,
+                    background: stayWindow === w ? C.brandLight : C.surface,
+                    color: stayWindow === w ? C.brand : C.sub,
+                    cursor: "pointer",
+                  }}>
+                  {w === "mtd" ? "📅 Month to Date" : "All Time"}
+                </button>
+              ))}
+            </div>
+            {liveStayData && hasStayData ? (
               <>
                 <StayDonut data={liveStayData}/>
                 <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 8 }}>
@@ -905,21 +944,38 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               </>
             ) : (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 260, fontSize: 12, color: C.muted }}>
-                No stay data. Sync your PMS first.
+                {stayWindow === "mtd" ? "No bookings made yet this month." : "No stay data. Sync your PMS first."}
               </div>
             )}
           </div>
 
           {/* Booking Lead Time */}
           <div style={card}>
-            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
+            <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 14, flexWrap: "wrap", gap: 10 }}>
               <div>
                 <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Booking Lead Time</div>
                 <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>
-                  {analytics?.leadMode === "arrival" ? "Days until check-in for upcoming bookings" : "When guests book before arrival"}
+                  {leadWindow === "mtd"
+                    ? "Of bookings made so far this month, how far ahead do they arrive?"
+                    : analytics?.leadMode === "arrival" ? "Days until check-in for upcoming bookings" : "When guests book before arrival"}
                 </div>
               </div>
               <Badge color="#b45309" bg={C.amberBg}>Key for campaigns</Badge>
+            </div>
+            {/* All time / Month to Date toggle - scopes the sample to bookings made this month */}
+            <div style={{ display: "flex", gap: 6, marginBottom: 16 }}>
+              {(["all", "mtd"] as const).map(w => (
+                <button key={w} type="button" onClick={() => setLeadWindow(w)}
+                  style={{
+                    fontFamily: "inherit", fontSize: 11, fontWeight: 700, padding: "5px 12px", borderRadius: 99,
+                    border: `1px solid ${leadWindow === w ? C.brand : C.border}`,
+                    background: leadWindow === w ? C.brandLight : C.surface,
+                    color: leadWindow === w ? C.brand : C.sub,
+                    cursor: "pointer",
+                  }}>
+                  {w === "mtd" ? "📅 Month to Date" : "All Time"}
+                </button>
+              ))}
             </div>
             {liveLeadData ? (() => {
               const leadOptions: ApexCharts.ApexOptions = {
@@ -951,7 +1007,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
               return <Chart type="bar" height={260} width="100%" options={leadOptions} series={[{ name: "Bookings", data: liveLeadData.map(d => d.pct) }]} />;
             })() : (
               <div style={{ fontSize: 12, color: C.muted, padding: "20px 0" }}>
-                Lead time data not available. Booking creation dates not found in PMS data.
+                {leadWindow === "mtd"
+                  ? "No bookings made yet this month for this scope."
+                  : "Lead time data not available. Booking creation dates not found in PMS data."}
               </div>
             )}
           </div>
