@@ -48,41 +48,12 @@ const LISTING_FIELDS = [
 // platform extraction. Audited as unread by every consumer; ~93% of the bytes.
 export const GUESTY_RAWDATA_DROP_KEYS = ["money", "integration", "listing"] as const;
 
-export type GuestyDiscount = { title: string; type: string; amount: number };
-
-/**
- * Coupons and promotions, distilled from a reservation's money object before
- * GUESTY_RAWDATA_DROP_KEYS drops it. Guesty puts them in money.invoiceItems as
- * typed line items - measured on live accounts: a coupon CODE arrives as type
- * "DISCOUNT" with the code as its title ("VIP100", -100), automatic promotions
- * as type "PROMOTION" ("Last minute", "Early bird", "Member Price"), and
- * length-of-stay discounts as type "AFWD". Keeping title/type/amount is what
- * lets getCouponReport grow a guesty arm exactly like the hospitable one, at no
- * extra API call: money already rides every sync.
- *
- * Named and exported rather than left inline so the rule has ONE home. The
- * historical backfill (scripts/guesty-coupon-backfill.ts) reaches it through
- * fetchBookings rather than re-deriving discounts from its own copy: two copies
- * would let backfilled months disagree with live-synced ones about what counts
- * as a coupon, and that disagreement would only ever surface as a quiet gap in
- * a client's report.
- */
-export function guestyDiscountsFromMoney(money: Record<string, unknown>): GuestyDiscount[] {
-  const invoiceItems = Array.isArray(money?.invoiceItems)
-    ? (money.invoiceItems as Array<Record<string, unknown>>)
-    : [];
-  return invoiceItems
-    .filter((it) => {
-      const type = String(it.type ?? it.normalType ?? "").toUpperCase();
-      return type === "DISCOUNT" || type === "PROMOTION" || type === "COUPON" || type === "AFWD";
-    })
-    .map((it) => ({
-      title: String(it.title ?? "").slice(0, 120),
-      type: String(it.type ?? it.normalType ?? "").toUpperCase(),
-      amount: Number(it.amount ?? 0),
-    }))
-    .filter((it) => it.title !== "");
-}
+// The discount rule lives in its own import-free module so the Edge routes that
+// need it do not pull this adapter's node-only dependencies with it. Re-exported
+// here because this file is where callers have always found it.
+import { guestyDiscountsFromMoney } from "./guesty-discounts";
+export { guestyDiscountsFromMoney, guestyDiscountLabel } from "./guesty-discounts";
+export type { GuestyDiscount } from "./guesty-discounts";
 
 // Fields we request from /reservations - without this Guesty returns only minimal data
 const RESERVATION_FIELDS = [

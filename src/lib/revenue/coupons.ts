@@ -5,11 +5,13 @@
 //   - Uplisting:  raw_data.booking_discounts[] / booking_promotions[] (named)
 //   - Hospitable: raw_data.financials.guest.discounts[] (labelled, cents)
 //   - Guesty:     raw_data._discounts[] - the discount rows the sync distils out
-//                 of money.invoiceItems before dropping the money object (a
-//                 coupon CODE arrives typed "DISCOUNT" with the code as its
-//                 title, e.g. VIP100; promotions "PROMOTION"; length-of-stay
-//                 "AFWD"). Measured on live accounts 18 Aug 2026; populated for
-//                 each booking as the 4-hourly sync re-touches it.
+//                 of money.invoiceItems before dropping the money object. Each
+//                 row carries the coupon's NAME (title) and, when the line has
+//                 one, its redeemable CODE (code, from the invoice item's
+//                 `description`). guestyDiscountLabel picks the code and falls
+//                 back to the name, which is what every reader here reports.
+//                 Promotions type "PROMOTION", length-of-stay "AFWD"; both
+//                 usually carry no code and report under their name.
 // NOTE: relative imports only - bundled into the Netlify weekly cron.
 // Everything is read from our own database except the one Hostaway lookup;
 // nothing is written back to any PMS. Fails soft to null on any error.
@@ -18,6 +20,10 @@ import { getServiceClient } from "../supabase/service";
 import { decryptCredentials } from "../crypto/credentials";
 import { pmsFetch } from "../pms/safe-fetch";
 import { resolvePropertyIds } from "../pms/property-filter";
+// The code-or-name rule has ONE home, next to the extractor that produces
+// these rows. A second copy here is exactly how a backfilled month and a
+// live-synced one start disagreeing about what a coupon is called.
+import { guestyDiscountLabel } from "../pms/guesty-discounts";
 import { cachedJson, couponsCacheKey } from "../data-cache";
 
 const COUPONS_TTL_SECONDS = 6 * 60 * 60; // invalidated on PMS sync anyway
@@ -51,7 +57,7 @@ type Row = {
   uplisting_discounts: Array<{ name?: string; amount?: number }> | null;
   uplisting_promotions: Array<{ name?: string; amount?: number }> | null;
   hospitable_discounts: Array<{ label?: string; amount?: number }> | null;
-  guesty_discounts: Array<{ title?: string; type?: string; amount?: number }> | null;
+  guesty_discounts: Array<{ title?: string; code?: string | null; type?: string; amount?: number }> | null;
 };
 
 /** What one Hostaway reservationCoupons row is worth to us: the code the guest
@@ -181,8 +187,9 @@ export function couponHitsFromRawData(
   for (const d of (Array.isArray(fin?.discounts) ? fin.discounts : []) as Array<{ label?: string; amount?: number }>) {
     if (d?.label) hits.push({ code: String(d.label), amount: d.amount != null ? Number(d.amount) / 100 : null });
   }
-  for (const d of (Array.isArray(raw._discounts) ? raw._discounts : []) as Array<{ title?: string; amount?: number }>) {
-    if (d?.title) hits.push({ code: String(d.title), amount: d.amount != null ? Number(d.amount) : null });
+  for (const d of (Array.isArray(raw._discounts) ? raw._discounts : []) as Array<{ title?: string; code?: string | null; amount?: number }>) {
+    const label = guestyDiscountLabel(d ?? {});
+    if (label) hits.push({ code: label, amount: d.amount != null ? Number(d.amount) : null });
   }
   return hits;
 }
@@ -287,10 +294,12 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
     }
     for (const d of r.guesty_discounts ?? []) {
       // Guesty amounts are plain currency, negative on the invoice; bump() takes
-      // the absolute value. The title IS the coupon code for DISCOUNT-typed rows
-      // and the promotion's display name otherwise - both belong in the report,
-      // exactly as Uplisting's promotions already do.
-      if (d?.title) { hit = true; bump(`name:${d.title}`, r, d.amount != null ? Number(d.amount) : null); }
+      // the absolute value. Reported under the CODE a guest actually redeems
+      // when the line has one, and under the display name when it does not -
+      // the promotions that carry no code belong in the report too, exactly as
+      // Uplisting's already do.
+      const label = guestyDiscountLabel(d ?? {});
+      if (label) { hit = true; bump(`name:${label}`, r, d.amount != null ? Number(d.amount) : null); }
     }
     if (hit) withCoupon += 1;
   }
@@ -361,5 +370,14 @@ export function couponCodeFromRaw(
   const up = (r.booking_discounts as Array<{ name?: string }> | undefined)?.find((d) => d?.name)?.name;
   if (up) return up;
   const fin = (r.financials as { guest?: { discounts?: Array<{ label?: string }> } } | undefined)?.guest?.discounts?.find((d) => d?.label)?.label;
-  return fin || undefined;
+  if (fin) return fin;
+  // GUESTY WAS MISSING FROM THIS ARM ENTIRELY, so every Guesty booking pushed to
+  // GHL carried a null coupon code while the same booking showed one on the
+  // dashboard and in the ROI export. Same rule as everywhere else: the redeemed
+  // code, or the promotion's name when there is no code.
+  for (const d of (Array.isArray(r._discounts) ? r._discounts : []) as Array<{ title?: string; code?: string | null }>) {
+    const label = guestyDiscountLabel(d ?? {});
+    if (label) return label;
+  }
+  return undefined;
 }
