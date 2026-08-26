@@ -231,7 +231,20 @@ async function main() {
       try {
         fetched = await adapter.fetchBookings({ from: m.from, to: m.to });
       } catch (e) {
-        console.error(`   ${m.label}  FETCH FAILED: ${(e as Error).message}`);
+        const msg = (e as Error).message;
+        console.error(`   ${m.label}  FETCH FAILED: ${msg}`);
+        // AN AUTH FAILURE IS AN ACCOUNT FACT, NOT A MONTH FACT, and continuing
+        // past it turns one doomed request into one per month. Guesty allows
+        // FIVE auth grants per day per credential pair, so a run over a
+        // two-year window used to make 24 attempts against an account that had
+        // already said no - measured 26 Aug 2026 on the Stay Saluda / Paradise
+        // Pointe / Treetop Escapes / Inspired Retreats shared account, which
+        // was already out of quota before the run started. Stop the account and
+        // let the operator retry when the quota resets.
+        if (/auth|rate limit|quota|credential|401|403|429/i.test(msg)) {
+          console.error(`   ${label}: auth is failing for this account - skipping its remaining ${slices.length - slices.indexOf(m) - 1} month(s) rather than spending more of its daily quota.`);
+          break;
+        }
         continue;
       }
       // rawData carries _discounts already, because fetchBookings runs the same
