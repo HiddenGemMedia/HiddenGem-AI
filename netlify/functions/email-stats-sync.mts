@@ -124,17 +124,59 @@ export default async function handler() {
       for (const r of rows) byCampaign.set(r.campaign_id, r);
       const deduped = [...byCampaign.values()];
 
-      // Upsert on (tenant_id, campaign_id) - a FULL unique constraint on the
-      // dedicated ghl_email_campaigns table (see migration 00068).
-      const { error: upsertErr } = await db
+      // Two-step write so date_sent / sent_timestamp / audience_segment are
+      // captured on first sync and never touched again, while every metric
+      // keeps refreshing on every run:
+      //
+      // 1. Plain insert, ON CONFLICT DO NOTHING - only rows that don't exist
+      //    yet get written, with the full first-seen payload (including the
+      //    frozen fields). Existing rows are left completely untouched here.
+      // 2. Upsert containing ONLY the metric columns (+ the conflict key) -
+      //    date_sent/sent_timestamp/audience_segment are simply absent from
+      //    this payload, so Postgres's ON CONFLICT DO UPDATE SET never
+      //    mentions them and their stored value survives every later sync.
+      const { error: insertErr } = await db
         .from("ghl_email_campaigns")
-        .upsert(deduped, { onConflict: "tenant_id,campaign_id" });
+        .upsert(deduped, { onConflict: "tenant_id,campaign_id", ignoreDuplicates: true });
 
-      if (upsertErr) {
-        console.error(`[email-stats-sync] Upsert error for tenant ${conn.tenant_id}:`, upsertErr.message);
+      if (insertErr) {
+        console.error(`[email-stats-sync] Insert error for tenant ${conn.tenant_id}:`, insertErr.message);
+        totalErrors++;
+        continue;
+      }
+
+      const metricsOnly = deduped.map((r) => ({
+        tenant_id:        r.tenant_id,
+        campaign_id:      r.campaign_id,
+        ghl_status:       r.ghl_status,
+        audience_size:    r.audience_size,
+        delivered:        r.delivered,
+        opened:           r.opened,
+        clicked:          r.clicked,
+        unsubscribed:     r.unsubscribed,
+        complained:       r.complained,
+        failed:           r.failed,
+        open_rate:        r.open_rate,
+        click_rate:       r.click_rate,
+        unsubscribe_rate: r.unsubscribe_rate,
+        bounce_rate:      r.bounce_rate,
+        complaint_rate:   r.complaint_rate,
+        reply_rate:       r.reply_rate,
+        email_link:       r.email_link,
+        synced_at:        r.synced_at,
+        ...("ctr"  in r ? { ctr:  r.ctr }  : {}),
+        ...("ctor" in r ? { ctor: r.ctor } : {}),
+      }));
+
+      const { error: metricsErr } = await db
+        .from("ghl_email_campaigns")
+        .upsert(metricsOnly, { onConflict: "tenant_id,campaign_id" });
+
+      if (metricsErr) {
+        console.error(`[email-stats-sync] Metrics update error for tenant ${conn.tenant_id}:`, metricsErr.message);
         totalErrors++;
       } else {
-        console.log(`[email-stats-sync] Upserted ${deduped.length} campaigns for tenant ${conn.tenant_id}`);
+        console.log(`[email-stats-sync] Synced ${deduped.length} campaigns for tenant ${conn.tenant_id}`);
         totalUpserted += deduped.length;
       }
     } catch (err) {
