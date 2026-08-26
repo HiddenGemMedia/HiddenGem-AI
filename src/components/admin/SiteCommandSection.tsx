@@ -51,6 +51,9 @@ type Site = {
   live: Live;
   uptime24h: number | null;
   checks24h: number;
+  /** managed_sites.probe_routes, returned verbatim by the API's select("*").
+   *  Its `coverage` half is what the probe asked on its last run. */
+  probe_routes: { coverage?: Partial<Record<CoverageKey, FlowCoverage>> } | null;
 };
 
 type Deploy = {
@@ -107,6 +110,57 @@ const FLOW_LABELS: Array<{ key: FlowKey; short: string; long: string }> = [
   { key: "pms_webhook", short: "P", long: "PMS webhook" },
   { key: "db_status", short: "D", long: "Database" },
 ];
+
+/**
+ * WHAT THE PROBE ASKED, so a grey pill stops being ambiguous.
+ *
+ * A flow with no route renders "n/a". Until the collector started recording
+ * coverage there was nothing on this page, or in the notes, to tell "we checked
+ * every candidate and this template has no such route" from "we never checked".
+ * Both facts wore the same pill, and on 23 Aug thecohostcompany.com's Stripe
+ * webhook sat on the wrong one for seventeen hours while the site answered 200.
+ *
+ * One flow can be served by more than one route: booking is listings AND the
+ * quote/book action, so it maps to two coverage entries.
+ */
+type CoverageKey = "listings" | "action" | "money" | "stripe_webhook" | "pms_webhook";
+type FlowCoverage = {
+  checked: string[];
+  found: string | null;
+  status?: number;
+  wrongMethod?: string[];
+  scanned: "full" | "cached-only";
+};
+const COVERAGE_OF: Record<FlowKey, CoverageKey[]> = {
+  booking_flow: ["listings", "action"],
+  money_flow: ["money"],
+  stripe_webhook: ["stripe_webhook"],
+  pms_webhook: ["pms_webhook"],
+  db_status: [],
+};
+
+/** One line per route behind a flow. Says the path when there is one, and what
+ *  was asked when there is not - never silence. */
+function coverageLines(site: Pick<Site, "probe_routes">, key: FlowKey): string[] {
+  const cov = site.probe_routes?.coverage;
+  if (!cov) return [];
+  const out: string[] = [];
+  for (const ck of COVERAGE_OF[key]) {
+    const c = cov[ck];
+    if (!c) continue;
+    const name = ck.replace("_", " ");
+    if (c.found) {
+      out.push(`${name}: ${c.found}${c.status ? ` (${c.status})` : ""}`);
+    } else if (c.wrongMethod?.length) {
+      out.push(`${name}: ${c.wrongMethod.join(", ")} exists but refuses the probe method`);
+    } else if (c.checked.length === 0) {
+      out.push(`${name}: not checked this run, next full scan within 24h`);
+    } else {
+      out.push(`${name}: none of ${c.checked.length} checked - ${c.checked.join(", ")}`);
+    }
+  }
+  return out;
+}
 
 /** Normalize a check value to a FLOW_STYLE state. db_status carries Supabase
  *  project statuses (ACTIVE_HEALTHY etc.) rather than flow states. */
@@ -422,8 +476,12 @@ export default function SiteCommandSection() {
                       <div className="flex items-center gap-1">
                         {FLOW_LABELS.map(({ key, short, long }) => {
                           const st = FLOW_STYLE[flowOf(l, key)] ?? FLOW_STYLE.not_detected;
+                          // The tooltip carries the routes behind the letter, so
+                          // the grey ones can be told apart without opening the
+                          // drawer - which is the whole complaint about "n/a".
+                          const tip = [`${long}: ${st.label}`, ...coverageLines(s, key)].join("\n");
                           return (
-                            <span key={key} title={`${long}: ${st.label}`} className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold" style={{ background: st.bg, color: st.fg }}>
+                            <span key={key} title={tip} className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold" style={{ background: st.bg, color: st.fg }}>
                               {short}
                             </span>
                           );
@@ -596,17 +654,28 @@ export default function SiteCommandSection() {
               {/* Flows */}
               <h4 className="mb-2 mt-6 text-[13px] font-semibold text-slate-900">Health checks</h4>
               <div className="space-y-2 rounded-xl border border-[rgba(211,223,244,0.92)] p-4">
-                {FLOW_LABELS.map(({ key, long }) => (
-                  <div key={key} className="flex items-center justify-between">
-                    <span className="text-[13px] text-slate-600">
-                      {long}
-                      {key === "db_status" && detail.latest?.db_status && detail.latest.db_status !== "ACTIVE_HEALTHY" && (
-                        <span className="ml-1.5 text-[11px] text-[#b91c1c]">{detail.latest.db_status.toLowerCase().replace(/_/g, " ")}</span>
-                      )}
-                    </span>
-                    <FlowPill state={detail.latest ? flowOf(detail.latest, key) : null} />
-                  </div>
-                ))}
+                {FLOW_LABELS.map(({ key, long }) => {
+                  const lines = coverageLines(detail.site, key);
+                  return (
+                    <div key={key}>
+                      <div className="flex items-center justify-between">
+                        <span className="text-[13px] text-slate-600">
+                          {long}
+                          {key === "db_status" && detail.latest?.db_status && detail.latest.db_status !== "ACTIVE_HEALTHY" && (
+                            <span className="ml-1.5 text-[11px] text-[#b91c1c]">{detail.latest.db_status.toLowerCase().replace(/_/g, " ")}</span>
+                          )}
+                        </span>
+                        <FlowPill state={detail.latest ? flowOf(detail.latest, key) : null} />
+                      </div>
+                      {/* The paths behind the pill. A flow that found nothing
+                          says what it asked, so "n/a" is never left to mean
+                          whatever the reader assumes. */}
+                      {lines.map((t) => (
+                        <p key={t} className="mt-0.5 pl-0.5 text-[11px] leading-4 text-slate-400">{t}</p>
+                      ))}
+                    </div>
+                  );
+                })}
                 {(detail.latest?.notes?.length ?? 0) > 0 && (
                   <div className="mt-2 border-t border-[rgba(211,223,244,0.6)] pt-2.5">
                     {detail.latest!.notes.map((n, i) => <p key={i} className="text-[12px] leading-5 text-slate-500">{n}</p>)}

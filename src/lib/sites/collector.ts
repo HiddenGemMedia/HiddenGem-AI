@@ -24,6 +24,45 @@ export type FlowState = "ok" | "broken" | "not_detected";
 // amber on the dashboard, never alerted as a break.
 export type WebhookState = "verifying" | "unconfigured" | "broken" | "not_detected";
 
+export type FlowKey = "listings" | "action" | "money" | "stripe_webhook" | "pms_webhook";
+
+/**
+ * WHAT THE PROBE ACTUALLY ASKED, per flow, on the last run.
+ *
+ * The dashboard renders a flow with no route as a grey "n/a", and until this
+ * existed there was nothing anywhere - not in the notes, not in the row - to
+ * tell "we checked every candidate and this template genuinely has no such
+ * route" from "we never checked". They are opposite facts wearing one pill.
+ *
+ * That gap was not theoretical. On 23 Aug thecohostcompany.com's Stripe webhook
+ * read n/a for 34 consecutive checks, roughly seventeen hours, while the site
+ * answered 200 the whole time; the notes recorded nothing, the health rule
+ * counts n/a as fine, and resolveRoute had already forgotten the route it used
+ * to have. flohom.com did the same for 8 checks. Nobody could have seen either
+ * from this dashboard.
+ */
+export type FlowCoverage = {
+  /** Every path this run actually requested, in request order. */
+  checked: string[];
+  /** The path that answered conclusively, or null when none did. */
+  found: string | null;
+  /** The answering path's status. */
+  status?: number;
+  /**
+   * Paths that EXIST but refused the verb (405 with an Allow header that does
+   * not list it). Recorded because 405 and 404 are not the same fact and were
+   * being treated as one: /api/quote on flohom.com and tabergfalls.com answers
+   * `Allow: GET, HEAD, OPTIONS`, so a POST probe read 405 and wrote the route
+   * off as absent. The endpoint is real and was monitored by nothing.
+   */
+  wrongMethod?: string[];
+  /** "cached-only" means the steady-state single-route probe; "full" means the
+   *  whole candidate list was walked (first run, cache miss, or daily rescan). */
+  scanned: "full" | "cached-only";
+};
+
+export type ProbeCoverage = Partial<Record<FlowKey, FlowCoverage>>;
+
 /** Cached per-site route discovery (managed_sites.probe_routes). */
 export type ProbeRoutes = {
   listings?: string;
@@ -32,6 +71,8 @@ export type ProbeRoutes = {
   stripe_webhook?: string;
   pms_webhook?: string;
   scanned_at?: string;
+  /** Written every run, read by the dashboard. Never an input to a decision. */
+  coverage?: ProbeCoverage;
 };
 
 export type SiteProbe = {
@@ -210,17 +251,34 @@ async function domainDaysLeft(hostname: string): Promise<number | null> {
 
 type RouteHit = { status: number; bodyText: string };
 
-/** 404/405 = route absent (keep scanning); anything else is conclusive. */
-async function hitRoute(base: string, path: string, method: "GET" | "POST"): Promise<RouteHit | null> {
+/**
+ * One request, classified three ways rather than two.
+ *
+ * 404 is "no such route". 405 is "this route EXISTS and does not take that
+ * verb" - a different fact, and collapsing the two is what hid the quote
+ * endpoint on the two hostaway-generation sites. It still does not COUNT as a
+ * hit, so no flow state changes because of this distinction; it is recorded, so
+ * the dashboard can say the route is there.
+ */
+type RouteProbe =
+  | { kind: "hit"; hit: RouteHit }
+  | { kind: "wrong-method" }
+  | { kind: "absent" };
+
+async function hitRoute(base: string, path: string, method: "GET" | "POST"): Promise<RouteProbe> {
   try {
     const res = await timedFetch(`${base}${path}`, method === "POST"
       ? { method, headers: { "Content-Type": "application/json" }, body: "{}" }
       : { method });
     const bodyText = await res.text().catch(() => "");
-    if (res.status === 404 || res.status === 405) return null;
-    return { status: res.status, bodyText };
+    if (res.status === 404) return { kind: "absent" };
+    if (res.status === 405) return { kind: "wrong-method" };
+    return { kind: "hit", hit: { status: res.status, bodyText } };
   } catch {
-    return null; // unreachable route counts as absent; home probe covers outages
+    // Unreachable counts as absent; the home probe covers outages. Note that
+    // this is also why a site that is up but slow can read n/a across the
+    // board - see the coverage record, which now says so.
+    return { kind: "absent" };
   }
 }
 
@@ -237,26 +295,78 @@ function extractList(bodyText: string): unknown[] | null {
   return null;
 }
 
-/** Probe the cached route first; scan candidates on cache miss/expiry. */
+type Resolved = { path: string; hit: RouteHit } | null;
+
+/**
+ * Probe the cached route first; scan candidates on cache miss/expiry.
+ *
+ * Returns the hit as before AND fills `cov` with what was asked, so a null
+ * return is now accountable: the caller can say "checked four paths, none
+ * present" instead of leaving a grey pill to mean whatever the reader assumes.
+ */
 async function resolveRoute(
   base: string,
   cachedPath: string | undefined,
   candidates: string[],
   method: "GET" | "POST",
-  scanMissing: boolean
-): Promise<{ path: string; hit: RouteHit } | null> {
+  scanMissing: boolean,
+  cov: ProbeCoverage,
+  flow: FlowKey
+): Promise<Resolved> {
+  const checked: string[] = [];
+  const wrongMethod: string[] = [];
+  const record = (found: string | null, status?: number, scanned: "full" | "cached-only" = "full"): void => {
+    cov[flow] = {
+      checked,
+      found,
+      ...(status === undefined ? {} : { status }),
+      ...(wrongMethod.length ? { wrongMethod } : {}),
+      scanned,
+    };
+  };
+
   if (cachedPath) {
-    const hit = await hitRoute(base, cachedPath, method);
-    if (hit) return { path: cachedPath, hit };
+    checked.push(cachedPath);
+    const p = await hitRoute(base, cachedPath, method);
+    if (p.kind === "hit") {
+      record(cachedPath, p.hit.status, "cached-only");
+      return { path: cachedPath, hit: p.hit };
+    }
+    if (p.kind === "wrong-method") wrongMethod.push(cachedPath);
     // cached route vanished (template change) - fall through to a fresh scan
   }
-  if (!cachedPath && !scanMissing) return null;
+  if (!cachedPath && !scanMissing) {
+    // Nothing known and not the daily rescan: this run asked nothing at all,
+    // and the record has to say that rather than imply an empty result.
+    record(null, undefined, "cached-only");
+    return null;
+  }
   for (const path of candidates) {
     if (path === cachedPath) continue;
-    const hit = await hitRoute(base, path, method);
-    if (hit) return { path, hit };
+    checked.push(path);
+    const p = await hitRoute(base, path, method);
+    if (p.kind === "hit") {
+      record(path, p.hit.status);
+      return { path, hit: p.hit };
+    }
+    if (p.kind === "wrong-method") wrongMethod.push(path);
   }
+  record(null);
   return null;
+}
+
+/** One line per flow that found nothing, naming what was asked. This is what
+ *  goes into site_health.notes, which is per-check and kept for 30 days, so an
+ *  incident like thecohostcompany's is legible afterwards and not only live. */
+function coverageNote(flow: FlowKey, cov: ProbeCoverage): string | null {
+  const c = cov[flow];
+  if (!c || c.found) return null;
+  const label = flow.replace("_", " ");
+  if (c.wrongMethod?.length) {
+    return `${label}: no route accepts the probe; ${c.wrongMethod.join(", ")} exists but refuses the method`;
+  }
+  if (!c.checked.length) return `${label}: not checked this run (route unknown, next full scan is daily)`;
+  return `${label}: no route found (checked ${c.checked.length}: ${c.checked.join(", ")})`;
 }
 
 /** Unsigned junk must be REJECTED (4xx). A 5xx whose body says "unconfigured"
@@ -275,6 +385,8 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   const scannedAt = cached.scanned_at ? new Date(cached.scanned_at).getTime() : 0;
   const scanMissing = Date.now() - scannedAt > RESCAN_MISSING_MS;
   const routes: ProbeRoutes = { scanned_at: scanMissing ? new Date().toISOString() : cached.scanned_at };
+  // Filled by resolveRoute as it goes, then attached to `routes` and persisted.
+  const coverage: ProbeCoverage = {};
 
   // 1. Reachability + latency
   let httpStatus: number | null = null;
@@ -296,11 +408,19 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   // cache untouched and let the outage speak for itself.
   if (!httpStatus || httpStatus >= 500) {
     notes.push("flow checks skipped - site not serving");
+    // The four n/a pills below are "not asked", not "asked and absent", and the
+    // coverage record has to say which. The route cache itself is left exactly
+    // as it was: an outage must not erase what this site is known to have.
+    const skipped: FlowCoverage = { checked: [], found: null, scanned: "cached-only" };
     return {
       httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain,
       bookingFlow: "not_detected", moneyFlow: "not_detected",
       stripeWebhook: "not_detected", pmsWebhook: "not_detected",
-      notes, probeRoutes: cached,
+      notes,
+      probeRoutes: {
+        ...cached,
+        coverage: { listings: skipped, action: skipped, money: skipped, stripe_webhook: skipped, pms_webhook: skipped },
+      },
     };
   }
 
@@ -308,7 +428,7 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   // quote/book/checkout route (must validate junk input with a 4xx).
   let bookingFlow: FlowState = "not_detected";
   let firstListingRef: string | null = null;
-  const listings = await resolveRoute(base, cached.listings, LISTING_ROUTES, "GET", scanMissing);
+  const listings = await resolveRoute(base, cached.listings, LISTING_ROUTES, "GET", scanMissing, coverage, "listings");
   if (listings) {
     routes.listings = listings.path;
     const list = listings.hit.status < 400 ? extractList(listings.hit.bodyText) : null;
@@ -323,7 +443,25 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
       notes.push(`booking: ${listings.path} ${listings.hit.status >= 400 ? listings.hit.status : "returned no listings"}`);
     }
   }
-  const action = await resolveRoute(base, cached.action, ACTION_ROUTES, "POST", scanMissing);
+  let action = await resolveRoute(base, cached.action, ACTION_ROUTES, "POST", scanMissing, coverage, "action");
+
+  // A QUOTE ENDPOINT THAT ONLY TAKES GET IS STILL A QUOTE ENDPOINT. flohom.com
+  // and tabergfalls.com both serve /api/quote with `Allow: GET, HEAD, OPTIONS`,
+  // so the POST probe read 405, the old hitRoute called that absent, and the
+  // route went unmonitored on both. When the POST pass finds nothing but did
+  // meet a 405, ask the same path with GET and classify from that instead.
+  if (!action && coverage.action?.wrongMethod?.length) {
+    const path = coverage.action.wrongMethod[0];
+    const p = await hitRoute(base, path, "GET");
+    coverage.action.checked.push(`${path} (GET)`);
+    if (p.kind === "hit") {
+      action = { path, hit: p.hit };
+      coverage.action.found = path;
+      coverage.action.status = p.hit.status;
+      notes.push(`booking: ${path} is GET-only; probed with GET (${p.hit.status})`);
+    }
+  }
+
   if (action) {
     routes.action = action.path;
     if (action.hit.status >= 500) {
@@ -337,7 +475,7 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
 
   // 4. Money flow: payment route must exist and validate (4xx on junk)
   let moneyFlow: FlowState = "not_detected";
-  const money = await resolveRoute(base, cached.money, MONEY_ROUTES, "POST", scanMissing);
+  const money = await resolveRoute(base, cached.money, MONEY_ROUTES, "POST", scanMissing, coverage, "money");
   if (money) {
     routes.money = money.path;
     if (money.hit.status >= 500) { moneyFlow = "broken"; notes.push(`money: ${money.path} ${money.hit.status}`); }
@@ -350,7 +488,7 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   const stripeCandidates = ["/api/stripe/webhook"];
   if (firstListingRef) stripeCandidates.push(`/api/stripe/webhook/${firstListingRef}`);
   let stripeWebhook: WebhookState = "not_detected";
-  const stripeHit = await resolveRoute(base, cached.stripe_webhook, stripeCandidates, "POST", scanMissing);
+  const stripeHit = await resolveRoute(base, cached.stripe_webhook, stripeCandidates, "POST", scanMissing, coverage, "stripe_webhook");
   if (stripeHit) {
     stripeWebhook = classifyWebhook(stripeHit.hit);
     const guessedRef = firstListingRef !== null && stripeHit.path === `/api/stripe/webhook/${firstListingRef}` && stripeHit.path !== cached.stripe_webhook;
@@ -368,12 +506,21 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   }
 
   let pmsWebhook: WebhookState = "not_detected";
-  const pmsHit = await resolveRoute(base, cached.pms_webhook, PMS_WEBHOOK_ROUTES, "POST", scanMissing);
+  const pmsHit = await resolveRoute(base, cached.pms_webhook, PMS_WEBHOOK_ROUTES, "POST", scanMissing, coverage, "pms_webhook");
   if (pmsHit) {
     routes.pms_webhook = pmsHit.path;
     pmsWebhook = classifyWebhook(pmsHit.hit);
     notes.push(`pms webhook: ${pmsHit.path} (${pmsWebhook})`);
   }
+
+  // Every flow that found nothing says what it asked. Without this a grey pill
+  // is the only trace, and site_health.notes - the 30-day record - is silent on
+  // exactly the flows a reader most needs explained.
+  for (const flow of ["listings", "action", "money", "stripe_webhook", "pms_webhook"] as const) {
+    const line = coverageNote(flow, coverage);
+    if (line) notes.push(line);
+  }
+  routes.coverage = coverage;
 
   return { httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain, bookingFlow, moneyFlow, stripeWebhook, pmsWebhook, notes, probeRoutes: routes };
 }
