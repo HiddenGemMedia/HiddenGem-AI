@@ -42,7 +42,10 @@ export async function GET(req: NextRequest) {
     db.from("ghl_email_campaigns")
       .select("tenant_id, date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, email_link, sent_timestamp")
       .gte("date_sent", GHL_CUTOVER)
-      .lt("date_sent", cutoff)
+      // No sheetDataCutoff() here - that's only for the manually-maintained
+      // Sheet, which lags for the in-progress month. GHL auto-syncs every 4
+      // hours, so applying the same cutoff was hiding this month's campaigns
+      // for no reason (every "All Clients" client's newest sends never showed).
       .not("open_rate", "is", null)
       .gt("open_rate", 0)
       .order("date_sent", { ascending: false })

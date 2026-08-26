@@ -81,7 +81,10 @@ export async function GET(req: NextRequest) {
         .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, email_link, synced_at")
         .eq("tenant_id", tenantId)
         .gte("date_sent", GHL_CUTOVER)  // July 2026+: sole source
-        .lt("date_sent", cutoff)
+        // No sheetDataCutoff() here - that cutoff exists because the Sheet is
+        // manually maintained and lags for the in-progress month. GHL data
+        // auto-syncs every 4 hours, so the current month is never stale here;
+        // hiding it was cutting off the newest campaigns for no reason.
         .order("date_sent", { ascending: false })
         .limit(500),
     ]);
