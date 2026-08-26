@@ -741,7 +741,10 @@
               background: none; padding: 0 2px; font-size: 13.5px; color: var(--accent); cursor: pointer; }
 .cbar .back:hover { text-decoration: underline; text-underline-offset: 3px; }
 .cbar .sep { color: var(--ink-4); font-size: 15px; }
-.cbar h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.016em; }
+/* h2 in the live view - h1 -> h3 was a skipped level on the client page. h3
+   is kept in the selector so the rule still matches the mockup this sheet
+   was ported from, which is the reference the port is diffed against. */
+.cbar h2, .cbar h3 { margin: 0; font-size: 17px; font-weight: 600; letter-spacing: -.016em; }
 .cbar .facts { margin-left: auto; display: flex; gap: 16px; font-size: 13px; color: var(--ink-2); white-space: nowrap; }
 .cbar .facts b { color: var(--ink); font-weight: 600; }
 .cbar .facts .late { color: var(--crit); }
@@ -1092,6 +1095,39 @@
   .toast, .col, .colgo .arw { transition: none; }
   .live.busy i { animation: none; }
   .col:hover { transform: none; }
+
+  /* EVERY REMAINING TRANSITION THAT MOVES SOMETHING, added after measuring the
+     rendered pages rather than reading the sheet: 26 rules animate and this
+     block was covering 14. The twelve it missed sort into three kinds, and they
+     must NOT be treated the same way.
+
+     (1) COLOUR ONLY - left alone deliberately. .cli, .task and .tpre fade a
+     background and .vc's arms fade a border-colour. None of that is motion.
+     Killing it would be cargo cult: the criterion is about movement, and a row
+     that stops acknowledging the pointer is a loss for no accessibility gain.
+
+     (2) TRANSFORM THAT POSITIONS OR CARRIES STATE - the transform STAYS, only
+     its transition goes. .colpop is centred with translateY(-50%), so
+     `transform: none` would drop the hover card half its own height down the
+     page; it gets its settled position immediately instead of sliding 4px into
+     it. .chev's rotate(90deg) IS the open/closed indicator - cancelling it
+     would delete the state, not the animation. Both of those were live traps
+     in the first draft of this block.
+
+     (3) DECORATIVE HOVER MOTION - transform and transition both go, because
+     nothing is lost when they stop: the ranked-action lift, and the four arrow
+     affordances that nudge 2px. Removing only the transition would leave them
+     teleporting, which is the jitter the preference exists to prevent. */
+  .colpop { transform: translateY(-50%); transition: opacity 130ms ease 200ms, visibility 0s linear 330ms; }
+  .col:hover .colpop, .col:focus-within .colpop { transition: opacity 130ms ease 200ms, visibility 0s linear 200ms; }
+  .chev, .att a.link .arw, .att button.link .arw, .act .actgo .arw, .cligo .arw { transition: none; }
+  .act { transition: border-color 140ms ease, background 140ms ease; }
+  .act:hover { transform: none; }
+  .act:hover .actgo .arw,
+  .cli:hover .cligo .arw,
+  .col:hover .colgo .arw,
+  .att a.link:hover .arw, .att button.link:hover .arw { transform: none; }
+  .skip { transition: none; }
 }
 
 /* ---------- MOBILE: the six become a roster ---------- */

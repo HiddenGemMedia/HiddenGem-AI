@@ -8,6 +8,7 @@ import TrendPanel from "./TrendPanel";
 import {
   avgWeightPerClient,
   bandColour,
+  calibratedFrom,
   bandLabel,
   bookSize,
   ceilingSentence,
@@ -403,7 +404,7 @@ export default function PersonView({
           Load is open tasks assigned in Asana
         </span>
         <span>
-          {person.ceilingProvenance === "seed" || person.ceilingProvenance === "uncalibrated"
+          {!calibratedFrom(person)
             ? "The ceiling on this page is a seeded estimate, not a calibrated one"
             : `The ceiling on this page is calculated from ${person.ceilingWeeks ?? "recorded"} recorded week${person.ceilingWeeks === 1 ? "" : "s"} (confidence ${person.ceilingConfidence ?? "low"})`}
         </span>
@@ -444,8 +445,11 @@ function ReadOnlySelfReport({ row }: { row: WithRoom }) {
       <span className={s.saidline}>
         {p.name} says <b>{selfReportPhrase(p.selfReport)}</b>.
         <span className={s.saidsub}>
-          The data has them <b>{bandLabel(row.band).toLowerCase()}</b>, at {fmt(p.load)} against a
-          seeded ceiling of {fmt(p.ceiling)}.
+          {/* "seeded" only when it IS seeded. This line read "against a seeded
+              ceiling of 67" on a page whose footer said that ceiling was
+              calculated from 3 recorded weeks. */}
+          The data has them <b>{bandLabel(row.band).toLowerCase()}</b>, at {fmt(p.load)} against{" "}
+          {calibratedFrom(p) ? "a measured ceiling" : "a seeded ceiling"} of {fmt(p.ceiling)}.
         </span>
       </span>
       {agrees ? null : (

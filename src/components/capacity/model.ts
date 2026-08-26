@@ -733,7 +733,16 @@ export function roomLabel(r: WithRoom): string {
  * says so and names how many. Keep the three in step: they are one claim in three
  * registers, and the next edit must land in all of them.
  */
-function calibratedFrom(p: PersonWeek): boolean {
+/**
+ * EXPORTED because the views kept re-deriving it and drifting. The note above
+ * says "seeded is the only wording the seed may use" and names three registers
+ * to keep in step; a sweep of the rendered pages on 26 Aug 2026 found SIX, and
+ * three of them were saying "seeded" unconditionally while the footer on the
+ * very same screen said the ceiling was calculated from three recorded weeks.
+ * An inline `provenance === "seed" || provenance === "uncalibrated"` in a view
+ * is how that happens, so there is one function and the views call it.
+ */
+export function calibratedFrom(p: PersonWeek): boolean {
   return p.ceilingProvenance !== "seed" && p.ceilingProvenance !== "uncalibrated";
 }
 
@@ -1200,7 +1209,26 @@ export function personVerdict(r: WithRoom): string {
     return "Nothing new without moving something off them first.";
   }
   if (r.room !== null && r.room > 0) {
-    return `Clear room, on a seeded estimate. Room for about ${r.room} more.`;
+    // TWO DEFECTS IN ONE SENTENCE, both found by reading the rendered page
+    // rather than the code.
+    //
+    // It said "seeded estimate" unconditionally. calibratedFrom's own note four
+    // hundred lines up states the rule - "seeded is the only wording the seed
+    // may use; anything derived from real weeks says so" - and names three
+    // registers to keep in step. This was a fourth that nobody added to the
+    // list, so Alicia's page carried "Clear room, on a seeded estimate" in the
+    // rail while the card beside it and the footer beneath it both said her
+    // ceiling was calculated from 3 recorded weeks. One screen, two answers, on
+    // the one question this board exists to be honest about.
+    //
+    // And it repeated the lede. personLede has just printed "...is inside their
+    // ceiling, with room for about N more"; restating "Room for about N more"
+    // in the next sentence spends the verdict slot on an echo. The verdict is
+    // the sentence somebody acts on, so it now carries the thing the lede does
+    // not: what the ceiling rests on.
+    return calibratedFrom(p)
+      ? "Clear room, against a ceiling measured from their own weeks."
+      : "Clear room, but against a seeded estimate rather than a measured ceiling.";
   }
   // THE VERDICT IS THE SENTENCE SOMEBODY ACTS ON, so it refuses to give one it
   // cannot support - the rule this function already applied to a missing ceiling

@@ -1692,8 +1692,17 @@ async function main(): Promise<void> {
     fault: null,
   });
   says("the work panel offers both views", bothViews, 'aria-label="How to read this workload"');
-  says("the book is the one that opens", bothViews, '<button type="button" aria-pressed="true">By client</button>');
-  says("and the task list is the other", bothViews, '<button type="button" aria-pressed="false">Tasks</button>');
+  // Asserted as STATE + LABEL rather than as a whole tag string. The first form
+  // pinned every attribute in render order, so adding aria-controls - which is
+  // the wiring that tells a screen reader WHICH region the pill reveals - broke
+  // two assertions that were not about attributes at all.
+  says("the book is the one that opens", between(bothViews, 'aria-pressed="true" aria-controls=', "</button>"), "By client");
+  says("and the task list is the other", between(bothViews, 'aria-pressed="false" aria-controls=', "</button>"), "Tasks");
+  check(
+    "each pill names the pane it reveals",
+    (bothViews.match(/aria-controls="[^"]+"/g) ?? []).length >= 2,
+    `${(bothViews.match(/aria-controls="[^"]+"/g) ?? []).length} aria-controls`
+  );
   says("the caption describes the book while the book is showing", bothViews, "Where the load number comes from");
   says("a person's task row names the client it is filed under", bothViews, '<span class="who">Cohost</span>');
   says("and the task itself", bothViews, "Chase the missing owner photos");

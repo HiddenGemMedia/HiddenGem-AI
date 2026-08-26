@@ -2037,6 +2037,13 @@ export async function loadPersonTasks(
       }
     }
     if (!sub) sub = names[0] ?? null;
+    // Trimmed: live Asana project names carry trailing spaces ("Client
+    // Relationship Initiative "), which render as a ragged gap before the due
+    // date on every row of that client's work.
+    if (sub !== null) {
+      sub = sub.trim();
+      if (sub === "") sub = null;
+    }
 
     tasks.push({
       gid,

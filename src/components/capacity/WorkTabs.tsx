@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import s from "@/app/capacity/capacity.module.css";
 
 // The person page's work panel: its header, its "By client" / "Tasks"
@@ -53,6 +53,9 @@ export default function WorkTabs({
 }) {
   const [showing, setShowing] = useState<"clients" | "tasks">("clients");
   const onClients = showing === "clients";
+  const uid = useId();
+  const bookId = `${uid}-book`;
+  const tasksId = `${uid}-tasks`;
 
   return (
     <>
@@ -60,11 +63,25 @@ export default function WorkTabs({
         <h2>{title}</h2>
         <span className={s.n}>{onClients ? bookCaption : tasksCaption}</span>
         <span className={s.spacer} />
+        {/* aria-controls names the pane each pill reveals. aria-pressed already
+            announces WHICH is active; without aria-controls nothing connects the
+            press to the region that changed, so a screen-reader user is told the
+            button toggled and left to find the consequence. */}
         <span className={`${s.seg} ${s.tiny}`} role="group" aria-label="How to read this workload">
-          <button type="button" aria-pressed={onClients} onClick={() => setShowing("clients")}>
+          <button
+            type="button"
+            aria-pressed={onClients}
+            aria-controls={bookId}
+            onClick={() => setShowing("clients")}
+          >
             By client
           </button>
-          <button type="button" aria-pressed={!onClients} onClick={() => setShowing("tasks")}>
+          <button
+            type="button"
+            aria-pressed={!onClients}
+            aria-controls={tasksId}
+            onClick={() => setShowing("tasks")}
+          >
             Tasks
           </button>
         </span>
@@ -73,10 +90,10 @@ export default function WorkTabs({
           overflow: auto; min-height: 0`. Giving it to only one of them left the
           other unbounded inside .work's flex column, and a long task list ran
           straight out of the panel and over the page footer. */}
-      <div className={s.worklist} hidden={!onClients}>
+      <div className={s.worklist} id={bookId} hidden={!onClients}>
         {book}
       </div>
-      <div className={s.worklist} hidden={onClients}>
+      <div className={s.worklist} id={tasksId} hidden={onClients}>
         {tasks}
       </div>
     </>

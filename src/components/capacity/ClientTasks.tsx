@@ -121,11 +121,16 @@ export default function ClientTasks({
               <span className={s.sep} aria-hidden="true">
                 &rsaquo;
               </span>
-              <h3>
+              {/* h2, NOT h3. This is the first heading under the page's <h1>,
+                  and h1 -> h3 is a skipped level - measured on the rendered
+                  page, whose whole outline was 1,3. The person view already has
+                  an h2 in the same slot (.ph h2), so this also makes the two
+                  work panels agree with each other. */}
+              <h2>
                 {ownWeek
                   ? "Your open work here"
                   : `${personName}'s open work here`}
-              </h3>
+              </h2>
               <span className={s.facts}>
                 <span>
                   <b>{fmt(tasks.length)}</b> open

@@ -301,9 +301,16 @@ export default function FleetView({
               <h2 className={s.lede}>{fleetLede(rows)}</h2>
               <p className={s.sublede}>
                 {fleetSublede(rows)}{" "}
+                {/* This said "which is a seeded estimate rather than a measured
+                    limit" unconditionally, directly contradicting this view's
+                    OWN footer, which counts how many ceilings are calibrated.
+                    Both sentences describe the same marks. */}
                 <span className={s.subledeKey}>
-                  Paired marks on each bar are that person&rsquo;s ceiling, which is a seeded
-                  estimate rather than a measured limit.
+                  {calibrated === 0
+                    ? "Paired marks on each bar are that person\u2019s ceiling, which is a seeded estimate rather than a measured limit."
+                    : calibrated === snapshot.people.length
+                      ? `Paired marks on each bar are that person\u2019s ceiling, measured from ${weeksBehind} observed week${weeksBehind === 1 ? "" : "s"} of their own history.`
+                      : `Paired marks on each bar are that person\u2019s ceiling. ${calibrated} of ${snapshot.people.length} are measured from observed weeks; the rest are seeded estimates.`}
                 </span>
               </p>
             </div>
