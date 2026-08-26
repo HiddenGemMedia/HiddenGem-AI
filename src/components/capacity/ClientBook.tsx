@@ -3,6 +3,32 @@ import s from "@/app/capacity/capacity.module.css";
 import { clientSlug, compoAlpha, fmt, freshness, type ClientRow } from "./model";
 import { cardLink } from "./link-reset";
 
+/**
+ * The CRM sheet's service codes, as a person would write them.
+ *
+ * The sheet stores three: `pms`, `ghl`, `meta`. They were being printed
+ * verbatim, so every row of every book wore three lowercase database codes -
+ * "pms ghl meta" - where the approved design shows "PMS", "GHL", "Meta ads".
+ * Nobody outside this codebase calls it "meta".
+ *
+ * Anything not in the map is passed through UNCHANGED rather than guessed at.
+ * A service added to the sheet tomorrow will read as whoever typed it wrote
+ * it, which is the honest failure: a title-cased guess would silently rename
+ * somebody's column.
+ */
+const SERVICE_LABEL: Record<string, string> = {
+  pms: "PMS",
+  ghl: "GHL",
+  meta: "Meta ads",
+  email: "Email",
+  website: "Website",
+  reporting: "Reporting",
+};
+
+function serviceLabel(code: string): string {
+  return SERVICE_LABEL[code.trim().toLowerCase()] ?? code;
+}
+
 // The load number taken apart: one block per client, widest first, then the
 // same order as a table underneath.
 //
@@ -199,7 +225,7 @@ export default function ClientBook({
             <span className={s.nm}>{r.name}</span>
             <span className={s.svc}>
               {services.map((x) => (
-                <span key={x}>{x}</span>
+                <span key={x}>{serviceLabel(x)}</span>
               ))}
               {more > 0 ? <span className={s.more}>+{more}</span> : null}
               {!r.onSheet ? <span className={s.more}>not on sheet</span> : null}

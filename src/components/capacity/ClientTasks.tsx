@@ -1,7 +1,8 @@
 import Link from "next/link";
 import s from "@/app/capacity/capacity.module.css";
-import type { ClientTask, ClientTasksRead } from "./read";
+import type { ClientTasksRead } from "./read";
 import { fmt, freshness, weekOf } from "./model";
+import TaskBuckets from "./TaskBuckets";
 
 // One client's open work, on one person's book. PLAN subsystem 9.
 //
@@ -24,22 +25,6 @@ import { fmt, freshness, weekOf } from "./model";
 // other would be inventing agreement; instead the footer prints when this list
 // was read, so a reader who notices has the explanation on the same screen.
 
-/** "14 Aug", or "14 Aug 2027" when it is not the year we are standing in. The
- *  year is dropped in the common case because forty due dates all reading 2026
- *  is forty repetitions of the one thing every row agrees about. */
-function dueLabel(iso: string | null): string {
-  if (!iso) return "No due date";
-  const d = new Date(`${iso}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return iso;
-  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
-  return d.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(sameYear ? {} : { year: "numeric" }),
-    timeZone: "UTC",
-  });
-}
-
 /** Minutes as somebody entered them. Not folded into hours below 90, because
  *  "45 min" is the number that was typed and "0.8h" is arithmetic done to it. */
 function estimateLabel(minutes: number | null): string | null {
@@ -48,14 +33,6 @@ function estimateLabel(minutes: number | null): string | null {
   const hours = minutes / 60;
   return `${hours % 1 === 0 ? hours : hours.toFixed(1)}h`;
 }
-
-const KIND_WORD: Record<ClientTask["kind"], string> = {
-  overdue: "past due",
-  due_today: "due today",
-  due_soon: "due soon",
-  due_later: "later",
-  no_due_date: "undated",
-};
 
 export default function ClientTasks({
   read,
@@ -81,10 +58,17 @@ export default function ClientTasks({
 }) {
   const { tasks, boards, fault } = read;
   const overdue = tasks.filter((t) => t.kind === "overdue").length;
-  const estimated = tasks.reduce((sum, t) => sum + (t.estimatedMinutes ?? 0), 0);
+  const estimated = tasks.reduce(
+    (sum, t) => sum + (t.estimatedMinutes ?? 0),
+    0,
+  );
 
   return (
-    <div className={s.app} data-view="client" data-role={ownWeek ? "am" : "lead"}>
+    <div
+      className={s.app}
+      data-view="client"
+      data-role={ownWeek ? "am" : "lead"}
+    >
       <header className={s.chrome}>
         <div>
           <div className={s.titleline}>
@@ -123,7 +107,25 @@ export default function ClientTasks({
         <div className={`${s.frame} ${s.client}`}>
           <section className={`${s.panel} ${s.work}`}>
             <div className={s.cbar}>
-              <h3>{ownWeek ? "Your open work here" : `${personName}'s open work here`}</h3>
+              {/* THE WAY BACK, IN THE PANEL. .cbar .back and .cbar .sep have
+                  been styled since the port and nothing rendered either, so the
+                  only route back to the book was the breadcrumb in the chrome -
+                  at the top of a list that scrolls, which on a long client is
+                  off screen by the time a reader wants it. The mockup put the
+                  control here for that reason. A Link rather than a button:
+                  this navigates, and a button that navigates loses the middle
+                  click, the new tab and the status bar. */}
+              <Link href={`/capacity/${personSlug}`} className={s.back}>
+                {ownWeek ? "Your book" : `${personName}'s book`}
+              </Link>
+              <span className={s.sep} aria-hidden="true">
+                &rsaquo;
+              </span>
+              <h3>
+                {ownWeek
+                  ? "Your open work here"
+                  : `${personName}'s open work here`}
+              </h3>
               <span className={s.facts}>
                 <span>
                   <b>{fmt(tasks.length)}</b> open
@@ -143,9 +145,10 @@ export default function ClientTasks({
                 list, because after it the list has already been believed. */}
             {fault ? (
               <p className={s.selfq}>
-                This list may be short. <b>{fault.table}</b> could not be read in full, so work
-                may be missing from it. The counts on {ownWeek ? "your" : `${personName}'s`} week
-                are the ones to trust until it reads clean.
+                This list may be short. <b>{fault.table}</b> could not be read
+                in full, so work may be missing from it. The counts on{" "}
+                {ownWeek ? "your" : `${personName}'s`} week are the ones to
+                trust until it reads clean.
               </p>
             ) : null}
 
@@ -172,8 +175,9 @@ export default function ClientTasks({
                     <>
                       <b>This client&rsquo;s work could not be read</b>
                       <span>
-                        Nothing is being claimed here in either direction. The message above
-                        names the table that failed; until it reads clean, use the counts on{" "}
+                        Nothing is being claimed here in either direction. The
+                        message above names the table that failed; until it
+                        reads clean, use the counts on{" "}
                         {ownWeek ? "your" : `${personName}'s`} week.
                       </span>
                     </>
@@ -184,9 +188,10 @@ export default function ClientTasks({
                           has connected to a board must never read the same. */}
                       <b>No Asana board is mapped to {clientName}</b>
                       <span>
-                        Work here cannot be listed until somebody matches its board under Admin,
-                        Capacity client map. The weight on the row you came from is still counted;
-                        it is only this list that needs the mapping.
+                        Work here cannot be listed until somebody matches its
+                        board under Admin, Capacity client map. The weight on
+                        the row you came from is still counted; it is only this
+                        list that needs the mapping.
                       </span>
                     </>
                   ) : (
@@ -196,8 +201,8 @@ export default function ClientTasks({
                         {ownWeek ? "" : ` on ${personName}'s book`}
                       </b>
                       <span>
-                        Every task on this client&rsquo;s board is either done or assigned to
-                        somebody else.
+                        Every task on this client&rsquo;s board is either done
+                        or assigned to somebody else.
                       </span>
                     </>
                   )}
@@ -205,44 +210,32 @@ export default function ClientTasks({
               </div>
             ) : (
               <>
-                <ul className={s.worklist}>
-                  {tasks.map((t) => {
-                    const est = estimateLabel(t.estimatedMinutes);
-                    return (
-                      <li className={s.task} key={t.gid}>
-                        {/* Decorative: the kind is in the meta line as words, so
-                            a screen reader announcing the dot too says it twice. */}
-                        <span className={s.tkind} data-kind={t.kind} aria-hidden="true" />
-                        <span className={s.ttl}>{t.name}</span>
-                        <span className={s.tmeta}>
-                          <span className={t.kind === "overdue" ? `${s.due} ${s.late}` : s.due}>
-                            {dueLabel(t.due)}
-                          </span>
-                          <span className={s.touch}>{KIND_WORD[t.kind]}</span>
-                          {est ? <span>{est}</span> : <span className={s.touch}>no estimate</span>}
+                {/* THE ALL-CLEAR OVER A LIST THAT IS NOT EMPTY. The mockup
+                    prints this above the tabs whenever nothing in the list is
+                    late, and the port only ever drew the tick over a client
+                    with no work at all - so the most common good state on this
+                    board, a client with a dozen tasks and none of them overdue,
+                    got no positive signal whatsoever. Guarded on tasks.length
+                    because the branch above already owns the empty case, and on
+                    !fault because a read that failed cannot say anything is
+                    fine. */}
+                <div className={s.worklist}>
+                  {overdue === 0 && !fault ? (
+                    <div className={s.clear}>
+                      <span className={s.mk} aria-hidden="true">
+                        ✓
+                      </span>
+                      <span className={s.bd}>
+                        <b>Nothing is late</b>
+                        <span>
+                          Everything with a due date is still ahead of it.
                         </span>
-                        {t.url ? (
-                          <span className={s.tacts}>
-                            {/* rel travels with target=_blank as the
-                                reverse-tabnabbing guard. */}
-                            <a
-                              className={`${s.iconbtn} ${s.asana}`}
-                              href={t.url}
-                              target="_blank"
-                              rel="noopener noreferrer"
-                            >
-                              Asana
-                              <span className={s.ext} aria-hidden="true">
-                                &#8599;
-                              </span>
-                              <span className={s.lbl}> (opens in a new tab)</span>
-                            </a>
-                          </span>
-                        ) : null}
-                      </li>
-                    );
-                  })}
-                </ul>
+                      </span>
+                    </div>
+                  ) : null}
+
+                  <TaskBuckets tasks={tasks} surface="client" />
+                </div>
 
                 <div className={s.clitot}>
                   <span>

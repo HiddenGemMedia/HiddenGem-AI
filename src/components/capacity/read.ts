@@ -1797,6 +1797,23 @@ export type ClientTask = {
   /** Asana's own permalink. Null is tolerated rather than assumed away: the row
    *  still renders, it just does not link out. */
   url: string | null;
+  /** When Asana last saw any edit to this task. Drives the "untouched for N
+   *  days" signal on an overdue row, which is the mockup's isStale rule: late
+   *  AND nobody has been near it. Null when the sweep has no timestamp, in
+   *  which case the row simply does not claim staleness either way. */
+  modifiedAt: string | null;
+};
+
+/** A task on a person's whole-week list, which additionally says which client
+ *  it is filed under. The client list needs no such field: every row on it is
+ *  the same client, and printing it on each one repeats the page's own title. */
+export type PersonTask = ClientTask & { sub: string | null };
+
+export type PersonTasksRead = {
+  tasks: PersonTask[];
+  /** Soft, same contract as the client list: a fault means the list may be
+   *  short, and the view says so rather than rendering a confident empty page. */
+  fault: CapacityFault | null;
 };
 
 export type ClientTasksRead = {
@@ -1810,7 +1827,21 @@ export type ClientTasksRead = {
   fault: CapacityFault | null;
 };
 
-const TASK_COLUMNS = ["task_gid", "name", "due_date", "kind", "estimated_minutes", "permalink_url"].join(",");
+// task_modified_at is read for the staleness signal on the row ("untouched for
+// N days"). The sweep has written it on every pass since the table existed and
+// nothing had ever selected it, so the one thing the design uses to tell "late
+// and being worked" from "late and abandoned" was on disk and unreadable.
+const TASK_COLUMNS = [
+  "task_gid",
+  "name",
+  "due_date",
+  "kind",
+  "estimated_minutes",
+  "permalink_url",
+  "task_modified_at",
+  "project_gids",
+  "project_names",
+].join(",");
 
 /** The five kinds capacity_tasks actually holds, in the order a person works
  *  through them. Anything unrecognised sorts last rather than crashing the page. */
@@ -1916,6 +1947,7 @@ export async function loadClientTasks(personEmail: string, clientKey: string): P
       // renders as a zero-minute one.
       estimatedMinutes: minutes > 0 ? minutes : null,
       url: str(r.permalink_url),
+      modifiedAt: str(r.task_modified_at),
     });
   }
 
@@ -1930,4 +1962,101 @@ export async function loadClientTasks(personEmail: string, clientKey: string): P
   );
 
   return { tasks, boards: names, fault: faults[0] ?? null };
+}
+
+/**
+ * One person's WHOLE WEEK of open work, across every client on her book.
+ *
+ * ── WHY THIS DID NOT EXIST ────────────────────────────────────────────────
+ * The approved mockup's person page carries a segmented control - "By client"
+ * and "Tasks" - over one work panel, and renderTasks() fills the second of the
+ * two with this list. The port built the first and not the second, so the
+ * toggle had nothing to switch to and was dropped, and an account manager
+ * opening her own week could see how her load split across clients but could
+ * not see a single actual task without first pressing into a client. The
+ * stylesheet has carried .seg.tiny for that control since the port.
+ *
+ * ── IT ENFORCES NO ACCESS, EXACTLY LIKE loadClientTasks ───────────────────
+ * Same contract, same reason: PLAN 8e's enumeration defence lives in loadPerson
+ * and in one place only. The route calls this with the email loadPerson has
+ * already cleared, and never with a segment off the URL.
+ *
+ * `book` is the caller's own already-loaded client book. It is passed rather
+ * than re-read so the client names on these rows are the SAME strings as the
+ * rows on the other tab - a task filed under "Cohost" here and a book row
+ * reading "Cohost Ltd" would be two names for one client on one screen.
+ */
+export async function loadPersonTasks(
+  personEmail: string,
+  book: ReadonlyArray<{ id: string; name: string }>
+): Promise<PersonTasksRead> {
+  const faults: CapacityFault[] = [];
+  const email = personEmail.trim().toLowerCase();
+  if (!email) return { tasks: [], fault: null };
+
+  // gid -> client key, one read. The alternative is boardsForClient per client,
+  // which is one query per row of the book.
+  const gidToKey = new Map<string, string>();
+  for (const r of await softSelect(
+    CLIENT_MAP,
+    (db) => db.from(CLIENT_MAP).select("asana_project_gid,client_key"),
+    faults
+  )) {
+    const gid = str(r.asana_project_gid);
+    const key = str(r.client_key);
+    if (gid && key) gidToKey.set(gid, key);
+  }
+  const keyToName = new Map(book.map((c) => [c.id, c.name]));
+
+  const rows = await softSelect(
+    TASKS,
+    (db) => db.from(TASKS).select(TASK_COLUMNS).eq("assignee_email", email),
+    faults
+  );
+
+  const tasks: PersonTask[] = [];
+  for (const r of rows) {
+    const gid = str(r.task_gid);
+    const name = str(r.name);
+    if (!gid || !name) continue;
+    const minutes = num(r.estimated_minutes);
+
+    // The client this task is filed under. Board gids first, because that is
+    // the mapping the rest of the page counts by; the board's own name is the
+    // fallback for the 59 boards nobody has matched to a client yet, and null
+    // rather than an invented label when there is not even that.
+    const gids = Array.isArray(r.project_gids) ? r.project_gids.map((g) => String(g)) : [];
+    const names = Array.isArray(r.project_names) ? r.project_names.map((n) => String(n)) : [];
+    let sub: string | null = null;
+    for (const g of gids) {
+      const key = gidToKey.get(g);
+      const named = key ? keyToName.get(key) : undefined;
+      if (named) {
+        sub = named;
+        break;
+      }
+    }
+    if (!sub) sub = names[0] ?? null;
+
+    tasks.push({
+      gid,
+      name,
+      due: str(r.due_date),
+      kind: taskKind(r.kind),
+      estimatedMinutes: minutes > 0 ? minutes : null,
+      url: str(r.permalink_url),
+      modifiedAt: str(r.task_modified_at),
+      sub,
+    });
+  }
+
+  // Same order as the client list: most urgent first, oldest first inside it.
+  tasks.sort(
+    (a, b) =>
+      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      (a.due ?? "").localeCompare(b.due ?? "") ||
+      a.name.localeCompare(b.name)
+  );
+
+  return { tasks, fault: faults[0] ?? null };
 }

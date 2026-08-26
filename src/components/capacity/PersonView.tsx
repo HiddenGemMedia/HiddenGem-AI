@@ -1,6 +1,8 @@
 import Link from "next/link";
 import s from "@/app/capacity/capacity.module.css";
 import ClientBook from "./ClientBook";
+import PersonTasks from "./PersonTasks";
+import WorkTabs from "./WorkTabs";
 import SelfReport from "./SelfReport";
 import TrendPanel from "./TrendPanel";
 import {
@@ -28,7 +30,7 @@ import {
   type PersonWeek,
   type WithRoom,
 } from "./model";
-import type { LateShareSeries } from "./read";
+import type { LateShareSeries, PersonTasksRead } from "./read";
 
 // One person's week, for two audiences that are not shown the same page.
 //
@@ -58,6 +60,7 @@ export default function PersonView({
   truncated,
   registryFault,
   series,
+  tasks,
   isManagement,
   viewerEmail,
 }: {
@@ -71,6 +74,10 @@ export default function PersonView({
    *  because it is a separate failure with a separate fix. */
   registryFault: string | null;
   series: LateShareSeries;
+  /** This person's whole week of open work, for the second of the work panel's
+   *  two views. Read by the route alongside the book so both panes are on the
+   *  page from the first paint and the toggle costs no round trip. */
+  tasks: PersonTasksRead;
   isManagement: boolean;
   viewerEmail: string;
 }) {
@@ -298,18 +305,24 @@ export default function PersonView({
           </div>
 
           <section className={`${s.panel} ${s.work}`}>
-            <div className={s.ph}>
-              <h2>{am ? "Your book" : `${person.name}'s book`}</h2>
-              <span className={s.n}>from the last sweep</span>
-            </div>
-            <div className={s.worklist}>
-              <ClientBook
-                rows={clients}
-                ownWeek={am}
-                personName={person.name}
-                personSlug={person.slug}
-              />
-            </div>
+            {/* TWO VIEWS OF ONE WEEK, which is the approved design and was
+                half-built: the book shipped, the task list did not, so the
+                segmented control had nothing to switch to and was dropped. The
+                title says "work" rather than "book" because it now heads both. */}
+            <WorkTabs
+              title={am ? "Your work" : `${person.name}'s work`}
+              bookCaption="Where the load number comes from"
+              tasksCaption="Live from Asana"
+              book={
+                <ClientBook
+                  rows={clients}
+                  ownWeek={am}
+                  personName={person.name}
+                  personSlug={person.slug}
+                />
+              }
+              tasks={<PersonTasks read={tasks} personName={person.name} ownWeek={am} />}
+            />
           </section>
 
           <div className={s.side}>

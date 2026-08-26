@@ -1,6 +1,11 @@
 import { notFound, redirect } from "next/navigation";
 import { resolveCapacityViewer } from "@/components/capacity/access";
-import { boardMembership, loadLateShareSeries, loadPerson } from "@/components/capacity/read";
+import {
+  boardMembership,
+  loadLateShareSeries,
+  loadPerson,
+  loadPersonTasks,
+} from "@/components/capacity/read";
 import AwaitingSweep from "@/components/capacity/AwaitingSweep";
 import SchemaFault from "@/components/capacity/SchemaFault";
 import PersonView from "@/components/capacity/PersonView";
@@ -100,6 +105,13 @@ export default async function CapacityPersonPage({
   const series = bundle
     ? await loadLateShareSeries(8, bundle.person.slug)
     : { points: [], fault: null };
+  // Her whole week of open work, for the work panel's second view. Read here,
+  // after loadPerson has cleared the viewer, and handed the book it already
+  // returned so the client names on the task rows are the same strings as the
+  // rows on the other tab.
+  const tasks = bundle
+    ? await loadPersonTasks(bundle.person.email, bundle.clients)
+    : { tasks: [], fault: null };
 
   if (!bundle) {
     if (segment === "me") {
@@ -161,6 +173,7 @@ export default async function CapacityPersonPage({
       truncated={bundle.truncated}
       registryFault={bundle.registryFault}
       series={series}
+      tasks={tasks}
       isManagement={viewer.isManagement}
       viewerEmail={viewer.email}
     />

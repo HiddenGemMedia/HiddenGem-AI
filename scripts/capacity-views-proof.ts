@@ -63,6 +63,8 @@ import type { AddressInfo } from "node:net";
 // of every render this file makes without tsc saying so - which is how the
 // unassigned-clients tile stayed unreachable and unasserted for four rounds.
 import type { FleetSnapshot } from "../src/components/capacity/model";
+// TYPE ONLY, same reason as the line above: erased before the loader hooks run.
+import type { PersonTasksRead } from "../src/components/capacity/read";
 
 const REPO = join(__dirname, "..");
 const MIGRATIONS = join(REPO, "supabase", "migrations");
@@ -1477,6 +1479,10 @@ async function main(): Promise<void> {
   const PersonView = (await import("../src/components/capacity/PersonView")).default;
 
   const NO_TREND = { points: [], fault: null };
+  /** An empty, fault-free week of tasks. The work panel's second view is not what
+   *  any assertion in this block is about, so every PersonView render below gets
+   *  the same empty read; the task list has its own assertions further down. */
+  const NO_TASKS = { tasks: [], fault: null };
   const FAILED_TREND = {
     points: [],
     fault: "capacity_person_weeks: 57014 canceling statement due to statement timeout.",
@@ -1636,6 +1642,7 @@ async function main(): Promise<void> {
         truncated,
         registryFault: null,
         series: NO_TREND,
+        tasks: NO_TASKS,
         isManagement: false,
         viewerEmail: "seven@hiddengem.media",
       })
@@ -1644,6 +1651,83 @@ async function main(): Promise<void> {
   says("and on the page an account manager actually opens", personTruncated, "This sweep did not finish");
   says("where it says her late count is a floor too", personTruncated, "floor rather than a total");
   neverSays("her page does not raise it on a complete sweep", herPage(false), "This sweep did not finish");
+
+  // -- THE WORK PANEL'S TWO VIEWS -------------------------------------------
+  // The approved design puts a segmented control over the work panel and shows
+  // either the client book or the person's own task list beneath it. The port
+  // built the book and not the list, so the control had nothing to switch to
+  // and was dropped; .seg and .seg.tiny sat in the stylesheet unrendered.
+  console.log("\n-- the work panel's two views --");
+
+  const withTasks = (read: PersonTasksRead): string =>
+    render(
+      React.createElement(PersonView, {
+        person: person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 }),
+        clients: [],
+        others: [],
+        weekStart: WEEK,
+        readAt: FRESH,
+        truncated: false,
+        registryFault: null,
+        series: NO_TREND,
+        tasks: read,
+        isManagement: true,
+        viewerEmail: "lead@hiddengem.media",
+      })
+    );
+
+  const bothViews = withTasks({
+    tasks: [
+      {
+        gid: "p1",
+        name: "Chase the missing owner photos",
+        due: "2026-08-01",
+        kind: "overdue" as const,
+        estimatedMinutes: 30,
+        url: "https://app.asana.com/0/1/1",
+        modifiedAt: null,
+        sub: "Cohost",
+      },
+    ],
+    fault: null,
+  });
+  says("the work panel offers both views", bothViews, 'aria-label="How to read this workload"');
+  says("the book is the one that opens", bothViews, '<button type="button" aria-pressed="true">By client</button>');
+  says("and the task list is the other", bothViews, '<button type="button" aria-pressed="false">Tasks</button>');
+  says("the caption describes the book while the book is showing", bothViews, "Where the load number comes from");
+  says("a person's task row names the client it is filed under", bothViews, '<span class="who">Cohost</span>');
+  says("and the task itself", bothViews, "Chase the missing owner photos");
+  // BOTH PANES ARE IN THE DOM, one of them hidden. That is what makes the
+  // toggle instant, and it is also why the hidden one must carry [hidden] and
+  // not merely be styled away - the sheet's own rescoped `[hidden]` rule is
+  // what takes it out of the layout.
+  check(
+    "the pane that is not showing is hidden rather than unmounted",
+    bothViews.includes("hidden=") || bothViews.includes('hidden"'),
+    "no hidden attribute on either pane"
+  );
+
+  // A person with nothing open and a person whose read FAILED must not read the
+  // same, which is the rule the client page already follows.
+  const noTasks = withTasks({ tasks: [], fault: null });
+  says("a person with nothing open is told so", noTasks, "nothing open in Asana");
+  neverSays("and is not told her read failed", noTasks, "could not be read");
+  const taskFault = withTasks({
+    tasks: [],
+    fault: {
+      table: "capacity_tasks",
+      code: "42703",
+      message: "column does not exist",
+      structural: true,
+      fix: "Apply the migration.",
+    },
+  });
+  // The apostrophe is &rsquo; in the JSX and survives readable() as U+2019, so
+  // the assertion is written without the possessive rather than with the wrong
+  // one - the same trap the client page's own assertions avoid.
+  says("a failed task read says so", taskFault, "work could not be read");
+  says("and names the table", taskFault, "<b>capacity_tasks</b>");
+  neverSays("and never claims she has nothing open", taskFault, "nothing open in Asana");
 
   // ==========================================================================
   // THE ROWS THE BOARD LEFT OUT. PLAN 8c, in the expensive direction.
@@ -1743,6 +1827,7 @@ async function main(): Promise<void> {
       truncated: false,
       registryFault: null,
       series: NO_TREND,
+      tasks: NO_TASKS,
       isManagement: true,
       viewerEmail: "dustin@hiddengem.media",
     })
@@ -1769,6 +1854,7 @@ async function main(): Promise<void> {
       truncated: false,
       registryFault: null,
       series: NO_TREND,
+      tasks: NO_TASKS,
       isManagement: false,
       viewerEmail: sevenClient.email,
     })
@@ -1924,6 +2010,10 @@ async function main(): Promise<void> {
       kind: "due_soon" as const,
       estimatedMinutes: 10,
       url: "https://app.asana.com/0/1/1",
+      // Null by default so no fixture row claims staleness by accident: the
+      // "untouched for N days" branch is asserted with an explicit timestamp
+      // below, and every other assertion in this block is about something else.
+      modifiedAt: null,
       ...over,
     });
 
@@ -1945,10 +2035,135 @@ async function main(): Promise<void> {
     says("it names the client", listed, "Stay Saluda");
     says("it counts what is open", listed, ">3<");
     says("it counts what is past due", listed, ">1<");
-    says("an undated task says so rather than printing an empty cell", listed, "No due date");
-    says("a task with no estimate says so rather than reading as zero minutes", listed, "no estimate");
     says("and one with an estimate prints it", listed, "10 min");
     says("the board it came from is named", listed, "Stay Saluda - Management");
+
+    // -- THE URGENCY TABS ------------------------------------------------------
+    // The list is bucketed now, and ONE BUCKET IS IN THE DOM AT A TIME. That is
+    // the approved design's whole point ("so one urgency is on screen at a time")
+    // and it is the reason the two assertions that used to sit here - that an
+    // undated row prints "No due date", that an unestimated one prints "no
+    // estimate" - are made below against a list whose OPENING bucket holds the
+    // row under test. Asserting them against a three-bucket fixture passed only
+    // while the list was flat; it would now pass or fail on which tab happened
+    // to open, which is a test of the wrong thing.
+    says("the tab bar is a real tablist", listed, 'role="tablist"');
+    says("and says what it filters", listed, 'aria-label="Filter work by when it is due"');
+    for (const [label, n] of [["Overdue", 1], ["Today", 0], ["This week", 1], ["Later", 0], ["Undated", 1]] as const) {
+      says(`the ${label} tab carries its own count`, listed, `${label}<span class="tn">${n}</span>`);
+    }
+    // Overdue is non-empty here, so it opens, and it wears the red pill. Both
+    // are conditional and both have been wrong in the mockup's own lifetime.
+    says("it opens on the most urgent bucket that has anything in it", listed,
+      '<button type="button" class="tab urgent" role="tab"');
+    check(
+      "exactly one tab is selected",
+      (listed.match(/aria-selected="true"/g) ?? []).length === 1,
+      `${(listed.match(/aria-selected="true"/g) ?? []).length} selected`
+    );
+    check(
+      "and exactly one tab is in the tab order",
+      (listed.match(/tabindex="0"/g) ?? []).length === 1,
+      `${(listed.match(/tabindex="0"/g) ?? []).length} in order`
+    );
+    says("the open bucket holds only its own rows", listed, "Overdue thing");
+    neverSays("and not another bucket's", listed, "Undated thing");
+
+    // An EMPTY Overdue tab must not wear the red count pill: a red zero is the
+    // page raising an alarm about good news.
+    const noneLate = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [task({ gid: "b" })],
+          boards: ["Stay Saluda - Management"],
+          fault: null,
+        },
+      })
+    );
+    neverSays("an empty Overdue tab wears no red pill", noneLate, 'class="tab urgent"');
+    says("a list with nothing late says so above the tabs", noneLate, "Nothing is late");
+    says("and does not leave that unexplained", noneLate,
+      "Everything with a due date is still ahead of it");
+    // The all-clear is the client book's own glyph and it must never sit over a
+    // read that failed, which is the same rule the empty branch already follows.
+    const lateFault = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [task({ gid: "b" })],
+          boards: ["Stay Saluda - Management"],
+          fault: {
+            table: "capacity_tasks",
+            code: "42703",
+            message: "column does not exist",
+            structural: true,
+            fix: "Apply the migration.",
+          },
+        },
+      })
+    );
+    neverSays("no all-clear over a degraded read", lateFault, "Nothing is late");
+
+    // The two assertions the tabs displaced, made where the row under test is
+    // the one on screen.
+    const undatedOnly = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [task({ gid: "c", name: "Undated thing", due: null, kind: "no_due_date" as const, estimatedMinutes: null })],
+          boards: ["Stay Saluda - Management"],
+          fault: null,
+        },
+      })
+    );
+    says("an undated task says so rather than printing an empty cell", undatedOnly, "No due date");
+    says("a task with no estimate says so rather than reading as zero minutes", undatedOnly, "no estimate");
+    says("and undated work gets a bucket of its own rather than being dropped", undatedOnly,
+      'Undated<span class="tn">1</span>');
+
+    // STALENESS: late AND untouched. Both halves are load-bearing - an overdue
+    // task edited this morning is being worked, and saying so of it would spend
+    // the amber on noise.
+    const old = new Date(Date.now() - 21 * 86_400_000).toISOString();
+    const stale = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [task({ gid: "a", name: "Old late thing", due: "2026-08-01", kind: "overdue" as const, modifiedAt: old })],
+          boards: ["Stay Saluda - Management"],
+          fault: null,
+        },
+      })
+    );
+    says("an overdue task nobody has touched says how long", stale, "untouched for 21 days");
+    const touched = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [task({ gid: "a", name: "Fresh late thing", due: "2026-08-01", kind: "overdue" as const, modifiedAt: new Date().toISOString() })],
+          boards: ["Stay Saluda - Management"],
+          fault: null,
+        },
+      })
+    );
+    neverSays("an overdue task edited today does not", touched, "untouched for");
+    const notLate = render(
+      React.createElement(ClientTasks, {
+        ...base,
+        read: {
+          tasks: [task({ gid: "b", modifiedAt: old })],
+          boards: ["Stay Saluda - Management"],
+          fault: null,
+        },
+      })
+    );
+    neverSays("and neither does an untouched task that is not late", notLate, "untouched for");
+
+    // The in-panel way back. .back and .sep were styled and never rendered.
+    says("the panel carries its own way back to the book", listed,
+      '<a href="/capacity/makenna" class="back">');
+    says("and names whose book it returns to", listed, "Makenna Moran's book");
     // The external link's guard travels with target=_blank or it is a
     // reverse-tabnabbing hole on every row.
     says("Asana links open in a new tab", listed, 'target="_blank"');
