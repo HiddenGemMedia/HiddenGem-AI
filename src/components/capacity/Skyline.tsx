@@ -171,7 +171,11 @@ function HoverCard({
   book: ClientRow[];
 }) {
   const top = book.slice(0, 3);
-  const heaviest = top.reduce((a, c) => Math.max(a, c.weight), 1);
+  // BY OPEN TASKS, not book weight. The line above this list says the person
+  // carries N clients at X open tasks each; ranking the list underneath by a
+  // proxy weight put two different units in one card, and the numbers could
+  // not be reconciled by the reader. ClientRow already carries `open`.
+  const heaviest = top.reduce((a, c) => Math.max(a, c.open), 1);
   const p = row.person;
   const over = p.load - p.ceiling;
   const ink = bandColour(row.band);
@@ -284,14 +288,14 @@ function HoverCard({
 
       {top.length > 0 ? (
         <span className={s.cpCli}>
-          <span className={s.hd}>Heaviest clients</span>
+          <span className={s.hd}>Heaviest clients, open tasks</span>
           {top.map((c) => (
             <span className={s.cpRow} key={c.id}>
               <span className={s.n}>{c.name}</span>
               <span className={s.b}>
-                <i style={{ width: `${Math.round((c.weight / heaviest) * 100)}%` }} />
+                <i style={{ width: `${Math.round((c.open / heaviest) * 100)}%` }} />
               </span>
-              <span className={s.w}>{fmt(c.weight)}</span>
+              <span className={s.w}>{fmt(c.open)}</span>
             </span>
           ))}
         </span>

@@ -806,7 +806,7 @@ async function main(): Promise<void> {
   says(
     "with a book and no room figure, the lede says the average is what is missing",
     model.personLede(unmeasuredWithABook, false),
-    "no observed weight per client"
+    "no observed tasks-per-client figure"
   );
   neverSays(
     "and it does not claim she is a client short of her ceiling",
@@ -987,7 +987,7 @@ async function main(): Promise<void> {
   const weightless = model.rankPeople([person({ name: "Zero", load: 0, clients: 3, open: 0, dated: 0, overdue: 0 })]);
   const headWeightless = model.totalHeadroom(weightless);
   eq("a board of weightless clients is unmeasured too", [headWeightless.total, headWeightless.measured], [null, 0]);
-  says("and it says the clients came back weighing nothing", headWeightless.cause ?? "", "carry no weight at all");
+  says("and it says the clients came back weighing nothing", headWeightless.cause ?? "", "carry no open work at all");
   neverSays("rather than claiming no client row came back", headWeightless.cause ?? "", "No client row came back");
 
   // A measured board explains nothing, because there is nothing to explain.
@@ -1752,7 +1752,7 @@ async function main(): Promise<void> {
   const meansBlock = between(personSeven, ">What this means<", "What this does not cover");
   says("her page counts her whole book in the open-task sentence", meansBlock, "30 open tasks across 7 clients");
   neverSays("not the sheet's two", meansBlock, "30 open tasks across 2 clients");
-  const perClientTile = between(personSeven, ">weight per client<", "</div></div>");
+  const perClientTile = between(personSeven, ">tasks per client<", "</div></div>");
   says("and the weight-per-client tile divides by the same seven", perClientTile, '<div class="v">5.7');
   neverSays("rather than by the sheet's two, which would read 20.0", perClientTile, "20.0");
 

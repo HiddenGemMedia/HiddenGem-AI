@@ -280,7 +280,7 @@ export default function PersonView({
                     on the sheet's management tab, which is the shipping state
                     while capacity_client_map is empty. */}
                 <div className={s.mini}>
-                  <div className={s.l}>weight per client</div>
+                  <div className={s.l}>tasks per client</div>
                   <div className={s.v}>
                     {perClient === null ? "n/a" : perClient.toFixed(1)}
                   </div>
@@ -363,7 +363,7 @@ export default function PersonView({
                   <h3>If you need to move work</h3>
                   <p>
                     <b>{mostRoom.person.name}</b> has the most room right now, about{" "}
-                    {mostRoom.room} more clients on a seeded estimate.
+                    {mostRoom.room} more clients on an estimated ceiling.
                   </p>
                   <Link href={`/capacity/${mostRoom.person.slug}`} className={s.link}>
                     <span>Open their week</span>{" "}

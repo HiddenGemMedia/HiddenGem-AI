@@ -619,19 +619,19 @@ export function unmeasuredCause(people: PersonWeek[]): string {
   if (book === 0) {
     return (
       "No client row came back for this week, on the sheet's management tab or off it, so there is " +
-      "no observed weight per client to divide by. That is a missing read rather than a missing client map."
+      "no observed tasks per client to divide by. That is a missing read rather than a missing client map."
     );
   }
   if (!(load > 0)) {
     return (
-      `The ${word(book)} client row${book === 1 ? "" : "s"} that came back carry no weight at all, so ` +
-      "there is no observed weight per client to divide by."
+      `The ${word(book)} client row${book === 1 ? "" : "s"} that came back carry no open work at all, so ` +
+      "there is no observed tasks-per-client figure to divide by."
     );
   }
   // Unreachable through roomFor today, and stated rather than left blank: a
   // caller that computes room some other way must still get a sentence rather
   // than an empty string where a reason belongs.
-  return "No observed weight per client could be computed for this board.";
+  return "No observed tasks-per-client figure could be computed for this board.";
 }
 
 export function totalHeadroom(rows: WithRoom[]): Headroom {
@@ -1073,7 +1073,7 @@ export function noActionsReason(h: Headroom): { headline: string; body: string; 
         `Room could not be computed for ${h.unmeasured === 1 ? "the one account manager" : `${word(h.unmeasured)} account managers`} on the board. ` +
         // ONE reason, carried on the Headroom this panel and the KPI tile are
         // both derived from, so the two cannot name different causes.
-        `${h.cause ?? "There is no observed weight per client to divide by."} ` +
+        `${h.cause ?? "There is no observed tasks-per-client figure to divide by."} ` +
         "This is not an all clear. The late counts on the chart are still measured.",
     };
   }
@@ -1124,12 +1124,12 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   if (p.clients + p.clientsOffSheet === 0) {
     return ownWeek
       ? "You have no clients on the board yet, so this page starts from a starting-estimate ceiling."
-      : `${p.name} has no clients on the board yet, so this page starts from a seeded ceiling.`;
+      : `${p.name} has no clients on the board yet, so this page starts from a starting-estimate ceiling.`;
   }
   if (over > 0) {
     return ownWeek
-      ? "You are holding more than the seeded estimate expects."
-      : `${p.name} is carrying ${fmt(over)} more than the seeded estimate expects.`;
+      ? `You are holding more than ${calibratedFrom(p) ? "your calibrated ceiling" : "the starting estimate"} expects.`
+      : `${p.name} is carrying ${fmt(over)} more than ${calibratedFrom(p) ? "their calibrated ceiling" : "the starting estimate"} expects.`;
   }
   if (r.band === "over") {
     // Under the ceiling but behind on the work. This is the case a seeded
@@ -1163,7 +1163,7 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   if (r.room === null) {
     return ownWeek
       ? `Your week is inside the estimate, with ${fmt(left)} to spare. Nothing on the board says what a client weighs yet, so nothing here says how many more that is.`
-      : `${p.name} is inside their ceiling with ${fmt(left)} to spare. There is no observed weight per client on this board, so that is not being turned into a number of clients.`;
+      : `${p.name} is inside their ceiling with ${fmt(left)} to spare. There is no observed tasks-per-client figure on this board, so that is not being turned into a number of clients.`;
   }
   if (left > 0) {
     return ownWeek
@@ -1172,7 +1172,7 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   }
   return ownWeek
     ? "Your week is right at the estimate."
-    : `${p.name} is right at the seeded estimate.`;
+    : `${p.name} is right at ${calibratedFrom(p) ? "their calibrated ceiling" : "the starting estimate"}.`;
 }
 
 /** The verdict. Management only: this is the sentence somebody acts on. */

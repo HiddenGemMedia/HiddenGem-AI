@@ -75,6 +75,23 @@ export default function FleetView({
   const calibrated = snapshot.people.filter(
     (p) => p.ceilingProvenance !== "seed" && p.ceilingProvenance !== "uncalibrated"
   ).length;
+  // band.ts grades every ceiling it returns. Publishing six low-confidence
+  // numbers without saying so is the same failure as publishing the seed and
+  // calling it measured, so the page states the weakest grade on screen and how
+  // many observed weeks stand behind it.
+  const weakest: "high" | "medium" | "low" | null = snapshot.people.reduce<
+    "high" | "medium" | "low" | null
+  >((worst, p) => {
+    const c = p.ceilingConfidence;
+    if (c === null) return worst;
+    if (worst === null) return c;
+    const rank = { low: 0, medium: 1, high: 2 } as const;
+    return rank[c] < rank[worst] ? c : worst;
+  }, null);
+  const weeksBehind = snapshot.people.reduce(
+    (m, p) => (p.ceilingWeeks !== null ? Math.max(m, p.ceilingWeeks) : m),
+    0
+  );
 
   return (
     <div className={s.app} data-view="fleet" data-role="lead">
@@ -325,11 +342,20 @@ export default function FleetView({
                   ) : (
                     <>
                       {calibrated} of {snapshot.people.length} ceilings are <b>calculated</b> from
-                      that person&rsquo;s own recorded weeks - the load at which their overdue share
-                      starts to climb. The rest are seeded starting values. Part of the early record
-                      was reconstructed from Asana task history, which understates past lateness for
-                      anyone who tidies due dates, so early calibrated ceilings can read generous;
-                      they tighten as live weeks replace reconstructed ones.
+                      that person&rsquo;s own <b>observed</b> weeks - the load at which their overdue
+                      share starts to climb. Only weeks this dashboard actually swept are used.
+                      Weeks reconstructed from Asana task history are shown in the trend line but
+                      deliberately excluded from the calculation, because a rebuilt week can only
+                      put a floor under how late things were, and a floor is the wrong input for a
+                      limit somebody is then told they are over.
+                      {weakest === "low" ? (
+                        <>
+                          {" "}
+                          On {weeksBehind} observed week{weeksBehind === 1 ? "" : "s"} these are
+                          <b> provisional</b>: enough to rank who needs looking at, not enough to
+                          treat any single ceiling as settled.
+                        </>
+                      ) : null}
                     </>
                   )}{" "}
                   Headroom rests on the ceilings, so headroom is an estimate too.
@@ -374,7 +400,8 @@ export default function FleetView({
         <span>
           {calibrated === 0
             ? "Ceilings are seeded estimates. Calibration against recorded weekly history has not started"
-            : `${calibrated} of ${snapshot.people.length} ceilings calibrated from recorded weeks; the rest are seeded estimates. Recalibrates as each week lands`}
+            : `${calibrated} of ${snapshot.people.length} ceilings calibrated from ${weeksBehind} observed week${weeksBehind === 1 ? "" : "s"}` +
+              `${weakest ? `, confidence ${weakest}` : ""}. Reconstructed weeks are excluded. Recalibrates as each week lands`}
         </span>
       </footer>
     </div>

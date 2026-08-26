@@ -581,17 +581,41 @@ async function loadCeilings(week: string, faults: CapacityFault[]): Promise<Map<
   const horizon = new Date(new Date(`${week}T00:00:00Z`).getTime() - 12 * 7 * 86400000)
     .toISOString()
     .split("T")[0];
-  const rows = await softSelect(
-    PERSON_WEEKS,
-    (db) =>
-      db
-        .from(PERSON_WEEKS)
-        .select("week_start, person_email, open_tasks, dated_tasks, overdue_tasks")
-        .gte("week_start", horizon)
-        .lte("week_start", week)
-        .order("week_start", { ascending: true }),
-    faults
-  );
+  // RECONSTRUCTED WEEKS DO NOT CALIBRATE. scripts/capacity-asana-backfill.ts
+  // rebuilt ten pre-platform weeks from Asana task history so calibration could
+  // start early, and its own header discloses that it reads each task's CURRENT
+  // due date, making its overdue shares "a FLOOR, not an exact reading". Feeding
+  // a floor to a model whose whole job is to price a ceiling BELOW an observed
+  // failure was my mistake, and it decided the entire board.
+  //
+  // Measured 26 Aug 2026: calibrating on the ten reconstructed weeks ALONE
+  // reproduces every shipped ceiling exactly (Ananya 37, Charlotte 46, Alicia 50,
+  // Makenna 34, Nicole 33, Chiara 30) and reads 6 of 6 over. Calibrating on the
+  // three genuinely observed weeks gives 2 over, 2 stretched, 2 healthy, with
+  // Charlotte at 91 rather than 46. The three real weeks were contributing
+  // nothing. Five of the six ceilings were pinned by a single reconstructed week,
+  // because the strain quantile degenerates to a MINIMUM at five or fewer
+  // strained weeks. The reconstruction also wrote clients_on_management_tab as a
+  // literal 0, so nothing derived from a client count in that window means
+  // anything either.
+  //
+  // The rows stay in the table. They are the trend line's history and they cost
+  // nothing there. They simply may not price a limit that a person is then told
+  // they are over. When eight OBSERVED weeks exist (late October), calibration
+  // stands on its own without them.
+  const rows = (
+    await softSelect(
+      PERSON_WEEKS,
+      (db) =>
+        db
+          .from(PERSON_WEEKS)
+          .select("week_start, person_email, open_tasks, dated_tasks, overdue_tasks, source")
+          .gte("week_start", horizon)
+          .lte("week_start", week)
+          .order("week_start", { ascending: true }),
+      faults
+    )
+  ).filter((r) => str(r.source) !== "asana-backfill");
   const byPerson = new Map<string, ObservedWeek[]>();
   const current = new Map<string, { load: number; share: number }>();
   for (const r of rows) {
