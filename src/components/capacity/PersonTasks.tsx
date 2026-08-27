@@ -1,5 +1,6 @@
 import s from "@/app/capacity/capacity.module.css";
 import type { PersonTasksRead } from "./read";
+import { fmt } from "./model";
 import TaskBuckets from "./TaskBuckets";
 
 // One person's whole week of open work, the second of the two views the work
@@ -23,6 +24,10 @@ export default function PersonTasks({
   ownWeek: boolean;
 }) {
   const { tasks, fault } = read;
+  // Breadth, alongside volume. A Set of names is the whole computation: the
+  // same title on two clients IS the same kind of work, which is the thing
+  // being counted.
+  const distinctKinds = new Set(tasks.map((t) => t.name)).size;
 
   return (
     <>
@@ -65,7 +70,32 @@ export default function PersonTasks({
           </span>
         </div>
       ) : (
-        <TaskBuckets tasks={tasks} surface="person" />
+        <>
+          {/* WHAT THIS NUMBER IS ACTUALLY MADE OF.
+              Measured 27 Aug 2026: between 34% and 90% of each account
+              manager's task count is the same routine item repeated across
+              their clients - "Send Monday Update" appears 32 times on the
+              board, "Send Friday Update" 31. Alicia's 60 tasks are 16 distinct
+              kinds of work; Charlotte's 75 are 44. Counting those the same way
+              is why the Healthy/Stretched/Over labels have not matched anybody's
+              read of who is actually stretched.
+
+              This states the composition rather than reweighting the number.
+              A discount for repeats would need a discount to be chosen, and
+              nothing in the record says what it should be - inventing one would
+              put a second unvalidated model on top of the first, which is the
+              mistake the reconstructed ceilings already made once. Both figures
+              are descriptive and neither is a verdict.
+
+              Read from the live task list, the same grain as the rows beneath
+              it, NOT from the week's stored count. Putting a live figure beside
+              a weekly one is precisely the disagreement fixed in 89d6f1c. */}
+          <span className={s.compoCap}>
+            {fmt(tasks.length)} open {tasks.length === 1 ? "task" : "tasks"}, {fmt(distinctKinds)}{" "}
+            distinct {distinctKinds === 1 ? "kind" : "kinds"} of work
+          </span>
+          <TaskBuckets tasks={tasks} surface="person" />
+        </>
       )}
     </>
   );
