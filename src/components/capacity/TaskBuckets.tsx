@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import s from "@/app/capacity/capacity.module.css";
 import type { ClientTask } from "./read";
+import { useTaskActivity, ActivityPreview, ActivityThread, ActivityButton } from "./TaskActivity";
 
 // The task list, bucketed by urgency, for BOTH surfaces that show tasks: one
 // client's work and one person's whole week. The mockup says why there is only
@@ -117,8 +118,13 @@ function staleDays(t: BucketTask): number | null {
 function TaskRow({ t, surface }: { t: BucketTask; surface: TaskSurface }) {
   const est = estimateLabel(t.estimatedMinutes);
   const stale = staleDays(t);
+  // `open` on the <li> is what the whole expanded state keys off in the sheet
+  // (.task.open .thread, .task.open .chev, .task.open .tpre), so the row owns
+  // the state and places the three parts into the grid slots they are styled
+  // for. See TaskActivity.tsx for why it is not one component.
+  const activity = useTaskActivity(t.gid);
   return (
-    <li className={s.task}>
+    <li className={activity.open ? `${s.task} ${s.open}` : s.task}>
       {/* Decorative: the kind is in the meta line as words, so a screen reader
           announcing the dot too says it twice. */}
       <span className={s.tkind} data-kind={t.kind} aria-hidden="true" />
@@ -136,9 +142,12 @@ function TaskRow({ t, surface }: { t: BucketTask; surface: TaskSurface }) {
         ) : null}
         {est ? <span>{est}</span> : <span className={s.touch}>no estimate</span>}
       </span>
-      {t.url ? (
-        <span className={s.tacts}>
-          {/* rel travels with target=_blank as the reverse-tabnabbing guard. */}
+      <ActivityPreview state={activity} />
+      <ActivityThread state={activity} />
+      <span className={s.tacts}>
+        <ActivityButton state={activity} taskName={t.name} />
+        {/* rel travels with target=_blank as the reverse-tabnabbing guard. */}
+        {t.url ? (
           <a
             className={`${s.iconbtn} ${s.asana}`}
             href={t.url}
@@ -154,8 +163,8 @@ function TaskRow({ t, surface }: { t: BucketTask; surface: TaskSurface }) {
                 apart. */}
             <span className={s.lbl}> {t.name} (opens in a new tab)</span>
           </a>
-        </span>
-      ) : null}
+        ) : null}
+      </span>
     </li>
   );
 }
