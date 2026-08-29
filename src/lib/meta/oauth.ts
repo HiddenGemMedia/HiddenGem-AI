@@ -1,5 +1,15 @@
 const API_VERSION = "v19.0";
 const GRAPH_URL = `https://graph.facebook.com/${API_VERSION}`;
+
+// EVERY CALL TO META IS BOUNDED. None of these carried a timeout, so a Graph
+// endpoint that accepted a connection and then stopped answering held the
+// request open until the platform's own limit killed it - which is what a user
+// sees as "the Meta connection timed out". A bounded failure is a message on
+// screen; an unbounded one is a page that never finishes.
+//
+// The ad-account listing pages, so the ceiling is per page rather than for the
+// whole walk; a slow account list degrades into fewer pages, not a hung route.
+const META_TIMEOUT_MS = 10000;
 const REDIRECT_URI =
   process.env.META_REDIRECT_URI ??
   "http://localhost:3000/api/v1/meta-ads/callback";
@@ -31,7 +41,9 @@ export async function exchangeCode(code: string): Promise<{
     redirect_uri: REDIRECT_URI,
     code,
   });
-  const res = await fetch(`${GRAPH_URL}/oauth/access_token?${params}`);
+  const res = await fetch(`${GRAPH_URL}/oauth/access_token?${params}`, {
+    signal: AbortSignal.timeout(META_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`Meta token exchange failed: ${res.status}`);
   const data = await res.json();
   return { shortToken: data.access_token };
@@ -47,7 +59,9 @@ export async function getLongLivedToken(shortToken: string): Promise<{
     client_secret: process.env.META_APP_SECRET ?? "",
     fb_exchange_token: shortToken,
   });
-  const res = await fetch(`${GRAPH_URL}/oauth/access_token?${params}`);
+  const res = await fetch(`${GRAPH_URL}/oauth/access_token?${params}`, {
+    signal: AbortSignal.timeout(META_TIMEOUT_MS),
+  });
   if (!res.ok) throw new Error(`Meta long-lived token failed: ${res.status}`);
   const data = await res.json();
   const expiresAt = new Date(Date.now() + (data.expires_in ?? 5184000) * 1000);
@@ -74,6 +88,7 @@ export async function getAdAccounts(
     if (after) url.searchParams.set("after", after);
     const res: Response = await fetch(url.toString(), {
       headers: { Authorization: `Bearer ${accessToken}` },
+      signal: AbortSignal.timeout(META_TIMEOUT_MS),
     });
     if (!res.ok) throw new Error(`Failed to fetch ad accounts: ${res.status}`);
     const data: {

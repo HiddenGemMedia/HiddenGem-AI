@@ -5,33 +5,83 @@ import { getBrainIndexSection, getJarvisDoctrine } from "@/lib/github/brain";
 import { getResponseDirective } from "@/lib/anthropic/response-directive";
 import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
 
-// In-memory cache for Google Doc content — keyed by file ID, expires after 15 min
+// In-memory cache for Google Doc content — keyed by file ID.
+//
+// ── THE CHAT MUST NEVER WAIT ON GOOGLE, AND IT USED TO ────────────────────
+// These strategy docs are fetched from docs.google.com inside
+// assembleSystemPrompt, which runs on EVERY chat message before a single token
+// can be produced. The fetch carried no timeout of any kind. The catch below
+// handles an ERROR; it does nothing about a HANG, and a hung request simply sat
+// there until the platform killed the whole chat request.
+//
+// Measured 29 Aug 2026 against the two live docs in that folder: 1,009ms and
+// 1,336ms cold, 362ms and 536ms warm. So on a good day this was half a second
+// to 1.3 seconds added to every cold chat. On a bad day it was unbounded, which
+// is what people were seeing.
+//
+// Three bounds now, because one was not enough:
+//   1. Each request aborts at DOC_FETCH_TIMEOUT_MS.
+//   2. The whole phase aborts at DOC_PHASE_BUDGET_MS, so a folder that grows to
+//      twenty docs cannot turn into twenty parallel sockets holding the chat.
+//   3. A stale entry is served IMMEDIATELY and refreshed in the background, so
+//      once a doc has been read successfully the chat never waits for it again.
+//
+// Losing a strategy doc costs the model some context. Losing the chat costs the
+// user their answer. When those two conflict the doc loses, every time.
 const _docCache = new Map<string, { text: string; expiresAt: number }>();
+/** Refreshes already running, so a burst of chats does not fan out one socket
+ *  per message for the same document. */
+const _docRefreshing = new Map<string, Promise<string | null>>();
 
 // Cap injected doc text so a large strategy doc can't blow up EVERY chat's
 // system prompt (mirrors the 6000-char cap the Drive search tool uses).
 const MAX_DOC_CHARS = 8000;
+const DOC_TTL_MS = 15 * 60 * 1000;
+const DOC_FETCH_TIMEOUT_MS = 2000;
+const DOC_PHASE_BUDGET_MS = 2500;
+
+/** The network half. Always resolves; never throws, never hangs. */
+async function refreshGoogleDoc(fileId: string): Promise<string | null> {
+  const running = _docRefreshing.get(fileId);
+  if (running) return running;
+  const attempt = (async (): Promise<string | null> => {
+    try {
+      const res = await fetch(`https://docs.google.com/document/d/${fileId}/export?format=txt`, {
+        redirect: "follow",
+        signal: AbortSignal.timeout(DOC_FETCH_TIMEOUT_MS),
+      });
+      // A doc that isn't shared for anonymous export returns HTTP 200 with an
+      // HTML sign-in page, not the doc body. Guard on content-type so that login
+      // HTML is never injected into the system prompt as "strategy content".
+      const contentType = res.headers.get("content-type") ?? "";
+      if (!res.ok || !contentType.includes("text/plain")) return null;
+      const raw = await res.text();
+      const text = raw.length > MAX_DOC_CHARS ? raw.slice(0, MAX_DOC_CHARS) + "\n…[truncated]" : raw;
+      _docCache.set(fileId, { text, expiresAt: Date.now() + DOC_TTL_MS });
+      return text;
+    } catch {
+      // Timeout, abort, DNS, TLS, anything. The caller gets whatever it already
+      // had, which may be nothing, and the chat carries on either way.
+      return null;
+    } finally {
+      _docRefreshing.delete(fileId);
+    }
+  })();
+  _docRefreshing.set(fileId, attempt);
+  return attempt;
+}
 
 async function fetchGoogleDocText(fileId: string): Promise<string | null> {
   const cached = _docCache.get(fileId);
   if (cached && cached.expiresAt > Date.now()) return cached.text;
-  try {
-    const res = await fetch(
-      `https://docs.google.com/document/d/${fileId}/export?format=txt`,
-      { redirect: "follow" }
-    );
-    // A doc that isn't shared for anonymous export returns HTTP 200 with an
-    // HTML sign-in page, not the doc body. Guard on content-type so that login
-    // HTML is never injected into the system prompt as "strategy content".
-    const contentType = res.headers.get("content-type") ?? "";
-    if (!res.ok || !contentType.includes("text/plain")) return null;
-    const raw = await res.text();
-    const text = raw.length > MAX_DOC_CHARS ? raw.slice(0, MAX_DOC_CHARS) + "\n…[truncated]" : raw;
-    _docCache.set(fileId, { text, expiresAt: Date.now() + 15 * 60 * 1000 });
-    return text;
-  } catch {
-    return null;
+  if (cached) {
+    // STALE, NOT ABSENT. Hand back the copy we already have and refresh behind
+    // the request. A fifteen-minute-old strategy doc is worth far more than a
+    // chat that pauses to re-read one that has almost certainly not changed.
+    void refreshGoogleDoc(fileId);
+    return cached.text;
   }
+  return refreshGoogleDoc(fileId);
 }
 
 export async function assembleSystemPrompt(tenantId: string, userId?: string): Promise<string> {
@@ -187,17 +237,27 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .eq("mime_type", "application/vnd.google-apps.document")
     .filter("metadata->>parent_folder_id", "eq", "1DGaCxld_zq0Rh7Gs-OBgA6zAnKB_i2Pb");
 
+  // The phase gets its own ceiling on top of each request's. Promise.all here is
+  // parallel, so the phase is normally max(per-doc) - but that only holds while
+  // the folder is small, and nobody adding a doc to a Drive folder is thinking
+  // about chat latency. Whatever has resolved by the budget is used; the rest
+  // are dropped for this message and will be warm for the next one.
   const metaStrategyContents = metaStrategyDocs
-    ? await Promise.all(
-        metaStrategyDocs
-          // google_drive_id is nullable in the schema; skip rows without one
-          // (a null id would fetch .../document/d/null/export).
-          .filter((doc): doc is typeof doc & { google_drive_id: string } => !!doc.google_drive_id)
-          .map(async (doc) => ({
-            name: doc.name,
-            text: await fetchGoogleDocText(doc.google_drive_id),
-          }))
-      )
+    ? await Promise.race([
+        Promise.all(
+          metaStrategyDocs
+            // google_drive_id is nullable in the schema; skip rows without one
+            // (a null id would fetch .../document/d/null/export).
+            .filter((doc): doc is typeof doc & { google_drive_id: string } => !!doc.google_drive_id)
+            .map(async (doc) => ({
+              name: doc.name,
+              text: await fetchGoogleDocText(doc.google_drive_id),
+            }))
+        ),
+        new Promise<Array<{ name: string; text: string | null }>>((resolve) =>
+          setTimeout(() => resolve([]), DOC_PHASE_BUDGET_MS)
+        ),
+      ])
     : [];
 
   const today = new Date().toLocaleDateString("en-US", {

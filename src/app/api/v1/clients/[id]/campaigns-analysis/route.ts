@@ -38,11 +38,17 @@ function getAction(actions: Array<{ action_type: string; value: string }> | null
   return found ? parseInt(found.value, 10) || 0 : 0;
 }
 
+// Bounded, for the same reason context-assembler.ts is: an export from
+// docs.google.com with no timeout is a request this route cannot finish. The
+// catch below only ever handled an error, never a hang. Measured 29 Aug 2026:
+// 1.0-1.3s cold on the two live docs, and unbounded when Google is unwell.
+const DOC_FETCH_TIMEOUT_MS = 2000;
+
 async function fetchGoogleDocText(fileId: string): Promise<string | null> {
   try {
     const res = await fetch(
       `https://docs.google.com/document/d/${fileId}/export?format=txt`,
-      { redirect: "follow" }
+      { redirect: "follow", signal: AbortSignal.timeout(DOC_FETCH_TIMEOUT_MS) }
     );
     const contentType = res.headers.get("content-type") ?? "";
     if (!res.ok || !contentType.includes("text/plain")) return null;
