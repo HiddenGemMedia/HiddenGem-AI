@@ -6,6 +6,7 @@ import { buildAlertMessage } from "../../src/lib/ops-agent/asana-alert-format";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
 import { getAsanaAlertConfig } from "../../src/lib/ops-agent/alert-config";
 import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
+import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 // Jarvis's Asana upcoming-ticket alerts: hourly sweep for tickets due today or
 // due tomorrow (per Leshan: UPCOMING tickets only - the overdue backlog never
@@ -32,7 +33,7 @@ function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 

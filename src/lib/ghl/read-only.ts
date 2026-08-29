@@ -9,6 +9,8 @@
 //    method can't distinguish reads from writes; classify by RPC method and
 //    tool name instead. Anything unrecognized is blocked (fail closed).
 
+import { NET_TIMEOUT, withDeadline } from "../net/timeout";
+
 export class GhlWriteBlockedError extends Error {
   constructor(message: string) {
     super(message);
@@ -32,7 +34,10 @@ export async function ghlFetch(input: string | URL, init?: RequestInit): Promise
         `This platform only reads from GoHighLevel; it never creates or modifies CRM data.`
     );
   }
-  return fetch(input, init);
+  // GHL reads run behind pages somebody is waiting on, so `standard` rather
+  // than `bulk`: a CRM that has stopped answering should surface as an error
+  // on the panel, not as a request that never returns.
+  return fetch(input, withDeadline(init, NET_TIMEOUT.standard));
 }
 
 // Protocol/handshake methods that carry no tool invocation.

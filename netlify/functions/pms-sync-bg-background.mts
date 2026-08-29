@@ -9,6 +9,7 @@ import { sanitizeSyncError } from "../../src/lib/pms/sanitize-error";
 import { extractGuestData } from "../../src/lib/meta/guest-data";
 import { invalidateDataCache, revintCacheKey, leaderboardCacheKey, couponsCacheKey, pricingCacheKey } from "../../src/lib/data-cache";
 import { getCouponReport } from "../../src/lib/revenue/coupons";
+import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 // Booking-created timestamp, normalized across per-PMS field names by the same
 // extractor CAPI uses. Feeds lead-time and pickup metrics in revenue_snapshots.
@@ -21,7 +22,7 @@ function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 

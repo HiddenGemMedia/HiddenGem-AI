@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 import { invalidateDataCache, leaderboardCacheKey } from "@/lib/data-cache";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 // Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
@@ -17,7 +18,7 @@ function gvizUrl(sheetName: string) {
 }
 
 async function fetchTabJson(tabName: string) {
-  const res = await fetch(gvizUrl(tabName), { cache: "no-store" });
+  const res = await fetch(gvizUrl(tabName), withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
   if (!res.ok) throw new Error(`Sheet fetch failed: HTTP ${res.status}`);
   const text = await res.text();
   // Strip JSONP wrapper: /*O_o*/\ngoogle.visualization.Query.setResponse({...});
@@ -209,7 +210,7 @@ function rankTabCandidates(configured: string, pool: string[]): string[] {
 async function loadTabNamePool(): Promise<string[]> {
   const names = new Set<string>();
   try {
-    const res = await fetch(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/htmlview`, { cache: "no-store" });
+    const res = await fetch(`https://docs.google.com/spreadsheets/d/${SHEET_ID}/htmlview`, withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
     const html = await res.text();
     for (const m of html.matchAll(/items\.push\(\{name:\s*"((?:[^"\\]|\\.)*)"/g)) {
       const name = m[1].replace(/\\x([0-9a-fA-F]{2})/g, (_, h) => String.fromCharCode(parseInt(h, 16))).trim();

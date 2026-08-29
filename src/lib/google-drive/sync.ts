@@ -1,4 +1,5 @@
 import { getServiceClient } from "@/lib/supabase/service";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 const CHUNK_SIZE = 400;
 const CHUNK_OVERLAP = 50;
@@ -44,7 +45,7 @@ export async function syncDocument(documentId: string): Promise<void> {
 
   try {
     const exportUrl = `https://docs.google.com/document/d/${doc.google_drive_id}/export?format=txt`;
-    const res = await fetch(exportUrl);
+    const res = await fetch(exportUrl, withDeadline(undefined, NET_TIMEOUT.bulk));
     if (!res.ok) {
       throw new Error("Could not fetch document. Make sure the link is set to 'Anyone with the link can view'.");
     }
@@ -111,7 +112,7 @@ export async function syncTenantDocuments(tenantId: string): Promise<{
       if (doc.status === "ready" && doc.last_modified_at) {
         const headRes = await fetch(
           `https://docs.google.com/document/d/${doc.google_drive_id}/export?format=txt`,
-          { method: "HEAD" }
+          withDeadline({ method: "HEAD" }, NET_TIMEOUT.standard)
         );
         const lastModified = headRes.headers.get("last-modified");
         if (lastModified) {

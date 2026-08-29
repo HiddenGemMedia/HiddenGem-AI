@@ -1,5 +1,6 @@
 import type { Config } from "@netlify/functions";
 import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 // Scheduled stub: the real sweep lives in asana-due-alerts-bg-background (a
 // background function with a 15-minute limit - the Asana sweep is far too slow
@@ -15,10 +16,10 @@ export default async function handler() {
     console.error("[asana-due-alerts] Missing URL or CRON_SECRET env vars");
     return;
   }
-  const res = await fetch(`${baseUrl}/.netlify/functions/asana-due-alerts-bg-background`, {
+  const res = await fetch(`${baseUrl}/.netlify/functions/asana-due-alerts-bg-background`, withDeadline({
     method: "POST",
     headers: { Authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.interactive));
   console.log(`[asana-due-alerts] dispatched, status=${res.status}`);
 }
 

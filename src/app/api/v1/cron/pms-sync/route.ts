@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 export const maxDuration = 300;
 
@@ -37,11 +38,11 @@ export async function GET(req: NextRequest) {
     // Fire one background function per tenant - each runs up to 15 min independently
     await Promise.all(
       Object.entries(byTenant).map(([tenantId, connectionIds]) =>
-        fetch(`${siteUrl}/.netlify/functions/pms-sync-bg-background`, {
+        fetch(`${siteUrl}/.netlify/functions/pms-sync-bg-background`, withDeadline({
           method: "POST",
           headers: { "Content-Type": "application/json", Authorization: `Bearer ${secret}` },
           body: JSON.stringify({ tenant_id: tenantId, connection_ids: connectionIds }),
-        }).catch((err) =>
+        }, NET_TIMEOUT.interactive)).catch((err) =>
           console.error(`[cron/pms-sync] bg function failed for tenant ${tenantId}:`, err)
         )
       )

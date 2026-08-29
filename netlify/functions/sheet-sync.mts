@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 // Syncs AM/MA staff assignments from the client management Google Sheet
 export default async function handler() {
@@ -10,10 +11,10 @@ export default async function handler() {
     return;
   }
 
-  const res = await fetch(`${baseUrl}/api/v1/admin/sync-sheet`, {
+  const res = await fetch(`${baseUrl}/api/v1/admin/sync-sheet`, withDeadline({
     method: "POST",
     headers: { "X-Dashboard-Session": "1", Authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.scheduled));
 
   const body = await res.json().catch(() => ({}));
   console.log(`[sheet-sync] status=${res.status}`, body);

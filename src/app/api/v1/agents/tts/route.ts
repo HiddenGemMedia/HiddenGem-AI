@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -37,7 +38,7 @@ export async function POST(req: NextRequest) {
   try {
     r = await fetch(
       `https://api.elevenlabs.io/v1/text-to-speech/${VOICE_ID}?output_format=mp3_44100_128`,
-      {
+      withDeadline({
         method: "POST",
         headers: { "xi-api-key": key, "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -45,7 +46,7 @@ export async function POST(req: NextRequest) {
           model_id: MODEL,
           voice_settings: { stability: 0.5, similarity_boost: 0.75, style: 0.0, use_speaker_boost: true },
         }),
-      }
+      }, NET_TIMEOUT.standard)
     );
   } catch (err) {
     console.warn("[tts] network error:", err instanceof Error ? err.message : err);

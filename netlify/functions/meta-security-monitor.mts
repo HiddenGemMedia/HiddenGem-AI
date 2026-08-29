@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 // Scheduled security scan: invokes the CRON_SECRET-protected scan route, which
 // walks every Meta ad account for takeover fingerprints and alerts to Google
@@ -13,13 +14,13 @@ export default async function handler() {
   }
 
   try {
-    const res = await fetch(`${baseUrl}/api/v1/cron/meta-security`, {
+    const res = await fetch(`${baseUrl}/api/v1/cron/meta-security`, withDeadline({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${secret}`,
       },
-    });
+    }, NET_TIMEOUT.scheduled));
     const body = await res.json().catch(() => ({}));
     console.log(`[meta-security-monitor] status=${res.status}`, body);
   } catch (err) {

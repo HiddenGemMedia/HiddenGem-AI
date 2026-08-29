@@ -3,6 +3,7 @@ import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 import { GENERATED_MONTHS_FROM, GENERATOR_ENABLED } from "@/lib/roi/generate";
 import { invalidateDataCache, leaderboardCacheKey } from "@/lib/data-cache";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 // Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
@@ -75,13 +76,13 @@ function parseMonthKey(rawTitle: string): string | null {
  */
 async function discoverTabs(sheetId: string): Promise<TabInfo[]> {
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}`;
-  const res = await fetch(url, {
+  const res = await fetch(url, withDeadline({
     headers: {
       "User-Agent": "Mozilla/5.0 (compatible; HiddenGemSync/1.0)",
       "Accept": "text/html,application/xhtml+xml",
     },
     cache: "no-store",
-  });
+  }, NET_TIMEOUT.bulk));
 
   if (!res.ok) throw new Error(`Sheet HTML fetch failed: HTTP ${res.status}`);
   const html = await res.text();
@@ -605,7 +606,7 @@ export async function POST(req: NextRequest) {
     tabs.map(async (tab) => {
       const csvUrl = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${tab.gid}`;
       try {
-        const res = await fetch(csvUrl, { cache: "no-store" });
+        const res = await fetch(csvUrl, withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
         const csv = await res.text();
         const { rows, warnings } = parseTabCSV(csv, tab.monthKey, tenantMap, syncedAt);

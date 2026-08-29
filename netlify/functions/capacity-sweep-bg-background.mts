@@ -10,6 +10,7 @@ import {
   unmappedProjectClients,
 } from "../../src/lib/capacity/asana-sweep";
 import { buildSnapshot, persistSnapshot, type SnapshotDb } from "../../src/lib/capacity/snapshot";
+import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 // Capacity: the 30-minute Asana sweep worker (PLAN 8a).
 //
@@ -28,6 +29,7 @@ import { buildSnapshot, persistSnapshot, type SnapshotDb } from "../../src/lib/c
 function getDb() {
   return createClient(process.env.NEXT_PUBLIC_SUPABASE_URL!, process.env.SUPABASE_SERVICE_ROLE_KEY!, {
     auth: { persistSession: false },
+    global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) },
   });
 }
 

@@ -1,6 +1,7 @@
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import type { Database } from "@/types/database";
+import { NET_TIMEOUT, deadlineFetch } from "@/lib/net/timeout";
 
 export async function createSupabaseServerClient() {
   const cookieStore = await cookies();
@@ -8,6 +9,7 @@ export async function createSupabaseServerClient() {
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!,
     {
+      global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) },
       cookies: {
         getAll() {
           return cookieStore.getAll();

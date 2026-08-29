@@ -5,6 +5,7 @@ import { getOpsDb } from "@/lib/supabase/ops-service";
 import { runOpsAgentStream } from "@/lib/ops-agent/agent";
 import { captureChatUser } from "@/lib/ops-agent/chat-directory";
 import { getOrCreateServiceSession, releaseServiceSession } from "@/lib/ops-agent/session-schema";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 export const runtime = "nodejs";
 // Google Chat expects a synchronous reply within ~30s
@@ -67,7 +68,7 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
 
     // Legacy form: signed directly by the Chat service account.
     if (claims?.iss === CHAT_ISSUER) {
-      const certs = await (await fetch(CERTS_URL)).json();
+      const certs = await (await fetch(CERTS_URL, withDeadline(undefined, NET_TIMEOUT.interactive))).json();
       await new OAuth2Client().verifySignedJwtWithCertsAsync(token, certs, audiences, [CHAT_ISSUER]);
       return true;
     }

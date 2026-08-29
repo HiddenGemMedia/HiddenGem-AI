@@ -2,6 +2,7 @@ import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { listNetlifySites, probeSite, type SiteProbe, type ProbeRoutes } from "../../src/lib/sites/collector";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
+import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 type PrevSnapshot = {
   http_status: number | null;
@@ -61,7 +62,7 @@ function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 

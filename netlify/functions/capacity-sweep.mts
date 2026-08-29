@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 // Scheduled stub for the capacity Asana sweep (PLAN 8a, every 30 minutes).
 //
@@ -18,10 +19,10 @@ export default async function handler() {
     console.error("[capacity-sweep] Missing URL or CRON_SECRET env vars");
     return;
   }
-  const res = await fetch(`${baseUrl}/.netlify/functions/capacity-sweep-bg-background`, {
+  const res = await fetch(`${baseUrl}/.netlify/functions/capacity-sweep-bg-background`, withDeadline({
     method: "POST",
     headers: { Authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.interactive));
   console.log(`[capacity-sweep] dispatched, status=${res.status}`);
 }
 

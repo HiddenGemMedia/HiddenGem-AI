@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 // Runs Jarvis's due scheduled tasks (Daily Operations Brief, Client Health
 // Scan, user-created automations) every hour.
@@ -11,10 +12,10 @@ export default async function handler() {
     return;
   }
 
-  const res = await fetch(`${baseUrl}/api/v1/cron/ops-scheduled`, {
+  const res = await fetch(`${baseUrl}/api/v1/cron/ops-scheduled`, withDeadline({
     method: "POST",
     headers: { Authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.scheduled));
 
   const body = await res.json().catch(() => ({}));
   console.log(`[ops-scheduled] status=${res.status}`, body);

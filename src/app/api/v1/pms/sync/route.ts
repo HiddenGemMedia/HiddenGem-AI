@@ -6,6 +6,7 @@ import { invalidatePropertyCache } from "@/lib/pms/property-filter";
 import { invalidateDataCache, revintCacheKey, leaderboardCacheKey, couponsCacheKey , pricingCacheKey } from "@/lib/data-cache";
 import { displayPropertyName } from "@/lib/pms/property-name";
 import { extractGuestData } from "@/lib/meta/guest-data";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 // Booking-created timestamp, normalized across per-PMS field names by the same
 // extractor CAPI uses. Feeds lead-time and pickup metrics in revenue_snapshots.
@@ -83,14 +84,14 @@ export async function POST(req: NextRequest) {
 
   if (isNetlify && siteUrl && cronSecret) {
     const connIds = connections.map((c) => c.id);
-    fetch(`${siteUrl}/.netlify/functions/pms-sync-bg-background`, {
+    fetch(`${siteUrl}/.netlify/functions/pms-sync-bg-background`, withDeadline({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${cronSecret}`,
       },
       body: JSON.stringify({ tenant_id: tenantId, connection_ids: connIds, full, from: fullFrom, to: fullTo }),
-    }).then(async (bgRes) => {
+    }, NET_TIMEOUT.interactive)).then(async (bgRes) => {
       if (!bgRes.ok) {
         const text = await bgRes.text().catch(() => "");
         console.error(`[pms/sync] Background function returned ${bgRes.status}: ${text.slice(0, 200)}`);

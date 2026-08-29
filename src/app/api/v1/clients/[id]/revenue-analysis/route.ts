@@ -66,7 +66,16 @@ export async function GET(
 
       if (!snaps?.length) return { analysis: null as Analysis | null, reason: "no snapshots yet" };
 
-      const anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
+      const anthropic = new Anthropic({
+    apiKey: process.env.ANTHROPIC_API_KEY,
+    // The SDK's default is a 10-MINUTE timeout with retries, which is far
+    // outside this route's own budget: the platform would kill the invocation
+    // long first and the caller would get nothing to explain it. One attempt,
+    // ending just inside the route's limit, so a stalled model surfaces as an
+    // error this route wrote rather than as a dead request.
+    timeout: 55_000,
+    maxRetries: 0,
+  });
       const directiveSuffix = await getDirectiveSection();
       const message = await anthropic.messages.create({
         model: process.env.CLAUDE_MODEL ?? "claude-opus-5",

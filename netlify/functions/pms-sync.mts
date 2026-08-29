@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 export default async function handler() {
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;
@@ -9,9 +10,9 @@ export default async function handler() {
     return;
   }
 
-  const res = await fetch(`${baseUrl}/api/v1/cron/pms-sync`, {
+  const res = await fetch(`${baseUrl}/api/v1/cron/pms-sync`, withDeadline({
     headers: { Authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.scheduled));
 
   const body = await res.json().catch(() => ({}));
   console.log(`[pms-sync] status=${res.status}`, body);

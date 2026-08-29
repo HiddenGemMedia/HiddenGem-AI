@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 const SHEET_ID = "119dqewo4ozPhqFX54SpEJxiGgbxaoSUsamY3oaJpQXY";
 const SHEET_GID = "547280617";
@@ -94,7 +95,7 @@ export async function GET(req: NextRequest) {
   }
 
   // No tenant_id - fall back to full sheet fetch (used by the dropdown to list all clients)
-  const res = await fetch(CSV_URL, { cache: "no-store" });
+  const res = await fetch(CSV_URL, withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
   if (!res.ok) {
     return NextResponse.json({ error: `Sheet fetch failed: HTTP ${res.status}` }, { status: 502 });
   }

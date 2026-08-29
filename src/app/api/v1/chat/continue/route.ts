@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { validateApiKey } from "@/lib/api/auth";
 import { canUseChat } from "@/lib/chat-access";
 import { getServiceClient } from "@/lib/supabase/service";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 // Fallback for chats whose streaming run died (the edge runtime kills long
 // multi-tool runs): verifies access + ownership, then hands the conversation
@@ -40,11 +41,11 @@ export async function POST(req: NextRequest) {
     .maybeSingle();
   if (!conv) return NextResponse.json({ error: "Unknown conversation" }, { status: 404 });
 
-  const res = await fetch(`${getPublicOrigin(req)}/.netlify/functions/chat-continue-background`, {
+  const res = await fetch(`${getPublicOrigin(req)}/.netlify/functions/chat-continue-background`, withDeadline({
     method: "POST",
     headers: { Authorization: `Bearer ${process.env.CRON_SECRET}`, "Content-Type": "application/json" },
     body: JSON.stringify({ tenant_id: tenantId, conversation_id: body.conversation_id }),
-  }).catch(() => null);
+  }, NET_TIMEOUT.interactive)).catch(() => null);
 
   if (!res || (res.status !== 202 && !res.ok)) {
     return NextResponse.json({ error: "Could not start the background run" }, { status: 502 });

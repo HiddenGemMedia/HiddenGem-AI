@@ -1,4 +1,5 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 export const searchWebTool: Tool = {
   name: "search_web",
@@ -16,7 +17,7 @@ export async function executeSearchWeb(input: Record<string, unknown>) {
   const q = encodeURIComponent(input.query as string);
   const res = await fetch(
     `https://api.duckduckgo.com/?q=${q}&format=json&no_html=1&skip_disambig=1`,
-    { headers: { "User-Agent": "HiddenGemOpsAgent/1.0" } }
+    withDeadline({ headers: { "User-Agent": "HiddenGemOpsAgent/1.0" } }, NET_TIMEOUT.interactive)
   );
   if (!res.ok) throw new Error("Search request failed");
   const data = await res.json();

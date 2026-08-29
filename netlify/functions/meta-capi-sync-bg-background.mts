@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { NET_TIMEOUT, deadlineFetch, withDeadline } from "../../src/lib/net/timeout";
 
 // The Meta CAPI fan-out: one POST per enabled pixel client to the sync route,
 // which owns all send logic and stamps per batch.
@@ -31,7 +32,7 @@ function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 
@@ -66,10 +67,10 @@ export default async function handler(req: Request) {
   for (const { tenant_id } of assignments) {
     const startedAt = Date.now();
     try {
-      const res = await fetch(`${baseUrl}/api/v1/clients/${tenant_id}/meta-capi/sync`, {
+      const res = await fetch(`${baseUrl}/api/v1/clients/${tenant_id}/meta-capi/sync`, withDeadline({
         method: "POST",
         headers: { "X-Dashboard-Session": "1", Authorization: `Bearer ${secret}` },
-      });
+      }, NET_TIMEOUT.job));
       const body = await res.json().catch(() => ({}));
       if (!res.ok) {
         failed++;

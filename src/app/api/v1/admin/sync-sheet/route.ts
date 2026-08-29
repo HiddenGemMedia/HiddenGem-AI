@@ -6,6 +6,7 @@ import { getOpsDb } from "@/lib/supabase/ops-service";
 import { RECOGNISED_TIERS } from "@/lib/capacity/config";
 import { tryGetPeopleResolver, createUnresolvedTally } from "@/lib/capacity/people";
 import type { Database } from "@/types/database";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 type TenantUpdate = Database["public"]["Tables"]["tenants"]["Update"];
 
@@ -195,7 +196,7 @@ function parseTier(raw: string | null): { tier: number | null; status: TierStatu
 // the run this is trying to protect, not a run to abort.
 async function refetchSheetCsv(): Promise<string | null> {
   try {
-    const r = await fetch(CSV_URL, { cache: "no-store" });
+    const r = await fetch(CSV_URL, withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
     if (!r.ok) return null;
     return await r.text();
   } catch {
@@ -210,7 +211,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Fetch the public CSV export
-  const res = await fetch(CSV_URL, { cache: "no-store" });
+  const res = await fetch(CSV_URL, withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
   if (!res.ok) return error("INTERNAL_ERROR", `Failed to fetch sheet: HTTP ${res.status}`);
   const csv = await res.text();
 

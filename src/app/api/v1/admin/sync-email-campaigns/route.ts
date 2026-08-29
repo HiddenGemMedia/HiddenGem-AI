@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { error, ok } from "@/lib/api/response";
 import { getServiceClient } from "@/lib/supabase/service";
 import { invalidateDataCache, leaderboardCacheKey } from "@/lib/data-cache";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 // Loops over many clients/sheet tabs - extend past the 10s default so the sync
 // isn't killed mid-run (surfaces as a bare "sync error").
@@ -62,7 +63,7 @@ export async function POST(req: NextRequest) {
   }
 
   // Fetch CSV
-  const res = await fetch(CSV_URL, { cache: "no-store" });
+  const res = await fetch(CSV_URL, withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
   if (!res.ok) return error("INTERNAL_ERROR", `Sheet fetch failed: HTTP ${res.status}`);
   const csv = await res.text();
 

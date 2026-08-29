@@ -1,5 +1,6 @@
 import type { Config } from "@netlify/functions";
 import { isWithinAlertWindow } from "../../src/lib/ops-agent/quiet-hours";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 // Scheduled stub for the quiet-ticket follow-up nudges (Mon/Thu). The sweep
 // lives in update-nudges-bg-background (15-minute background limit); this stub
@@ -16,10 +17,10 @@ export default async function handler() {
     console.error("[update-nudges] Missing URL or CRON_SECRET env vars");
     return;
   }
-  const res = await fetch(`${baseUrl}/.netlify/functions/update-nudges-bg-background`, {
+  const res = await fetch(`${baseUrl}/.netlify/functions/update-nudges-bg-background`, withDeadline({
     method: "POST",
     headers: { Authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.interactive));
   console.log(`[update-nudges] dispatched, status=${res.status}`);
 }
 

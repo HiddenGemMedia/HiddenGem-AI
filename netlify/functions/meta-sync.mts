@@ -1,11 +1,12 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
+import { NET_TIMEOUT, deadlineFetch, withDeadline } from "../../src/lib/net/timeout";
 
 function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 
@@ -37,7 +38,7 @@ export default async function handler() {
 
   for (const tenantId of tenantIds) {
     try {
-      const res = await fetch(`${baseUrl}/api/v1/meta-ads/sync`, {
+      const res = await fetch(`${baseUrl}/api/v1/meta-ads/sync`, withDeadline({
         method: "POST",
         headers: {
           "Content-Type": "application/json",
@@ -45,7 +46,7 @@ export default async function handler() {
           Authorization: `Bearer ${secret}`,
         },
         body: JSON.stringify({ tenant_id: tenantId }),
-      });
+      }, NET_TIMEOUT.scheduled));
       const body = await res.json().catch(() => ({}));
       console.log(`[meta-sync] tenant=${tenantId} status=${res.status}`, body);
     } catch (err) {

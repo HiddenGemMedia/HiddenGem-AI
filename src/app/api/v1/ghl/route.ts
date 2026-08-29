@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { encryptToken } from "@/lib/crypto/credentials";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 const GHL_MCP_URL = "https://services.leadconnectorhq.com/mcp/";
 
@@ -39,7 +40,7 @@ export async function POST(req: NextRequest) {
 
   // Test the credentials by calling the GHL MCP server (tools/list)
   try {
-    const testRes = await fetch(GHL_MCP_URL, {
+    const testRes = await fetch(GHL_MCP_URL, withDeadline({
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -48,7 +49,7 @@ export async function POST(req: NextRequest) {
         "locationId": location_id,
       },
       body: JSON.stringify({ jsonrpc: "2.0", method: "tools/list", params: {}, id: 1 }),
-    });
+    }, NET_TIMEOUT.standard));
     if (!testRes.ok) {
       const text = await testRes.text().catch(() => "");
       return NextResponse.json({ error: `GHL connection test failed (${testRes.status}): ${text.slice(0, 200)}` }, { status: 400 });

@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 export default async function handler() {
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;
@@ -9,10 +10,10 @@ export default async function handler() {
     return;
   }
 
-  const res = await fetch(`${baseUrl}/api/v1/admin/sync-ads-roi`, {
+  const res = await fetch(`${baseUrl}/api/v1/admin/sync-ads-roi`, withDeadline({
     method: "POST",
     headers: { authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.scheduled));
 
   const body = await res.json().catch(() => ({}));
   console.log("[ads-roi-sync] status:", res.status, JSON.stringify(body));

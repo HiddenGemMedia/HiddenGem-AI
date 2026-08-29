@@ -1,3 +1,4 @@
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 // Schedule lives in netlify.toml ([functions."performance-sync"]) - the
 // single source of truth, matching the other scheduled functions.
 export default async function handler() {
@@ -9,11 +10,11 @@ export default async function handler() {
     return;
   }
 
-  const res = await fetch(`${baseUrl}/api/v1/admin/sync-performance`, {
+  const res = await fetch(`${baseUrl}/api/v1/admin/sync-performance`, withDeadline({
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Dashboard-Session": "1", Authorization: `Bearer ${secret}` },
     body: JSON.stringify({}), // sync all mapped clients
-  });
+  }, NET_TIMEOUT.scheduled));
 
   const body = await res.json().catch(() => ({}));
 

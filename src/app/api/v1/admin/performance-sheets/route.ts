@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 const SHEET_ID = "1VnojM0GKQV7RpAvqmrU3WsEFCkA9bMqU5uOtNu4NZaY";
 // Overview tab lists all clients by name - we use these as sheet tab names
@@ -14,7 +15,7 @@ export async function GET(req: NextRequest) {
   if (!isDashboard(req)) return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
 
   try {
-    const res = await fetch(OVERVIEW_URL, { cache: "no-store" });
+    const res = await fetch(OVERVIEW_URL, withDeadline({ cache: "no-store" }, NET_TIMEOUT.standard));
     const text = await res.text();
     // Strip Google's JSONP wrapper: /*O_o*/\ngoogle.visualization.Query.setResponse({...});
     const json = JSON.parse(text.replace(/^[^(]+\(/, "").replace(/\);?\s*$/, ""));

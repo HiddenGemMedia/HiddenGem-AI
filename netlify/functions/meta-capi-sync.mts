@@ -1,4 +1,5 @@
 import type { Config } from "@netlify/functions";
+import { NET_TIMEOUT, withDeadline } from "../../src/lib/net/timeout";
 
 // Scheduled stub for the Meta CAPI reservation push (every 4 hours, :30, after
 // the PMS sync at :00 so new bookings are already stored).
@@ -18,10 +19,10 @@ export default async function handler() {
     console.error("[meta-capi-sync] Missing URL or CRON_SECRET env vars");
     return;
   }
-  const res = await fetch(`${baseUrl}/.netlify/functions/meta-capi-sync-bg-background`, {
+  const res = await fetch(`${baseUrl}/.netlify/functions/meta-capi-sync-bg-background`, withDeadline({
     method: "POST",
     headers: { Authorization: `Bearer ${secret}` },
-  });
+  }, NET_TIMEOUT.interactive));
   console.log(`[meta-capi-sync] dispatched, status=${res.status}`);
 }
 

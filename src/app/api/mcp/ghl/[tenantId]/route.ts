@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { createClient } from "@supabase/supabase-js";
 import { decryptToken } from "@/lib/crypto/credentials";
 import { findGhlWriteInRpcBody } from "@/lib/ghl/read-only";
+import { NET_TIMEOUT, deadlineFetch } from "@/lib/net/timeout";
 
 // Edge runtime: no function timeout, required for SSE streaming to Anthropic's MCP client
 export const runtime = "edge";
@@ -12,7 +13,7 @@ function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 

@@ -19,6 +19,8 @@
 // The allowlist is host-locked and derived from the actual endpoints the
 // adapters call today, so it permits exactly current behaviour and nothing more.
 
+import { NET_TIMEOUT, withDeadline } from "../net/timeout";
+
 // Exact, host-locked allowlist of the ONLY legitimate non-GET PMS requests.
 const ALLOWED_NON_GET: RegExp[] = [
   // Guesty OAuth2 client-credentials token (open-api + booking hosts)
@@ -97,5 +99,9 @@ export async function pmsFetch(input: string | URL, init?: RequestInit): Promise
     );
   }
 
-  return fetch(input, init);
+  // Every PMS request gets a deadline. `bulk`, because a sync pulls pages of
+  // reservations and a slow page is normal; a page that never answers is not.
+  // Without this, one stalled Guesty/Hostaway socket holds the sync function
+  // open until the platform kills it, and the run reports no cause.
+  return fetch(input, withDeadline(init, NET_TIMEOUT.bulk));
 }

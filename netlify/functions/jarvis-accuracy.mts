@@ -1,6 +1,7 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { getOrCreateServiceSession } from "../../src/lib/ops-agent/session-schema";
+import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 // Nightly Jarvis accuracy grader: cross-checks what Jarvis SAID against what
 // its tools actually RETURNED (the role="tool" audit rows), over the last 24h.
@@ -19,7 +20,7 @@ function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 

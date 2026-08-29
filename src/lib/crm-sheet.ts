@@ -28,6 +28,8 @@
 // is deliberate for the same reason.
 
 /** The client management sheet. Same id sync-sheet uses; stated once here. */
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
+
 export const CRM_SHEET_ID = "1oEUngQE3ZXc6U4ciRkkg55UrlR-M065kTmCzG8HFhM4";
 
 export type SheetTab = { gid: string; name: string };
@@ -83,13 +85,13 @@ export function parseCsv(csv: string): string[][] {
  * than carrying on with a partial document.
  */
 export async function discoverTabs(sheetId: string = CRM_SHEET_ID): Promise<SheetTab[]> {
-  const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}`, {
+  const res = await fetch(`https://docs.google.com/spreadsheets/d/${sheetId}`, withDeadline({
     headers: {
       "User-Agent": "Mozilla/5.0 (compatible; HiddenGemSync/1.0)",
       Accept: "text/html,application/xhtml+xml",
     },
     cache: "no-store",
-  });
+  }, NET_TIMEOUT.bulk));
   if (!res.ok) throw new Error(`Sheet HTML fetch failed: HTTP ${res.status}`);
   const html = await res.text();
 
@@ -124,7 +126,7 @@ function decodeEntities(s: string): string {
 /** One tab's rows. By gid, never by name - see discoverTabs. */
 export async function fetchTab(gid: string, sheetId: string = CRM_SHEET_ID): Promise<string[][]> {
   const url = `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${encodeURIComponent(gid)}`;
-  const res = await fetch(url, { cache: "no-store" });
+  const res = await fetch(url, withDeadline({ cache: "no-store" }, NET_TIMEOUT.bulk));
   if (!res.ok) throw new Error(`Tab ${gid} fetch failed: HTTP ${res.status}`);
   return parseCsv(await res.text());
 }

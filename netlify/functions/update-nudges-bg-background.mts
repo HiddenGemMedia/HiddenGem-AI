@@ -6,6 +6,7 @@ import { buildNudgeMessage } from "../../src/lib/ops-agent/nudge-format";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
 import { getAsanaAlertConfig } from "../../src/lib/ops-agent/alert-config";
 import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
+import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 // Jarvis's quiet-ticket follow-up (per Gillian): when a web-team ticket has
 // gone silent - especially one waiting on a third party - nudge the assignee
@@ -28,7 +29,7 @@ function getDb() {
   return createClient(
     process.env.NEXT_PUBLIC_SUPABASE_URL!,
     process.env.SUPABASE_SERVICE_ROLE_KEY!,
-    { auth: { persistSession: false } }
+    { auth: { persistSession: false }, global: { fetch: deadlineFetch(NET_TIMEOUT.bulk) } }
   );
 }
 

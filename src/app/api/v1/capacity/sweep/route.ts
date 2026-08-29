@@ -3,6 +3,7 @@ import { getOpsDb } from "@/lib/supabase/ops-service";
 import { getVerifiedIdentity } from "@/lib/server-identity";
 import { canSeeAllCapacity } from "@/lib/capacity-access";
 import { resolveCapacityViewer } from "@/components/capacity/access";
+import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 // Capacity sweep control surface (PLAN 8a, 8e).
 //
@@ -144,10 +145,10 @@ export async function POST(req: NextRequest) {
 
   // Fire and forget: the background function answers 202 immediately and runs
   // for up to 900s behind it, so nothing here waits on Asana.
-  const res = await fetch(`${baseUrl}/.netlify/functions/capacity-sweep-bg-background`, {
+  const res = await fetch(`${baseUrl}/.netlify/functions/capacity-sweep-bg-background`, withDeadline({
     method: "POST",
     headers: { Authorization: `Bearer ${secret}` },
-  }).catch((err) => {
+  }, NET_TIMEOUT.interactive)).catch((err) => {
     console.error("[capacity/sweep] dispatch failed:", err);
     return null;
   });
