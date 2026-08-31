@@ -63,6 +63,76 @@ export type FlowCoverage = {
 
 export type ProbeCoverage = Partial<Record<FlowKey, FlowCoverage>>;
 
+/**
+ * CAN THIS SITE ACTUALLY QUOTE A PRICE, as opposed to merely answering.
+ *
+ * ── WHY THE FLOW CHECK ABOVE CANNOT TELL YOU THIS ─────────────────────────
+ * The action probe POSTs `{}` and calls the flow healthy when the route
+ * rejects it with a 4xx, on the reasoning that a route which validates its
+ * input is a route that is alive. That reasoning is sound about the ROUTE and
+ * says nothing about the PMS behind it. staysaluda.com answers
+ * `400 {"error":"listingId, checkIn, checkOut are required"}` to a junk POST
+ * whether Guesty is healthy or completely dead, and the site has no listings
+ * API, so on 30 Aug 2026 its entire booking verdict rested on that one 400.
+ *
+ * Meanwhile a guest picking real dates was being told "these dates look open,
+ * but we can't price them online right now". Both statements were true at
+ * once, and nothing on the dashboard could have shown that.
+ *
+ * So this asks the question a guest asks: a real listing, real dates, and did
+ * a real number come back.
+ *
+ * ── IT ONLY RUNS WHERE A FIXTURE HAS BEEN SEEDED ──────────────────────────
+ * A quote is a live request against the client's own PMS account, so this is
+ * opt-in per site rather than guessed. It also cannot be guessed: the body
+ * every template expects differs, and listing ids are not public. Same
+ * reasoning as the per-listing Stripe webhook below, which reports absent
+ * rather than inventing a ref.
+ *
+ * A site with no fixture reads not_configured, which is never an alert. That
+ * is deliberate: "we did not check" and "we checked and it is fine" are the
+ * two facts this whole file exists to keep apart.
+ */
+export type PriceState =
+  /** Asked, and a real number came back. */
+  | "priced"
+  /** Asked, and no price came back. THE ONLY STATE THAT ALERTS. */
+  | "unpriced"
+  /** No fixture seeded, so this was never turned on for this site. */
+  | "not_configured"
+  /** A fixture exists but the question was not asked - the site is not
+   *  serving, and the outage is the story. Kept apart from not_configured
+   *  because "we have no way to check" and "we chose not to check just now"
+   *  are different facts, and this file's whole discipline is not collapsing
+   *  pairs like that into one pill. */
+  | "not_checked";
+
+export type PriceCheck = {
+  state: PriceState;
+  /** One plain sentence. This is what reaches the chat, so it is written for
+   *  somebody who is not going to open the dashboard. */
+  detail: string;
+  /** Exactly what was asked, so anybody can repeat it by hand. */
+  asked?: { path: string; checkIn: string; checkOut: string };
+  total?: number;
+  currency?: string;
+};
+
+/**
+ * The seeded request, from managed_sites.quote_probe.
+ *
+ * `body` is posted as-is, with the two date placeholders substituted. Storing
+ * the real body rather than a set of guessed field names is what makes this
+ * work across template generations without this file knowing about any of them.
+ */
+export type QuoteFixture = {
+  path: string;
+  /** Date fields are written as the literal "{{checkIn}}" / "{{checkOut}}". */
+  body: Record<string, unknown>;
+  /** Only for the message, e.g. "Mountain Moonlight". */
+  label?: string;
+};
+
 /** Cached per-site route discovery (managed_sites.probe_routes). */
 export type ProbeRoutes = {
   listings?: string;
@@ -85,6 +155,8 @@ export type SiteProbe = {
   stripeWebhook: WebhookState;
   pmsWebhook: WebhookState;
   notes: string[];
+  /** Whether a real quote came back with a real number. See PriceCheck. */
+  priceCheck: PriceCheck;
   /** Updated discovery to persist back to managed_sites.probe_routes. */
   probeRoutes: ProbeRoutes;
 };
@@ -378,7 +450,119 @@ function classifyWebhook(hit: RouteHit): WebhookState {
   return "broken"; // 2xx on an UNSIGNED webhook post = not verifying signatures
 }
 
-export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<SiteProbe> {
+// A quote is asked 30 days out for 3 nights. Far enough ahead that ordinary
+// minimum-stay and lead-time rules do not reject it, close enough that the
+// calendar is real rather than a rate plan nobody has published yet.
+const PRICE_LEAD_DAYS = 30;
+const PRICE_NIGHTS = 3;
+
+function isoDay(offsetDays: number): string {
+  const d = new Date();
+  d.setUTCHours(0, 0, 0, 0);
+  d.setUTCDate(d.getUTCDate() + offsetDays);
+  return d.toISOString().slice(0, 10);
+}
+
+/**
+ * A positive total from a quote body, wherever this template happens to put it.
+ *
+ * Deliberately shape-agnostic. staysaluda.com nests it at money.total; other
+ * generations use total / totalPrice / grandTotal at the root. What matters is
+ * not where the number is but THAT there is one: a quote engine that returns a
+ * real positive total has priced the stay, and one that does not has not,
+ * whatever it says in prose around it.
+ */
+export function extractTotal(bodyText: string): { total: number; currency?: string } | null {
+  let parsed: unknown;
+  try { parsed = JSON.parse(bodyText); } catch { return null; }
+  const KEYS = ["total", "totalPrice", "grandTotal", "totalAmount", "amount"];
+  let currency: string | undefined;
+  const walk = (node: unknown, depth: number): number | null => {
+    if (depth > 6 || !node || typeof node !== "object") return null;
+    const obj = node as Record<string, unknown>;
+    if (!currency && typeof obj.currency === "string") currency = obj.currency;
+    for (const k of KEYS) {
+      const v = obj[k];
+      if (typeof v === "number" && Number.isFinite(v) && v > 0) return v;
+    }
+    for (const v of Object.values(obj)) {
+      const found = walk(v, depth + 1);
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  const total = walk(parsed, 0);
+  return total === null ? null : { total, currency };
+}
+
+/** Ask the question a guest asks. See the PriceCheck type for why. */
+export async function checkPriceable(base: string, fixture: QuoteFixture | null): Promise<PriceCheck> {
+  if (!fixture || !fixture.path || !fixture.body) {
+    return {
+      state: "not_configured",
+      detail:
+        "Nobody has checked whether this site can actually price a stay. Seed " +
+        "managed_sites.quote_probe with the quote path and one real request body to turn it on.",
+    };
+  }
+
+  const checkIn = isoDay(PRICE_LEAD_DAYS);
+  const checkOut = isoDay(PRICE_LEAD_DAYS + PRICE_NIGHTS);
+  const body = JSON.stringify(fixture.body)
+    .replace(/\{\{checkIn\}\}/g, checkIn)
+    .replace(/\{\{checkOut\}\}/g, checkOut);
+  const asked = { path: fixture.path, checkIn, checkOut };
+  const who = fixture.label ? `${fixture.label}` : "a real listing";
+
+  let status: number;
+  let text: string;
+  try {
+    const res = await timedFetch(`${base}${fixture.path}`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body,
+    });
+    status = res.status;
+    text = await res.text().catch(() => "");
+  } catch (e) {
+    return {
+      state: "unpriced",
+      detail:
+        `Guests cannot get a price: asking for ${who} from ${checkIn} to ${checkOut} did not come back ` +
+        `(${e instanceof Error ? e.message : "no response"}).`,
+      asked,
+    };
+  }
+
+  const priced = status < 400 ? extractTotal(text) : null;
+  if (priced) {
+    return {
+      state: "priced",
+      detail: `A real quote came back: ${who}, ${checkIn} to ${checkOut}, ${priced.total} ${priced.currency ?? ""}`.trim() + ".",
+      asked,
+      total: priced.total,
+      currency: priced.currency,
+    };
+  }
+
+  // The body is trimmed hard and only used to say WHY. It is a client's site,
+  // and this string is going into a chat message.
+  const reason = text.trim().slice(0, 120).replace(/\s+/g, " ");
+  return {
+    state: "unpriced",
+    detail:
+      `Guests cannot get a price. Asking for ${who} from ${checkIn} to ${checkOut} returned ` +
+      `${status}${reason ? ` (${reason})` : ""}. This is what shows a visitor "these dates look open, ` +
+      `but we can't price them online right now".`,
+    asked,
+  };
+}
+
+export async function probeSite(
+  url: string,
+  cached: ProbeRoutes = {},
+  quoteFixture: QuoteFixture | null = null,
+): Promise<SiteProbe> {
   const notes: string[] = [];
   const base = url.replace(/\/$/, "");
   const hostname = new URL(base).hostname;
@@ -417,6 +601,10 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
       bookingFlow: "not_detected", moneyFlow: "not_detected",
       stripeWebhook: "not_detected", pmsWebhook: "not_detected",
       notes,
+      priceCheck: {
+        state: "not_checked",
+        detail: "Not asked: the site is not serving, so a quote would only restate the outage.",
+      },
       probeRoutes: {
         ...cached,
         coverage: { listings: skipped, action: skipped, money: skipped, stripe_webhook: skipped, pms_webhook: skipped },
@@ -522,5 +710,11 @@ export async function probeSite(url: string, cached: ProbeRoutes = {}): Promise<
   }
   routes.coverage = coverage;
 
-  return { httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain, bookingFlow, moneyFlow, stripeWebhook, pmsWebhook, notes, probeRoutes: routes };
+  // Asked last, and only when a fixture exists, because it is the one probe in
+  // this file that makes a REAL request against a client's PMS rather than
+  // poking one of their routes with junk.
+  const priceCheck = await checkPriceable(base, quoteFixture);
+  if (priceCheck.state !== "not_configured") notes.push(`price: ${priceCheck.detail}`);
+
+  return { httpStatus, latencyMs, sslDaysLeft: ssl, domainDaysLeft: domain, bookingFlow, moneyFlow, stripeWebhook, pmsWebhook, notes, priceCheck, probeRoutes: routes };
 }

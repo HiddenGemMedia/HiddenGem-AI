@@ -1,17 +1,9 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
-import { listNetlifySites, probeSite, type SiteProbe, type ProbeRoutes } from "../../src/lib/sites/collector";
+import { listNetlifySites, probeSite, type ProbeRoutes, type QuoteFixture } from "../../src/lib/sites/collector";
 import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
+import { redConditions } from "../../src/lib/sites/conditions";
 import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
-
-type PrevSnapshot = {
-  http_status: number | null;
-  booking_flow: string | null;
-  money_flow: string | null;
-  stripe_webhook: string | null;
-  pms_webhook: string | null;
-  db_status: string | null;
-} | null;
 
 /** Status of every Supabase project the webteam can see, in ONE call.
  *  Missing token or API failure -> empty map (db checks quietly skip). */
@@ -29,29 +21,6 @@ async function fetchDbStatuses(): Promise<Map<string, string>> {
   } catch {
     return new Map();
   }
-}
-
-/** Red conditions for a snapshot. Stable keys - the dedupe compares sets.
- *  Volatile conditions (unreachable, broken flows) must hold on TWO
- *  consecutive checks before they count - a single cold-start blip never
- *  produces a red-then-recovered message pair. */
-function redConditions(p: SiteProbe, deployState: string, prev: PrevSnapshot, dbStatus: string | null): string[] {
-  const c: string[] = [];
-  const downNow = !p.httpStatus || p.httpStatus >= 500;
-  const downPrev = prev ? !prev.http_status || prev.http_status >= 500 : false;
-  if (downNow && downPrev) c.push("site unreachable");
-  // Volatile-confirmed like the flows: brief COMING_UP restarts never page.
-  const dbBadNow = dbStatus !== null && dbStatus !== "ACTIVE_HEALTHY";
-  const dbBadPrev = prev?.db_status != null && prev.db_status !== "ACTIVE_HEALTHY";
-  if (dbBadNow && dbBadPrev) c.push(`database ${String(dbStatus).toLowerCase().replace(/_/g, " ")}`);
-  if (deployState === "error") c.push("deploy failed");
-  if (p.sslDaysLeft !== null && p.sslDaysLeft <= 14) c.push(`SSL expires in ${p.sslDaysLeft}d`);
-  if (p.domainDaysLeft !== null && p.domainDaysLeft <= 30) c.push(`domain expires in ${p.domainDaysLeft}d`);
-  if (p.bookingFlow === "broken" && prev?.booking_flow === "broken") c.push("booking flow broken");
-  if (p.moneyFlow === "broken" && prev?.money_flow === "broken") c.push("money flow broken");
-  if (p.stripeWebhook === "broken" && prev?.stripe_webhook === "broken") c.push("Stripe webhook broken");
-  if (p.pmsWebhook === "broken" && prev?.pms_webhook === "broken") c.push("PMS webhook broken");
-  return c;
 }
 
 // Site Command collector: syncs the fleet registry from the Netlify API and
@@ -76,7 +45,12 @@ export default async function handler(req: Request) {
   const db = getDb();
   const [sites, dbStatuses] = await Promise.all([listNetlifySites(), fetchDbStatuses()]);
   console.log(`[site-health] ${sites.length} sites from Netlify, ${dbStatuses.size} Supabase projects visible`);
-  type AlertCandidate = { siteId: string; name: string; url: string; conditions: string[]; previous: string[] };
+  // priceDetail is carried ALONGSIDE the conditions, never inside them. The
+  // sentence names the dates it asked about, and those move every day, so
+  // folding it into a condition string would make the set differ on every run
+  // and re-alert the same unchanged break once a day forever. The condition
+  // stays the stable "quotes not pricing"; this is only ever rendered.
+  type AlertCandidate = { siteId: string; name: string; url: string; conditions: string[]; previous: string[]; priceDetail: string | null };
   const alertCandidates: AlertCandidate[] = [];
 
   for (const s of sites) {
@@ -87,18 +61,22 @@ export default async function handler(req: Request) {
         { netlify_site_id: s.id, slug: s.slug, name: s.name, url: s.url, repo_url: s.repoUrl, is_platform: PLATFORM_SITES.has(s.slug), last_seen: new Date().toISOString() },
         { onConflict: "netlify_site_id" }
       )
-      .select("id, hidden, last_alerted_conditions, probe_routes, supabase_ref")
+      .select("id, hidden, last_alerted_conditions, probe_routes, supabase_ref, quote_probe")
       .single();
     if (error || !row) { console.error(`[site-health] registry upsert failed for ${s.name}: ${error?.message}`); continue; }
 
     try {
-      const p = await probeSite(s.url, (row.probe_routes as ProbeRoutes | null) ?? {});
+      const p = await probeSite(
+        s.url,
+        (row.probe_routes as ProbeRoutes | null) ?? {},
+        (row.quote_probe as QuoteFixture | null) ?? null,
+      );
       if (JSON.stringify(p.probeRoutes) !== JSON.stringify(row.probe_routes ?? {})) {
         await db.from("managed_sites").update({ probe_routes: p.probeRoutes }).eq("id", row.id);
       }
       const { data: prev } = await db
         .from("site_health")
-        .select("http_status, booking_flow, money_flow, stripe_webhook, pms_webhook, db_status")
+        .select("http_status, booking_flow, money_flow, stripe_webhook, pms_webhook, db_status, price_check")
         .eq("site_id", row.id)
         .order("checked_at", { ascending: false })
         .limit(1)
@@ -112,10 +90,12 @@ export default async function handler(req: Request) {
         booking_flow: p.bookingFlow, money_flow: p.moneyFlow,
         stripe_webhook: p.stripeWebhook, pms_webhook: p.pmsWebhook,
         db_status: dbStatus,
+        price_check: p.priceCheck.state,
+        price_detail: p.priceCheck.detail,
         notes: p.notes,
       });
       if (insErr) console.error(`[site-health] snapshot insert failed for ${s.name}: ${insErr.message}`);
-      else console.log(`[site-health] ${s.name}: http=${p.httpStatus} booking=${p.bookingFlow} money=${p.moneyFlow} stripeWh=${p.stripeWebhook}`);
+      else console.log(`[site-health] ${s.name}: http=${p.httpStatus} booking=${p.bookingFlow} money=${p.moneyFlow} stripeWh=${p.stripeWebhook} price=${p.priceCheck.state}`);
 
       // Alerts cover ONLY unhidden client sites (per Leshan): hidden and
       // platform sites keep collecting history but never page this channel.
@@ -124,6 +104,7 @@ export default async function handler(req: Request) {
           siteId: row.id, name: s.name, url: s.url,
           conditions: redConditions(p, s.deployState, prev ?? null, dbStatus),
           previous: (row.last_alerted_conditions as string[] | null) ?? [],
+          priceDetail: p.priceCheck.state === "unpriced" ? p.priceCheck.detail : null,
         });
       }
     } catch (e) {
@@ -151,7 +132,14 @@ export default async function handler(req: Request) {
           lines.push("");
           if (c.conditions.length > 0) {
             lines.push(`🔴 *<${c.url}|${c.name}>*`);
-            for (const cond of c.conditions) lines.push(`• ${cond}`);
+            for (const cond of c.conditions) {
+              lines.push(`• ${cond}`);
+              // The one condition that is about what a VISITOR is being shown
+              // rather than about a route's status code, so it gets the
+              // sentence too. Everything else is self-explanatory in three
+              // words; "quotes not pricing" is not.
+              if (cond === "quotes not pricing" && c.priceDetail) lines.push(`   ${c.priceDetail}`);
+            }
           } else {
             lines.push(`🟢 *<${c.url}|${c.name}>*`);
             lines.push("• recovered - all checks green");

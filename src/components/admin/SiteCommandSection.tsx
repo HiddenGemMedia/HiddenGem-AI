@@ -22,6 +22,8 @@ type Latest = {
   stripe_webhook: string | null;
   pms_webhook: string | null;
   db_status: string | null;
+  price_check: string | null;
+  price_detail: string | null;
   notes: string[];
 } | null;
 
@@ -102,9 +104,10 @@ const FLOW_STYLE: Record<string, { bg: string; fg: string; label: string }> = {
   not_detected: { bg: "#f5f5f7", fg: "#6e6e73", label: "n/a" },
 };
 
-type FlowKey = "booking_flow" | "money_flow" | "stripe_webhook" | "pms_webhook" | "db_status";
+type FlowKey = "booking_flow" | "money_flow" | "stripe_webhook" | "pms_webhook" | "db_status" | "price_check";
 const FLOW_LABELS: Array<{ key: FlowKey; short: string; long: string }> = [
   { key: "booking_flow", short: "B", long: "Booking flow" },
+  { key: "price_check", short: "Q", long: "Quote pricing" },
   { key: "money_flow", short: "M", long: "Money flow" },
   { key: "stripe_webhook", short: "S", long: "Stripe webhook" },
   { key: "pms_webhook", short: "P", long: "PMS webhook" },
@@ -137,6 +140,9 @@ const COVERAGE_OF: Record<FlowKey, CoverageKey[]> = {
   stripe_webhook: ["stripe_webhook"],
   pms_webhook: ["pms_webhook"],
   db_status: [],
+  // Its own explanation comes from price_detail, not from route coverage:
+  // this check is about the ANSWER, not about which path was asked.
+  price_check: [],
 };
 
 /** One line per route behind a flow. Says the path when there is one, and what
@@ -167,6 +173,16 @@ function coverageLines(site: Pick<Site, "probe_routes">, key: FlowKey): string[]
 function flowOf(l: NonNullable<Latest>, key: FlowKey): string {
   const v = l[key];
   if (key === "db_status") return !v ? "not_detected" : v === "ACTIVE_HEALTHY" ? "ok" : "broken";
+  // priced/unpriced are not flow states, so they are mapped rather than shown
+  // raw. not_configured deliberately lands on amber, NOT on grey n/a: grey
+  // here would read "this check does not apply to this template", and the
+  // truth is "nobody has ever asked whether this site can price a stay".
+  if (key === "price_check") {
+    if (v === "priced") return "ok";
+    if (v === "unpriced") return "broken";
+    if (v === "not_configured") return "unconfigured";
+    return "not_detected";
+  }
   return v ?? "not_detected";
 }
 
@@ -175,7 +191,8 @@ function siteIsHealthy(s: Site): boolean {
   if (!l) return false;
   const httpOk = (l.http_status ?? 0) >= 200 && (l.http_status ?? 0) < 400;
   const deployOk = (s.live?.deploy_state ?? l.deploy_state) !== "error";
-  const flowsOk = ![l.booking_flow, l.money_flow, l.stripe_webhook, l.pms_webhook].includes("broken");
+  const flowsOk = ![l.booking_flow, l.money_flow, l.stripe_webhook, l.pms_webhook].includes("broken")
+    && l.price_check !== "unpriced";
   const dbOk = !l.db_status || l.db_status === "ACTIVE_HEALTHY";
   const certsOk = (l.ssl_days_left ?? 99) > 14 && (l.domain_days_left ?? 99) > 30;
   return httpOk && deployOk && flowsOk && dbOk && certsOk;
@@ -479,7 +496,7 @@ export default function SiteCommandSection() {
                           // The tooltip carries the routes behind the letter, so
                           // the grey ones can be told apart without opening the
                           // drawer - which is the whole complaint about "n/a".
-                          const tip = [`${long}: ${st.label}`, ...coverageLines(s, key)].join("\n");
+                          const tip = [`${long}: ${st.label}`, ...(key === "price_check" && l.price_detail ? [l.price_detail] : coverageLines(s, key))].join("\n");
                           return (
                             <span key={key} title={tip} className="flex h-6 w-6 items-center justify-center rounded-md text-[11px] font-bold" style={{ background: st.bg, color: st.fg }}>
                               {short}
