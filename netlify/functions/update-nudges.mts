@@ -27,4 +27,4 @@ export default async function handler() {
 // PAUSED 24 Aug 2026 - see the note in asana-due-alerts.mts: the schedule is
 // declared here AND in netlify.toml, and both have to go.
 // Restore with: schedule: "7 15,17 * * 1,4"  (and the matching netlify.toml line)
-export const config: Config = {};
+export const config: Config = { schedule: "7 15,17 * * 1,4" };

@@ -3,9 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { isWithinAlertWindow, alertDayStartIso } from "../../src/lib/ops-agent/quiet-hours";
 import { asanaConfigured, listDueTasks } from "../../src/lib/ops-agent/asana";
 import { buildAlertMessage } from "../../src/lib/ops-agent/asana-alert-format";
-import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
+import { dmDeliveryConfigured, postDirectMessage, summarise, groupByAssignee, type DmOutcome } from "../../src/lib/ops-agent/chat-dm";
 import { getAsanaAlertConfig } from "../../src/lib/ops-agent/alert-config";
-import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
 import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 // Jarvis's Asana upcoming-ticket alerts: hourly sweep for tickets due today or
@@ -25,7 +24,6 @@ import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 //   wait for the webhook rather than posting as a user).
 // - Webhook URLs and tokens are never logged.
 
-const SPACE_LABEL = process.env.ASANA_ALERTS_SPACE || "Client Websites";
 // 0 = alert on nothing that is already overdue, only what is coming up.
 const OVERDUE_LOOKBACK_DAYS = 0;
 
@@ -52,10 +50,16 @@ export default async function handler(req: Request) {
     console.log("[asana-due-alerts-bg] ASANA_ACCESS_TOKEN not set - skipping");
     return new Response("OK");
   }
-  const webhook = await getChatWebhook(SPACE_LABEL);
-  if (!webhook) {
-    console.log(`[asana-due-alerts-bg] no webhook configured for "${SPACE_LABEL}" - waiting for setup`);
-    return new Response("OK");
+  // These alerts now go to each person's own Jarvis DM rather than to a shared
+  // room. If the app credential is missing, NOTHING is sent and nothing is
+  // marked: falling back to a room would put private ticket lists back in front
+  // of the whole team, which is the exact thing this delivery change undid.
+  if (!dmDeliveryConfigured()) {
+    console.error(
+      "[asana-due-alerts-bg] DM delivery is not configured (GOOGLE_CHAT_APP_CREDENTIALS is unset), so nothing was sent " +
+      "and nothing was marked as alerted. This run will repeat harmlessly until the credential exists."
+    );
+    return new Response("DM delivery not configured", { status: 503 });
   }
 
   // ONE message per day (per Leshan). The ledger stamps alerted_at on every
@@ -105,29 +109,44 @@ export default async function handler(req: Request) {
     return new Response("OK");
   }
 
-  // Resolve assignee mentions from the self-populating Chat directory.
-  const emails = [...new Set(fresh.map((t) => t.assignee?.email).filter((e): e is string => !!e))];
-  const mentions = await resolveMentions(emails);
-  const mentionByEmail = new Map<string, string>();
-  if (mentions.prefix) {
-    const tokens = mentions.prefix.split(" ");
-    mentions.resolved.forEach((email, i) => mentionByEmail.set(email, tokens[i]));
-  }
-
   // Empty ledger = nothing has ever been posted -> include the one-time guide.
   const { data: anyLedger } = await db.from("asana_alert_ledger").select("task_gid").limit(1);
-  const { text, shown } = buildAlertMessage(fresh, mentionByEmail, { includeGuide: (anyLedger ?? []).length === 0 });
+  const includeGuide = (anyLedger ?? []).length === 0;
 
-  const ok = await postToChatWebhook(webhook, text);
-  if (!ok) {
-    // Do NOT mark alerted - the next in-window run retries.
-    console.error("[asana-due-alerts-bg] webhook post failed - will retry next run");
-    return new Response("webhook post failed", { status: 502 });
+  // ── ONE MESSAGE PER PERSON, EACH IN THEIR OWN DM ─────────────────────────
+  // Nobody is @mentioned any more: a DM already has exactly one reader, and the
+  // mention existed only to pick a face out of a shared room.
+  //
+  // A ticket with no assignee cannot be sent to its owner, so it goes to
+  // OPS_MANAGER_EMAIL. Without that, unowned tickets would be the one class of
+  // work this alert silently stopped covering the day it moved to DMs.
+  const fallback = (process.env.OPS_MANAGER_EMAIL ?? "").trim().toLowerCase() || null;
+  const { byPerson, unowned } = groupByAssignee(fresh, fallback);
+  if (unowned.length > 0 && !fallback) {
+    console.error(`[asana-due-alerts-bg] ${unowned.length} unassigned ticket(s) have nowhere to go - set OPS_MANAGER_EMAIL`);
   }
 
-  // Mark ONLY the shown tasks as alerted. Retried because a swallowed failure
-  // here means the same bundle re-posts every hour; the upsert is idempotent.
-  const rows = shown.map((t) => ({ task_gid: t.gid, kind: t.kind, due_date: t.dueDate }));
+  // Delivered per person, so one unreachable recipient cannot retire another
+  // person's tickets from the ledger.
+  const results = new Map<string, DmOutcome>();
+  const delivered: typeof fresh = [];
+  for (const [email, tasks] of byPerson) {
+    const built = buildAlertMessage(tasks, new Map(), { includeGuide });
+    const outcome = await postDirectMessage(email, built.text);
+    results.set(email, outcome);
+    if (outcome.ok) delivered.push(...built.shown);
+  }
+
+  if (delivered.length === 0) {
+    // Nothing reached anybody: mark nothing, let the next in-window run retry.
+    console.error(`[asana-due-alerts-bg] no DM delivered - ${summarise(results)}`);
+    return new Response("no DM delivered", { status: 502 });
+  }
+
+  // Mark ONLY what actually landed in somebody's DM. Retried because a
+  // swallowed failure here means the same bundle re-sends every hour; the
+  // upsert is idempotent.
+  const rows = delivered.map((t) => ({ task_gid: t.gid, kind: t.kind, due_date: t.dueDate }));
   let ledgerFailed = false;
   for (let i = 0; i < rows.length; i += 200) {
     const chunk = rows.slice(i, i + 200);
@@ -147,7 +166,8 @@ export default async function handler(req: Request) {
   }
 
   console.log(
-    `[asana-due-alerts-bg] alerted ${shown.length}/${fresh.length} fresh task(s) (${due.length} due total, ${mentions.unresolved.length} assignee(s) not yet mentionable)`
+    `[asana-due-alerts-bg] alerted ${delivered.length}/${fresh.length} fresh task(s) across ${byPerson.size} DM(s) ` +
+    `(${due.length} due total) - ${summarise(results)}`
   );
   return ledgerFailed
     ? new Response("posted, but ledger write failed - duplicates possible next run", { status: 500 })

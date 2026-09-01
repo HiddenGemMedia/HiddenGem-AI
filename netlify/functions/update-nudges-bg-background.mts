@@ -3,9 +3,8 @@ import { createClient } from "@supabase/supabase-js";
 import { isWithinAlertWindow, alertDayStartIso } from "../../src/lib/ops-agent/quiet-hours";
 import { asanaConfigured, asanaFetch, listQuietTasks, nyToday, addDays } from "../../src/lib/ops-agent/asana";
 import { buildNudgeMessage } from "../../src/lib/ops-agent/nudge-format";
-import { getChatWebhook, postToChatWebhook } from "../../src/lib/ops-agent/chat-webhooks";
+import { dmDeliveryConfigured, postDirectMessage, summarise, groupByAssignee, type DmOutcome } from "../../src/lib/ops-agent/chat-dm";
 import { getAsanaAlertConfig } from "../../src/lib/ops-agent/alert-config";
-import { resolveMentions } from "../../src/lib/ops-agent/chat-directory";
 import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
 // Jarvis's quiet-ticket follow-up (per Gillian): when a web-team ticket has
@@ -20,7 +19,6 @@ import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 //  - nothing qualifies -> no message at all
 // Only tickets that were actually SHOWN get cooldown-stamped.
 
-const SPACE_LABEL = process.env.ASANA_ALERTS_SPACE || "Client Websites";
 const QUIET_DAYS = 5;       // untouched this long = quiet
 const COOLDOWN_DAYS = 7;    // min days between nudges for the same ticket
 const DUE_HORIZON_DAYS = 14;
@@ -51,10 +49,13 @@ export default async function handler(req: Request) {
     return new Response("OK");
   }
   if (!asanaConfigured()) return new Response("OK");
-  const webhook = await getChatWebhook(SPACE_LABEL);
-  if (!webhook) {
-    console.log(`[update-nudges-bg] no webhook for "${SPACE_LABEL}" - skipping`);
-    return new Response("OK");
+  // Nudges go to the assignee's own Jarvis DM. A nudge is a request for a
+  // status update from one named person; a shared room was always the wrong
+  // envelope for it, and with no app credential this sends nothing rather than
+  // putting it back in one.
+  if (!dmDeliveryConfigured()) {
+    console.error("[update-nudges-bg] DM delivery is not configured (GOOGLE_CHAT_APP_CREDENTIALS is unset) - nothing sent, no cooldowns stamped");
+    return new Response("DM delivery not configured", { status: 503 });
   }
 
   const db = getDb();
@@ -120,29 +121,35 @@ export default async function handler(req: Request) {
     return new Response("OK");
   }
 
-  const emails = [...new Set(fresh.map((t) => t.assignee?.email).filter((e): e is string => !!e))];
-  const mentions = await resolveMentions(emails.map((e) => e.toLowerCase()));
-  const mentionByEmail = new Map<string, string>();
-  if (mentions.prefix) {
-    const tokens = mentions.prefix.split(" ");
-    mentions.resolved.forEach((email, i) => mentionByEmail.set(email, tokens[i]));
+  // One DM per assignee. No @mentions: the DM already has exactly one reader.
+  // Unlike the due alerts there is no fallback recipient here - listQuietTasks
+  // only ever returns tickets belonging to the configured focus assignees, so
+  // an unowned ticket cannot reach this point.
+  const { byPerson } = groupByAssignee(fresh, null);
+
+  const results = new Map<string, DmOutcome>();
+  const delivered: typeof fresh = [];
+  for (const [email, tasks] of byPerson) {
+    const built = buildNudgeMessage(tasks, new Map());
+    const outcome = await postDirectMessage(email, built.text);
+    results.set(email, outcome);
+    if (outcome.ok) delivered.push(...built.shown);
   }
 
-  const { text, shown } = buildNudgeMessage(fresh, mentionByEmail);
-  const ok = await postToChatWebhook(webhook, text);
-  if (!ok) {
-    console.error("[update-nudges-bg] webhook post failed - the later tick retries");
-    return new Response("webhook post failed", { status: 502 });
+  if (delivered.length === 0) {
+    // No cooldown is stamped, so nobody is skipped because of a failed send.
+    console.error(`[update-nudges-bg] no DM delivered - ${summarise(results)}`);
+    return new Response("no DM delivered", { status: 502 });
   }
 
   const today = nyToday();
-  const rows = shown.map((t) => ({ task_gid: t.gid, kind: "nudge", due_date: today }));
+  const rows = delivered.map((t) => ({ task_gid: t.gid, kind: "nudge", due_date: today }));
   const { error: ledgerErr } = await db
     .from("asana_alert_ledger")
     .upsert(rows, { onConflict: "task_gid,kind,due_date", ignoreDuplicates: true });
   if (ledgerErr) console.error(`[update-nudges-bg] cooldown write failed: ${ledgerErr.message}`);
 
-  console.log(`[update-nudges-bg] nudged ${shown.length}/${fresh.length} ticket(s) (${quiet.length} quiet, ${onCooldown.size} on cooldown, ${spoke.size} already replied)`);
+  console.log(`[update-nudges-bg] nudged ${delivered.length}/${fresh.length} ticket(s) across ${byPerson.size} DM(s) (${quiet.length} quiet, ${onCooldown.size} on cooldown, ${spoke.size} already replied) - ${summarise(results)}`);
   return new Response("OK");
 }
 

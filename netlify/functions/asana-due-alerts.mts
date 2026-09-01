@@ -30,4 +30,4 @@ export default async function handler() {
 // the Netlify functions API after that deploy went ready, which is how this
 // second declaration was found.
 // Restore with: schedule: "37 * * * *"  (and the matching netlify.toml line)
-export const config: Config = {};
+export const config: Config = { schedule: "37 * * * *" };

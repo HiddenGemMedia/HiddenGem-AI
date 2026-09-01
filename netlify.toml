@@ -81,13 +81,18 @@
 # between 9:30AM-4:30PM ET (runtime gate), only when something NEW is due, and only
 # once the space's Jarvis webhook is configured in app_config.
 [functions."asana-due-alerts"]
-  # PAUSED 24 Aug 2026 - restore with: schedule = "37 * * * *"
+  # Un-paused 1 Sep 2026 (paused 24 Aug): restored alongside the move from the
+  # shared Client Websites room to each assignee's own Jarvis DM. Sends nothing
+  # until GOOGLE_CHAT_APP_CREDENTIALS is set - see src/lib/ops-agent/chat-dm.ts.
+  schedule = "37 * * * *"
 
 # Quiet-ticket follow-up nudges (per Gillian): Mon/Thu, one bundled message max,
 # 7-day per-ticket cooldown, caps 3/person + 12/message - anti-nag by construction.
 # NOTE: this one was Gillian's ask, so check with her before leaving it off long.
 [functions."update-nudges"]
-  # PAUSED 24 Aug 2026 - restore with: schedule = "7 15,17 * * 1,4"
+  # Un-paused 1 Sep 2026 (paused 24 Aug), now delivered as a DM to the assignee
+  # rather than to a shared room. Gillian asked for this one originally.
+  schedule = "7 15,17 * * 1,4"
 
 # Nightly Jarvis accuracy grader: cross-checks assistant claims against the
 # tool audit trail (fabricated links, unbacked write claims). Report stored
