@@ -7,6 +7,7 @@ import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { extractGuestData } from "@/lib/meta/guest-data";
 import { getChatWebhook, postToChatWebhook } from "@/lib/ops-agent/chat-webhooks";
 import { isSuperPlus } from "@/lib/roles";
+import { CLICK_WINDOW_DAYS, isClickStillAttributable } from "@/lib/meta/click-ids";
 
 const GRAPH_VERSION = "v19.0";
 
@@ -158,6 +159,32 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (name)  nameMap.set(name,   { email: c.email, phone });
     }
 
+    // ── CLICK IDENTIFIERS ────────────────────────────────────────────────
+    // The only DETERMINISTIC link between an ad click and a booking. Everything
+    // above matches on hashed identity, which is Meta deciding two people are
+    // probably the same; fbc says so outright. Captured browser-side on the
+    // client's website and posted to /api/v1/public/attribution, held in
+    // meta_click_ids until a booking with the same email or phone arrives.
+    //
+    // Absent by design until a site is instrumented: this loads nothing, finds
+    // nothing, and every event is exactly as good as it was before.
+    // eslint-disable-next-line @typescript-eslint/no-explicit-any
+    const { data: clickRows } = await (db.from("meta_click_ids" as any) as any)
+      .select("email, phone, fbc, fbp, captured_at")
+      .eq("tenant_id", id)
+      .gte("captured_at", new Date(Date.now() - CLICK_WINDOW_DAYS * 86_400_000).toISOString());
+
+    type ClickRow = { email: string | null; phone: string | null; fbc: string | null; fbp: string | null; captured_at: string };
+    const clickByEmail = new Map<string, ClickRow>();
+    const clickByPhone = new Map<string, ClickRow>();
+    for (const c of (clickRows ?? []) as ClickRow[]) {
+      // Guard again on read: a row that has aged out between the query and now,
+      // or that carries a broken timestamp, must not be attached.
+      if (!isClickStillAttributable(c.captured_at)) continue;
+      if (c.email) clickByEmail.set(c.email.trim().toLowerCase(), c);
+      if (c.phone) clickByPhone.set(String(c.phone).replace(/\D/g, ""), c);
+    }
+
     if (!bookings?.length) {
       return NextResponse.json({ sent: 0, message: "No new bookings to attribute" });
     }
@@ -229,6 +256,16 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       if (fnNorm) userData.fn = [sha256(fnNorm)];
       if (lnNorm) userData.ln = [sha256(lnNorm)];
       if (guestId) userData.external_id = [sha256(guestId)];
+
+      // fbc/fbp are the one part of user_data Meta does NOT want hashed - they
+      // are its own identifiers, and hashing them makes them unmatchable.
+      // Looked up by email first, the identifier a web form is likeliest to
+      // have captured accurately.
+      const click =
+        (enrichedEmail ? clickByEmail.get(enrichedEmail.trim().toLowerCase()) : undefined) ??
+        (enrichedPhone ? clickByPhone.get(enrichedPhone.replace(/\D/g, "")) : undefined);
+      if (click?.fbc) userData.fbc = click.fbc;
+      if (click?.fbp) userData.fbp = click.fbp;
 
       // event_time: reservation creation > recent check-in > now. Meta rejects
       // future timestamps, so always cap at now (covers PMS clock skew).
