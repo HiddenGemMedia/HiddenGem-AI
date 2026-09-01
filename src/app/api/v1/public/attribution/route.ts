@@ -93,10 +93,17 @@ export async function POST(req: NextRequest) {
   // Upsert one row per person per tenant. Only ever SET a click id we actually
   // have: a later visit with no _fbc cookie must not blank the one captured on
   // the visit that came from the ad.
+  // match_key is what makes this one row per person per tenant. It exists
+  // because ON CONFLICT cannot infer a PARTIAL unique index - verified against
+  // this database: a partial unique on (tenant_id, email) where email is not
+  // null returns 42P10 and refuses the write. The prefix keeps a phone from
+  // ever colliding with an email address.
+  const matchKey = em ?? `p:${ph}`;
   const row: Record<string, unknown> = {
     tenant_id: auth.tenantId,
     email: em,
     phone: ph,
+    match_key: matchKey,
     captured_at: capturedAt.toISOString(),
     updated_at: new Date().toISOString(),
   };
@@ -111,9 +118,7 @@ export async function POST(req: NextRequest) {
   const table = db.from("meta_click_ids" as any) as unknown as {
     upsert: (v: unknown, o: { onConflict: string }) => Promise<{ error: { message: string } | null }>;
   };
-  const { error } = await table.upsert(row, {
-    onConflict: em ? "tenant_id,email" : "tenant_id,phone",
-  });
+  const { error } = await table.upsert(row, { onConflict: "tenant_id,match_key" });
 
   if (error) {
     if (/meta_click_ids/.test(error.message)) {

@@ -20,13 +20,32 @@
 -- every anonymous form fill. That pollutes a client-facing table with tracking
 -- rows to solve a joining problem. This table is tracking data, it is joined
 -- on demand, and it can be truncated without losing anything a client sees.
-create table if not exists meta_click_ids (
+-- ── ONE IDENTITY KEY, NOT TWO PARTIAL ONES ───────────────────────────────
+-- The first cut of this table had two PARTIAL unique indexes, one on
+-- (tenant_id, email) where email is not null and one on the phone. That does
+-- not work, and it fails at write time rather than at migration time:
+-- ON CONFLICT can only infer a partial index when the statement repeats the
+-- index predicate, which PostgREST never emits. Verified against this database
+-- on 1 Sep 2026 - the upsert returned
+--   42P10: there is no unique or exclusion constraint matching the ON CONFLICT
+--          specification
+-- so every single capture would have been refused.
+--
+-- match_key collapses the two into one plain unique: the email when there is
+-- one, otherwise the phone with a prefix so a phone can never collide with an
+-- address. email and phone are still stored and indexed separately, because
+-- the CAPI sync looks people up by either.
+drop table if exists meta_click_ids;
+
+create table meta_click_ids (
   id            uuid primary key default gen_random_uuid(),
   tenant_id     uuid not null references tenants(id) on delete cascade,
-  -- Lowercased at write time. Either identifier may be absent, but never both:
-  -- a click id attached to nobody can never be matched to a booking.
+  -- Lowercased at write time. Either may be absent, but never both: a click id
+  -- attached to nobody can never be matched to a booking.
   email         text,
   phone         text,
+  -- email, else 'p:<digits>'. One row per person per tenant.
+  match_key     text not null,
   -- Meta's own formats: fb.<subdomain index>.<creation ms>.<id>
   fbc           text,
   fbp           text,
@@ -37,18 +56,15 @@ create table if not exists meta_click_ids (
   created_at    timestamptz not null default now(),
   updated_at    timestamptz not null default now(),
   constraint meta_click_ids_has_identifier check (email is not null or phone is not null),
-  constraint meta_click_ids_has_click check (fbc is not null or fbp is not null)
+  constraint meta_click_ids_has_click check (fbc is not null or fbp is not null),
+  constraint meta_click_ids_tenant_key unique (tenant_id, match_key)
 );
 
--- One row per person per tenant, newest capture wins. Partial uniques rather
--- than a composite: a submission may carry an email, a phone, or both, and
--- NULLs would defeat a single combined key.
-create unique index if not exists meta_click_ids_tenant_email_key
+-- Lookup paths for the sync: by email, and by phone.
+create index if not exists meta_click_ids_tenant_email_idx
   on meta_click_ids (tenant_id, email) where email is not null;
-create unique index if not exists meta_click_ids_tenant_phone_key
+create index if not exists meta_click_ids_tenant_phone_idx
   on meta_click_ids (tenant_id, phone) where phone is not null;
-
--- The CAPI sync loads a tenant's recent captures in one query per run.
 create index if not exists meta_click_ids_tenant_captured_idx
   on meta_click_ids (tenant_id, captured_at desc);
 
