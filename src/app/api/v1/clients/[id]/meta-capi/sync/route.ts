@@ -5,6 +5,7 @@ import { decryptToken } from "@/lib/crypto/credentials";
 import { sha256, normalizeName, normalizePhoneForMeta } from "@/lib/meta/hash";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { extractGuestData } from "@/lib/meta/guest-data";
+import { getChatWebhook, postToChatWebhook } from "@/lib/ops-agent/chat-webhooks";
 import { isSuperPlus } from "@/lib/roles";
 
 const GRAPH_VERSION = "v19.0";
@@ -22,18 +23,31 @@ function isCronCaller(req: NextRequest) {
 }
 
 
-// Best-effort: page a CAPI send failure to Google Chat if a webhook is set.
-// Never throws - alerting must not break or block a send.
+/**
+ * Page a CAPI send failure to Google Chat. Never throws - alerting must not
+ * break or block a send.
+ *
+ * This used to read GOOGLE_CHAT_WEBHOOK_URL and return immediately when it was
+ * unset, which it is (checked against the live Netlify environment, 1 Sep
+ * 2026). So every branch that called this believed it was raising an alarm and
+ * was in fact writing to a function log nobody reads.
+ *
+ * That is a bad failure to have on this path in particular: a rejected batch
+ * means conversions silently stop reaching Meta, the ads keep spending against
+ * a model that is no longer being fed, and the only visible symptom is
+ * attribution quietly getting worse. It now falls back to the same configured
+ * Chat webhook the site-health alerts already use, so a rejection is seen.
+ */
 async function alertCapiFailure(text: string): Promise<void> {
-  const webhook = process.env.GOOGLE_CHAT_WEBHOOK_URL;
-  if (!webhook) return;
   try {
-    await fetch(webhook, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ text: `⚠️ ${text}` }),
-      signal: AbortSignal.timeout(8000),
-    });
+    const webhook =
+      process.env.GOOGLE_CHAT_WEBHOOK_URL ||
+      (await getChatWebhook(process.env.ASANA_ALERTS_SPACE || "Client Websites"));
+    if (!webhook) {
+      console.error(`[meta-capi] NO ALERT CHANNEL CONFIGURED - this went unseen: ${text}`);
+      return;
+    }
+    await postToChatWebhook(webhook, `⚠️ ${text}`);
   } catch {
     /* best-effort */
   }
