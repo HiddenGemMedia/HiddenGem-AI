@@ -125,43 +125,93 @@ export default async function handler() {
       for (const r of rows) byCampaign.set(r.campaign_id, r);
       const deduped = [...byCampaign.values()];
 
-      // Upsert on (tenant_id, campaign_id) - a FULL unique constraint on the
-      // dedicated ghl_email_campaigns table (see migration 00068).
+      // Two-step write so date_sent / sent_timestamp / audience_segment are
+      // captured on first sync and never touched again, while every metric
+      // keeps refreshing on every run:
       //
-      // Split by whether the row carries the derived columns (ctr/ctor/
-      // audience_segment). Omitting a key protects it in a SINGLE-row upsert,
-      // but PostgREST normalizes a BATCH to the union of all keys and writes
-      // NULL wherever a row lacks one - so one tagged campaign in the batch
-      // silently blanked the saved segment and CTOR of every untagged one
-      // (verified against the live table). Sending homogeneous batches keeps
-      // those columns out of the statement entirely when nothing derived them,
-      // so ON CONFLICT DO UPDATE cannot touch them.
-      const DERIVED = ["ctr", "ctor", "audience_segment"] as const;
-      const carries = (r: Record<string, unknown>) => DERIVED.some((k) => k in r);
-      const withDerived = deduped.filter((r) => carries(r as Record<string, unknown>));
-      const withoutDerived = deduped
-        .filter((r) => !carries(r as Record<string, unknown>))
-        // Normalize so every row in this batch has the identical key set.
-        .map((r) => {
-          const c = { ...(r as Record<string, unknown>) };
-          for (const k of DERIVED) delete c[k];
-          return c;
-        });
+      // 1. Plain insert, ON CONFLICT DO NOTHING - only rows that don't exist
+      //    yet get written, with the full first-seen payload (including the
+      //    frozen fields). Existing rows are left completely untouched here.
+      // 2. Upsert containing ONLY the metric columns (+ the conflict key) -
+      //    date_sent/sent_timestamp/audience_segment are simply absent from
+      //    this payload, so Postgres's ON CONFLICT DO UPDATE SET never
+      //    mentions them and their stored value survives every later sync.
+      //
+      // Step 1 needs no key-homogeneity care: ON CONFLICT DO NOTHING never
+      // updates, so a row arriving without ctr/ctor inserts NULL where there
+      // was nothing before. Step 2 is the one that updates, and it carries the
+      // guard from 49aec66 - see the comment above the batching there.
+      const { error: insertErr } = await db
+        .from("ghl_email_campaigns")
+        .upsert(deduped, { onConflict: "tenant_id,campaign_id", ignoreDuplicates: true });
 
-      let upsertErr: { message: string } | null = null;
-      for (const batch of [withDerived, withoutDerived]) {
-        if (!batch.length) continue;
-        const { error } = await db
-          .from("ghl_email_campaigns")
-          .upsert(batch as typeof deduped, { onConflict: "tenant_id,campaign_id" });
-        if (error) { upsertErr = error; break; }
+      if (insertErr) {
+        console.error(`[email-stats-sync] Insert error for tenant ${conn.tenant_id}:`, insertErr.message);
+        totalErrors++;
+        continue;
       }
 
-      if (upsertErr) {
-        console.error(`[email-stats-sync] Upsert error for tenant ${conn.tenant_id}:`, upsertErr.message);
+      const metricsOnly = deduped.map((r) => ({
+        tenant_id:        r.tenant_id,
+        campaign_id:      r.campaign_id,
+        ghl_status:       r.ghl_status,
+        audience_size:    r.audience_size,
+        delivered:        r.delivered,
+        opened:           r.opened,
+        clicked:          r.clicked,
+        unsubscribed:     r.unsubscribed,
+        complained:       r.complained,
+        failed:           r.failed,
+        open_rate:        r.open_rate,
+        click_rate:       r.click_rate,
+        unsubscribe_rate: r.unsubscribe_rate,
+        bounce_rate:      r.bounce_rate,
+        complaint_rate:   r.complaint_rate,
+        reply_rate:       r.reply_rate,
+        email_link:       r.email_link,
+        synced_at:        r.synced_at,
+        ...("ctr"  in r ? { ctr:  r.ctr }  : {}),
+        ...("ctor" in r ? { ctor: r.ctor } : {}),
+      }));
+
+      // THE GUARD FROM 49aec66 ("email sync: stop blanking saved segment and
+      // CTOR"), kept alive across this rewrite. That fix landed on 10 Aug 2026,
+      // one day after this branch was cut, so it was never a deliberate
+      // removal - it simply was not here to carry forward.
+      //
+      // metricsOnly is built with conditional spreads, so ONE batch can hold
+      // rows that carry ctr/ctor and rows that do not. PostgREST normalizes a
+      // BATCH to the union of all keys and writes NULL wherever a row lacks
+      // one, so a single tagged campaign silently blanked the saved CTR and
+      // CTOR of every untagged campaign beside it (verified against the live
+      // table at the time). Sending key-homogeneous batches keeps those columns
+      // out of the statement entirely when nothing derived them, so ON CONFLICT
+      // DO UPDATE cannot touch them.
+      //
+      // Grouped by exact key signature rather than by a hand-listed pair: ctr
+      // and ctor are spread independently, so a row can carry one without the
+      // other, and any optional column added here later is covered for free.
+      const byShape = new Map<string, typeof metricsOnly>();
+      for (const r of metricsOnly) {
+        const shape = Object.keys(r).sort().join(",");
+        const bucket = byShape.get(shape);
+        if (bucket) bucket.push(r);
+        else byShape.set(shape, [r]);
+      }
+
+      let metricsErr: { message: string } | null = null;
+      for (const batch of byShape.values()) {
+        const { error } = await db
+          .from("ghl_email_campaigns")
+          .upsert(batch, { onConflict: "tenant_id,campaign_id" });
+        if (error) { metricsErr = error; break; }
+      }
+
+      if (metricsErr) {
+        console.error(`[email-stats-sync] Metrics update error for tenant ${conn.tenant_id}:`, metricsErr.message);
         totalErrors++;
       } else {
-        console.log(`[email-stats-sync] Upserted ${deduped.length} campaigns for tenant ${conn.tenant_id} (${withDerived.length} with derived fields, ${withoutDerived.length} preserved)`);
+        console.log(`[email-stats-sync] Synced ${deduped.length} campaigns for tenant ${conn.tenant_id} (${byShape.size} key-shape batch(es))`);
         totalUpserted += deduped.length;
       }
     } catch (err) {
