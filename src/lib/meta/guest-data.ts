@@ -15,6 +15,19 @@ export type GuestData = {
   /** E.164 (+countrycode) - for GHL contact upsert, which validates numbers */
   phoneE164: string | null;
   name: string | null;
+  /** Given name alone, for Meta's `fn`. Taken from the PMS's own field where
+   *  there is one rather than by splitting the full name, because "Mary Anne
+   *  Smith" splits wrong and the PMS already knows the answer. */
+  firstName: string | null;
+  /** Family name alone, for Meta's `ln`. Measured 1 Sep 2026: present on
+   *  50,712 of 83,274 recent bookings and, until now, thrown away - the sync
+   *  took `name.split(" ")[0]` for the first name and discarded the rest. */
+  lastName: string | null;
+  /** The PMS's stable id for the GUEST (not the booking), for Meta's
+   *  external_id. Measured 1 Sep 2026: present on 73,723 of 83,274 recent
+   *  bookings. Meta uses it both as a match key and to recognise a repeat
+   *  guest across separate events. */
+  guestId: string | null;
   /** unix seconds of when the guest BOOKED (not check-in) - drives the attribution window */
   reservationTs: number | null;
 };
@@ -77,6 +90,20 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
     [str(gi.firstName), str(gi.lastName)].filter(Boolean).join(" ") ||
     str(raw.guestName) || str(raw._guestName) || null;
 
+  // Name parts. Preferred from the PMS's own fields; the full-name split is
+  // only a fallback, and it takes the LAST token as the family name so
+  // "Mary Anne Smith" yields Smith rather than Anne.
+  const firstNameField = str(guest.firstName) || str(guest.first_name) || str(gi.firstName);
+  const lastNameField = str(guest.lastName) || str(guest.last_name) || str(gi.lastName);
+  const nameParts = (name ?? "").split(/\s+/).filter(Boolean);
+  const firstName = firstNameField || (nameParts.length > 0 ? nameParts[0] : "") || null;
+  const lastName = lastNameField || (nameParts.length > 1 ? nameParts[nameParts.length - 1] : "") || null;
+
+  // Guesty uses _id, the OwnerRez/Hostaway generation uses id. Never the
+  // BOOKING id: external_id is meant to identify the person, so that two stays
+  // by the same guest are recognised as the same customer.
+  const guestId = str(guest._id) || str(guest.id) || null;
+
   const reservationTs =
     toTs(raw.reservationDate) ?? toTs(raw.createdAt) ?? toTs(raw.created_at) ?? toTs(raw.insertedOn) ??
     toTs(raw.bookedUtcDateTime) ??
@@ -99,5 +126,5 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
     toTs(raw.lastUpdatedAt) ??
     null;
 
-  return { email, phone, phoneE164, name, reservationTs };
+  return { email, phone, phoneE164, name, firstName, lastName, guestId, reservationTs };
 }

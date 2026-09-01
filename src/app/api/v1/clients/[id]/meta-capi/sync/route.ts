@@ -2,7 +2,7 @@ import { DIRECT_BOOKING_OR_FILTER, isDirectPlatform } from "@/lib/meta/direct-bo
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { decryptToken } from "@/lib/crypto/credentials";
-import { createHash } from "crypto";
+import { sha256, normalizeName, normalizePhoneForMeta } from "@/lib/meta/hash";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
 import { extractGuestData } from "@/lib/meta/guest-data";
 import { isSuperPlus } from "@/lib/roles";
@@ -21,19 +21,6 @@ function isCronCaller(req: NextRequest) {
   return !!secret && req.headers.get("authorization") === `Bearer ${secret}`;
 }
 
-function sha256(value: string): string {
-  return createHash("sha256").update(value.trim().toLowerCase()).digest("hex");
-}
-
-// Meta matches phone numbers only after normalizing to country-code + digits
-// (no +/spaces). Guest/GHL phones are stored digits-only, so a bare US 10-digit
-// number hashes to something Meta (which prefixes "1") can never match - phone
-// matches silently miss. Prefix "1" on NANP 10-digit numbers; numbers that
-// already carry a country code (11+ digits) are left as-is.
-function normalizePhoneForMeta(raw: string): string {
-  const d = raw.replace(/\D/g, "");
-  return d.length === 10 ? `1${d}` : d;
-}
 
 // Best-effort: page a CAPI send failure to Google Chat if a webhook is set.
 // Never throws - alerting must not break or block a send.
@@ -197,7 +184,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
     const events = sendable.map((b) => {
       const raw = (b.raw_data ?? {}) as Record<string, unknown>;
-      const { email, phone, name, reservationTs } = extractGuestData(raw);
+      const { email, phone, name, firstName, lastName, guestId, reservationTs } = extractGuestData(raw);
       const propertyName = (b.property as { name?: string } | null)?.name ?? "";
 
       // 1. Try phone match (most reliable)
@@ -209,13 +196,25 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
 
       const enrichedEmail = email || ghlMatch?.email || null;
       const enrichedPhone = phone || nameMatch?.phone || null;
-      const firstName = name ? name.split(" ")[0] : null;
 
-      // Build user_data - send every signal we have; Meta tries each independently
+      // Build user_data - send every signal we have; Meta tries each
+      // independently and scores the event on how many of them it can match.
+      //
+      // fn/ln go through normalizeName, NOT the plain sha256 used for email:
+      // Meta strips punctuation from names before hashing on its side, so an
+      // apostrophe or hyphen left in here is a match that silently never lands.
+      //
+      // external_id is the guest's stable PMS id. It is a match key in its own
+      // right AND the thing that lets Meta see two stays by one guest as one
+      // customer, which a per-booking id could never do.
       const userData: Record<string, unknown> = {};
       if (enrichedEmail) userData.em = [sha256(enrichedEmail)];
       if (enrichedPhone) userData.ph = [sha256(normalizePhoneForMeta(enrichedPhone))];
-      if (firstName)     userData.fn = [sha256(firstName)]; // first name as tiebreaker
+      const fnNorm = firstName ? normalizeName(firstName) : "";
+      const lnNorm = lastName ? normalizeName(lastName) : "";
+      if (fnNorm) userData.fn = [sha256(fnNorm)];
+      if (lnNorm) userData.ln = [sha256(lnNorm)];
+      if (guestId) userData.external_id = [sha256(guestId)];
 
       // event_time: reservation creation > recent check-in > now. Meta rejects
       // future timestamps, so always cap at now (covers PMS clock skew).

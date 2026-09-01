@@ -98,7 +98,7 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
 
     const preview = (bookings ?? []).map((b) => {
       const raw = (b.raw_data ?? {}) as Record<string, unknown>;
-      const { email, phone, name, reservationTs } = extractGuestData(raw);
+      const { email, phone, name, firstName, lastName, guestId, reservationTs } = extractGuestData(raw);
       const propertyName = (b.property as { name?: string } | null)?.name ?? "";
 
       const phoneMatch = phone ? phoneMap.get(phone) : null;
@@ -118,10 +118,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
         (reservationTs !== null && reservationTs < now - SEVEN_DAYS) ||
         (reservationTs === null && checkInTs !== null && checkInTs < now - SEVEN_DAYS && checkInTs < now);
 
+      // Mirrors the sync's user_data exactly - this route exists so the
+      // preview cannot drift from what is actually sent.
       const signals: string[] = [];
       if (enrichedEmail) signals.push("email");
       if (enrichedPhone) signals.push("phone");
-      if (name)          signals.push("first_name");
+      if (firstName)     signals.push("first_name");
+      if (lastName)      signals.push("last_name");
+      if (guestId)       signals.push("customer_id");
 
       // Mirrors the sync route: Meta rejects events without a strong
       // identifier (email or phone) - a lone first name is "too broad".
