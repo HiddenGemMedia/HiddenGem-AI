@@ -25,7 +25,7 @@
 // The values here come from a public write path (a client's WordPress site),
 // so shape is enforced rather than hoped for.
 import {
-  isValidFbc, isValidFbp, fbcFromFbclid, isClickStillAttributable, CLICK_WINDOW_DAYS,
+  isValidFbc, isValidFbp, fbcFromFbclid, isClickStillAttributable, CLICK_WINDOW_DAYS, clickRowPatch,
 } from "../src/lib/meta/click-ids";
 
 let passed = 0;
@@ -109,6 +109,30 @@ rule();
   check("the window exceeds Meta's 7 days", CLICK_WINDOW_DAYS > 7, String(CLICK_WINDOW_DAYS));
   check("but is not so wide it becomes decorative", CLICK_WINDOW_DAYS <= 14, String(CLICK_WINDOW_DAYS));
   console.log(`  ok    ${CLICK_WINDOW_DAYS} days leaves room for the sync's own lag without inflating anything`);
+}
+
+console.log("");
+console.log("A REVISIT WITHOUT A CLICK MUST NOT RE-DATE THE CLICK");
+rule();
+{
+  // Found by adversarial review: the first version stamped captured_at on
+  // every write, so a visitor who came back six weeks later with only the
+  // Pixel's browser id would have made their old click read as fresh, and the
+  // sync would attach an id that could no longer attribute anything.
+  const clickAt = new Date("2026-09-01T12:00:00Z");
+  const withClick = clickRowPatch({ fbc: `fb.1.${MS}.IwAR0abc`, fbp: `fb.1.${MS}.1098765432`, capturedAt: clickAt });
+  check("a capture WITH an fbc writes captured_at", withClick.captured_at === clickAt.toISOString(), String(withClick.captured_at));
+  check("and writes both ids", withClick.fbc !== undefined && withClick.fbp !== undefined);
+
+  const fbpOnly = clickRowPatch({ fbc: null, fbp: `fb.1.${MS}.1098765432`, capturedAt: new Date("2026-10-15T12:00:00Z") });
+  check("an fbp-only revisit does NOT write captured_at", fbpOnly.captured_at === undefined, String(fbpOnly.captured_at),);
+  check("so the stored click time survives the upsert", !("captured_at" in fbpOnly));
+  check("but the fbp itself is still refreshed", fbpOnly.fbp === `fb.1.${MS}.1098765432`);
+  check("and no fbc key is written that could blank the stored one", !("fbc" in fbpOnly));
+
+  const nothing = clickRowPatch({ fbc: null, fbp: null, capturedAt: clickAt });
+  check("no ids at all writes nothing", Object.keys(nothing).length === 0, JSON.stringify(nothing));
+  console.log("  ok    only a new fbc carries a click time; an fbp-only visit refreshes fbp and touches nothing else");
 }
 
 console.log("");

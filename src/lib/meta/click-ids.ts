@@ -69,3 +69,32 @@ export function isClickStillAttributable(capturedAt: string | null, now: Date = 
   // click. Refuse it rather than treat it as maximally fresh.
   return ageDays >= 0 && ageDays <= CLICK_WINDOW_DAYS;
 }
+
+/**
+ * What a capture writes, given what it carried.
+ *
+ * captured_at is the CLICK's time and it decides whether the id can still
+ * attribute when a booking arrives. It is therefore written ONLY when a new
+ * fbc arrives, because that is the only event that carries a click time. A
+ * later visit that brings only an fbp (the Pixel's browser id, which every
+ * page view refreshes) must not re-stamp the row: doing so would make a
+ * six-week-old click read as fresh, and the sync would attach an id that can
+ * no longer attribute anything. Found by adversarial review on 2 Sep 2026,
+ * after the first version stamped captured_at on every write.
+ *
+ * A brand-new fbp-only row gets the database default (now()), which is the
+ * honest reading: we have no click time, so the row ages from when we saw it.
+ */
+export function clickRowPatch(input: {
+  fbc: string | null;
+  fbp: string | null;
+  capturedAt: Date;
+}): { fbc?: string; fbp?: string; captured_at?: string } {
+  const patch: { fbc?: string; fbp?: string; captured_at?: string } = {};
+  if (input.fbc) {
+    patch.fbc = input.fbc;
+    patch.captured_at = input.capturedAt.toISOString();
+  }
+  if (input.fbp) patch.fbp = input.fbp;
+  return patch;
+}

@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { validateApiKey, requireScope } from "@/lib/api/auth";
 import { getServiceClient } from "@/lib/supabase/service";
-import { isValidFbc, isValidFbp, fbcFromFbclid } from "@/lib/meta/click-ids";
+import { isValidFbc, isValidFbp, fbcFromFbclid, clickRowPatch } from "@/lib/meta/click-ids";
 
 /**
  * POST /api/v1/public/attribution
@@ -99,16 +99,16 @@ export async function POST(req: NextRequest) {
   // null returns 42P10 and refuses the write. The prefix keeps a phone from
   // ever colliding with an email address.
   const matchKey = em ?? `p:${ph}`;
+  // captured_at rides ONLY with a new fbc - see clickRowPatch for why an
+  // fbp-only revisit must never re-date the click.
   const row: Record<string, unknown> = {
     tenant_id: auth.tenantId,
     email: em,
     phone: ph,
     match_key: matchKey,
-    captured_at: capturedAt.toISOString(),
     updated_at: new Date().toISOString(),
+    ...clickRowPatch({ fbc, fbp, capturedAt }),
   };
-  if (fbc) row.fbc = fbc;
-  if (fbp) row.fbp = fbp;
 
   // meta_click_ids is not in the generated DB types (migration 00094 is applied
   // by hand, like every migration here), so this follows the capi_enabled
