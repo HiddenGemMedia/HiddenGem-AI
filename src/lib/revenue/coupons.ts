@@ -20,6 +20,8 @@ import { getServiceClient } from "../supabase/service";
 import { decryptCredentials } from "../crypto/credentials";
 import { pmsFetch } from "../pms/safe-fetch";
 import { resolvePropertyIds } from "../pms/property-filter";
+import { isRevenueStatus, clampBookingRevenue } from "../pms/statuses";
+import { isDirectPlatform } from "../meta/direct-booking-platforms";
 // The code-or-name rule has ONE home, next to the extractor that produces
 // these rows. A second copy here is exactly how a backfilled month and a
 // live-synced one start disagreeing about what a coupon is called.
@@ -28,20 +30,20 @@ import { cachedJson, couponsCacheKey } from "../data-cache";
 
 const COUPONS_TTL_SECONDS = 6 * 60 * 60; // invalidated on PMS sync anyway
 
-const REVENUE_STATUSES = new Set([
-  "confirmed", "checked_in", "checked_out", "closed", "booked", "reserved",
-]);
-
 export type CouponUsage = {
   code: string;
   uses: number;
-  revenue: number;          // total_revenue across bookings that used it
+  revenue: number;          // total_revenue across the DIRECT bookings that used it
   discountTotal: number | null; // summed discount amount where the PMS provides it
   lastUsed: string | null;  // most recent booked_at (or check_in fallback)
 };
 
 export type CouponReport = {
   provider: string;
+  // Says what the money in `coupons` is. Every row in this report is a direct
+  // booking (see computeCouponReport), so `revenue` is direct revenue - the
+  // figure the team's PMS Reporting sheet (27 Aug 2026) asks for.
+  channelBasis: "direct";
   coupons: CouponUsage[];
   bookingsWithCoupon: number;
   bookingsScanned: number;
@@ -50,6 +52,7 @@ export type CouponReport = {
 
 type Row = {
   status: string | null;
+  platform: string | null;
   check_in: string | null;
   booked_at: string | null;
   total_revenue: number | null;
@@ -216,7 +219,7 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
 
   // Narrow JSON-path projection so we never pull full raw_data payloads.
   const select = [
-    "status", "check_in", "booked_at", "total_revenue",
+    "status", "platform", "check_in", "booked_at", "total_revenue",
     "hostaway_coupon:raw_data->>reservationCouponId",
     "uplisting_discounts:raw_data->booking_discounts",
     "uplisting_promotions:raw_data->booking_promotions",
@@ -260,7 +263,7 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
   const bump = (key: string, row: Row, discount: number | null) => {
     const a = acc.get(key) ?? { uses: 0, revenue: 0, discount: 0, hasDiscount: false, lastUsed: null };
     a.uses += 1;
-    a.revenue += Number(row.total_revenue) || 0;
+    a.revenue += clampBookingRevenue(row.total_revenue); // refunds floored at 0, as in the ROI generator
     if (discount !== null && Number.isFinite(discount)) { a.discount += Math.abs(discount); a.hasDiscount = true; }
     const used = row.booked_at ?? row.check_in;
     if (used && (!a.lastUsed || used > a.lastUsed)) a.lastUsed = used;
@@ -271,7 +274,14 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
   const hostawayIds = new Set<string>();
 
   for (const r of rows) {
-    if (!REVENUE_STATUSES.has((r.status ?? "").toLowerCase())) continue;
+    if (!isRevenueStatus(r.status)) continue;
+    // Direct channels only. A coupon is redeemed on the client's own booking
+    // engine, so a coupon report is a direct-booking report by construction -
+    // but an OTA booking's payload can carry a coupon-LOOKING discount line, and
+    // an owner stay can carry anything. The team's PMS Reporting sheet (27 Aug
+    // 2026) counts direct channels only, so those rows add neither uses nor
+    // revenue here. isDirectPlatform is already false for owner stays.
+    if (!isDirectPlatform(r.platform)) continue;
     // Windowed callers count only usage inside their window, on the same date
     // the report itself ranks by (booked_at, check_in fallback).
     if (sinceIso) {
@@ -306,7 +316,7 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
 
   // Resolve Hostaway IDs to names in one pass (best-effort)
   let note: string | undefined;
-  let names = new Map<string, string>();
+  const names = new Map<string, string>();
   if (hostawayIds.size > 0) {
     // Rich resolve: the report gains discount totals for Hostaway at the same
     // time it gains names, from the same single fetch.
@@ -344,7 +354,7 @@ async function computeCouponReport(tenantId: string, sinceIso?: string): Promise
     lastUsed: a.lastUsed ? a.lastUsed.slice(0, 10) : null,
   })).sort((x, y) => y.uses - x.uses);
 
-  return { provider: conn.provider, coupons, bookingsWithCoupon: withCoupon, bookingsScanned: rows.length, note };
+  return { provider: conn.provider, channelBasis: "direct", coupons, bookingsWithCoupon: withCoupon, bookingsScanned: rows.length, note };
 }
 
 /** Cached coupon report; invalidated when a PMS sync completes. Null = error/none. */

@@ -2,7 +2,8 @@ import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { REVENUE_STATUSES } from "@/lib/pms/statuses";
 import { canSeeTracking } from "@/lib/internal-access";
-import { classifyChannel } from "@/lib/meta/direct-booking-platforms";
+import { classifyChannel, isOwnerStay } from "@/lib/meta/direct-booking-platforms";
+import { resolvePropertyIds } from "@/lib/pms/property-filter";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -51,6 +52,14 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   const nowT = new Date();
   const currentMonthStart = `${nowT.getUTCFullYear()}-${String(nowT.getUTCMonth() + 1).padStart(2, "0")}-01`;
 
+  // Property scope BEFORE the channel read. Tenants sharing one PMS account
+  // sync the whole account's bookings under each tenant_id, so without
+  // pms_included_property_ids / pms_property_filter this panel counted other
+  // clients' stays (the pms analytics, pricing and roi-export routes already
+  // scope this way). Resolved first, not inside Promise.all, because the ids
+  // go into the query; the lookup is cached for 60s so it costs one cheap read.
+  const includedIds = await resolvePropertyIds(db, id);
+
   const [capiRes, channelRes, adsRes] = await Promise.all([
     // capi_status / capi_sent_at were added in migration 00054 but aren't in the
     // generated DB types yet, so cast the builder (same workaround as meta-capi/sync).
@@ -64,14 +73,18 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     // guest booked, not the stay date - matching roi-export and the chat's
     // revenue_summary. Rows with no booked_at (<3%, old Hospitable payloads)
     // fall back to check_in, the same rule everywhere else.
-    db.from("pms_bookings")
-      .select("platform, total_revenue, status, check_in, booked_at")
-      .eq("tenant_id", id)
-      .in("status", REVENUE_STATUSES)
-      .or(
-        `booked_at.gte.${since.toISOString().slice(0, 10)},` +
-          `and(booked_at.is.null,check_in.gte.${since.toISOString().slice(0, 10)})`
-      ),
+    (() => {
+      let q = db.from("pms_bookings")
+        .select("platform, total_revenue, status, check_in, booked_at")
+        .eq("tenant_id", id)
+        .in("status", REVENUE_STATUSES)
+        .or(
+          `booked_at.gte.${since.toISOString().slice(0, 10)},` +
+            `and(booked_at.is.null,check_in.gte.${since.toISOString().slice(0, 10)})`
+        );
+      if (includedIds) q = q.in("property_id", includedIds);
+      return q;
+    })(),
     db.from("ads_roi")
       .select("month, spend, ad_revenue, fb_ads_revenue, fb_bookings, email_bookings")
       .eq("tenant_id", id)
@@ -115,6 +128,10 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
   // ── Channels: bookings + revenue by normalized platform ──
   const chMap = new Map<string, { bookings: number; revenue: number }>();
   for (const b of channelRes.data ?? []) {
+    // Owner stays are not guest bookings; they are out of every figure a team
+    // member sees (same rule as the pms analytics and revenue snapshot), so
+    // they no longer appear as an "Owner blocks" row or in the % of Rev base.
+    if (isOwnerStay(b.platform)) continue;
     const ch = normalizeChannel(b.platform);
     const c = chMap.get(ch) ?? { bookings: 0, revenue: 0 };
     c.bookings++;

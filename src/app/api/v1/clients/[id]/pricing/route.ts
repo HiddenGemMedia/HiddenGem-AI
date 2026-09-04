@@ -1,7 +1,8 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
-import { isRevenueStatus } from "@/lib/pms/statuses";
+import { isRevenueStatus, clampBookingRevenue, REVENUE_STATUSES } from "@/lib/pms/statuses";
+import { isDirectPlatform, isOwnerStay } from "@/lib/meta/direct-booking-platforms";
 
 function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
@@ -37,32 +38,24 @@ function nightsBetween(start: Date, end: Date): number {
   return Math.round((end.getTime() - start.getTime()) / 86400000);
 }
 
-// Lowercase substring patterns for OTA / non-direct channels. "str-import" and
-// "import-str" are the same Guesty bulk-import-of-OTA-data channel under two
-// labels; both must classify identically. whimstay/wander/capital one/third
-// home/crewdogs are booking marketplaces, and google matches the canonical OTA
-// list in src/lib/meta/direct-booking-platforms.ts.
-const OTA_PATTERNS = [
-  "airbnb", "vrbo", "homeaway", "booking.com", "expedia", "tripadvisor",
-  "marriott", "str-import", "import-str", "uploaded_", "whimstay", "wander",
-  "capital one", "third home", "crewdogs", "google", "agoda",
-];
-function isDirectBooking(platform: string | null | undefined): boolean {
-  if (!platform) return true;
-  const p = platform.toLowerCase();
-  return !OTA_PATTERNS.some(ota => p.includes(ota));
-}
+// Channel classification comes from the shared helper (isDirectPlatform), not
+// a local OTA pattern list. The local list had drifted from it - it did not
+// know owner stays, so an owner stay carrying a price counted as DIRECT
+// revenue here while every other surface excluded it.
 
 // Shared overlap accumulation for a single [windowStart, windowEnd) range -
 // used both by the forward 30/60/90 windows and by the "month to date" window.
 function accumulateWindow(bookings: BookingRow[], windowStart: Date, windowEnd: Date) {
   let bookedNights = 0;
+  let directBookedNights = 0;
   let totalRevenue = 0;
   let directRevenue = 0;
 
   for (const b of bookings) {
     if (!b.check_in || !b.check_out) continue;
     if (!isRevenueStatus(b.status)) continue;
+    // Owner stays are not bookings: no nights, no revenue, on any basis.
+    if (isOwnerStay(b.platform)) continue;
 
     const bStart = parseDate(b.check_in);
     const bEnd = parseDate(b.check_out);
@@ -75,17 +68,24 @@ function accumulateWindow(bookings: BookingRow[], windowStart: Date, windowEnd: 
     const overlapNights = Math.round(overlapMs / 86400000);
     const totalNights = nightsBetween(bStart, bEnd);
 
-    // All platforms count toward nights/occupancy/revenue - OTA bookings are
-    // real occupancy. The direct-only slice is reported separately so any
-    // direct-focused view can use it with an explicit "Direct" label.
+    // Every guest channel counts toward nights/occupancy - an OTA stay is real
+    // occupancy. The DIRECT slice is what the dashboards show as money (the
+    // team's PMS Reporting sheet, 27 Aug 2026, counts direct channels only),
+    // and it carries its own nights so a direct ADR divides like by like.
+    // totalRevenue stays the all-channel figure under its existing name.
     bookedNights += overlapNights;
     // Pro-rate revenue by nights within the window vs total stay nights
-    const windowRevenue = (b.total_revenue ?? 0) * (overlapNights / totalNights);
+    // Floor refunds and adjustments at zero, as the ROI generator does
+    // (clampBookingRevenue), so a negative row cannot subtract from revenue.
+    const windowRevenue = clampBookingRevenue(b.total_revenue) * (overlapNights / totalNights);
     totalRevenue += windowRevenue;
-    if (isDirectBooking(b.platform)) directRevenue += windowRevenue;
+    if (isDirectPlatform(b.platform)) {
+      directBookedNights += overlapNights;
+      directRevenue += windowRevenue;
+    }
   }
 
-  return { bookedNights, totalRevenue, directRevenue };
+  return { bookedNights, directBookedNights, totalRevenue, directRevenue };
 }
 
 // Revenue attribution convention: report MTD revenue by the date the booking
@@ -93,15 +93,18 @@ function accumulateWindow(bookings: BookingRow[], windowStart: Date, windowEnd: 
 // Month" chart on this dashboard, which uses the same booking-made convention.
 // Occupancy/booked-nights still reflect actual stay dates (accumulateWindow
 // above) - only the two revenue fields on the "mtd" window get overridden by
-// this sum, computed from a separate booked_at-filtered query in GET below.
+// this sum. The rows come from a separate query in GET below that windows on
+// booked_at, falling back to check_in for rows with no booked_at (the sheet's
+// rule), so every row here is already in the month and is summed as is.
 function sumBookedAtRevenue(rows: BookedAtRow[]) {
   let totalRevenue = 0;
   let directRevenue = 0;
   for (const b of rows) {
     if (!isRevenueStatus(b.status)) continue;
-    const rev = b.total_revenue ?? 0;
+    if (isOwnerStay(b.platform)) continue;
+    const rev = clampBookingRevenue(b.total_revenue);
     totalRevenue += rev;
-    if (isDirectBooking(b.platform)) directRevenue += rev;
+    if (isDirectPlatform(b.platform)) directRevenue += rev;
   }
   return { totalRevenue: Math.round(totalRevenue), directRevenue: Math.round(directRevenue) };
 }
@@ -110,21 +113,23 @@ function computeWindows(bookings: BookingRow[], today: Date) {
   const result = {} as Record<WindowKey, {
     totalDays: number;
     bookedNights: number;
+    directBookedNights: number; // stay-based, a subset of bookedNights
     availableNights: number;
     occupancyRate: number;
-    totalRevenue: number;
-    directRevenue: number;
+    totalRevenue: number;       // all guest channels, kept for existing readers
+    directRevenue: number;      // direct channels only - the money figure to show
   }>;
 
   for (const days of [30, 60, 90] as const) {
     const windowEnd = new Date(today.getTime());
     windowEnd.setUTCDate(today.getUTCDate() + days);
 
-    const { bookedNights, totalRevenue, directRevenue } = accumulateWindow(bookings, today, windowEnd);
+    const { bookedNights, directBookedNights, totalRevenue, directRevenue } = accumulateWindow(bookings, today, windowEnd);
 
     result[String(days) as WindowKey] = {
       totalDays: days,
       bookedNights,
+      directBookedNights,
       availableNights: Math.max(0, days - bookedNights),
       occupancyRate: Math.min(100, Math.round((bookedNights / days) * 100)),
       totalRevenue: Math.round(totalRevenue),
@@ -141,12 +146,13 @@ function computeWindows(bookings: BookingRow[], today: Date) {
   mtdEnd.setUTCDate(today.getUTCDate() + 1); // include all of "today" in the range
   const daysElapsed = Math.round((mtdEnd.getTime() - monthStart.getTime()) / 86400000);
 
-  const { bookedNights: mtdBooked, totalRevenue: mtdRevenue, directRevenue: mtdDirect } =
+  const { bookedNights: mtdBooked, directBookedNights: mtdDirectBooked, totalRevenue: mtdRevenue, directRevenue: mtdDirect } =
     accumulateWindow(bookings, monthStart, mtdEnd);
 
   result.mtd = {
     totalDays: daysElapsed,
     bookedNights: mtdBooked,
+    directBookedNights: mtdDirectBooked,
     availableNights: Math.max(0, daysElapsed - mtdBooked),
     occupancyRate: daysElapsed > 0 ? Math.min(100, Math.round((mtdBooked / daysElapsed) * 100)) : 0,
     totalRevenue: Math.round(mtdRevenue),
@@ -203,6 +209,9 @@ export async function GET(
           .from("pms_bookings")
           .select("property_id, check_in, check_out, total_revenue, status, platform")
           .eq("tenant_id", id)
+          // Filter at the database so the two 1000-row pages hold only rows
+          // that count; inquiries and cancellations no longer use up the cap.
+          .in("status", REVENUE_STATUSES)
           .lte("check_in", futureStr)
           .gte("check_out", monthStartStr)
           .range(start, end);
@@ -221,8 +230,16 @@ export async function GET(
         .from("pms_bookings")
         .select("property_id, total_revenue, status, platform")
         .eq("tenant_id", id)
-        .gte("booked_at", monthStartStr)
-        .lt("booked_at", tomorrowStr)
+        .in("status", REVENUE_STATUSES)
+        // The sheet dates revenue on booked_at, falling back to check_in only
+        // when booked_at is null (the <3% tail of old Hospitable payloads).
+        // Two bounds on booked_at alone dropped that tail outright, so the MTD
+        // KPI read low against the sheet whenever a null-booked_at stay checked
+        // in this month. Same two-arm filter as the pms analytics route.
+        .or(
+          `and(booked_at.gte.${monthStartStr},booked_at.lt.${tomorrowStr}),` +
+            `and(booked_at.is.null,check_in.gte.${monthStartStr},check_in.lt.${tomorrowStr})`
+        )
         .limit(2000);
       if (includedIds) q = q.in("property_id", includedIds);
       return q;
@@ -256,7 +273,9 @@ export async function GET(
   const data = (properties ?? []).map((p) => {
     const windows = computeWindows(byProperty[p.id] ?? [], today);
     // Override mtd revenue with the booked-at-date attribution (see
-    // sumBookedAtRevenue doc comment) - occupancy/nights stay stay-based.
+    // sumBookedAtRevenue doc comment) - occupancy/nights stay stay-based, so an
+    // MTD ADR built from these two is money booked this month over nights
+    // stayed this month. That mixed basis predates this change and is left as is.
     const { totalRevenue, directRevenue } = sumBookedAtRevenue(bookedAtByProperty[p.id] ?? []);
     windows.mtd.totalRevenue = totalRevenue;
     windows.mtd.directRevenue = directRevenue;

@@ -9,12 +9,10 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { Database } from "../../types/database";
 import { resolvePropertyIds } from "../pms/property-filter";
 import { isDirectPlatform, isOwnerStay } from "../meta/direct-booking-platforms";
+// Shared allowlist; it has no "@/" import of its own, so it bundles into the cron.
+import { isRevenueStatus } from "../pms/statuses";
 
 type Db = SupabaseClient<Database>;
-
-const REVENUE_STATUSES = new Set([
-  "confirmed", "checked_in", "checked_out", "closed", "booked", "reserved",
-]);
 
 function parseUTC(s: string): Date {
   const d = new Date(s.length === 10 ? `${s}T00:00:00Z` : s);
@@ -76,7 +74,9 @@ async function pageBookings(
   return rows;
 }
 
-const valid = (b: BookingLite) => REVENUE_STATUSES.has((b.status ?? "").toLowerCase());
+// The same status allowlist every dashboard reads (src/lib/pms/statuses.ts),
+// so a snapshot and the live view can never disagree on what counts as a stay.
+const valid = (b: BookingLite) => isRevenueStatus(b.status);
 
 /**
  * opts.asOf reconstructs the snapshot AS OF a past date (YYYY-MM-DD, normally a

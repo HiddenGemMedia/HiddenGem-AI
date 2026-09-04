@@ -2,10 +2,10 @@ import { pmsFetch } from "./safe-fetch";
 import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams } from "./adapter";
 
 /**
- * Uplisting API adapter — verified end-to-end against the live API (2026-07).
+ * Uplisting API adapter - verified end-to-end against the live API (2026-07).
  *
  * Base: https://connect.uplisting.io   Auth: `Authorization: Basic base64(<api_key>)`
- * (base64 of the key ALONE — a trailing ":" is rejected as "Invalid Authorization
+ * (base64 of the key ALONE - a trailing ":" is rejected as "Invalid Authorization
  * header format", and the wrong host api.uplisting.io returns that error for
  * everything).
  *
@@ -14,7 +14,7 @@ import type { PMSAdapter, PMSProperty, PMSBooking, PMSReview, BookingQueryParams
  *     paginated with page[number]/page[size]. Address is not exposed here.
  *   - GET /bookings/search?property_id=<id>  -> FLAT `{ bookings: [ {...} ],
  *     meta: { total_pages, total } }`, paginated with `?page=<n>`. property_id is
- *     REQUIRED (400 without it) — so bookings are fetched per property.
+ *     REQUIRED (400 without it) - so bookings are fetched per property.
  *
  * Booking fields are flat snake_case (guest_email/guest_phone/guest_name,
  * check_in/check_out, number_of_guests, gross_revenue, channel, direct, booked_at,
@@ -33,6 +33,14 @@ const STATUS_MAP: Record<string, string> = {
   accepted: "confirmed",
   checked_in: "checked_in",
   checked_out: "checked_out",
+  // The team's PMS Reporting sheet counts Uplisting "needs check-in" and
+  // "needs check out" as real stays alongside confirmed/checked in/out. Before
+  // these two entries the raw names fell through unmapped, were stored as-is,
+  // and no revenue reader (REVENUE_STATUSES allowlist) ever saw them. A guest
+  // who still needs to check in holds a confirmed booking; one who still needs
+  // to check out is in the house.
+  needs_check_in: "confirmed",
+  needs_check_out: "checked_in",
   cancelled: "cancelled",
   canceled: "cancelled",
   declined: "cancelled",
@@ -44,13 +52,21 @@ const STATUS_MAP: Record<string, string> = {
 
 type PropertyResource = { id?: string; attributes?: Record<string, unknown> };
 
+// Lowercase and fold spaces/hyphens to underscores so "Needs Check-In",
+// "needs check in" and "needs_check_in" all reach the same STATUS_MAP entry.
+// Live payloads are snake_case today; this guards the other spellings the
+// Uplisting UI uses for the same states.
+function normaliseStatus(v: unknown): string {
+  return String(v ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
 export class UplistingAdapter implements PMSAdapter {
   readonly provider = "uplisting" as const;
 
   constructor(private credentials: UplistingCredentials) {}
 
   private authHeader(): string {
-    // base64 of the API key ALONE (no "user:pass" colon) — verified against the live API.
+    // base64 of the API key ALONE (no "user:pass" colon) - verified against the live API.
     return "Basic " + btoa(this.credentials.api_key);
   }
 
@@ -120,7 +136,7 @@ export class UplistingAdapter implements PMSAdapter {
     });
   }
 
-  /** Bookings — flat `{ bookings, meta }`, per property, paginated with ?page=n. */
+  /** Bookings - flat `{ bookings, meta }`, per property, paginated with ?page=n. */
   async fetchBookings(_params?: BookingQueryParams): Promise<PMSBooking[]> {
     // Bookings are fetched per listing. Documented endpoint (verified against the
     // live API + Uplisting's Postman docs):
@@ -159,7 +175,7 @@ export class UplistingAdapter implements PMSAdapter {
   }
 
   private mapBooking(b: Record<string, unknown>): PMSBooking {
-    const rawStatus = String(b.status ?? "").toLowerCase();
+    const rawStatus = normaliseStatus(b.status);
     const channel = String(b.channel ?? b.source ?? "");
     return {
       externalId: String(b.id ?? ""),
@@ -168,9 +184,13 @@ export class UplistingAdapter implements PMSAdapter {
       checkIn: String(b.check_in ?? "").slice(0, 10),
       checkOut: String(b.check_out ?? "").slice(0, 10),
       guests: Number(b.number_of_guests ?? 0),
-      // Uplisting fields: total_payout (host total) and accomodation_total (their
-      // spelling). gross_revenue/subtotal are older/aliased names kept as fallback.
-      totalRevenue: Number(b.total_payout ?? b.accomodation_total ?? b.gross_revenue ?? b.subtotal ?? 0),
+      // Revenue: the PMS Reporting sheet (Parker Reserve and StayLuxe rows)
+      // reports Uplisting on GROSS REVENUE, so gross_revenue comes first. Live
+      // payloads carry it on 907 of 907 rows (avg 2566.86 against total_payout
+      // avg 2266.34, which is the host-side figure after channel fees, so the
+      // old preference under-reported against the sheet). total_payout,
+      // accomodation_total (Uplisting's spelling) and subtotal stay as fallbacks.
+      totalRevenue: Number(b.gross_revenue ?? b.total_payout ?? b.accomodation_total ?? b.subtotal ?? 0),
       // Uplisting gives an explicit `direct` boolean; trust it so direct bookings
       // classify as direct regardless of the channel label (isDirectPlatform then
       // maps OTA channels like "airbnb_official"/"booking_com" correctly).

@@ -6,6 +6,9 @@
 //   Hostaway  - raw.{ phone, guestEmail, guestName }
 //   Hostfully - raw.guestInformation.{ email, phoneNumber|cellPhoneNumber,
 //               firstName+lastName } and raw.bookedUtcDateTime
+//   Lodgify   - raw.createdAt (aliased by the adapter from created_at /
+//               date_created / DateCreated); the raw keys are also read below
+//               so rows stored before the alias existed still backfill
 //   (plus generic top-level email/phone fallbacks)
 
 export type GuestData = {
@@ -117,6 +120,10 @@ export function extractGuestData(raw: Record<string, unknown>): GuestData {
     toTs(raw.placed) ??                                 // Newbook
     toTs(raw.creation_date) ??                          // Streamline
     toTs(raw["created-at"]) ??                          // Smoobu (hyphenated key)
+    // Lodgify: the adapter aliases the booking-created date onto createdAt for
+    // new rows; these cover payloads stored before it did. Field name unverified
+    // against Lodgify's v2 docs, so both spellings the API has used are read.
+    toTs(raw.date_created) ?? toTs(raw.DateCreated) ??
     toTs((raw.metadata as Record<string, unknown> | undefined)?.createdUtcDateTime) ??
     // Last resort: rows synced before createdAt joined the Guesty projection
     // only carry lastUpdatedAt. For the fresh (<7 day) bookings CAPI sends it

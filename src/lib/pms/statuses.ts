@@ -7,6 +7,21 @@
  * pending. Dead inquiries and expired/pending requests carry quote amounts in
  * total_revenue, and blocked/ignored rows are zero-revenue owner blocks - so
  * analytics must allowlist real stays instead of blocklisting cancellations.
+ *
+ * Source of the allowlist: the team's "PMS Reporting" Google Sheet (owner
+ * Makenna Moran, 27 Aug 2026), which records per PMS the raw statuses an
+ * account manager counts when pulling direct revenue by hand: Guesty
+ * Confirmed; Hostaway New and Modified; Uplisting Confirmed, needs check-in,
+ * needs check out, checked in, checked out; CloudBeds Confirmed; Lodgify
+ * Booked; OwnerRez Confirmed. Each adapter's STATUS_MAP folds those raw values
+ * into the list below, and src/lib/pms/reporting-rules.ts records the sheet's
+ * rule per provider so the two can be checked against each other.
+ *
+ * Uplisting additions (2026-09-03): the adapter now maps needs_check_in to
+ * "confirmed" and needs_check_out to "checked_in". Before that the raw names
+ * were stored verbatim (6 and 347 rows) and never matched this allowlist, so
+ * the sheet counted stays the dashboards left out. Migration
+ * 00095_pms_reporting_sheet_parity rewrites the stored rows.
  */
 
 // Real stays: earn revenue and count toward nights/ADR/occupancy.

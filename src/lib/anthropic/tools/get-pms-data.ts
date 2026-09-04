@@ -1,8 +1,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getServiceClient } from "@/lib/supabase/service";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
-import { REVENUE_STATUSES } from "@/lib/pms/statuses";
-import { classifyChannel } from "@/lib/meta/direct-booking-platforms";
+import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
+import { classifyChannel, isDirectPlatform, isOwnerStay } from "@/lib/meta/direct-booking-platforms";
 
 /**
  * Daily occupancy/revenue computed live from pms_bookings, scoped to the
@@ -98,7 +98,7 @@ export async function computeScopedDailyPmsMetrics(
 export const getPmsDataTool = {
   name: "query_pms_data",
   description:
-    "Query property management data: bookings, revenue, occupancy rates, reviews, and property details. Use for questions about bookings, reservations, check-ins, check-outs, guest counts, revenue, or property performance. revenue_summary windows by BOOKING DATE by default (the basis the team's performance sheet and monthly reports use); pass date_basis check_in only for stay-calendar questions.",
+    "Query property management data: bookings, revenue, occupancy rates, reviews, and property details. Use for questions about bookings, reservations, check-ins, check-outs, guest counts, revenue, or property performance. revenue_summary windows by BOOKING DATE by default (the basis the team's PMS Reporting sheet and monthly reports use) and its headline figure is direct_revenue: direct channels only, owner stays excluded, refunds floored, the number that matches the sheet and the dashboards. total_revenue there is all channels and is only for questions that ask about all channels. Pass date_basis check_in only for stay-calendar questions.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -123,7 +123,7 @@ export const getPmsDataTool = {
         enum: ["booked", "check_in"],
         description:
           "revenue_summary only. 'booked' (default) windows bookings by the date the guest BOOKED - " +
-          "the basis the team's performance sheet and monthly reports use, and the right one for " +
+          "the basis the team's PMS Reporting sheet and monthly reports use, and the right one for " +
           "marketing/ads/ROI questions. 'check_in' windows by stay date - use it only when the " +
           "question is about what a calendar period physically held (occupancy-style questions).",
       },
@@ -231,10 +231,18 @@ export async function executeGetPmsData(
         offset += PAGE;
       }
 
-      const totalRevenue = allBookings.reduce((s, b) => s + (b.total_revenue ?? 0), 0);
-      const byPlatform = allBookings.reduce<Record<string, number>>((acc, b) => {
+      // Money is floored per row (clampBookingRevenue): refund and adjustment
+      // rows sync under real-stay statuses with a negative total_revenue and
+      // would otherwise subtract from the recap. Owner stays are not guest
+      // bookings and are out of every figure below except the channel_split
+      // owner bucket, which exists precisely to show them.
+      const guestRows = allBookings.filter((b) => !isOwnerStay(b.platform));
+      const directRows = guestRows.filter((b) => isDirectPlatform(b.platform));
+      const totalRevenue = guestRows.reduce((s, b) => s + clampBookingRevenue(b.total_revenue), 0);
+      const directRevenue = directRows.reduce((s, b) => s + clampBookingRevenue(b.total_revenue), 0);
+      const byPlatform = guestRows.reduce<Record<string, number>>((acc, b) => {
         const p = b.platform ?? "Unknown";
-        acc[p] = (acc[p] ?? 0) + (b.total_revenue ?? 0);
+        acc[p] = (acc[p] ?? 0) + clampBookingRevenue(b.total_revenue);
         return acc;
       }, {});
 
@@ -245,7 +253,7 @@ export async function executeGetPmsData(
       for (const b of allBookings) {
         const bucket = split[classifyChannel(b.platform)];
         bucket.bookings += 1;
-        bucket.revenue += b.total_revenue ?? 0;
+        bucket.revenue += clampBookingRevenue(b.total_revenue);
       }
       for (const k of Object.keys(split) as Array<keyof typeof split>) {
         split[k].revenue = Math.round(split[k].revenue * 100) / 100;
@@ -258,12 +266,21 @@ export async function executeGetPmsData(
         // booking-date sheet because neither figure said which it was.
         date_basis:
           basis === "booked"
-            ? "booking date (booked_at; the <3% of rows with no booked_at fall back to check-in date). This matches the team's performance sheet and monthly reports."
-            : "check-in date (explicitly requested). The team's performance sheet uses booking date, so totals will not match it.",
+            ? "booking date (booked_at; the <3% of rows with no booked_at fall back to check-in date). This is the basis of the team's PMS Reporting sheet and monthly reports; direct_revenue is the figure that matches them."
+            : "check-in date (explicitly requested). The team's PMS Reporting sheet uses booking date, so totals will not match it.",
         note: "Each booking's full revenue is attributed to one date on the basis above (the 'occupancy' data_type pro-rates revenue per night instead, so monthly totals can differ slightly between the two).",
         period: { start, end },
+        // HEADLINE. Direct channels only (everything that is not an OTA), owner
+        // stays excluded, refunds floored at zero: the population the team's
+        // PMS Reporting sheet counts and the dashboards show. Listed first so
+        // the model reaches for it.
+        direct_revenue: Math.round(directRevenue * 100) / 100,
+        direct_booking_count: directRows.length,
+        headline_note: "Quote direct_revenue for revenue recaps, ADR and anything compared with the team's PMS Reporting sheet or the dashboard. total_revenue below includes OTA bookings and is only for questions that explicitly ask about all channels.",
+        // All guest channels (direct and OTA together, owner stays excluded),
+        // kept under the original names so existing prompts keep working.
         total_revenue: Math.round(totalRevenue * 100) / 100,
-        booking_count: allBookings.length,
+        booking_count: guestRows.length,
         by_platform: byPlatform,
         channel_split: split,
         direct_share_pct: guestBookings > 0 ? Math.round((split.direct.bookings / guestBookings) * 1000) / 10 : null,

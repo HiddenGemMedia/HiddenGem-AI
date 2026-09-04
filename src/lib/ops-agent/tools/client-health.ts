@@ -2,11 +2,13 @@ import type { Tool } from "@anthropic-ai/sdk/resources";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { REVENUE_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
+import { isDirectPlatform, isOwnerStay } from "@/lib/meta/direct-booking-platforms";
 
 export const clientHealthTool: Tool = {
   name: "client_health",
   description:
-    "Check client health from real data: new lead volume (today vs the 30-day daily average, with an anomaly flag for sharp drops), upcoming bookings, and upcoming revenue. Provide 'client' for a deep check on one client, or omit it to scan all active clients and surface anomalies. Use this to catch problems (e.g. a lead drop) before the client notices.",
+    "Check client health from real data: new lead volume (today vs the 30-day daily average, with an anomaly flag for sharp drops), upcoming bookings (every guest channel), and upcoming DIRECT booking revenue (upcoming_revenue_direct; the all-channel figure sits beside it as upcoming_revenue_all_channels). Provide 'client' for a deep check on one client, or omit it to scan all active clients and surface anomalies. Use this to catch problems (e.g. a lead drop) before the client notices.",
   input_schema: {
     type: "object" as const,
     properties: {
@@ -65,18 +67,40 @@ export async function executeClientHealth(input: Record<string, unknown>) {
       // Scope to the tenant's own properties - tenants sharing a PMS account
       // sync the whole account's bookings under each tenant_id.
       const propertyIds = await resolvePropertyIds(db, t.id);
-      let upcomingQuery = db
-        .from("pms_bookings").select("id", { count: "exact", head: true })
-        .eq("tenant_id", t.id).gte("check_in", today);
-      if (propertyIds) upcomingQuery = upcomingQuery.in("property_id", propertyIds);
-      const { count: upcoming } = await upcomingQuery;
-      let revQuery = db
-        .from("pms_bookings").select("total_revenue")
-        .eq("tenant_id", t.id).gte("check_in", today).gt("total_revenue", 0).limit(3000);
-      if (propertyIds) revQuery = revQuery.in("property_id", propertyIds);
-      const { data: revRows } = await revQuery;
-      row.upcoming_bookings = upcoming ?? 0;
-      row.upcoming_revenue = Math.round((revRows ?? []).reduce((s, r) => s + (Number(r.total_revenue) || 0), 0));
+      // Real stays only, from the shared allowlist. Without it cancelled
+      // bookings and dead inquiries (which carry quote amounts) were counted as
+      // upcoming revenue. Rows instead of a head count because owner stays can
+      // only be recognised from the platform label, and they are not bookings.
+      type UpcomingRow = { status: string | null; platform: string | null; total_revenue: number | null };
+      const upcomingRows: UpcomingRow[] = [];
+      for (let offset = 0; ; offset += 1000) {
+        let q = db
+          .from("pms_bookings").select("status, platform, total_revenue")
+          .eq("tenant_id", t.id).gte("check_in", today)
+          .in("status", REVENUE_STATUSES)
+          .order("id", { ascending: true })
+          .range(offset, offset + 999);
+        if (propertyIds) q = q.in("property_id", propertyIds);
+        const { data } = await q;
+        upcomingRows.push(...((data ?? []) as UpcomingRow[]));
+        if (!data || data.length < 1000) break;
+      }
+      let upcoming = 0, revenueDirect = 0, revenueAll = 0;
+      for (const r of upcomingRows) {
+        if (isOwnerStay(r.platform)) continue;
+        upcoming += 1;
+        const rev = clampBookingRevenue(r.total_revenue);
+        revenueAll += rev;
+        if (isDirectPlatform(r.platform)) revenueDirect += rev;
+      }
+      // The booking count keeps every guest channel (a stay is a stay). Money
+      // is DIRECT only, per the team's PMS Reporting sheet (27 Aug 2026) - the
+      // figure an account manager would quote - and is named so the response
+      // says what it is. The all-channel total keeps its own name so nothing
+      // is lost, rather than changing the old number under the old label.
+      row.upcoming_bookings = upcoming;
+      row.upcoming_revenue_direct = Math.round(revenueDirect);
+      row.upcoming_revenue_all_channels = Math.round(revenueAll);
     }
 
     results.push(row);

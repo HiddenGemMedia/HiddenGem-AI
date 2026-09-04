@@ -11,9 +11,11 @@ type WindowKey = "30" | "60" | "90";
 type WindowData = {
   totalDays: number;
   bookedNights: number;
+  directBookedNights: number; // nights of direct stays, subset of bookedNights
   availableNights: number;
   occupancyRate: number;
-  totalRevenue: number;
+  totalRevenue: number;       // same direct figure under its legacy name (revenue-intelligence.ts); not read here
+  directRevenue: number;      // direct channels only - every money figure below
 };
 
 type PropertyData = {
@@ -86,10 +88,12 @@ function summaryForWindow(properties: PropertyData[], windowKey: WindowKey) {
     (s, p) => {
       const w = p.windows[windowKey];
       s.occupancySum += w.occupancyRate;   // sum of per-property occupancy %; divide by count for avg
-      s.totalRevenue += w.totalRevenue;
+      // Money shown to the team is direct-only (PMS Reporting sheet, 27 Aug 2026).
+      // Read from the field that says so rather than the legacy totalRevenue.
+      s.directRevenue += w.directRevenue;
       return s;
     },
-    { occupancySum: 0, totalRevenue: 0 }
+    { occupancySum: 0, directRevenue: 0 }
   );
 }
 
@@ -213,7 +217,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
         if (sortKey === "name") return a.name.localeCompare(b.name);
         if (sortKey === "30") return b.windows["30"].occupancyRate - a.windows["30"].occupancyRate;
         if (sortKey === "90") return b.windows["90"].occupancyRate - a.windows["90"].occupancyRate;
-        return b.windows[activeWindow].totalRevenue - a.windows[activeWindow].totalRevenue;
+        return b.windows[activeWindow].directRevenue - a.windows[activeWindow].directRevenue;
       });
   }, [properties, activeWindow, filterState, search, sortKey]);
 
@@ -392,7 +396,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
               {[
                 { label: filterState === "ALL" ? "Properties" : `${visibleProperties.length} of ${properties.length}`, value: filterState === "ALL" ? String(properties.length) : "Filtered", tone: "text-slate-900" },
                 { label: "Avg Occupancy", value: pct(avgOccupancy), tone: "text-[#10b981]" },
-                { label: "Direct Booking Revenue", value: $n(summary.totalRevenue), tone: "text-[#2f66e5]" },
+                { label: "Direct Booking Revenue", value: $n(summary.directRevenue), tone: "text-[#2f66e5]" },
               ].map((item) => (
                 <div key={item.label} className="min-w-0 rounded-[12px] border border-[#dbe6f3] bg-[#f8fbff] px-3 py-3 sm:min-w-[110px] sm:px-4">
                   <div className={`text-[20px] font-bold tracking-[-0.04em] sm:text-[22px] ${item.tone}`}>{item.value}</div>
@@ -574,7 +578,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                               );
                             })}
                             <td className="px-4 py-3 text-center text-[13px] font-semibold text-slate-700">
-                              {$n(p.windows[activeWindow].totalRevenue)}
+                              {$n(p.windows[activeWindow].directRevenue)}
                             </td>
                             <td className="px-4 py-3">
                               <div className="flex h-[22px] items-end justify-center gap-0.5">
@@ -624,12 +628,12 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                                       <div className="mt-0.5 text-[12px] text-slate-500">{detailData.bookedNights}/{detailData.totalDays} nights booked</div>
                                     </div>
                                     <div className="rounded-[10px] border border-[rgba(47,102,229,0.2)] bg-[rgba(47,102,229,0.06)] px-4 py-2.5">
-                                      <div className="text-[16px] font-bold text-[#2f66e5]">{$n(detailData.totalRevenue)}</div>
+                                      <div className="text-[16px] font-bold text-[#2f66e5]">{$n(detailData.directRevenue)}</div>
                                       <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">Direct Booking Revenue · {detailWindow}D</div>
                                     </div>
-                                    {detailData.bookedNights > 0 && (
+                                    {detailData.directBookedNights > 0 && (
                                       <div className="rounded-[10px] border border-[rgba(16,185,129,0.2)] bg-[rgba(16,185,129,0.06)] px-4 py-2.5">
-                                        <div className="text-[16px] font-bold text-[#10b981]">{$n(Math.round(detailData.totalRevenue / detailData.bookedNights))}</div>
+                                        <div className="text-[16px] font-bold text-[#10b981]">{$n(Math.round(detailData.directRevenue / detailData.directBookedNights))}</div>
                                         <div className="text-[10px] font-bold uppercase tracking-[0.1em] text-slate-500">ADR (avg/night)</div>
                                       </div>
                                     )}
@@ -708,7 +712,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                         })}
                       </div>
                       <div className="mt-2 text-[12px] text-slate-500">
-                        Direct Booking Revenue ({activeWindow}D): <span className="font-semibold text-slate-800">{$n(p.windows[activeWindow].totalRevenue)}</span>
+                        Direct Booking Revenue ({activeWindow}D): <span className="font-semibold text-slate-800">{$n(p.windows[activeWindow].directRevenue)}</span>
                       </div>
                     </button>
 
@@ -740,7 +744,7 @@ export default function PricingToolView({ clientId, clientName }: { clientId: st
                             <div className="text-[11px] text-slate-400">{detailData.bookedNights}/{detailData.totalDays} nights</div>
                           </div>
                           <div className="ml-auto text-right">
-                            <div className="text-[14px] font-bold text-[#2f66e5]">{$n(detailData.totalRevenue)}</div>
+                            <div className="text-[14px] font-bold text-[#2f66e5]">{$n(detailData.directRevenue)}</div>
                             <div className="text-[10px] text-slate-400">{detailData.availableNights} open</div>
                           </div>
                         </div>

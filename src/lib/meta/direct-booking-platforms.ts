@@ -93,6 +93,7 @@ const OTA_FRAGMENTS = [
   "blueground",
   "nestpick",
   "capitalone",        // Capital One Travel
+  "crewdogs",          // CrewDogs (crew-housing marketplace); was only in the public pricing route's local list before 2026-09-03, one live "crewDogs" row
 ];
 
 /**

@@ -90,16 +90,29 @@ export class LodgifyAdapter implements PMSAdapter {
     return results.map((r: unknown) => {
       const res = r as Record<string, unknown>;
       const rawStatus = String(res.status ?? "");
+      // Booking-created date, for pms_bookings.booked_at. The PMS Reporting
+      // sheet windows Lodgify revenue on the booked-on date (never the stay),
+      // and the shared extractor (src/lib/meta/guest-data.ts) already reads
+      // created_at / createdAt; a payload spelling it date_created or
+      // DateCreated would have fallen back to check_in. The v2 payload shape
+      // is not captured in this repo and Lodgify's docs are not reachable from
+      // here, so accept every spelling the v1/v2 APIs have used and alias the
+      // winner onto rawData.createdAt (the hospitable.ts pattern).
+      const createdAt =
+        res.created_at ?? res.date_created ?? res.DateCreated ?? res.createdAt ?? res.dateCreated ?? null;
       return {
         externalId: String(res.id ?? ""),
-        propertyExternalId: String(res.propertyId ?? res.houseId ?? ""),
+        // v2 documents snake_case (property_id, total_amount); the camelCase
+        // names are kept in case the live payload is what they were written for.
+        propertyExternalId: String(res.property_id ?? res.propertyId ?? res.houseId ?? ""),
         status: STATUS_MAP[rawStatus] ?? rawStatus.toLowerCase(),
         checkIn: String(res.arrival ?? res.checkIn ?? ""),
         checkOut: String(res.departure ?? res.checkOut ?? ""),
         guests: Number(res.guestsCount ?? res.guests ?? 0),
-        totalRevenue: Number(res.totalAmount ?? res.totalPrice ?? res.price ?? 0),
+        // Sheet: Lodgify revenue = Total Amount.
+        totalRevenue: Number(res.total_amount ?? res.totalAmount ?? res.totalPrice ?? res.price ?? 0),
         platform: String(res.source ?? res.channelName ?? "direct"),
-        rawData: res,
+        rawData: createdAt != null ? { ...res, createdAt } : res,
       };
     });
   }

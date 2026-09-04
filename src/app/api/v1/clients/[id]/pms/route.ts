@@ -4,8 +4,8 @@ import { encryptCredentials } from "@/lib/crypto/credentials";
 import { createPMSAdapter } from "@/lib/pms/factory";
 import type { PMSProvider } from "@/lib/pms/adapter";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
-import { REVENUE_STATUSES, CALENDAR_BLOCKING_STATUSES } from "@/lib/pms/statuses";
-import { extractGuestData } from "@/lib/meta/guest-data";
+import { REVENUE_STATUSES, CALENDAR_BLOCKING_STATUSES, clampBookingRevenue } from "@/lib/pms/statuses";
+import { isDirectPlatform, isOwnerStay } from "@/lib/meta/direct-booking-platforms";
 
 export const maxDuration = 30;
 
@@ -27,7 +27,7 @@ export async function GET(
   if (dataType === "analytics") {
     // Always return a valid shape - never 500. Errors are embedded in the response.
     const empty = {
-      revenueByMonth: [] as Array<{ key: string; monthShort: string; revenue: number; nights: number; adr: number }>,
+      revenueByMonth: [] as Array<{ key: string; monthShort: string; revenueDirect: number; revenueAllChannels: number; nights: number; nightsDirect: number; adrDirect: number; adrAllChannels: number }>,
       stayDistribution: [
         { label: "1 night",            pct: 0 },
         { label: "2 nights (weekend)", pct: 0 },
@@ -91,11 +91,15 @@ export async function GET(
       const mtdStaySamplePromise = stayWindow === "mtd"
         ? (() => {
             let q = db.from("pms_bookings")
-              .select("check_in, check_out")
+              .select("check_in, check_out, platform")
               .eq("tenant_id", id)
               .in("status", REVENUE_STATUSES)
-              .gte("booked_at", leadMonthStartStr)
-              .lt("booked_at", leadTomorrowStr)
+              // booked_at with a check_in fallback for the <3% of rows that
+              // have none, the same two-arm rule as every booked-date read.
+              .or(
+                `and(booked_at.gte.${leadMonthStartStr},booked_at.lt.${leadTomorrowStr}),` +
+                  `and(booked_at.is.null,check_in.gte.${leadMonthStartStr},check_in.lt.${leadTomorrowStr})`
+              )
               .limit(2000);
             if (propertyIds) q = q.in("property_id", propertyIds);
             return q;
@@ -116,14 +120,14 @@ export async function GET(
       // canonical booked_at column - no raw_data parsing needed.
       let leadQuery = leadWindow === "mtd"
         ? db.from("pms_bookings")
-            .select("check_in, booked_at")
+            .select("check_in, booked_at, platform")
             .eq("tenant_id", id)
             .in("status", REVENUE_STATUSES)
             .gte("booked_at", leadMonthStartStr)
             .lt("booked_at", leadTomorrowStr)
             .limit(2000)
         : db.from("pms_bookings")
-            .select("check_in, raw_data")
+            .select("check_in, raw_data, platform")
             .eq("tenant_id", id)
             .in("status", REVENUE_STATUSES)
             .not("raw_data", "is", null)
@@ -136,12 +140,17 @@ export async function GET(
       // in 1000-row batches until exhausted (large tenants exceed 4000 rows in
       // a 12-month window, so a fixed page count would silently truncate).
       const PAGE = 1000;
-      const bookings: Array<{ check_in: string | null; check_out: string | null; total_revenue: number | null; status: string | null; raw_data: Record<string, unknown> | null }> = [];
+      // platform drives the direct-vs-OTA split and booked_at the booked-month
+      // buckets. raw_data is no longer loaded here: the team's PMS Reporting
+      // sheet dates revenue by the reservation's booked-on date, which is the
+      // canonical booked_at column, so re-parsing the payload for it only
+      // added a heavy JSONB blob per row and a second, adapter-specific answer.
+      const bookings: Array<{ check_in: string | null; check_out: string | null; total_revenue: number | null; status: string | null; platform: string | null; booked_at: string | null }> = [];
       let pageOffset = 0;
       while (true) {
         let q = db
           .from("pms_bookings")
-          .select("check_in, check_out, total_revenue, status, raw_data")
+          .select("check_in, check_out, total_revenue, status, platform, booked_at")
           .eq("tenant_id", id)
           .in("status", REVENUE_STATUSES)
           // BOTH populations in one window (24 Aug 2026): the stay series needs
@@ -163,9 +172,7 @@ export async function GET(
           console.error("[pms/analytics] db error:", qErr.message);
           return NextResponse.json({ ...empty, dbError: qErr.message });
         }
-        // raw_data is Json in the generated types; this loader treats it as an
-        // object blob (extractGuestData guards non-object values), so cast here.
-        bookings.push(...((page ?? []) as unknown as typeof bookings));
+        bookings.push(...(page ?? []));
         if ((page ?? []).length < PAGE) break;
         pageOffset += PAGE;
       }
@@ -175,30 +182,35 @@ export async function GET(
       //    belongs to the month it's occupied, incl. future months).
       //  - madeRevMap (by the month the booking was MADE): revenue only → the
       //    "Revenue by Month" bar chart (marketing/booking-pace view).
-      // Booking-made date comes from extractGuestData (canonical, ~16 per-PMS
-      // field names) instead of a hand-rolled 5-field probe, and uses UTC to
-      // match the month keys built above (and the rest of the codebase).
-      const stayMap = new Map<string, { revenue: number; nights: number }>();
-      const madeRevMap = new Map<string, number>();
+      // Both carry an all-channel and a direct-only pair. Direct is what the
+      // account managers' PMS Reporting sheet (27 Aug 2026) produces by hand -
+      // OTA bookings excluded via the shared classifier - and is what the
+      // dashboard renders; nights stay all-channel because a stay is a stay
+      // whatever channel sold it. Direct ADR divides direct revenue by direct
+      // nights so it is a real per-night rate, not direct money over all nights.
+      // The booked-on month comes from the canonical booked_at column (check_in
+      // fallback for the <3% of old payloads without one), which is the sheet's
+      // date basis, rather than a re-parse of raw_data.
+      type StayAgg = { revenue: number; nights: number; revenueDirect: number; nightsDirect: number };
+      const stayMap = new Map<string, StayAgg>();
+      const madeRevMap = new Map<string, { revenue: number; revenueDirect: number }>();
       const stayBuckets = [0, 0, 0, 0, 0];
       let nightsSum = 0;
       let nightsCount = 0;
 
-      function madeMonthKey(raw: Record<string, unknown> | null): string | null {
-        if (!raw) return null;
-        const { reservationTs } = extractGuestData(raw);
-        if (!reservationTs) return null;
-        const d = new Date(reservationTs * 1000);
-        return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, "0")}`;
-      }
-
       for (const b of bookings) {
         if (!b.check_in || !b.check_out) continue;
+        // Owner stays are not guest bookings: out of revenue, nights and the
+        // stay-length buckets alike (same rule as the revenue snapshot).
+        if (isOwnerStay(b.platform)) continue;
         const nights = Math.round(
           (new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000
         );
         if (nights <= 0) continue;
-        const rev = Number(b.total_revenue) || 0;
+        // Floored at zero like the MTD KPI (clampBookingRevenue), so a refund
+        // row cannot pull a month's bar or its direct ADR below the KPI card.
+        const rev = clampBookingRevenue(b.total_revenue);
+        const direct = isDirectPlatform(b.platform);
         // The widened pull carries rows merely BOOKED in the window whose stays
         // are outside it; they feed madeRevMap below but must not move the
         // stay-month series, the nights average, or the stay-length buckets.
@@ -207,17 +219,23 @@ export async function GET(
         // Nights + ADR → stay (check-in) month.
         if (inStayWindow) {
           const stayKey = String(b.check_in).slice(0, 7);
-          const s = stayMap.get(stayKey) ?? { revenue: 0, nights: 0 };
+          const s = stayMap.get(stayKey) ?? { revenue: 0, nights: 0, revenueDirect: 0, nightsDirect: 0 };
           s.revenue += rev;
           s.nights += nights;
+          if (direct) { s.revenueDirect += rev; s.nightsDirect += nights; }
           stayMap.set(stayKey, s);
         }
 
-        // Revenue bars → the month the booking was MADE. No fallback: a booking
-        // with no recorded creation date is left out of this chart rather than
-        // misattributed to its (possibly future) stay month.
-        const madeKey = madeMonthKey(b.raw_data);
-        if (madeKey) madeRevMap.set(madeKey, (madeRevMap.get(madeKey) ?? 0) + rev);
+        // Revenue bars → the month the booking was MADE, on booked_at with a
+        // check_in fallback (the sheet's rule; the fallback only touches the
+        // <3% tail of old Hospitable payloads with no booked-on date).
+        // booked_at is a UTC timestamptz string, so slice(0, 7) is the UTC
+        // month and matches the keys built above.
+        const madeKey = String(b.booked_at ?? b.check_in).slice(0, 7);
+        const m = madeRevMap.get(madeKey) ?? { revenue: 0, revenueDirect: 0 };
+        m.revenue += rev;
+        if (direct) m.revenueDirect += rev;
+        madeRevMap.set(madeKey, m);
 
         if (inStayWindow) {
           nightsSum += nights;
@@ -232,15 +250,21 @@ export async function GET(
       }
 
       const revenueByMonth = months12.map(({ key, monthShort }) => {
-        const s = stayMap.get(key) ?? { revenue: 0, nights: 0 };
+        const s = stayMap.get(key) ?? { revenue: 0, nights: 0, revenueDirect: 0, nightsDirect: 0 };
+        const m = madeRevMap.get(key) ?? { revenue: 0, revenueDirect: 0 };
         return {
           key,
           monthShort,
-          // revenue: attributed to the booking-made month (marketing view)
-          revenue: Math.round(madeRevMap.get(key) ?? 0),
-          // nights + adr: attributed to the stay (check-in) month
+          // revenue*: attributed to the booking-made month (marketing view).
+          // Direct is what the dashboard shows; AllChannels is carried so the
+          // old all-channel number is not lost for anyone who wants both.
+          revenueDirect: Math.round(m.revenueDirect),
+          revenueAllChannels: Math.round(m.revenue),
+          // nights + adr*: attributed to the stay (check-in) month
           nights: s.nights,
-          adr: s.nights > 0 ? Math.round(s.revenue / s.nights) : 0,
+          nightsDirect: s.nightsDirect,
+          adrDirect: s.nightsDirect > 0 ? Math.round(s.revenueDirect / s.nightsDirect) : 0,
+          adrAllChannels: s.nights > 0 ? Math.round(s.revenue / s.nights) : 0,
         };
       });
 
@@ -256,8 +280,9 @@ export async function GET(
         let mtdNightsSum = 0;
         let mtdNightsCount = 0;
         const { data: mtdStayRows } = await mtdStaySamplePromise;
-        for (const b of (mtdStayRows ?? []) as Array<{ check_in: string | null; check_out: string | null }>) {
+        for (const b of (mtdStayRows ?? []) as Array<{ check_in: string | null; check_out: string | null; platform: string | null }>) {
           if (!b.check_in || !b.check_out) continue;
+          if (isOwnerStay(b.platform)) continue; // not a guest stay
           const nights = Math.round((new Date(b.check_out).getTime() - new Date(b.check_in).getTime()) / 86400000);
           if (nights <= 0) continue;
           mtdNightsSum += nights;
@@ -295,8 +320,9 @@ export async function GET(
 
       if (leadWindow === "mtd") {
         // booked_at is the canonical creation-date column - no raw_data parsing.
-        for (const b of (leadSample ?? []) as Array<{ check_in: string | null; booked_at: string | null }>) {
+        for (const b of (leadSample ?? []) as Array<{ check_in: string | null; booked_at: string | null; platform: string | null }>) {
           if (!b.check_in || !b.booked_at) continue;
+          if (isOwnerStay(b.platform)) continue; // not a guest booking
           const created = new Date(b.booked_at);
           if (isNaN(created.getTime())) continue;
           const leadDays = Math.round(
@@ -316,8 +342,9 @@ export async function GET(
         // this month specifically - falling back to "arrives soon regardless of
         // when it was booked" would silently defeat the scope the user asked for.
       } else {
-        for (const b of (leadSample ?? []) as Array<{ check_in: string | null; raw_data: Record<string, unknown> | null }>) {
+        for (const b of (leadSample ?? []) as Array<{ check_in: string | null; raw_data: Record<string, unknown> | null; platform: string | null }>) {
           if (!b.check_in || !b.raw_data) continue;
+          if (isOwnerStay(b.platform)) continue; // not a guest booking
           const raw = b.raw_data as Record<string, unknown>;
           const createdStr = String(
             raw.createdAt ?? raw.bookingDate ?? raw.insertedOn ?? raw.created_at ??
@@ -347,7 +374,7 @@ export async function GET(
         if (!hasLeadData) {
           const todayMs = Date.now();
           for (const b of bookings) {
-            if (!b.check_in) continue;
+            if (!b.check_in || isOwnerStay(b.platform)) continue;
             const checkInMs = new Date(String(b.check_in) + "T00:00:00Z").getTime();
             if (checkInMs <= todayMs) continue;
             const daysAhead = Math.round((checkInMs - todayMs) / 86400000);
@@ -389,7 +416,9 @@ export async function GET(
         // Distinct from bookingCount (always the 25-month total) so the
         // frontend can gate the Length of Stay card correctly in mtd mode.
         stayBookingCount,
-        bookingCount: bookings.length,
+        // Guest bookings only: owner stays are out of every figure above, so
+        // they must not inflate the count either (same rule as public/pms).
+        bookingCount: bookings.filter((b) => !isOwnerStay(b.platform)).length,
         // True average stay length - more accurate than reconstructing from rounded bucket pcts
         avgNights: finalNightsCount > 0 ? Math.round(finalNightsSum / finalNightsCount * 10) / 10 : 0,
       });

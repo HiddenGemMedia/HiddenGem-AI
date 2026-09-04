@@ -8,6 +8,8 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import type { Database } from "@/types/database";
 import { resolvePropertyIds } from "@/lib/pms/property-filter";
+import { isRevenueStatus } from "@/lib/pms/statuses";
+import { isDirectPlatform, isOwnerStay } from "@/lib/meta/direct-booking-platforms";
 import { getRevenueSignal } from "./signal-service";
 import { cachedJson, pricingCacheKey } from "@/lib/data-cache";
 import {
@@ -16,7 +18,6 @@ import {
 } from "./pricing";
 
 const PRICING_TTL_SECONDS = 12 * 60 * 60;
-const REVENUE_STATUSES = new Set(["confirmed", "checked_in", "checked_out", "closed", "booked", "reserved"]);
 const PACE_HISTORY_WEEKS = 26;
 const TARGET_WEEKENDS = 4;
 const DAY_MS = 86400000;
@@ -24,6 +25,7 @@ const DAY_MS = 86400000;
 type BookingRow = {
   property_id: string;
   status: string | null;
+  platform: string | null;
   check_in: string | null;
   check_out: string | null;
   total_revenue: number | null;
@@ -46,6 +48,9 @@ export type PricingReport = {
   weekStart: string | null;   // verdict week for context
   verdict: string | null;
   metaConnected: boolean;
+  // Says what the bands are built from: DIRECT stays only, per the team's PMS
+  // Reporting sheet (27 Aug 2026). Pace still counts every guest channel.
+  rateBasis: "direct";
   properties: PropertyPricing[];
   notes: string[];
 };
@@ -78,7 +83,7 @@ async function pageBookings(tenantId: string, includedIds: string[] | null, sinc
   let offset = 0;
   for (;;) {
     let q = db.from("pms_bookings")
-      .select("property_id, status, check_in, check_out, total_revenue, booked_at")
+      .select("property_id, status, platform, check_in, check_out, total_revenue, booked_at")
       .eq("tenant_id", tenantId)
       .gte("check_out", sinceCheckout)
       .order("id", { ascending: true })
@@ -114,12 +119,19 @@ async function computePricingReport(tenantId: string): Promise<PricingReport> {
   const properties = propsRes.data ?? [];
   const anyReconstructed = (reconRes.data ?? []).some((r) => r.reconstructed);
 
-  const valid = bookings.filter((b) => REVENUE_STATUSES.has((b.status ?? "").toLowerCase()) && b.check_in && b.check_out);
+  // Real stays only, from the shared allowlist, and never owner stays: an owner
+  // block is not a booking, so it neither sets a rate nor counts as demand.
+  const valid = bookings.filter((b) => isRevenueStatus(b.status) && b.check_in && b.check_out && !isOwnerStay(b.platform));
+  // Money comes from DIRECT stays only. The team's PMS Reporting sheet (27 Aug
+  // 2026) defines revenue as direct-channel revenue, and a rate band is money,
+  // so an OTA stay must not set the price an AM is told to charge. OTA stays
+  // still count as occupied nights for pace below - a stay is a stay.
+  const directStays = valid.filter((b) => isDirectPlatform(b.platform));
 
-  // Realized stays -> per-property nightly rates
+  // Realized DIRECT stays -> per-property nightly rates
   const staysByProperty = new Map<string, RealizedStay[]>();
   const fleetStays: RealizedStay[] = [];
-  for (const b of valid) {
+  for (const b of directStays) {
     if (b.check_out! >= today) continue; // realized only
     const nights = Math.round((new Date(`${b.check_out}T00:00:00Z`).getTime() - new Date(`${b.check_in}T00:00:00Z`).getTime()) / DAY_MS);
     const rev = Number(b.total_revenue) || 0;
@@ -197,6 +209,7 @@ async function computePricingReport(tenantId: string): Promise<PricingReport> {
     weekStart: signal?.weekStart ?? null,
     verdict: signal?.status ?? null,
     metaConnected: ads.metaConnected,
+    rateBasis: "direct",
     properties: result,
     notes,
   };

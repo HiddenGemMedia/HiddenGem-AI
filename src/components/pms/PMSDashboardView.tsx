@@ -331,12 +331,15 @@ function Badge({ children, color, bg }: { children: React.ReactNode; color: stri
 }
 
 /* ─────────────────────────── MAIN COMPONENT ─────────────────────────── */
-type LiveProperty = { id: string; name: string; bedrooms: number | null; currency?: string | null; windows: Record<"30"|"60"|"90"|"mtd", { bookedNights: number; totalDays: number; occupancyRate: number; totalRevenue: number; directRevenue?: number }> };
+type LiveProperty = { id: string; name: string; bedrooms: number | null; currency?: string | null; windows: Record<"30"|"60"|"90"|"mtd", { bookedNights: number; totalDays: number; occupancyRate: number; totalRevenue: number; directRevenue?: number; directBookedNights?: number }> };
 
 type BookingEntry = { check_in: string | null; check_out: string | null; status: string | null; total_revenue: number | null; platform: string | null };
 
 type AnalyticsData = {
-  revenueByMonth: Array<{ key: string; monthShort: string; revenue: number; nights: number; adr: number }>;
+  // revenueDirect / adrDirect are what the dashboard renders: direct (non-OTA)
+  // bookings only, the same population the team's PMS Reporting sheet counts.
+  // The AllChannels siblings are carried so nothing is lost if a card wants them.
+  revenueByMonth: Array<{ key: string; monthShort: string; revenueDirect: number; revenueAllChannels: number; nights: number; nightsDirect: number; adrDirect: number; adrAllChannels: number }>;
   stayDistribution: Array<{ label: string; pct: number }>;
   leadDistribution: Array<{ label: string; pct: number }>;
   hasLeadData: boolean;
@@ -513,6 +516,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
   const avgOcc      = filteredProps.length > 0 ? Math.round(filteredProps.reduce((s, p) => s + (p.windows[win]?.occupancyRate ?? 0), 0) / filteredProps.length) : 0;
   const openNights  = Math.max(totalAvail - totalBooked, 0);
   const totalDirectRevenue = filteredProps.reduce((s, p) => s + (p.windows[win]?.directRevenue ?? 0), 0);
+  // Money is direct-only (team PMS Reporting sheet, 27 Aug 2026), so the ADR
+  // divides direct revenue by direct nights - like over like, not direct money
+  // spread across OTA nights.
+  const totalDirectBooked = filteredProps.reduce((s, p) => s + (p.windows[win]?.directBookedNights ?? 0), 0);
 
   // Build a Set of booked ISO date strings from real booking data
   const bookedDates = useMemo(() => {
@@ -561,8 +568,10 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
       const now = new Date();
       const currentKey = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
       const past = analytics.revenueByMonth.filter(m => m.key <= currentKey).reverse();
-      const anchor = past.find(m => m.adr > 0 && m.nights >= 5) ?? past.find(m => m.adr > 0);
-      if (anchor) return anchor.adr;
+      // Direct-booking ADR, per the team rule that every money figure on the
+      // dashboard is direct-only; the volume gate uses direct nights to match.
+      const anchor = past.find(m => m.adrDirect > 0 && m.nightsDirect >= 5) ?? past.find(m => m.adrDirect > 0);
+      if (anchor) return anchor.adrDirect;
     }
     // Fallback: base_price field from property record if available
     if (selectedPropertyId === "all") {
@@ -590,10 +599,12 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     const now = new Date();
     const currentKey = `${now.getUTCFullYear()}-${String(now.getUTCMonth() + 1).padStart(2, "0")}`;
     const trailing = analytics.revenueByMonth.filter(m => m.key <= currentKey);
-    const maxRev = Math.max(...trailing.map(m => m.revenue), 1);
+    // Direct (non-OTA) revenue only - what the account managers' PMS Reporting
+    // sheet produces, so the bars match the numbers they pull by hand.
+    const maxRev = Math.max(...trailing.map(m => m.revenueDirect), 1);
     return trailing.map(m => ({
       month: m.monthShort,
-      booked: m.revenue,
+      booked: m.revenueDirect,
       potential: maxRev,
     }));
   }, [analytics]);
@@ -608,7 +619,9 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
     return analytics.leadDistribution.map((d, i) => ({ ...d, color: LEAD_COLORS[i] ?? C.brand }));
   }, [analytics]);
 
-  const liveAdrValues = useMemo(() => analytics?.revenueByMonth.map(m => m.adr) ?? null, [analytics]);
+  // Direct-booking ADR (direct revenue over direct nights), per the team rule
+  // that every money figure a team member sees is direct-only.
+  const liveAdrValues = useMemo(() => analytics?.revenueByMonth.map(m => m.adrDirect) ?? null, [analytics]);
   const livePriceValues = useMemo(() => liveAdrValues?.map(v => Math.round(v * 1.08)) ?? null, [liveAdrValues]);
   const liveAdrLabels = useMemo(() => analytics?.revenueByMonth.map(m => m.monthShort) ?? null, [analytics]);
 
@@ -725,7 +738,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
         <SectionRail num="01" title={isAllProperties ? "Portfolio Overview" : `${selectedProperty?.name ?? "Property"} Overview`}/>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 16 }}>
           <KpiCard icon="📅" value={filteredProps.length > 0 ? `${avgOcc}%` : "-"} label={`Occupancy (${winLabel})`} delta={filteredProps.length > 0 ? `${filteredProps.length} propert${filteredProps.length === 1 ? "y" : "ies"}` : "No data"} deltaUp={filteredProps.length > 0} accent />
-          <KpiCard icon="💰" value={totalBooked > 0 ? `${sym}${Math.round(filteredProps.reduce((s,p) => s + (p.windows[win]?.totalRevenue ?? 0), 0) / totalBooked)}` : "-"} label={`Avg Daily Rate (${winLabel})`} delta="Revenue ÷ booked nights" deltaUp={null} />
+          <KpiCard icon="💰" value={totalDirectBooked > 0 ? `${sym}${Math.round(totalDirectRevenue / totalDirectBooked)}` : "-"} label={`Avg Daily Rate (${winLabel})`} delta="Direct revenue ÷ direct nights" deltaUp={null} />
           <KpiCard icon="🌙" value={filteredProps.length > 0 ? String(totalBooked) : "-"} label={`Booked Nights (${winLabel})`} delta={filteredProps.length > 0 ? `of ${totalAvail} available` : "No data"} deltaUp={filteredProps.length > 0} />
           <KpiCard icon="🔓" value={filteredProps.length > 0 ? String(openNights) : "-"} label={win === "mtd" ? "Open Nights (MTD)" : "Open Nights (Gap)"} delta={openNights > 0 ? (win === "mtd" ? "Unsold so far this month" : "⚡ Fill opportunity") : filteredProps.length > 0 ? "Fully booked" : "No data"} deltaUp={null} />
           <KpiCard icon="🎯" value={filteredProps.length > 0 ? `${sym}${totalDirectRevenue.toLocaleString()}` : "-"} label={`Direct Revenue (${winLabel})`} delta="Booked outside OTAs" deltaUp={null} />
@@ -758,7 +771,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>ADR + Dynamic Pricing Trend</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · {adrWindow} months before &amp; after</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Direct-booking average daily rate vs. estimated listed price (ADR + 8%, not live PMS rates) · {adrWindow} months before &amp; after</div>
               <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8 }}>
                 <span style={{ fontSize: 10, color: "#94a3b8" }}>← {adrWindow} months past</span>
                 <span style={{ fontSize: 10, fontWeight: 700, color: C.brand, background: "rgba(47,102,229,0.08)", border: `1px solid rgba(47,102,229,0.2)`, borderRadius: 5, padding: "1px 7px" }}>current month</span>
@@ -847,8 +860,8 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={card}>
             <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 18 }}>
               <div>
-                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Revenue by Month</div>
-                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Revenue by the month each booking was made, not check-in date · trailing 12 months</div>
+                <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Direct Revenue by Month</div>
+                <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Direct (non-OTA) revenue by the month each booking was made, not check-in date · trailing 12 months</div>
               </div>
             </div>
             {liveRevData && hasBookings ? (() => {
@@ -881,7 +894,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                 tooltip: {
                   theme: "light",
                   style: { fontSize: "12px", fontFamily: "inherit" },
-                  y: { formatter: (v: number) => `${sym}${Math.round(v).toLocaleString()}`, title: { formatter: () => "Revenue" } },
+                  y: { formatter: (v: number) => `${sym}${Math.round(v).toLocaleString()}`, title: { formatter: () => "Direct revenue" } },
                 },
                 legend: { show: false },
                 fill: {
@@ -889,7 +902,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
                   gradient: { shade: "light", type: "vertical", shadeIntensity: 0.2, opacityFrom: 1, opacityTo: 0.75, stops: [0, 100] },
                 },
               };
-              return <Chart type="bar" height={260} width="100%" options={revOptions} series={[{ name: "Revenue", data: liveRevData.map(d => d.booked) }]} />;
+              return <Chart type="bar" height={260} width="100%" options={revOptions} series={[{ name: "Direct revenue", data: liveRevData.map(d => d.booked) }]} />;
             })() : (
               <div style={{ display: "flex", alignItems: "center", justifyContent: "center", height: 260, fontSize: 12, color: C.muted }}>
                 No booking revenue data. Sync your PMS first.
@@ -1070,7 +1083,7 @@ export default function PMSDashboardView({ clientName, clientId }: { clientName?
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", marginBottom: 20 }}>
             <div>
               <div style={{ fontSize: 15, fontWeight: 700, letterSpacing: "-0.03em", color: C.ink }}>Dynamic Pricing - Next 14 Nights</div>
-              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Estimated nightly price from recent ADR - not live PMS rates</div>
+              <div style={{ fontSize: 12, color: C.sub, marginTop: 2 }}>Estimated nightly price from recent direct-booking ADR - not live PMS rates</div>
             </div>
             <div title="Prices are estimated from this property's recent average daily rate, with a weekend premium and gap-night discount applied. They are not pulled live from the PMS."
               style={{ display: "flex", alignItems: "center", gap: 7, background: C.amberBg, color: "#b45309", fontSize: 11, fontWeight: 600, padding: "6px 14px", borderRadius: 99, border: `1px solid rgba(245,158,11,0.25)` }}>
