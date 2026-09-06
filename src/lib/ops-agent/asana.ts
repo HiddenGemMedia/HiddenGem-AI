@@ -49,9 +49,16 @@ export async function asanaFetch(path: string, init?: RequestInit): Promise<Asan
         "Content-Type": "application/json",
         ...(init?.headers ?? {}),
       },
-      signal: AbortSignal.timeout(20000),
+      // A caller's own deadline wins. The capacity board's task-comment route
+      // passes NET_TIMEOUT.standard so it can answer before the platform kills
+      // it; no other caller passes one, and those calls keep the 20s they had.
+      signal: init?.signal ?? AbortSignal.timeout(20000),
     });
-    if (res.status === 429 && attempt < 3) {
+    // A caller that brought its own deadline gets the 429 back instead of a
+    // sleep it cannot interrupt: Retry-After can be a minute, which is longer
+    // than the route that asked has to live, and a 429 means Asana did not
+    // process the request, so the caller can say "try again" truthfully.
+    if (res.status === 429 && attempt < 3 && !init?.signal) {
       const retryAfter = Number(res.headers.get("Retry-After")) || 5;
       await sleep(Math.min(retryAfter, 60) * 1000);
       continue;

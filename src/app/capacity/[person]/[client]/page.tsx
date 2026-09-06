@@ -11,6 +11,8 @@ import { clientSlug } from "@/components/capacity/model";
 import SchemaFault from "@/components/capacity/SchemaFault";
 import PersonView from "@/components/capacity/PersonView";
 import ClientTasks from "@/components/capacity/ClientTasks";
+import { ViewerProvider } from "@/components/capacity/ViewerContext";
+import { viewerDisplayName } from "@/components/capacity/viewer-name";
 
 export const dynamic = "force-dynamic";
 
@@ -110,12 +112,16 @@ export default async function CapacityClientPage({
   // loadPerson, before the viewer has been cleared for the slug. The two reads
   // shared with the person page are the same calls with the same arguments, so
   // the frame around this client is the frame the reader pressed into it from.
-  const [series, tasks, clientTasks, jarvis] = await Promise.all([
+  const [series, tasks, clientTasks, jarvis, viewerName] = await Promise.all([
     loadLateShareSeries(8, person.slug),
     loadPersonTasks(person.email, clients),
     // loadClientTasks documents that it enforces nothing itself.
     loadClientTasks(person.email, client.id),
     canUseJarvis(viewer.email),
+    // The comment composer's name for the reader, by the VIEWER's email and
+    // never the URL's (viewer-name.ts); the address when the registry cannot
+    // name them. Display only: the task-comment route resolves its own author.
+    viewerDisplayName(viewer.email),
   ]);
 
   // ownWeek follows the voice of the page, not the viewer's email: PersonView
@@ -124,32 +130,34 @@ export default async function CapacityClientPage({
   const am = !viewer.isManagement;
 
   return (
-    <PersonView
-      person={person}
-      clients={clients}
-      others={bundle.others}
-      weekStart={bundle.weekStart}
-      readAt={bundle.readAt}
-      truncated={bundle.truncated}
-      registryFault={bundle.registryFault}
-      series={series}
-      tasks={tasks}
-      isManagement={viewer.isManagement}
-      viewerEmail={viewer.email}
-      drill={{
-        clientName: client.name,
-        node: (
-          <ClientTasks
-            read={clientTasks}
-            client={client}
-            personName={person.name}
-            personSlug={person.slug}
-            readAt={bundle.readAt}
-            ownWeek={am}
-          />
-        ),
-      }}
-      jarvis={jarvis}
-    />
+    <ViewerProvider value={{ name: viewerName }}>
+      <PersonView
+        person={person}
+        clients={clients}
+        others={bundle.others}
+        weekStart={bundle.weekStart}
+        readAt={bundle.readAt}
+        truncated={bundle.truncated}
+        registryFault={bundle.registryFault}
+        series={series}
+        tasks={tasks}
+        isManagement={viewer.isManagement}
+        viewerEmail={viewer.email}
+        drill={{
+          clientName: client.name,
+          node: (
+            <ClientTasks
+              read={clientTasks}
+              client={client}
+              personName={person.name}
+              personSlug={person.slug}
+              readAt={bundle.readAt}
+              ownWeek={am}
+            />
+          ),
+        }}
+        jarvis={jarvis}
+      />
+    </ViewerProvider>
   );
 }

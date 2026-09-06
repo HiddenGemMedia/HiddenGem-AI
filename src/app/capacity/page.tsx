@@ -5,6 +5,8 @@ import { loadFleet, loadLateShareSeries } from "@/components/capacity/read";
 import AwaitingSweep from "@/components/capacity/AwaitingSweep";
 import SchemaFault from "@/components/capacity/SchemaFault";
 import FleetView from "@/components/capacity/FleetView";
+import { ViewerProvider } from "@/components/capacity/ViewerContext";
+import { viewerDisplayName } from "@/components/capacity/viewer-name";
 
 export const dynamic = "force-dynamic";
 
@@ -47,6 +49,13 @@ export const dynamic = "force-dynamic";
 // one above: being allowed to see the board does not by itself mean being
 // allowed to ask an agent about it. The answer is passed to the view as a plain
 // boolean so FleetView stays free of any access logic of its own.
+//
+// ── THE VIEWER'S NAME ──────────────────────────────────────────────────────
+// Resolved here, on the server, from the staff registry by the session's email
+// (viewer-name.ts), and handed down through ViewerProvider so the comment
+// composer can say whose name a comment will carry. The fallback is the email
+// address, never a guess. It is display only: the task-comment route resolves
+// the author from the session on its own and trusts nothing the page passed.
 export default async function CapacityPage() {
   const viewer = await resolveCapacityViewer();
   if (!viewer) redirect("/");
@@ -73,10 +82,11 @@ export default async function CapacityPage() {
   // canUseJarvis fails closed on its own; the catch here is for the case where
   // the lookup itself throws, so that a board which cannot decide whether to
   // show an assistant still shows the board, without one.
-  const [fleet, series, jarvis] = await Promise.all([
+  const [fleet, series, jarvis, viewerName] = await Promise.all([
     loadFleet(),
     loadLateShareSeries(),
     canUseJarvis(viewer.email).catch(() => false),
+    viewerDisplayName(viewer.email),
   ]);
 
   if (fleet.status === "degraded") return <SchemaFault fault={fleet.fault} />;
@@ -95,5 +105,9 @@ export default async function CapacityPage() {
     );
   }
 
-  return <FleetView snapshot={fleet.snapshot} series={series} jarvis={jarvis} />;
+  return (
+    <ViewerProvider value={{ name: viewerName }}>
+      <FleetView snapshot={fleet.snapshot} series={series} jarvis={jarvis} />
+    </ViewerProvider>
+  );
 }

@@ -23,10 +23,13 @@
 // dates - as there are issues with the PMS access". Reading it is free here, so
 // it is read.
 //
-// NOTHING IS WRITTEN. The mockup's composer and Post button are not built: a
-// comment posted from this page is a WRITE to a client's Asana, which is a
-// different decision from showing what is already there, and the sweep has been
-// one-way from the beginning.
+// THIS FILE STILL WRITES NOTHING. Comments are posted by the task-comment route
+// (src/app/api/v1/capacity/task-comment/route.ts), through the shared token,
+// with the author's name written into the text as "<name>, via HiddenGem AI: "
+// (Leshan's decision of 6 Sep 2026, standing in for PLAN 11's per-user OAuth).
+// Asana therefore records the token owner as the author of those comments, so
+// the read side below lifts the name back out of the prefix: a comment Nicole
+// posted reads as Nicole's here, which is the whole point of the prefix.
 import { asanaFetch, asanaConfigured } from "../ops-agent/asana";
 
 export type TaskComment = {
@@ -115,11 +118,17 @@ export async function taskActivity(taskGid: string): Promise<TaskActivity> {
     const kind = String(s.resource_subtype ?? "");
     const at = typeof s.created_at === "string" ? s.created_at : "";
     if (kind === "comment_added") {
-      const text = textOf(s);
+      const raw = textOf(s);
+      if (!raw) continue;
+      // A comment the platform posted on somebody's behalf carries their name in
+      // the text (see the header). Show it as theirs, without the prefix.
+      const via = /^(.{1,80}?), via HiddenGem AI: ([\s\S]+)$/.exec(raw);
+      const author = via ? via[1].trim() : authorOf(s);
+      const text = via ? via[2].trim() : raw;
       if (!text) continue;
       comments.push({
         gid: String(s.gid ?? ""),
-        author: authorOf(s),
+        author,
         at,
         text: text.slice(0, 4000),
         edited: s.is_edited === true,

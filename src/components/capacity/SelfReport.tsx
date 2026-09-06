@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import s from "@/app/capacity/capacity.module.css";
 import { SELF_REPORT_OPTIONS, type SelfReportValue } from "./model";
 import { saveSelfReport } from "./self-report-action";
+import { Toast, useToast } from "./Toast";
 
 // The self-report as a CONTROL. Plan section 5, and the build contract's done
 // list: "The self-report is a control for her and read-only for management."
@@ -39,33 +40,17 @@ import { saveSelfReport } from "./self-report-action";
 // 2.6 seconds and prints nothing under the buttons. This used to print a
 // two-sentence confirmation there instead, which sat under the control for the
 // rest of the visit and made the panel the tallest thing in its column. The
-// toast is the mockup's own element and timing (toast(), 2600ms), rendered here
-// because this is the only client component on the route and position: fixed
+// toast is the mockup's own element and timing (toast(), 2600ms), shared with
+// the comment composer through Toast.tsx since 6 Sep 2026; position: fixed
 // puts it in the same place wherever it lives in the tree. The failure path
 // keeps its line, because a revert has to stay on screen for as long as it takes
 // to read why.
 
-const TOAST_MS = 2600;
-
 export default function SelfReport({ initial }: { initial: SelfReportValue | null }) {
   const [value, setValue] = useState<SelfReportValue | null>(initial);
   const [error, setError] = useState<string | null>(null);
-  const [toast, setToast] = useState<string | null>(null);
+  const toast = useToast();
   const [pending, startTransition] = useTransition();
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-
-  // A timer that outlives the component would set state on nothing; clear it.
-  useEffect(() => {
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
-  }, []);
-
-  function showToast(message: string) {
-    setToast(message);
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
-  }
 
   function choose(next: SelfReportValue) {
     if (pending) return;
@@ -79,7 +64,7 @@ export default function SelfReport({ initial }: { initial: SelfReportValue | nul
         setError(res.message);
         return;
       }
-      showToast("Noted, thank you");
+      toast.show("Noted, thank you");
     });
   }
 
@@ -119,9 +104,7 @@ export default function SelfReport({ initial }: { initial: SelfReportValue | nul
       </div>
       {/* The mockup's toast, always in the DOM so aria-live can announce what
           lands in it, shown by .on for TOAST_MS after a save that stuck. */}
-      <div className={toast ? `${s.toast} ${s.on}` : s.toast} role="status" aria-live="polite">
-        {toast ?? ""}
-      </div>
+      <Toast message={toast.message} />
     </>
   );
 }

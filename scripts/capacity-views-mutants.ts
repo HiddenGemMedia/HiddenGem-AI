@@ -40,6 +40,8 @@ const TREND = join(COMPONENTS, "TrendPanel.tsx");
 const SKYLINE = join(COMPONENTS, "Skyline.tsx");
 const JARVIS = join(COMPONENTS, "JarvisPanel.tsx");
 const ACTION = join(COMPONENTS, "self-report-action.ts");
+// The comment composer's text rules. Pure, so the proof pins them directly.
+const COMMENT_TEXT = join(COMPONENTS, "comment-text.ts");
 const PROOF = join(REPO, "scripts", "capacity-views-proof.ts");
 
 type Mutant = {
@@ -539,6 +541,26 @@ const MUTANTS: Mutant[] = [
       "    const week = await weekToFileAgainst();\n" +
       "    if (!week.ok) return { ok: false, message: week.message };\n" +
       "    const db = getOpsDb();",
+  },
+
+  // ==========================================================================
+  // THE COMMENT COMPOSER, 6 Sep 2026. The prefix is the whole condition Leshan
+  // set on shipping a write through the shared token, and the cap is what keeps
+  // a request body from being a way to pad a request.
+  // ==========================================================================
+  {
+    defect: "attribution",
+    what: "composeComment posts the bare text, so Asana records the token's owner as the only author",
+    file: COMMENT_TEXT,
+    from: "  return `${attribution(authorName)}: ${text}`;",
+    to: "  return text;",
+  },
+  {
+    defect: "attribution",
+    what: "normaliseComment drops the length cap, so a request body can be as long as it likes",
+    file: COMMENT_TEXT,
+    from: "  if (text.length > COMMENT_MAX) return null;",
+    to: "  if (false) return null;",
   },
 ];
 

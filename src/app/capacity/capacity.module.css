@@ -1123,6 +1123,10 @@ span.live:hover { color: var(--ink-3); }
 .composer { display: flex; gap: 8px; align-items: flex-end; margin-top: 6px; }
 .composer textarea { flex: 1 1 0; min-width: 0; resize: none; height: 40px; padding: 9px 12px; border: 1px solid var(--hair); border-radius: 10px; background: var(--bg); font-size: 13.5px; line-height: 1.4; }
 .post { height: 40px; padding: 0 15px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); font-size: 13.5px; font-weight: 500; cursor: pointer; }
+/* Post is disabled while the box is empty, while a post is in flight and while
+   the thread is still loading; without this rule a disabled Post was pixel
+   identical to a live one. */
+.post:disabled { opacity: .55; cursor: default; }
 /* globals.css:150-156 holds every input/textarea/select on a coarse pointer at
    >=16px, because iOS Safari zooms the viewport when a focused control is
    smaller. Its `textarea` arm is (0,0,1); `.composer textarea` above is (0,1,1)

@@ -129,7 +129,7 @@ function TaskRow({ t, surface, now }: { t: BucketTask; surface: TaskSurface; now
         {est !== null ? <span>{est}</span> : null}
       </span>
       <ActivityPreview state={activity} />
-      <ActivityThread state={activity} />
+      <ActivityThread state={activity} taskName={t.name} />
       <span className={s.tacts}>
         <ActivityButton state={activity} taskName={t.name} />
         {/* rel travels with target=_blank as the reverse-tabnabbing guard. */}

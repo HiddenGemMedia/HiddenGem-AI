@@ -10,6 +10,8 @@ import {
 import AwaitingSweep from "@/components/capacity/AwaitingSweep";
 import SchemaFault from "@/components/capacity/SchemaFault";
 import PersonView from "@/components/capacity/PersonView";
+import { ViewerProvider } from "@/components/capacity/ViewerContext";
+import { viewerDisplayName } from "@/components/capacity/viewer-name";
 
 export const dynamic = "force-dynamic";
 
@@ -117,6 +119,12 @@ export default async function CapacityPersonPage({
   // access model, about the VIEWER, and it fails closed: no grant, no panel.
   // Asked only once there is a page to put it on.
   const jarvis = bundle ? await canUseJarvis(viewer.email) : false;
+  // The name the comment composer prints and stamps on a comment before Asana
+  // answers, from the registry by the VIEWER's email (viewer-name.ts). About
+  // the reader, not the slug, so it leaks nothing about who was asked for; the
+  // fallback is the address, never a guess. Display only: the task-comment
+  // route resolves the author from the session and ignores what the page said.
+  const viewerName = bundle ? await viewerDisplayName(viewer.email) : viewer.email;
 
   if (!bundle) {
     if (segment === "me") {
@@ -169,19 +177,21 @@ export default async function CapacityPersonPage({
   }
 
   return (
-    <PersonView
-      person={bundle.person}
-      clients={bundle.clients}
-      others={bundle.others}
-      weekStart={bundle.weekStart}
-      readAt={bundle.readAt}
-      truncated={bundle.truncated}
-      registryFault={bundle.registryFault}
-      series={series}
-      tasks={tasks}
-      isManagement={viewer.isManagement}
-      viewerEmail={viewer.email}
-      jarvis={jarvis}
-    />
+    <ViewerProvider value={{ name: viewerName }}>
+      <PersonView
+        person={bundle.person}
+        clients={bundle.clients}
+        others={bundle.others}
+        weekStart={bundle.weekStart}
+        readAt={bundle.readAt}
+        truncated={bundle.truncated}
+        registryFault={bundle.registryFault}
+        series={series}
+        tasks={tasks}
+        isManagement={viewer.isManagement}
+        viewerEmail={viewer.email}
+        jarvis={jarvis}
+      />
+    </ViewerProvider>
   );
 }

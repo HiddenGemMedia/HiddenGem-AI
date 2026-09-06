@@ -2845,6 +2845,94 @@ async function main(): Promise<void> {
     neverSays("no email address appears in any sheet", fleetSheet + ownSheet + mgmtSheet, "@hiddengem.media");
   }
 
+  // ==========================================================================
+  // THE COMMENT COMPOSER, 6 Sep 2026. The first write into Asana from this
+  // board, on the shared token, with the author written into the comment. Two
+  // halves, because the promise has two halves: the pure text rules the route
+  // applies (comment-text.ts), and the composer the row renders, which has to
+  // show the reader exactly the attribution the route will stamp. Nothing here
+  // calls the route or Asana; the route's decision order is the task-activity
+  // route's, and is proved by reading. What can be proved without a network is
+  // that the words are right, and every defect PLAN 11 warns of is a wrong word
+  // in a client's thread.
+  // ==========================================================================
+  {
+    const ct = await import("../src/components/capacity/comment-text");
+
+    // -- the text ------------------------------------------------------------
+    eq(
+      "the attribution prefix is present and shaped as decided",
+      ct.composeComment("Nicole", "Sent the photos over."),
+      "Nicole, via HiddenGem AI: Sent the photos over."
+    );
+    eq(
+      "a viewer the registry cannot name posts under their address, never a guess",
+      ct.composeComment("nicole@hiddengem.media", "x"),
+      "nicole@hiddengem.media, via HiddenGem AI: x"
+    );
+    eq("the composer's attribution line and the prefix are one string", ct.attribution("Nicole"), "Nicole, via HiddenGem AI");
+    eq("whitespace around a comment is trimmed", ct.normaliseComment("  hello  \n"), "hello");
+    eq("runs of CR and LF collapse to one newline", ct.normaliseComment("one\r\n\r\ntwo"), "one\ntwo");
+    eq("other control characters are stripped", ct.normaliseComment("a\u0000b\u0007c\u001bd\u007fe"), "abcde");
+    eq("an empty comment is refused", ct.normaliseComment(""), null);
+    eq("so is one that is only whitespace and control characters", ct.normaliseComment(" \n\t\u0000 "), null);
+    eq("so is anything that is not a string", ct.normaliseComment({ text: "x" }), null);
+    eq("and a number is not coerced into one", ct.normaliseComment(42), null);
+    eq("the cap is 2000 characters", ct.COMMENT_MAX, 2000);
+    eq("a comment at the cap is accepted", ct.normaliseComment("x".repeat(ct.COMMENT_MAX))?.length ?? null, ct.COMMENT_MAX);
+    eq("one character over is refused, not truncated", ct.normaliseComment("x".repeat(ct.COMMENT_MAX + 1)), null);
+
+    // -- the composer, as the row renders it -----------------------------------
+    const { Composer } = await import("../src/components/capacity/TaskActivity");
+    const { ViewerProvider } = await import("../src/components/capacity/ViewerContext");
+    const composerProps = {
+      taskGid: "1211495151079859",
+      taskName: "Renew the listing photos",
+      busy: false,
+      patch: () => {},
+    };
+    const rawComposer = renderToStaticMarkup(
+      React.createElement(ViewerProvider, {
+        value: { name: "Nicole" },
+        children: React.createElement(Composer, composerProps),
+      })
+    );
+    const composer = readable(rawComposer);
+    says("the composer is the mockup's .composer", composer, 'class="composer"');
+    says(
+      "the attribution line promises exactly what the route will stamp",
+      composer,
+      "Posts to Asana as <b>Nicole, via HiddenGem AI</b>"
+    );
+    says("the box is labelled for a screen reader with the task's name", composer, "Comment on Renew the listing photos");
+    const forId = /<label class="sr" for="([^"]+)">/.exec(rawComposer)?.[1] ?? "";
+    check(
+      "and the label points at the textarea",
+      forId !== "" && rawComposer.includes(`<textarea id="${forId}"`),
+      forId ? `for=${forId}` : "no label found"
+    );
+    says("the placeholder is the mockup's", composer, 'placeholder="Add a comment"');
+    says("the box is one row", composer, 'rows="1"');
+    // React 19 emits the attribute as `maxLength`; HTML attribute names are
+    // case-insensitive, so the pin is too rather than pinning React's casing.
+    check(
+      "and it stops at the route's cap",
+      new RegExp(`<textarea [^>]*maxlength="${ct.COMMENT_MAX}"`, "i").test(rawComposer),
+      `cap ${ct.COMMENT_MAX}`
+    );
+    says("Post is disabled while the box is empty", composer, '<button type="button" class="post" disabled="">Post</button>');
+    says("the refusal line is a live region, present before any refusal", composer, 'role="status" aria-live="polite"');
+    says("the mockup's toast element is in place", composer, 'class="toast"');
+    neverSays("nothing is toasted before a post", composer, "Comment posted to Asana");
+    neverSays("no email is printed for a viewer the registry named", composer, "@hiddengem.media");
+    neverSays("and no tick: completing a task is not part of this", composer, TICK);
+
+    // -- with no provider, which is how this file renders components ----------
+    const alone = render(React.createElement(Composer, composerProps));
+    says("with no provider the composer says You", alone, "Posts to Asana as <b>You, via HiddenGem AI</b>");
+    neverSays("rather than undefined", alone, "undefined");
+  }
+
   await server.close();
 }
 

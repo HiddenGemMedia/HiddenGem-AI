@@ -30,8 +30,11 @@ import { taskActivity } from "@/lib/capacity/asana-comments";
 // controls the timing of; and capacity_tasks is the same row the page rendered
 // from, so the two cannot disagree about who owns what.
 //
-// Nothing is written to Asana here. The mockup's composer is not implemented:
-// posting a comment into a client's Asana is a write, and a separate decision.
+// Nothing is written to Asana here. The mockup's composer posts through the
+// task-comment route beside this one, which makes this same decision, in this
+// same order, before it writes; the two must never disagree about who may see
+// a task, because a comment somebody may post on a thread they may not read is
+// the enumeration this route exists to prevent, one step later.
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
