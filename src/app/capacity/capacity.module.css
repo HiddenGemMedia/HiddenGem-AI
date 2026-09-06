@@ -59,22 +59,39 @@
          <div class={s.app} data-view data-role data-loading>  the font.
            <header class={s.chrome}> ... </header>
            <div class={s.views}>          <- a <div>, NOT a <main>. The layout's
-             <div class={`${s.frame} ${s.fleet}`}> ... </div>   <main> already
-             <div class={`${s.frame} ${s.person}`}> ... </div>  wraps all of
-           </div>                                               this.
+             <div class={`${s.frame} ${s.fleet}`}>              <main> already
+               <div class={s.side}> ... </div>                  wraps all of
+               <div class={`${s.panel} ${s.sky}`}> ... </div>   this.
+               <div class={s.side}>
+                 <div class={`${s.panel} ${s.rail}`}> ... </div>
+                 ...
+                 <aside class={s.jarvis}> ... </aside>  <- LAST child of the
+               </div>                                      right-hand .side
+             </div>
+             <div class={`${s.frame} ${s.person}`}> ... same shape ... </div>
+           </div>
            <footer class={s.foot}> ... </footer>
          </div>
-         <aside class={s.jarvis}> ... </aside>   <- page-level siblings of .app,
-         <div class={s.toast}> ... </div>           inside <main>, not outside.
-       </main>                                      Both are position:fixed, so
-     </div>                                         the nesting costs no layout.
+         <div class={s.toast}> ... </div>   <- a sibling of .app inside <main>,
+       </main>                                 position:fixed, so the nesting
+     </div>                                    costs no layout.
 
-   .jarvis and .toast were body-level siblings of .app in the mockup. Here they
-   are emitted by the page, so the deepest they can be hoisted is a sibling of
-   .app inside <main> - a page component cannot render outside its layout's
-   <main>. That is fine on both counts that matter: they are still INSIDE .root,
-   so they still get the tokens, and both are position:fixed, so no ancestor
-   between them and .root affects where they paint.
+   JARVIS IS DOCKED, NOT FLOATED, since the mockup's 5 Sep 2026 revision. It
+   used to be a position:fixed card at the bottom right, and on any window under
+   about 1100px tall it covered the third ranked action, the self-report and the
+   person trend. Now it is the last flex item of the right-hand .side in
+   whichever frame is showing (the mockup's dockJarvis appends it there; the
+   views render <JarvisPanel> in that slot), so the rail above it shrinks and
+   scrolls instead and nothing is ever hidden. Every geometry rule on .jarvis
+   below assumes it is a flex child of .side: `flex: 0 1 auto` with a max-height
+   in the column, and `flex: 1 1 100%` on mobile where .side becomes a row that
+   wraps. Render it anywhere else and it has no column to share.
+   .toast was a body-level sibling of .app in the mockup. Here it is emitted by
+   the page, so the deepest it can be hoisted is a sibling of .app inside <main>
+   - a page component cannot render outside its layout's <main>. That is fine
+   on both counts that matter: it is still INSIDE .root, so it still gets the
+   tokens, and it is position:fixed, so no ancestor between it and .root affects
+   where it paints.
 
    Two things the view MUST NOT do, both of which an earlier contract invited:
      - do not render <main class={s.views}>. HTML forbids a <main> inside a
@@ -101,7 +118,6 @@
      col-hit->colHit  crumb-wrap->crumbWrap  crumb-sep->crumbSep
      sublede-key->subledeKey  cp-*->cp*  side-r/-l->sideR/sideL
      compo-cap->compoCap  tick-btn->tickBtn  trend-line->trendLine
-     tc-bar->tcBar
    Custom properties are NOT renamed by CSS Modules, so the JS that drives the
    bars keeps working unchanged: element.style.setProperty("--p", "71%").
 
@@ -118,12 +134,18 @@
      #94a3b8         globals.css --muted-soft / slate-400. Measured 2.40:1 on
                      --background and 2.30:1 on the mockup's own --bg, so it
                      fails WCAG AA at any text size. It appears nowhere below.
-     --edge-2        NOT in the mockup and not in the platform. Added because
-                     the mockup drew .tickBtn's ring - the only affordance on
-                     the mark-complete control - in --edge at 1.53:1, which SC
-                     1.4.11 fails outright. See the note on .tickBtn. It now
-                     also draws the scrollbar thumb, for the same reason and on
-                     the same test: see the scrollbar note below the tokens.
+     --edge-2        NOT in the mockup and not in the platform. Added when the
+                     mockup drew .tickBtn's ring in --edge at 1.53:1, which SC
+                     1.4.11 fails outright. The 5 Sep 2026 mockup moved that
+                     ring to --ink-4 (5.57:1 light, 5.87:1 dark on --panel), so
+                     .tickBtn no longer needs it and follows the mockup. It
+                     still draws the scrollbar thumb and the dashed ring on an
+                     undated task's .tkind dot, on the same test: see the
+                     scrollbar note below the tokens and the .tkind note.
+     --ink-4 dark    #8c96ae, the mockup's 5 Sep value (was #838da5). It is the
+                     colour of every quiet figure on the page and, now, of the
+                     .tickBtn ring; the .tkind table below carries its measured
+                     ratios.
      16px on coarse  globals.css:150-156 forces >=16px on input/textarea/select
                      under `@media (pointer: coarse)` so iOS Safari cannot zoom
                      the viewport on focus. That rule's `textarea` arm is
@@ -152,17 +174,46 @@
    --bg in light, 3.46:1 and 3.56:1 in dark (it was 1.53 / 1.51 / 1.97 / 1.94 on
    --edge). .post and .jsend are 5.06:1 light and 7.27:1 dark on --accent.
 
-   TWO THINGS DO NOT PASS, and neither is hidden behind a rounding:
-     1. .compo, the composition strip. Six text pairs (1.73:1 to 3.46:1 light,
-        2.01:1 to 3.89:1 dark) and five fill pairs (1.70:1 to 2.92:1). Cause is
-        NOT in this file: capacity-dashboard.html:1512 sets an INLINE opacity
-        ramp on every segment, 0.88 fading to 0.26, and inline style beats any
-        rule here short of !important. All seven segments carry it; measured
-        computed opacity 0.88 / 0.777 / 0.673 / 0.57 / 0.467 / 0.363 / 0.26. The
-        fix belongs in the view that replaces the mockup's script: keep the ramp
-        for the fills if the design wants it, but stop putting a 12px/600 label
-        inside a segment that has been faded below 3:1. A stylesheet cannot fix
-        this one, and it should not pretend the numbers are acceptable.
+   TWO THINGS DID NOT PASS, and neither is hidden behind a rounding. The first
+   has since been decided in the view; the second is still open:
+     1. .compo, the composition strip, on its middle steps. The mockup's 5 Sep
+        2026 revision replaced the inline OPACITY ramp (which faded the label
+        with the fill and drove six labels to between 1.73:1 and 3.46:1) with a
+        color-mix ramp: each segment's background is
+        color-mix(in srgb, var(--ink) N%, var(--panel)) stepping from 88% down
+        to 26% across the ranked rows, and the label inside flips from --panel
+        ink to --ink when the step falls below 65%. Measured (WCAG 2.x, color-mix
+        in srgb is a straight channel interpolation) for a seven-client book,
+        whose steps round to 88 / 78 / 67 / 57 / 47 / 36 / 26 percent:
+          panel label   light  10.98 / 7.80 / 5.39      dark  12.07 / 9.73 / 7.46
+          ink label     light  4.04 / 5.44 / 7.25 / 9.23  dark  2.66 / 3.55 / 5.02 / 6.94
+        The mockup's own comment claims "both clear 4.5:1 in either theme". They
+        do not. The 57% step in light (4.04:1) and the 57% and 47% steps in dark
+        (2.66:1, 3.55:1) fail with the ink label, and the panel label rescues
+        only dark 57% (5.77:1) while failing the other two (3.94:1, 4.32:1), so
+        there is a band of the ramp, roughly 52% to 60% in light and 40% to 49%
+        in dark, where no 12px/600 label clears 4.5:1 on its own fill. Labels
+        only render on segments at or above 12% of the book, which in practice
+        is the first four or five steps, so the failing pairs were the fourth
+        and fifth labels of a book this size.
+        DECIDED 5 Sep 2026, IN THE VIEW: the flip is kept as the preference and
+        the measurement decides. ClientBook.tsx asks compo-contrast.ts, for each
+        step's rounded percentage and each theme's tokens, whether the preferred
+        ink clears 4.5:1, then whether the other one does, and stamps the answer
+        on the label as data-ink-light and data-ink-dark, each "panel", "ink" or
+        "none". This sheet's `.compo i span { color: var(--panel) }` is the
+        resting value; the rules beside it read data-ink-light, and the two
+        dark-scoped blocks after them read data-ink-dark. A "none" label is
+        withheld with visibility rather than display, so the 1040px rule that
+        hides every label on a phone is never fought by a dark rule that
+        outweighs it. Every step the flip got right paints exactly as the
+        mockup does; the failing steps take the ink that passes (dark 57% goes
+        panel) or no label (light 57%, dark 47%), and the segment's title and
+        the table row beneath still carry the name. What is NOT changed: the
+        fills as non-text graphics against --panel still fall under 3:1 from
+        the 47% step in light (2.93:1) and the 26% step in dark (2.21:1). That
+        is the ramp's own shape, the rows beneath say the same thing in text,
+        and it is recorded here rather than rounded away.
      2. .composer textarea's boundary. Border --hair measures 1.38:1 on --panel
         in light and 1.36:1 in dark; its --bg fill is 1.06:1 / 1.09:1 from the
         panel. So the field is not identified by either, which is the same shape
@@ -191,9 +242,12 @@
      carries text, .jchip carries text and its own --accent-soft tint. --edge-2
      draws the boundary or the mark that IS the control, where SC 1.4.11 wants
      3:1 against the surface behind it with no exemption. Two of those:
-       .tickBtn        no label, no fill, transparent glyph at rest, so its ring
-                       is the entire affordance. --edge composites to 1.53:1 on
-                       --panel, which is not a visible circle.
+       .tkind ring     the dashed circle that marks an undated task in the
+                       drill-down: no label, no fill, so the ring is the whole
+                       mark. --edge composites to 1.53:1 on --panel, which is
+                       not a visible circle. (.tickBtn's ring used to be the
+                       first case here; the 5 Sep 2026 mockup draws it in
+                       --ink-4, which clears 3:1 on its own, so it moved back.)
        scrollbar thumb the track is transparent and background-clip:padding-box
                        leaves a ~6px capsule, so the thumb is the only indicator
                        of scroll position - no label, no fill, no second cue.
@@ -243,7 +297,7 @@
    this subtree out, or data-theme="dark" to force it. */
 @media (prefers-color-scheme: dark) { .root:not([data-theme="light"]) {
   --bg: #0a1020; --panel: #121a2b;
-  --ink: #eef1f7; --ink-2: #b8c1d4; --ink-3: #9aa4bc; --ink-4: #838da5;
+  --ink: #eef1f7; --ink-2: #b8c1d4; --ink-3: #9aa4bc; --ink-4: #8c96ae;
   --hair: rgba(126,166,255,.17); --hair-2: rgba(126,166,255,.095); --track: rgba(126,166,255,.14);
   --hover: rgba(126,166,255,.07); --tile: rgba(126,166,255,.05); --edge: rgba(126,166,255,.34);
   --edge-2: rgba(126,166,255,.60);
@@ -256,7 +310,7 @@
 } }
 .root[data-theme="dark"] {
   --bg: #0a1020; --panel: #121a2b;
-  --ink: #eef1f7; --ink-2: #b8c1d4; --ink-3: #9aa4bc; --ink-4: #838da5;
+  --ink: #eef1f7; --ink-2: #b8c1d4; --ink-3: #9aa4bc; --ink-4: #8c96ae;
   --hair: rgba(126,166,255,.17); --hair-2: rgba(126,166,255,.095); --track: rgba(126,166,255,.14);
   --hover: rgba(126,166,255,.07); --tile: rgba(126,166,255,.05); --edge: rgba(126,166,255,.34);
   --edge-2: rgba(126,166,255,.60);
@@ -377,6 +431,16 @@
         border: 0; background: none; font-size: 13px; color: var(--ink-3); white-space: nowrap;
         cursor: pointer; border-radius: 8px; }
 .live:hover { color: var(--ink-2); }
+/* The views render .live as a <span>, not the mockup's <button>: "Read N minutes
+   ago" is a fact about the sweep and there is nothing to press (the sweep is a
+   scheduled function the page cannot trigger). A span that changes colour under
+   the pointer and shows a hand cursor promises a control that does not exist,
+   so the two affordances are taken off the span form only. The type selector
+   is deliberate: it has to outrank .live:hover, and (0,2,1) over (0,2,0) is the
+   smallest step that does. The header's no-added-specificity rule is about
+   CONTAINMENT selectors; this one exists to win. */
+span.live { cursor: default; }
+span.live:hover { color: var(--ink-3); }
 .live.busy i { animation: pulse 900ms ease-in-out infinite; }
 @keyframes pulse { 50% { opacity: .3; } }
 .live i { width: 6px; height: 6px; border-radius: 999px; background: var(--good); flex: none; }
@@ -385,15 +449,27 @@
 .views { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; }
 .frame { flex: 1 1 0; display: grid; gap: 16px; min-height: 0; }
 .fleet { grid-template-columns: 232px minmax(0,1fr) 296px; }
+/* A laptop between the phone breakpoint and 1259px still gets the three
+   desktop columns, only narrower at the edges: the skyline keeps every pixel
+   the rails give up. */
+@media (1040px < width <= 1259px) { .fleet { grid-template-columns: 200px minmax(0,1fr) 256px; } }
 .person { grid-template-columns: 258px minmax(0,1fr) 296px; }
-/* The client drill-down is ONE column, and it is capped rather than fluid. The
-   other two frames are bounded by their own side rails; this one has none, so
-   on a wide monitor an uncapped track runs a task title the full width of the
-   screen and the eye loses the line on the way back. 980px holds the .task
-   grid (32px dot, title, actions) at a comfortable measure, and minmax lets it
-   collapse below that on anything narrower rather than forcing a scrollbar.
-   justify-content centres the single track inside the frame. */
-.client { grid-template-columns: minmax(0,980px); justify-content: center; }
+/* The person summary panel fills its column, and the self-report card sits at
+   the foot of it. The mockup gets this from style="flex:1 1 0" INLINE on that
+   panel (capacity-dashboard.html:885), which is the one declaration the port
+   refused to copy as markup: inline beats every rule in this sheet short of
+   !important, which is why the mockup needs the hammer twice to undo it on a
+   phone and on a short laptop. Stated here instead, at (0,3,0), so the mobile
+   and short-laptop blocks below override it on plain source order at the same
+   weight and neither needs an !important. Same geometry as the mockup, no
+   markup. The view must NOT also put the flex inline: that would put the
+   hammer back in play. */
+.person .side > .scroll { flex: 1 1 0; }
+/* There is no .client frame. The client drill-down used to be its own
+   one-column page; the mockup shows it INSIDE the person frame's work panel,
+   in place of the book (PersonView's `drill` prop), so the person's own three
+   columns are its frame and the rule that centred a single 980px track has no
+   element to match. */
 .side { display: flex; flex-direction: column; gap: 16px; min-height: 0; min-width: 0; }
 
 .app[data-view="fleet"] .person, .app[data-view="person"] .fleet { display: none; }
@@ -567,6 +643,14 @@
 
 /* ---------- right rail ---------- */
 .rail { flex: 1 1 0; min-height: 0; overflow: auto; }
+/* on a short screen the column is shared three ways: the rail keeps room for
+   two ranked actions or the first two readings, Jarvis keeps its header,
+   scope and input, and whatever is left is what shrinks */
+/* Budget for the right column at a 1440x900 window (813px of viewport, 631px
+   of column): rail 184 + self-report 178 + Jarvis 232 + two 16px gaps = 626.
+   The rail scrolls past its first card; Jarvis keeps header, scope, two lines
+   of message and the input. Anything taller simply gets more of each. */
+@media (width > 1040px) { .rail { min-height: 184px; } }
 /* ── "Where these numbers come from", collapsed by default ──────────────────
    These three paragraphs are ~120 words that never change and never shrink,
    and they sat open beside the ranked actions - the one panel on this page
@@ -651,6 +735,14 @@
             display: grid; place-items: center; font-size: 13px; font-weight: 600;
             background: var(--accent); color: var(--on-accent); }
 .act h3 { margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -.012em; line-height: 1.3; }
+/* The 5 Sep 2026 mockup renamed this heading from an <h3> to a .acth <span>
+   (a card is a <button> there, and a heading inside a button is not valid
+   HTML). Both forms are styled identically so the ranked-action markup can be
+   either: the live card is an <a>, which may hold an h3, and the rule for it
+   above is kept. The two are separate rules rather than one selector list so
+   neither changes the other's weight: .act h3 stays (0,1,1) and .act .acth is
+   (0,2,0), and nothing else in the sheet competes with either. */
+.act .acth { display: block; margin: 0; font-size: 14.5px; font-weight: 600; letter-spacing: -.012em; line-height: 1.3; }
 .act .why { font-size: 13px; color: var(--ink-2); line-height: 1.45; }
 .act .actgo { display: inline-flex; align-items: center; gap: 4px; margin-top: 5px;
               font-size: 13px; color: var(--accent); }
@@ -663,8 +755,17 @@
 .seg.tiny button { padding: 0 11px; font-size: 13px; border-radius: 7px; }
 
 /* The load number taken apart. Clients are not a categorical palette problem:
-   rank is magnitude, so one ink at stepped opacity carries it, and each row's
-   bar uses the same step as its segment above. 2px gaps between fills. */
+   rank is magnitude, so one ink at stepped depth carries it, and each row's
+   bar uses the same step as its segment above. 2px gaps between fills.
+   THE STEP IS A FILL, NOT AN OPACITY. Since the mockup's 5 Sep 2026 revision
+   the view sets each segment's background to color-mix(in srgb, var(--ink) N%,
+   var(--panel)) and stamps the label's ink per theme as data-ink-light and
+   data-ink-dark (see ClientBook.tsx and compo-contrast.ts), so the label never
+   fades with its segment. Nothing in this sheet may put opacity on .compo i,
+   .compo i span or .cli .wbar i: an opacity here would fade the label a second
+   time and undo the reason the ramp moved into the fill. The resting
+   `color: var(--panel)` on the label below is what the attribute rules under
+   it override. */
 /* one block per client, widest first. Named where it fits, and wired to the
    rows below so pointing at either end lights the other. */
 .compoCap { display: block; font-size: 13px; color: var(--ink-3); margin-bottom: 7px; }
@@ -675,6 +776,26 @@
            transition: filter 120ms ease; }
 .compo i span { font-size: 12px; font-weight: 600; color: var(--panel); white-space: nowrap;
                 overflow: hidden; text-overflow: ellipsis; }
+/* THE LABEL'S INK, PER STEP AND PER THEME. The view renders before the theme
+   is known, so it stamps both answers on the label and the cascade picks one:
+   data-ink-light is read here, in the light-first base, and data-ink-dark in
+   the two dark-scoped groups below, which outweigh these by the .root
+   qualifier. "panel" in light is the resting colour above and needs no rule.
+   visibility, NOT display: a display rule at this weight would beat the
+   1040px `.compo i span { display: none }` further down and bring labels back
+   on a phone in dark mode. Where a label is withheld the segment's title still
+   names the client on hover and the row beneath prints it. The CONTRAST note
+   at the head of this file carries the measurements behind each value. */
+.compo i span[data-ink-light="ink"] { color: var(--ink); }
+.compo i span[data-ink-light="none"] { visibility: hidden; }
+@media (prefers-color-scheme: dark) {
+  .root:not([data-theme="light"]) .compo i span[data-ink-dark="panel"] { color: var(--panel); visibility: visible; }
+  .root:not([data-theme="light"]) .compo i span[data-ink-dark="ink"] { color: var(--ink); visibility: visible; }
+  .root:not([data-theme="light"]) .compo i span[data-ink-dark="none"] { visibility: hidden; }
+}
+.root[data-theme="dark"] .compo i span[data-ink-dark="panel"] { color: var(--panel); visibility: visible; }
+.root[data-theme="dark"] .compo i span[data-ink-dark="ink"] { color: var(--ink); visibility: visible; }
+.root[data-theme="dark"] .compo i span[data-ink-dark="none"] { visibility: hidden; }
 .compo i.hl { filter: brightness(1.35) saturate(1.1); }
 .cli.hl { background: var(--tile); }
 .compolab { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
@@ -719,7 +840,7 @@
 .cli .wbar i { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; background: var(--ink);
                transform-origin: left center; animation: fillIn 620ms cubic-bezier(.22,.9,.25,1) both; }
 .cli .wt { text-align: right; font-size: 15px; font-weight: 600; letter-spacing: -.02em; min-width: 20px; }
-@media (max-width: 1200px) and (min-width: 1041px) {
+@media (1040px < width <= 1200px) {
   .clihead, .cli { grid-template-columns: 20px minmax(0,1fr) 40px 42px 42px 14px; gap: 10px; }
   .cli .wbar { display: none; }
   .cli .wcell { justify-content: flex-end; }
@@ -845,9 +966,6 @@
            display: inline-grid; place-items: center; }
 .tab.urgent .tn { background: var(--crit-w); color: var(--crit); }
 .app[data-role="am"] .tab.urgent .tn { background: var(--track); color: var(--ink-2); }
-.grp { margin: 0; font-size: 13px; font-weight: 600; letter-spacing: .09em; text-transform: uppercase; color: var(--ink-3); padding: 15px 0 8px; position: sticky; top: 0; background: var(--panel); z-index: 1; }
-.grp:first-child { padding-top: 0; }
-.grp .cnt { color: var(--ink-4); font-weight: 500; letter-spacing: .04em; }
 .tlist { list-style: none; margin: 0; padding: 0; }
 /* loading is a state this page will spend real time in: 221 Asana boards */
 @keyframes shimmer { to { background-position: 200% 0; } }
@@ -879,15 +997,20 @@
 .task:hover { background: var(--hover); }
 /* The ring is the whole control: no label, no fill, and the glyph is
    transparent until the task is done. So it is a non-text contrast case under
-   SC 1.4.11 and needs 3:1 against the panel, which --edge (1.53:1 light,
-   1.97:1 dark) does not reach - at that value the 32px circle is not visible
-   on a white panel at all. --edge-2 is the same hue at the alpha that clears
-   it: 3.23:1 light and 3.46:1 dark on --panel, still 3.09:1 and 3.27:1 over a
-   hovered row (--hover composited on --panel), which is the worst backdrop the
-   ring ever sits on. Measured by scratch/contrast-check.mjs, not chosen by eye.
+   SC 1.4.11 and needs 3:1 against the panel, which the --edge the first mockup
+   drew it in (1.53:1 light, 1.97:1 dark) did not reach - at that value the
+   32px circle is not visible on a white panel at all. The 5 Sep 2026 mockup
+   draws it in --ink-4, which clears the floor on its own: 5.57:1 light and
+   5.87:1 dark on --panel, still 5.21:1 and 5.22:1 over a hovered row (--hover
+   composited on --panel), which is the worst backdrop the ring ever sits on.
+   Computed for this pass from the token values, not chosen by eye.
+   THE RULE IS KEPT WITH NOTHING RENDERING IT. Completing a task means writing
+   to Asana and the live lists are read-only (see the .tkind note below), so no
+   view emits .tickBtn today. It stays so the control lands styled the day
+   write-back ships, and so the done state below keeps its measured pair.
    The hover and done states already cleared it: --good on --good-w is 4.64:1 /
    6.05:1, and the filled done circle is 5.32:1 / 7.73:1 on --panel. */
-.tickBtn { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 999px; border: 1.5px solid var(--edge-2); background: none; display: grid; place-items: center; cursor: pointer; color: transparent; font-size: 14px; line-height: 1; }
+.tickBtn { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px; border-radius: 999px; border: 1.5px solid var(--ink-4); background: none; display: grid; place-items: center; cursor: pointer; color: transparent; font-size: 14px; line-height: 1; }
 .tickBtn:hover { border-color: var(--good); color: var(--good); background: var(--good-w); }
 /* The one measured deviation from the mockup, and the only raw colour literal
    it had: the mockup hardcodes color:#fff on the completed tick. That is the
@@ -916,18 +1039,22 @@
      --crit        5.44 / 5.21            5.73 / 5.30
      --warn        3.25 / 3.12            8.24 / 7.62
      --accent      5.06 / 4.85            7.27 / 6.72
-     --ink-4       5.57 / 5.34            5.23 / 4.83
+     --ink-4       5.57 / 5.33            5.87 / 5.42
      --edge-2      3.23 / 3.14            3.46 / 3.33
 
+   (--ink-4's dark row is for #8c96ae, the mockup's 5 Sep value; the previous
+   #838da5 measured 5.23 / 4.83 and is gone from both dark blocks.)
    Every one clears 3:1; the tightest is --warn at 3.12 on a hovered row in
    light. That is the margin to watch if --warn is ever retuned. The dashed
-   ring for an undated task uses --edge-2 rather than --edge for exactly the
-   reason the .tickBtn note above gives: --edge is 1.53:1 and fails.
+   ring for an undated task uses --edge-2 rather than --edge for the reason
+   the token block gives: --edge is 1.53:1 on --panel and fails.
 
    THE DOT IS NOT THE ONLY CHANNEL, which is what makes it decorative and
-   aria-hidden. Every row prints its state as a word in .tmeta ("past due",
-   "due soon", "undated"), so colour is never the sole carrier and SC 1.4.1
-   is satisfied by the words rather than by the dot. */
+   aria-hidden. Every row's state is carried in words twice over: by the due
+   line in .tmeta ("Due 3 Sep, 2 days ago", "Due today, 5 Sep", "No due date")
+   and by the tab the row sits under (Overdue, Today, This week, Later,
+   Undated), so colour is never the sole carrier and SC 1.4.1 is satisfied by
+   the words rather than by the dot. */
 .tkind { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px;
          display: grid; place-items: center; }
 .tkind::before { content: ""; width: 9px; height: 9px; border-radius: 999px;
@@ -947,7 +1074,6 @@
 .tacts { grid-column: 3; grid-row: 1 / span 2; display: flex; gap: 8px; align-items: center; justify-self: end; }
 .iconbtn { min-width: 36px; height: 36px; padding: 0 11px; border-radius: 9px; border: 1px solid var(--edge); background: var(--panel); font-size: 13px; color: var(--ink-3); cursor: pointer; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; }
 .iconbtn:hover { border-color: var(--accent); color: var(--accent); }
-.cn { min-width: 20px; height: 20px; padding: 0 5px; border-radius: 999px; background: var(--track); color: var(--ink-3); font-size: 12px; font-weight: 600; display: inline-grid; place-items: center; }
 
 .tmeta .who { font-weight: 600; color: var(--ink-2); }
 .tmeta .touch { color: var(--ink-4); }
@@ -1032,7 +1158,13 @@
 .toast.on { opacity: 1; transform: translateX(-50%) translateY(-4px); }
 
 /* ---------- Jarvis ---------- */
-.jarvis { position: fixed; bottom: 24px; width: 296px; z-index: 40; right: 24px; display: flex; flex-direction: column; max-height: min(540px, calc(100vh - 40px)); background: var(--panel); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--shadow-pop); overflow: hidden; }
+/* Jarvis sits IN the right column of whichever view is showing, below the
+   rail, rather than floating over the page: a floating panel covered the
+   third ranked action, the self-report and the person trend on any screen
+   under about 1100px tall. Docked, the rail above it scrolls instead and
+   nothing is ever hidden. On mobile it becomes the last panel on the page.
+   The DOM contract at the head of this file says where the views put it. */
+.jarvis { display: flex; flex-direction: column; flex: 0 1 auto; min-height: 0; max-height: min(460px, 58%); background: var(--panel); border: 1px solid var(--hair); border-radius: 16px; box-shadow: var(--shadow); overflow: hidden; }
 .jhead { display: flex; align-items: center; gap: 9px; padding: 12px 14px; border-bottom: 1px solid var(--hair-2); }
 .jmark { width: 24px; height: 24px; border-radius: 8px; background: var(--accent); flex: none; }
 .jhead b { font-size: 13.5px; font-weight: 600; }
@@ -1058,6 +1190,38 @@
 .jinput input { flex: 1 1 0; min-width: 0; border: 0; background: none; font-size: 13.5px; height: 32px; }
 .jinput input::placeholder { color: var(--ink-4); }
 .jsend { width: 36px; height: 36px; border-radius: 10px; border: 0; background: var(--accent); color: var(--on-accent); display: grid; place-items: center; font-size: 15px; flex: none; cursor: pointer; }
+/* header, scope, two lines of message and the input: below this the input row
+   would be clipped, so on desktop the rail and the trend give way first. Under
+   880px of viewport the suggestion chips step aside rather than wrap into a
+   second row the column budget cannot afford. These sit after every Jarvis
+   rule on purpose: an earlier copy lost the cascade to the base rules. */
+@media (width > 1040px) { .jarvis { min-height: 232px; } .jbody { min-height: 53px; } } /* two full lines, never a half-clipped one */
+@media (width > 1040px) and (height <= 880px) { .jchips { display: none; } }
+/* A laptop window under 810px tall cannot hold three stacked panels in one
+   viewport. Rather than clip, the page scrolls: the desktop columns stay,
+   the skyline keeps a fixed working height, and the rails run to their
+   content. The single-viewport fit resumes on anything taller. Placed after
+   every base rule it overrides, so it wins the cascade.
+   NO !important HERE, where the mockup has two. The mockup's person summary
+   card carries style="flex:1 1 0" inline and needed the hammer to beat it; the
+   view emits no inline flex (see the mobile note on `.side > .panel`), so every
+   rule in this block wins on source order or on specificity alone:
+   `.person .side > .panel` is (0,3,0) over `.side > .panel` at (0,2,0), and
+   .rail / .scroll / .worklist / .trendbox restate their own (0,1,0) later in
+   the sheet than the base rules they undo. The header's rule stands: this
+   sheet does not grow an !important to paper over markup. */
+@media (width > 1040px) and (height <= 810px) {
+  .app { height: auto; min-height: 100vh; }
+  .views, .frame { flex: none; min-height: auto; }
+  .sky .cols { flex: none; height: 380px; }
+  .rail, .scroll, .worklist { overflow: visible; min-height: 0; flex: none; }
+  .trendbox { flex: none; }
+  .person .side > .panel { flex: none; }
+  .worklist { margin: 0; padding: 0; }
+  .jarvis { max-height: none; min-height: 0; }
+  .jbody { overflow: visible; }
+  .side { min-height: 0; }
+}
 /* skip link and screen-reader utility, ported unchanged: neither exists in the
    platform, so there is nothing here to inherit */
 .skip { position: absolute; left: 12px; top: -60px; z-index: 100; padding: 11px 16px;
@@ -1069,10 +1233,17 @@
 
 /* In forced-colors mode every fill is replaced by a system colour, so bars
    that rely on hue or opacity stop meaning anything. Give them edges.
-   Ported unchanged: the platform has no forced-colors handling at all. */
+   The platform has no forced-colors handling at all.
+   THE !important IS LOAD-BEARING, and it is the mockup's. Every fill in this
+   list is painted INLINE by the view: the band colour on .vf and .bar .fill,
+   the color-mix step on .compo i and .cli .wbar i. An inline background beats
+   any plain declaration here, so without the flag forced-colors mode would keep
+   the author's fill and lose the Highlight this block exists to give it. It is
+   the one place in the sheet an !important answers markup, and the markup is
+   ours, so it is not the papering-over the header forbids. */
 @media (forced-colors: active) {
-  .vf, .bar .fill, .cli .wbar i, .compo i, .tcBar i, .cpBar .f {
-    forced-color-adjust: none; border: 1px solid CanvasText; background: Highlight; }
+  .vf, .bar .fill, .cli .wbar i, .compo i, .cpBar .f {
+    forced-color-adjust: none; border: 1px solid CanvasText; background: Highlight !important; }
   .vt, .bar, .cli .wbar, .cpBar { border: 1px solid CanvasText; }
   .vc::before, .vc::after, .bar .tick::before, .bar .tick::after { border-left-color: CanvasText; border-right-color: CanvasText; }
   .compo i { margin-right: 1px; }
@@ -1131,7 +1302,7 @@
 }
 
 /* ---------- MOBILE: the six become a roster ---------- */
-@media (max-width: 1040px) {
+@media (width <= 1040px) {
   /* was: body { font-size: 16px } */
   .root { font-size: 16px; }
   .app { height: auto; min-height: 0;
@@ -1139,7 +1310,16 @@
          padding-left: max(20px, env(safe-area-inset-left));
          padding-right: max(20px, env(safe-area-inset-right));
          padding-bottom: calc(30px + env(safe-area-inset-bottom)); }
-  .jarvis { display: none; }
+  /* Jarvis is a panel in the wrapped .side row here, full width and as tall as
+     its own thread: there is no viewport-height column left to budget it
+     against, so the desktop max-height and the inner scroller both go. It used
+     to be display:none at this width, back when it floated. */
+  .jarvis { flex: 1 1 100%; max-height: none; }
+  .jbody { overflow: visible; }
+  /* the title block takes its own row, and the spacer that pushed the
+     freshness line to the far edge has nothing to push against on a phone */
+  .chrome > div:first-child { flex: 1 1 100%; }
+  .chrome .spacer { display: none; }
 
   /* NOTHING FILLS A VIEWPORT DOWN HERE, and forgetting that is what made this
      block a lie. `.app { height: auto }` two rules up removes the only definite
@@ -1184,32 +1364,45 @@
 
   .fleet, .person { grid-template-columns: minmax(0,1fr); }
   .side { flex-direction: row; flex-wrap: wrap; }
-  /* KPI tiles pair up; the trend chart and the rail take the whole width. That
-     was already the intent on the next two lines and it did not work:
-     `.side > .panel` is (0,2,0) and `.trendbox` / `.rail` were (0,1,0), so the
-     child combinator beat both carve-outs no matter what order they came in,
-     and every card in a rail took the 160px basis. Same trap the header of this
-     file spends a screen on, one block further down. Nobody caught it because
-     until the rule above landed the frames were 0px tall and none of this
-     painted at all. Measured at 390px, fleet: .panel.trendbox and .panel.rail
-     both 167.0 wide - a 125.0 content column, with the trend line squeezed into
-     it and the ranked actions breaking one word to a line; 356.0 for the rail
-     at 768px. Restated at (0,2,0), matching the rule it has to beat instead of
-     outranking it, and scoped to a rail because a 100% basis only means
-     anything on a row that is a rail.
-     ONE PANEL IN THIS ROW IS STILL NOT DECIDED HERE, and it is not fixable from
-     a stylesheet: capacity-dashboard.html:822 puts style="flex:1 1 0" inline on
-     the person view's summary card, and inline beats every rule in this file
+  /* KPI tiles pair up, the trend chart is a tile among them, and the rail takes
+     the whole width. The rail's carve-out did not work in the first port:
+     `.side > .panel` is (0,2,0) and `.rail` was (0,1,0), so the child
+     combinator beat it no matter what order they came in, and the ranked
+     actions took the 160px basis and broke one word to a line (measured 167.0
+     wide at 390px, 356.0 at 768px). Same trap the header of this file spends a
+     screen on. Restated at (0,2,0), matching the rule it has to beat, and the
+     5 Sep 2026 mockup fixes it the same way with `.side > .panel.rail`.
+     THE TREND IS DELIBERATELY NOT CARVED OUT. This sheet used to give
+     `.side > .trendbox` the same 100% basis, on the reading that the mockup's
+     own `.trendbox { flex: 1 1 100% }` at (0,1,0) was an intent its cascade
+     lost. The approved 5 Sep render says otherwise: the fleet's fourth tile is
+     the trend, in a 2x2 with Headroom, Work running late and the unassigned
+     count, and the same revision that repaired the rail's basis left the
+     trend's alone. The person page is different and is handled below: there
+     every side panel is full width, the trend included.
+     THE SUMMARY CARD'S FLEX IS DECIDED IN THIS SHEET NOW. The mockup puts
+     style="flex:1 1 0" inline on the person view's summary card
+     (capacity-dashboard.html:885), and inline beats every rule in this file
      short of !important. In a row that is a width, so the card measured 108.0px
      at 390 and 297.0 at 768 while the panel beside it took 226.0 / 415.0, and
-     the 19px .plede inside it broke to one word a line. Same shape of finding
-     as the inline opacity ramp on .compo in the CONTRAST note at the head of
-     this file, and it gets the same answer: the view that replaces the mockup's
-     script drops the inline flex, and this sheet does not grow an !important to
-     paper over markup. React will not emit that attribute unless someone ports
-     it by hand, so the shipping fix is to not port it. */
+     the 19px .plede inside it broke to one word a line; the mockup answers with
+     `#person .side > .panel { flex: 1 1 100% !important }`. Here the desktop
+     flex is a rule, `.person .side > .scroll` in "frames", so the
+     `.person .side > .panel` a few lines down overrides it at the same (0,3,0)
+     on source order alone and no !important is needed. The view must not emit
+     the attribute; if it ever does, this block stops working and the hammer is
+     the only fix, which is the reason it is a rule and not markup. */
   .side > .panel { flex: 1 1 160px; }
-  .side > .trendbox, .side > .rail { flex: 1 1 100%; }
+  .side > .rail { flex: 1 1 100%; }
+  /* the person page is read top to bottom: identity, then her own read, then
+     the work. Two half-width columns squeezed the lede into three words a line.
+     The mockup writes this with !important, to beat the inline flex on its own
+     summary card; the view emits no inline flex, so (0,3,0) over (0,2,0) is
+     enough and the hammer is not ported. */
+  .person .side > .panel { flex: 1 1 100%; }
+  .side > .panel.rail { flex: 1 1 100%; }
+  /* the fleet leads with the roster; a person's page leads with the person */
+  .person .work { order: 0; }
   .trendbox svg { min-height: 88px; }
   .rail { overflow: visible; }
   .scroll, .worklist { overflow: visible; }
@@ -1262,7 +1455,10 @@
   .seg { height: auto; padding: 3px; }
   .seg button { min-height: 44px; }
   .clihead { display: none; }
-  .cli { grid-template-columns: 22px minmax(0,1fr) auto 14px; gap: 2px 12px; padding: 14px 4px; }
+  /* three columns: rank, name, and the chevron. The weight cell, then the open
+     and late counts, take their own rows underneath. There was a fourth 14px
+     track here once, for a chevron that already sits in the third. */
+  .cli { grid-template-columns: 22px minmax(0,1fr) auto; gap: 2px 12px; padding: 14px 4px; }
   .cli .wcell { grid-column: 2 / -1; grid-row: 3; margin-top: 9px; }
   .cli .open, .cli .late { grid-row: 4; margin-top: 8px; text-align: left; font-size: 13.5px; font-weight: 500; }
   .cli .open { grid-column: 2; }
@@ -1270,7 +1466,10 @@
   .cli .open::after { content: " open"; color: var(--ink-3); font-weight: 400; }
   .cli .late { grid-column: 3 / -1; }
   .cli .late::after { content: " late"; color: var(--ink-3); font-weight: 400; }
-  .cli .wt { grid-row: 1; grid-column: 3; font-size: 17px; }
+  /* .wt is a flex child of .wcell, not a grid item of .cli, so the grid-row and
+     grid-column it used to carry here never placed anything; only the size is
+     real */
+  .cli .wt { font-size: 17px; }
   .cligo { grid-column: 3; grid-row: 1; justify-self: end; margin-top: 0; font-size: 18px; color: var(--ink-4); min-height: auto; }
   .cbar .facts { margin-left: 0; width: 100%; }
   .compolab { font-size: 13.5px; }
@@ -1289,6 +1488,11 @@
   .att p { font-size: 15px; }
   .att h3 { font-size: 15.5px; }
   .tickBtn { width: 44px; height: 44px; }
+  /* .tkind sits in the same first column as .tickBtn and was left at 32px when
+     the column grew to 44px, so the dot was centred in the left 32px of a 44px
+     track and sat 6px off the column's centre on every row. Same size as the
+     tick it stands in for, so the dot centres where the tick would. */
+  .tkind { width: 44px; height: 44px; }
   .task { grid-template-columns: 44px minmax(0,1fr); padding: 14px 0; }
   .ttl { font-size: 16px; }
   .tmeta { font-size: 13.5px; }
@@ -1306,10 +1510,19 @@
   .tpre { grid-row: 4; padding: 12px 10px; min-height: 44px; }
   .tpre .pv { font-size: 14px; }
   .thread { grid-row: 5; }
-  .tabs { overflow-x: auto; gap: 0; }
+  /* overflow-x: auto on its own makes the tab strip a scroll container in BOTH
+     axes, and the selected underline at bottom: -1px then sits one pixel
+     outside the box and is clipped. Hidden on the y axis and the underline
+     pulled up to bottom: 0 keeps it visible. */
+  .tabs { overflow-x: auto; overflow-y: hidden; gap: 0; }
+  .tab[aria-selected="true"]::after { bottom: 0; }
   .tab { min-height: 44px; font-size: 14px; }
   .iconbtn { min-width: 44px; height: 44px; font-size: 14px; }
   .composer textarea, .jinput input { font-size: 16px; }
+  /* the Jarvis controls at the same 44px floor every other target here holds */
+  .jchip { min-height: 44px; }
+  .jinput input { height: 44px; }
+  .jsend { width: 44px; height: 44px; }
   .composer textarea { height: 46px; }
   .post { height: 46px; }
   .cmt .tx { font-size: 15px; }
@@ -1319,7 +1532,7 @@
   .colhr { font-size: 13.5px; }
   .foot { gap: 6px 20px; }
 }
-@media (max-width: 380px) {
+@media (width <= 380px) {
   .colnm { font-size: 16px; }
   .colhr { flex-wrap: wrap; }
   .colhr .room { text-align: left; }

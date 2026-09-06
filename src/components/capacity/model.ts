@@ -930,10 +930,16 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
       name: first.person.name,
       band: first.band,
       act: `Give the next client to ${first.person.name}`,
+      // NO ESTIMATE CAVEAT ON THE CARD. This used to close with "Both figures
+      // rest on each person's ceiling estimate, so treat them as estimates." and
+      // RankedActions.tsx cut the sentence back off with string surgery, because
+      // the approved mockup's cards carry the reason and nothing else: the
+      // caveat is said once, in the "Where these numbers come from" notes beside
+      // the list. A sentence generated in one file to be deleted in another is
+      // two places to get wrong, so it is not generated.
       why:
         `Room for about ${first.room}, the most on the team` +
-        (second ? `. ${second.person.name} is second with room for about ${second.room}.` : ".") +
-        " Both figures rest on each person's ceiling estimate, so treat them as estimates.",
+        (second ? `. ${second.person.name} is second with room for about ${second.room}.` : "."),
     });
     used.add(first.person.slug);
   }
@@ -1137,8 +1143,11 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   }
   if (over > 0) {
     return ownWeek
-      ? `You are holding more than ${calibratedFrom(p) ? "your calibrated ceiling" : "the starting estimate"} expects.`
-      : `${p.name} is carrying ${fmt(over)} more than ${calibratedFrom(p) ? "their calibrated ceiling" : "the starting estimate"} expects.`;
+      // The mockup's words when the ceiling is measured: a ceiling IS the load a
+      // person has cleared cleanly before, so say that rather than the method.
+      // "calibrated" never appears in body copy (PLAN 4f in words, not jargon).
+      ? `You are holding more than ${calibratedFrom(p) ? "you have cleared cleanly before" : "the starting estimate expects"}.`
+      : `${p.name} is carrying ${fmt(over)} more than ${calibratedFrom(p) ? "they have cleared cleanly before" : "the starting estimate expects"}.`;
   }
   if (r.band === "over") {
     // Under the ceiling but behind on the work. This is the case a seeded
@@ -1181,7 +1190,7 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   }
   return ownWeek
     ? "Your week is right at the estimate."
-    : `${p.name} is right at ${calibratedFrom(p) ? "their calibrated ceiling" : "the starting estimate"}.`;
+    : `${p.name} is right at ${calibratedFrom(p) ? "the load they have cleared cleanly before" : "the starting estimate"}.`;
 }
 
 /** The verdict. Management only: this is the sentence somebody acts on. */
@@ -1376,12 +1385,35 @@ export function initial(name: string): string {
   return (name.trim()[0] ?? "?").toUpperCase();
 }
 
-const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
-function word(n: number): string {
+/**
+ * Small counts spelled out, as the mockup spells them ("Two of six account
+ * managers", "Answering across all six account managers").
+ *
+ * EXPORTED, with cap() and lowerFirst() beside it, because FleetView kept a
+ * private copy of this table while these were private here, and the two tables
+ * were not the same length: a board of eleven would have been "eleven" in the
+ * Jarvis opening and "11" in the lede on the same screen. One table, the
+ * mockup's own twelve words, and the digits past it.
+ */
+const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten", "eleven", "twelve"];
+export function word(n: number): string {
   return n >= 0 && n < WORDS.length ? WORDS[n] : String(n);
 }
-function cap(s: string): string {
+export function cap(s: string): string {
   return s.charAt(0).toUpperCase() + s.slice(1);
+}
+/** "Week of 31 August" becomes "week of 31 August": only the first letter drops,
+ *  because lower-casing the whole string printed the month as "august". */
+export function lowerFirst(s: string): string {
+  return s.charAt(0).toLowerCase() + s.slice(1);
+}
+/** A figure and its noun, agreeing: "1 point", "2 points", "28.8 points". The
+ *  test is on the printed figure rather than the number, so 1.0 reads "1 point"
+ *  and 0 reads "0 points", which is what a reader expects of each. PersonView
+ *  printed "1 points under their ceiling" before this existed. */
+export function plural(n: number, noun: string): string {
+  const f = fmt(n);
+  return `${f} ${noun}${f === "1" ? "" : "s"}`;
 }
 
 /**
@@ -1408,6 +1440,205 @@ export function weekOf(iso: string): string {
   const d = new Date(`${iso}T00:00:00Z`);
   if (Number.isNaN(d.getTime())) return "This week";
   return `Week of ${d.getUTCDate()} ${d.toLocaleString("en-GB", { month: "long", timeZone: "UTC" })}`;
+}
+
+// ---------------------------------------------------------------------------
+// The words on a task row, and the two stamps the chrome prints.
+//
+// Ported from the approved mockup's dueLabel, touchedLabel and isStale, which
+// are anchored to the mock's own fixed week. Here they take a real clock,
+// defaulting to now, and every comparison is made on calendar days IN NEW YORK.
+//
+// ── WHY NEW YORK, AND NOT UTC ──────────────────────────────────────────────
+// A due date is a plain date, and the sweep decides which date "today" is in
+// America/New_York: asana-sweep.ts takes it from nyToday() (the formatter in
+// src/lib/ops-agent/asana.ts) and classifies every task's kind against it, so
+// the Overdue and Today tabs are New York calendar days. The first port of
+// these helpers compared the same dates against UTC days, which is a different
+// calendar for four or five hours every evening: from 19:00 or 20:00 New York
+// time a task due today was already "yesterday" here while the sweep still had
+// it under Today, so the row read "Due 5 Sep, yesterday" on the Today tab. So
+// "today" below is the New York date of the instant it is given, through the
+// same Intl formatter and the same zone the sweep uses. Not imported from
+// asana.ts: that module is the Asana API client and this file stays free of it,
+// so the zone is named here and the two literals are kept in step by hand.
+//
+// The `now` parameter stays. The proof passes a fixed clock, and TaskBuckets
+// passes the instant the server rendered with, so the browser prints the same
+// word the server did rather than one from its own clock.
+//
+// Fixed month and day tables rather than toLocaleDateString: the mockup spells
+// "Sep" and "Thu", and a locale table that happened to spell them differently
+// would be a page that no longer looks like the design.
+// ---------------------------------------------------------------------------
+
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const DAYS = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const DAY_MS = 86_400_000;
+
+/** The zone the sweep classifies due dates in: the same literal as NY_TIMEZONE
+ *  in src/lib/ops-agent/asana.ts, for the reason the block above gives. */
+const TASK_ZONE = "America/New_York";
+/** en-CA is the locale whose numeric date is YYYY-MM-DD, which is what
+ *  nyToday() relies on as well. Built once: an Intl formatter is expensive to
+ *  construct and a task list asks for forty rows' worth of dates. */
+const TASK_DATE = new Intl.DateTimeFormat("en-CA", {
+  timeZone: TASK_ZONE,
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+
+/** A plain calendar date as a count of days since 1970-01-01, so two dates can
+ *  be subtracted. Null when the string is not a date. The arithmetic is done at
+ *  UTC midnight because a plain date has no zone of its own: this is a day
+ *  count, not an instant. */
+function dayIndexOfIso(iso: string): number | null {
+  const t = Date.parse(`${iso}T00:00:00Z`);
+  return Number.isFinite(t) ? Math.floor(t / DAY_MS) : null;
+}
+
+/** The New York calendar day an instant falls on, as the same day count, so it
+ *  compares directly with a stored due date. Two instants on the same New York
+ *  date give the same number, which is what makes "today" and "yesterday" below
+ *  mean calendar days rather than 24-hour spans. Null for a clock that does not
+ *  read (an invalid Date), because the formatter throws on one and a row is not
+ *  the place to find that out. */
+function nyDayIndex(ms: number): number | null {
+  if (!Number.isFinite(ms)) return null;
+  return dayIndexOfIso(TASK_DATE.format(new Date(ms)));
+}
+
+/** Whole New York calendar days a dated task is past its due date, or null when
+ *  it is not overdue or either date cannot be read. The person page's Jarvis
+ *  opening ("sitting for N days") uses this so it counts the same days as the
+ *  due line beside it; a UTC subtraction disagreed with it by one for a few
+ *  hours every evening. */
+export function daysOverdue(dueIso: string | null, now: Date = new Date()): number | null {
+  if (!dueIso) return null;
+  const due = dayIndexOfIso(dueIso);
+  const today = nyDayIndex(now.getTime());
+  if (due === null || today === null) return null;
+  const days = today - due;
+  return days > 0 ? days : null;
+}
+
+/** "3 Sep", from a UTC day index. */
+function dateWord(dayIndex: number): string {
+  const d = new Date(dayIndex * DAY_MS);
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]}`;
+}
+
+/** The mockup's rule for the due line: the relative phrase carries the urgency,
+ *  the date answers "when exactly", and overdue work needs both. */
+export function dueLabel(dueIso: string | null, now: Date = new Date()): string {
+  if (!dueIso) return "No due date";
+  const due = dayIndexOfIso(dueIso);
+  // Not a date we can read. Print what was stored rather than nothing, so the row
+  // still says something and the bad value is visible where it can be fixed.
+  if (due === null) return `Due ${dueIso}`;
+  const absolute = `Due ${DAYS[new Date(due * DAY_MS).getUTCDay()]} ${dateWord(due)}`;
+  // With no readable clock there is no "today" to count from, so the row gets
+  // the date and none of the relative words rather than a wrong one.
+  const today = nyDayIndex(now.getTime());
+  if (today === null) return absolute;
+  const d = due - today;
+  if (d < -1) return `Due ${dateWord(due)}, ${-d} days ago`;
+  if (d === -1) return `Due ${dateWord(due)}, yesterday`;
+  if (d === 0) return `Due today, ${dateWord(due)}`;
+  if (d === 1) return `Due tomorrow, ${dateWord(due)}`;
+  return absolute;
+}
+
+/** Whole New York calendar days since Asana last saw an edit, or null when there
+ *  is no readable timestamp. Never negative: a stamp from later today, which a
+ *  clock a few seconds ahead of ours can produce, is "today". */
+function daysSinceTouched(modifiedIso: string | null, now: Date): number | null {
+  if (!modifiedIso) return null;
+  const t = Date.parse(modifiedIso);
+  if (!Number.isFinite(t)) return null;
+  const today = nyDayIndex(now.getTime());
+  const then = nyDayIndex(t);
+  if (today === null || then === null) return null;
+  return Math.max(0, today - then);
+}
+
+/** "touched today" / "touched yesterday" / "touched N days ago", or null when
+ *  the sweep stored no timestamp, in which case the row prints nothing rather
+ *  than guessing. */
+export function touchedLabel(modifiedIso: string | null, now: Date = new Date()): string | null {
+  const days = daysSinceTouched(modifiedIso, now);
+  if (days === null) return null;
+  if (days === 0) return "touched today";
+  if (days === 1) return "touched yesterday";
+  return `touched ${days} days ago`;
+}
+
+/**
+ * THE SIGNAL THAT MATTERS, and it is the mockup's isStale unchanged: late AND
+ * nobody has been near it for a week. Returns the days untouched when both hold,
+ * else null.
+ *
+ * Late on its own is already said by the row's colour and by the tab it sits
+ * under. A task that is late but was edited this morning is being worked; one
+ * that is late and has not been touched in a fortnight is the one to ask about.
+ * .tmeta .touch.stale is amber precisely because this is meant to be rare.
+ */
+export function staleDays(dueIso: string | null, modifiedIso: string | null, now: Date = new Date()): number | null {
+  if (!dueIso) return null;
+  const due = dayIndexOfIso(dueIso);
+  const today = nyDayIndex(now.getTime());
+  if (due === null || today === null || due >= today) return null;
+  const days = daysSinceTouched(modifiedIso, now);
+  return days !== null && days >= 7 ? days : null;
+}
+
+/**
+ * Minutes in Asana's own shape: "30m", "1h 15m", "2h". PLAN 8b. Null when there
+ * is no estimate, so the row prints nothing rather than a zero that reads as a
+ * measurement somebody took.
+ */
+export function estimateLabel(minutes: number | null): string | null {
+  if (minutes === null || !Number.isFinite(minutes) || minutes < 0) return null;
+  const whole = Math.round(minutes);
+  const h = Math.floor(whole / 60);
+  const m = whole % 60;
+  if (h === 0) return `${m}m`;
+  return m === 0 ? `${h}h` : `${h}h ${m}m`;
+}
+
+/** "5 Sep 2026, 19:06 UTC", the footer's colophon, from an ISO instant. */
+export function readStamp(iso: string): string {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "at an unknown time";
+  const d = new Date(t);
+  const hh = String(d.getUTCHours()).padStart(2, "0");
+  const mm = String(d.getUTCMinutes()).padStart(2, "0");
+  return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}, ${hh}:${mm} UTC`;
+}
+
+/**
+ * The trend panel's heading, decided by the series rather than typed in.
+ *
+ * The mockup's heading is the literal "Slipping is getting worse" over a line it
+ * drew by hand. Here the line is read, so the heading has to be read from it too,
+ * or the words argue with the picture the moment the share turns. Three points
+ * of late share either way is the line between a movement and noise; inside it
+ * the heading says so. With fewer than two points there is no line to describe,
+ * and the heading falls back to naming the measure.
+ *
+ * Typed structurally rather than as read.ts's LateShareSeries, because read.ts
+ * imports this file and this file stays free of it, even for a type. Same
+ * reason FleetSnapshot.registryFault is a string rather than a CapacityFault.
+ */
+export function trendHeadline(series: { points: ReadonlyArray<{ share: number }> }): string {
+  const pts = series.points;
+  if (pts.length < 2) return "Share of work running late";
+  // In percentage points, rounded so 0.17 - 0.14 cannot land a hair under 3.
+  const delta = Number(((pts[pts.length - 1].share - pts[0].share) * 100).toFixed(6));
+  if (delta >= 3) return "Slipping is getting worse";
+  if (delta <= -3) return "Slipping is easing";
+  return "Late share is steady";
 }
 
 /**

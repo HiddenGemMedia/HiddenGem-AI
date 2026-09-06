@@ -1,5 +1,5 @@
 import s from "@/app/capacity/capacity.module.css";
-import { pct } from "./model";
+import { lowerFirst, pct, trendHeadline, weekOf } from "./model";
 import type { LateShareSeries } from "./read";
 
 // Share of dated work running late, week by week.
@@ -28,22 +28,49 @@ import type { LateShareSeries } from "./read";
 //
 // The series now carries its own fault and the two states say different things.
 // A fault with points on it still draws the line, and says the line may be short.
+//
+// ── THE HEADING IS READ FROM THE LINE ─────────────────────────────────────
+// The mockup's fleet heading is the literal "Slipping is getting worse" over a
+// line it drew by hand. Here the line is measured, so unless the caller names
+// the panel itself (the person view does: "Nicole, late share by week") the
+// heading comes from model.ts::trendHeadline, which reads the first and last
+// point and says worse, easing or steady. A fixed heading over a measured line
+// is the words arguing with the picture the week the share turns.
+//
+// ── THE LEFT FOOT IS THE CALLER'S TO CHOOSE, AND THE MOCKUP DRAWS IT TWO WAYS ─
+// The fleet trend's foot reads "14%" on the left and "21% now" on the right: the
+// first share against the latest, so the eye can take the movement off the two
+// numbers without reading the line. The person trend's foot reads "8 weeks ago"
+// on the left, because on her page the question is how far back the record
+// goes, not what it started at. `leftFoot` picks between them. The weeks figure
+// is the number of recorded points, as the mockup's is: eight points say "8
+// weeks ago", the week on screen included. This used to count the span between
+// the first and last date instead, which put "7 weeks ago" under the mockup's
+// eight-point line.
+
 export default function TrendPanel({
   series,
   title,
   accent,
+  leftFoot,
 }: {
   series: LateShareSeries;
-  title: string;
+  /** A caller-supplied heading. Omitted on the fleet, where the heading is read
+   *  from the series; the person view names the panel after its person. */
+  title?: string;
   /** "crit" on the fleet view, "quiet" on a person's own week. */
   accent: "crit" | "quiet";
+  /** What the left foot says: the first share ("14%") on the fleet, or how many
+   *  recorded weeks the line covers ("8 weeks ago") on a person's page. */
+  leftFoot: "firstShare" | "weeksAgo";
 }) {
   const points = series.points;
+  const heading = title ?? trendHeadline(series);
   if (points.length < 2) {
     return (
       <div className={`${s.panel} ${s.trendbox}`}>
         <div className={s.ph}>
-          <h2>{title}</h2>
+          <h2>{heading}</h2>
         </div>
         {series.fault ? (
           <p className={s.psub}>
@@ -76,7 +103,7 @@ export default function TrendPanel({
   return (
     <div className={`${s.panel} ${s.trendbox}`}>
       <div className={s.ph}>
-        <h2>{title}</h2>
+        <h2>{heading}</h2>
         <span className={s.n}>
           {points.length} week{points.length === 1 ? "" : "s"} recorded
           {series.fault ? ", read incomplete" : ""}
@@ -96,7 +123,9 @@ export default function TrendPanel({
         viewBox="0 0 200 80"
         preserveAspectRatio="none"
         role="img"
-        aria-label={`Share of dated work running late moved from ${pct(first.share)} in the week of ${first.weekStart} to ${pct(last.share)} in the week of ${last.weekStart}, across ${points.length} recorded weeks${series.fault ? ", and some weeks could not be read" : ""}.`}
+        // The weeks in words, through weekOf, as the header and the footer print
+        // them: a screen reader given the raw ISO date reads out digits.
+        aria-label={`Share of dated work running late moved from ${pct(first.share)} in the ${lowerFirst(weekOf(first.weekStart))} to ${pct(last.share)} in the ${lowerFirst(weekOf(last.weekStart))}, across ${points.length} recorded weeks${series.fault ? ", and some weeks could not be read" : ""}.`}
       >
         <defs>
           <linearGradient id={gradientId} x1="0" y1="0" x2="0" y2="1">
@@ -117,7 +146,9 @@ export default function TrendPanel({
         />
       </svg>
       <div className={s.trendfoot}>
-        <span>{pct(first.share)}</span>
+        {/* Always "weeks": the early return above means there are at least two
+            points by the time this renders. */}
+        <span>{leftFoot === "firstShare" ? pct(first.share) : `${points.length} weeks ago`}</span>
         <span style={{ color: stroke, fontWeight: 600 }}>{pct(last.share)} now</span>
       </div>
     </div>

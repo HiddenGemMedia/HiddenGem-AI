@@ -1,14 +1,17 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import s from "@/app/capacity/capacity.module.css";
 import ClientBook from "./ClientBook";
 import PersonTasks from "./PersonTasks";
 import WorkTabs from "./WorkTabs";
 import SelfReport from "./SelfReport";
 import TrendPanel from "./TrendPanel";
+import JarvisPanel from "./JarvisPanel";
 import {
   avgWeightPerClient,
   bandColour,
   calibratedFrom,
+  daysOverdue,
   bandLabel,
   bookSize,
   ceilingSentence,
@@ -21,7 +24,9 @@ import {
   pct,
   personLede,
   personVerdict,
+  plural,
   rankPeople,
+  readStamp,
   roomFor,
   selfReportPhrase,
   undated,
@@ -51,6 +56,15 @@ import type { LateShareSeries, PersonTasksRead } from "./read";
 // returns an empty `others` for a non-management viewer, so the comparison card
 // has no data to render rather than being hidden with CSS. Both, because CSS
 // alone is a display rule and a display rule is not an access control.
+//
+// ── THE CLIENT DRILL-DOWN IS THIS PAGE WITH ONE PANE SWAPPED ───────────────
+// The approved design's openClient() never leaves the person page: it fills the
+// work panel's book pane with one client's bar and task list, and the identity
+// panel, the rail and the trend stay put. `drill` is that. When the client route
+// passes it, WorkTabs shows it in place of ClientBook under the same caption,
+// the Tasks pane stays the person's whole week, and the outline stays h1 person,
+// h2 work panel, h3 client. The drill-down used to be a page of its own with a
+// different chrome and a single centred column, which is not the design.
 
 export default function PersonView({
   person,
@@ -64,6 +78,8 @@ export default function PersonView({
   tasks,
   isManagement,
   viewerEmail,
+  drill,
+  jarvis,
 }: {
   person: PersonWeek;
   clients: ClientRow[];
@@ -81,6 +97,12 @@ export default function PersonView({
   tasks: PersonTasksRead;
   isManagement: boolean;
   viewerEmail: string;
+  /** One client's open work, rendered by the client route and shown in the
+   *  work panel's book pane in place of the book. Absent on the person route. */
+  drill?: { clientName: string; node: ReactNode };
+  /** Whether the viewer may use Jarvis here. Decided by the route from the
+   *  platform's agent-access model, never inferred on this side. */
+  jarvis: boolean;
 }) {
   const ownWeek = person.email === viewerEmail;
   // "am" is the calm, non-comparative treatment. It is keyed on NOT being
@@ -141,10 +163,10 @@ export default function PersonView({
             ) : null}
             <h1>{am ? "My week" : person.name}</h1>
           </div>
-          <div className={s.sub}>
-            {weekOf(weekStart)}
-            {person.title ? ` · ${person.title}` : ""}
-          </div>
+          {/* The week alone. The job title used to follow it here, and the
+              identity panel two lines down prints the same title in its own
+              slot, so the page said it twice within sight of itself. */}
+          <div className={s.sub}>{weekOf(weekStart)}</div>
         </div>
         <div className={s.spacer} />
         <span className={s.live}>
@@ -309,18 +331,32 @@ export default function PersonView({
             {/* TWO VIEWS OF ONE WEEK, which is the approved design and was
                 half-built: the book shipped, the task list did not, so the
                 segmented control had nothing to switch to and was dropped. The
-                title says "work" rather than "book" because it now heads both. */}
+                title says "work" rather than "book" because it now heads both.
+                With a drill the book pane holds one client instead of the book;
+                the caption does not change, because where the load number comes
+                from is still what that pane is showing, one client at a time. */}
             <WorkTabs
               title={am ? "Your work" : `${person.name}'s work`}
               bookCaption="Where the load number comes from"
               tasksCaption="Live from Asana"
               book={
-                <ClientBook
-                  rows={clients}
-                  ownWeek={am}
-                  personName={person.name}
-                  personSlug={person.slug}
-                />
+                drill ? (
+                  drill.node
+                ) : (
+                  <ClientBook
+                    rows={clients}
+                    ownWeek={am}
+                    personName={person.name}
+                    personSlug={person.slug}
+                    // The footer's right half, the mockup's "N against a
+                    // ceiling of M" (renderClients' .clitot). ClientBook prints
+                    // it only when handed both figures, and these are the same
+                    // two the bar above draws, so the book cannot reconcile to
+                    // a number the bar disagrees with.
+                    load={person.load}
+                    ceiling={person.ceiling}
+                  />
+                )
               }
               tasks={<PersonTasks read={tasks} personName={person.name} ownWeek={am} />}
             />
@@ -333,9 +369,14 @@ export default function PersonView({
               </div>
 
               <div className={s.att}>
+                {/* Her card is titled for what it is, an account of the number,
+                    and carries no band word: the band is a verdict and her page
+                    does not deliver one to its own subject. Management keeps the
+                    band and where it sits against the estimate. */}
                 <h3>
-                  {bandLabel(row.band)}
-                  {over > 0 ? ", past the estimate" : ", inside the estimate"}
+                  {am
+                    ? "Where this comes from"
+                    : `${bandLabel(row.band)}${over > 0 ? ", past the estimate" : ", inside the estimate"}`}
                 </h3>
                 <p>
                   {/* Both counts: the open tasks in the numerator come from every
@@ -371,13 +412,19 @@ export default function PersonView({
 
               {/* Management only, twice over: .leadonly is hidden by the module
                   for data-role="am", AND `others` is empty for a non-management
-                  viewer so there is nothing here to hide. */}
+                  viewer so there is nothing here to hide. Both figures, because
+                  they answer different questions: the points say how far under
+                  the ceiling the colleague sits, the clients say what that is
+                  worth at the team's average weight. */}
               {!am && mostRoom && mostRoom.room > 0 ? (
                 <div className={`${s.att} ${s.leadonly}`}>
                   <h3>If you need to move work</h3>
                   <p>
-                    <b>{mostRoom.person.name}</b> has the most room right now, about{" "}
-                    {mostRoom.room} more clients on an estimated ceiling.
+                    {/* plural(), not a bare "points": this printed "1 points under
+                        their ceiling" for a colleague one point under. */}
+                    <b>{mostRoom.person.name}</b> has the most room right now,{" "}
+                    {plural(mostRoom.person.ceiling - mostRoom.person.load, "point")} under their
+                    ceiling, about {fmt(mostRoom.room)} more client{mostRoom.room === 1 ? "" : "s"}.
                   </p>
                   <Link href={`/capacity/${mostRoom.person.slug}`} className={s.link}>
                     <span>Open their week</span>{" "}
@@ -389,17 +436,33 @@ export default function PersonView({
               ) : null}
             </div>
 
+            {/* The mockup's person foot: "8 weeks ago" on the left, how far back
+                the record goes, rather than the fleet's first share. */}
             <TrendPanel
               series={series}
-              title={am ? "Late share by week" : `${person.name}, late share by week`}
+              title={am ? "Your late share by week" : `${person.name}'s late share by week`}
               accent={am ? "quiet" : "crit"}
+              leftFoot="weeksAgo"
             />
+
+            {/* LAST in the right-hand column, which is where the mockup's
+                dockJarvis() appends it: `#person > .side:last-child`. Only when
+                the route has cleared the viewer for it; the panel is not drawn
+                and then hidden. Second person for whoever is reading their own
+                week, the name for everyone else, matching the lede above. */}
+            {jarvis ? (
+              <JarvisPanel
+                scope={{ kind: "person", slug: person.slug, name: person.name, ownWeek }}
+                opening={jarvisOpening(person, ownWeek, tasks)}
+                chips={jarvisChips(person, ownWeek)}
+              />
+            ) : null}
           </div>
         </div>
       </div>
 
       <footer className={s.foot}>
-        <span>Read {new Date(readAt).toUTCString()}</span>
+        <span>Read {readStamp(readAt)}</span>
         <span>
           Load is open tasks assigned in Asana
         </span>
@@ -420,13 +483,17 @@ export default function PersonView({
  * Plan section 5 is explicit that when her answer and the calculated band
  * disagree, that disagreement is the most useful thing on the page. So it gets
  * its own block in --warn-ink rather than being reconciled into one verdict.
+ *
+ * The name, never a pronoun, in the disagreement line: the live board carries
+ * marketing assistants as well as account managers and the mockup's "she" was
+ * wrong for some of them on the first render.
  */
 function ReadOnlySelfReport({ row }: { row: WithRoom }) {
   const p = row.person;
   if (!p.selfReport) {
     return (
       <>
-        <span className={s.said}>Own read</span>
+        <span className={s.said}>Their own read</span>
         <span className={s.nosay}>{p.name} has not reported this week.</span>
         <span className={s.saidsub}>
           Without it there is only the calculated band, which cannot see anything that never
@@ -441,23 +508,104 @@ function ReadOnlySelfReport({ row }: { row: WithRoom }) {
   const agrees = !selfReportDisagrees(row);
   return (
     <>
-      <span className={s.said}>Own read</span>
+      <span className={s.said}>Their own read</span>
       <span className={s.saidline}>
         {p.name} says <b>{selfReportPhrase(p.selfReport)}</b>.
         <span className={s.saidsub}>
-          {/* "seeded" only when it IS seeded. This line read "against a seeded
-              ceiling of 67" on a page whose footer said that ceiling was
-              calculated from 3 recorded weeks. */}
-          The data has them <b>{bandLabel(row.band).toLowerCase()}</b>, at {fmt(p.load)} against{" "}
-          {calibratedFrom(p) ? "a measured ceiling" : "a seeded ceiling"} of {fmt(p.ceiling)}.
+          {/* The ceiling's provenance is not restated here. The rail's "How the
+              ceiling is set" card and the footer both carry it on this same
+              screen, and this line's job is the gap between her answer and the
+              band, not the pedigree of the ceiling. */}
+          The data has them <b>{bandLabel(row.band).toLowerCase()}</b>, at {fmt(p.load)} against a
+          ceiling of {fmt(p.ceiling)}.
         </span>
       </span>
       {agrees ? null : (
         <span className={s.disagree}>
-          She and the numbers disagree, and that gap is worth more than either on its own. Ask her
-          before acting on the band.
+          {p.name} and the numbers disagree, and that gap is worth more than either on its own. Ask
+          them before acting on the band.
         </span>
       )}
     </>
   );
+}
+
+// ---------------------------------------------------------------------------
+// Jarvis's first line on a person's page, computed from the page's own data so
+// the panel can never contradict the figures beside it. The shape is the
+// mockup's finishPerson(): how far past or inside the ceiling, then the oldest
+// overdue item or the late count. The mockup's offer to draft the reassignment
+// is not carried, because nothing on this route writes to Asana.
+// ---------------------------------------------------------------------------
+
+
+/** How long the oldest overdue item on the live list has been past its date, in
+ *  whole UTC days, or null when the list holds no overdue row the clock can read.
+ *  Computed here rather than in model.ts because it is a fact about THIS page's
+ *  task read, and this is the only place the read and the clock are both in
+ *  hand. Keyed on the sweep's own kind, the same column the Overdue tab counts. */
+function oldestOverdueDays(tasks: PersonTasksRead, now: Date = new Date()): number | null {
+  // New York calendar days through the model's own helper, so this number and the
+  // due line on the row ("11 days ago") can never disagree by one in the evening.
+  let oldest: number | null = null;
+  for (const t of tasks.tasks) {
+    if (t.kind !== "overdue") continue;
+    const days = daysOverdue(t.due, now);
+    if (days !== null && (oldest === null || days > oldest)) oldest = days;
+  }
+  return oldest;
+}
+
+/** model.ts's plural(), with the noun this file always uses. It was a private
+ *  copy of the same three lines; the move-work card above now needs the same
+ *  agreement, so there is one implementation and this names it. */
+function points(n: number): string {
+  return plural(n, "point");
+}
+
+function lateItems(p: PersonWeek): string {
+  return `${plural(p.overdue, "item")} late`;
+}
+
+function jarvisOpening(p: PersonWeek, ownWeek: boolean, tasks: PersonTasksRead): string {
+  // Same guard as personLede, for the same reason: with no ceiling the
+  // subtraction below is the whole load, and "N points past their ceiling"
+  // would quote a limit that does not exist.
+  if (p.ceiling <= 0) {
+    return ownWeek
+      ? `There is no ceiling on record for your week, so nothing here compares your load to a limit. You have ${lateItems(p)}.`
+      : `${p.name} has no ceiling on record, so nothing here compares their load to a limit. They have ${lateItems(p)}.`;
+  }
+  const over = p.load - p.ceiling;
+  if (over > 0) {
+    const days = oldestOverdueDays(tasks);
+    // Omitted rather than said as "zero days" when the live list has no overdue
+    // row: the week's count and the live list can legitimately disagree, and
+    // the sentence must not invent an item to describe.
+    const sitting =
+      days === null ? "" : ` The oldest overdue item has been sitting for ${days} day${days === 1 ? "" : "s"}.`;
+    // The first clause is bold, as the mockup's is. <b> is the one tag
+    // JarvisPanel's Rich renders as an element; everything else in this string
+    // is text, and nothing in it came from anywhere but the row.
+    return ownWeek
+      ? `<b>You are ${points(over)} past your ceiling.</b>${sitting}`
+      : `<b>${p.name} is ${points(over)} past their ceiling.</b>${sitting}`;
+  }
+  const spare = p.ceiling - p.load;
+  return ownWeek
+    ? `<b>You are inside your ceiling</b> with ${points(spare)} to spare, and ${lateItems(p)}.`
+    : `<b>${p.name} is inside their ceiling</b> with ${points(spare)} to spare, and ${lateItems(p)}.`;
+}
+
+/** The mockup's chips, in the live vocabulary: the reader's own week gets the
+ *  two questions about clearing it; a colleague's week gets the placement
+ *  question when they are inside their ceiling and the reassignment one when
+ *  they are past it. With no ceiling on record neither of those questions has an
+ *  answer, so that page gets the two that do. */
+function jarvisChips(p: PersonWeek, ownWeek: boolean): string[] {
+  if (ownWeek) return ["What should I clear first?", "What is due this week?"];
+  if (p.ceiling <= 0) return ["What slipped first?", "What is due this week?"];
+  return p.load > p.ceiling
+    ? ["Draft a reassignment", "What slipped first?"]
+    : ["Could they take one more?", "What is due this week?"];
 }

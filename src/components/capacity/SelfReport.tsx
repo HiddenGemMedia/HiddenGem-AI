@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import s from "@/app/capacity/capacity.module.css";
 import { SELF_REPORT_OPTIONS, type SelfReportValue } from "./model";
 import { saveSelfReport } from "./self-report-action";
@@ -33,10 +33,39 @@ import { saveSelfReport } from "./self-report-action";
 // be filed against a UTC week while the sweep keyed its rows to a New York week,
 // so a Sunday-evening press was stored successfully against a week_start nobody
 // ever queried. See weekToFileAgainst() in self-report-action.ts.
+//
+// ── success is a toast, failure is a line ─────────────────────────────────
+// The approved design answers a press with the toast "Noted, thank you" for
+// 2.6 seconds and prints nothing under the buttons. This used to print a
+// two-sentence confirmation there instead, which sat under the control for the
+// rest of the visit and made the panel the tallest thing in its column. The
+// toast is the mockup's own element and timing (toast(), 2600ms), rendered here
+// because this is the only client component on the route and position: fixed
+// puts it in the same place wherever it lives in the tree. The failure path
+// keeps its line, because a revert has to stay on screen for as long as it takes
+// to read why.
+
+const TOAST_MS = 2600;
+
 export default function SelfReport({ initial }: { initial: SelfReportValue | null }) {
   const [value, setValue] = useState<SelfReportValue | null>(initial);
   const [error, setError] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  // A timer that outlives the component would set state on nothing; clear it.
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) clearTimeout(toastTimer.current);
+    };
+  }, []);
+
+  function showToast(message: string) {
+    setToast(message);
+    if (toastTimer.current) clearTimeout(toastTimer.current);
+    toastTimer.current = setTimeout(() => setToast(null), TOAST_MS);
+  }
 
   function choose(next: SelfReportValue) {
     if (pending) return;
@@ -48,7 +77,9 @@ export default function SelfReport({ initial }: { initial: SelfReportValue | nul
       if (!res.ok) {
         setValue(previous); // revert
         setError(res.message);
+        return;
       }
+      showToast("Noted, thank you");
     });
   }
 
@@ -77,18 +108,19 @@ export default function SelfReport({ initial }: { initial: SelfReportValue | nul
         ))}
       </div>
       {/* aria-live so the revert is announced, not just painted. It is the only
-          way a keyboard or screen reader user learns the press did not stick. */}
-      <div className={s.saidsub} role="status" aria-live="polite">
-        {error
-          ? error
-          : value
-            ? // "this week" was ambiguous in the one case that matters. The page
-              // deliberately shows the most recent SWEPT week, which is not always
-              // the current calendar week, and the answer is filed against the week
-              // on screen. Naming that is the difference between a true sentence
-              // and one that happens to be true most Mondays.
-              "Saved against the week this page is showing. Management sees your answer beside the calculated band, not instead of it."
-            : "Nothing recorded for this week yet."}
+          way a keyboard or screen reader user learns the press did not stick.
+          Empty when there is nothing wrong: the region has to exist before the
+          error arrives or the announcement is lost, so it is always rendered
+          and only ever holds the failure. .saidsub goes on only with the text,
+          because the class carries a 6px top margin and an empty line wearing
+          it would hold the panel open under the buttons for nothing. */}
+      <div className={error ? s.saidsub : undefined} role="status" aria-live="polite">
+        {error ?? ""}
+      </div>
+      {/* The mockup's toast, always in the DOM so aria-live can announce what
+          lands in it, shown by .on for TOAST_MS after a save that stuck. */}
+      <div className={toast ? `${s.toast} ${s.on}` : s.toast} role="status" aria-live="polite">
+        {toast ?? ""}
       </div>
     </>
   );

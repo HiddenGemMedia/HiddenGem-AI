@@ -3,6 +3,7 @@
 import { useId, useRef, useState } from "react";
 import s from "@/app/capacity/capacity.module.css";
 import type { ClientTask } from "./read";
+import { dueLabel, estimateLabel, staleDays, touchedLabel } from "./model";
 import { useTaskActivity, ActivityPreview, ActivityThread, ActivityButton } from "./TaskActivity";
 
 // The task list, bucketed by urgency, for BOTH surfaces that show tasks: one
@@ -37,6 +38,30 @@ import { useTaskActivity, ActivityPreview, ActivityThread, ActivityButton } from
 // Overdue when Overdue is empty would show the all-clear sentence to somebody
 // whose actual work is one tab away, and opening on the first tab regardless
 // would bury a late task behind a tab nobody pressed.
+//
+// ── THE WORDS ON A ROW ARE THE MOCKUP'S, COMPUTED IN model.ts ─────────────
+// The meta line reads, in order: the client (person surface only), the due
+// line, the touch line, the estimate. The due line is dueLabel's, "Due 3 Sep,
+// 2 days ago" / "Due today, 5 Sep" / "Due Thu 11 Sep", so the relative phrase
+// carries the urgency and the date answers "when exactly". The touch line is
+// touchedLabel's "touched N days ago", turning amber and reading "untouched for
+// N days" only when staleDays says the task is late AND nobody has been near it
+// for a week - the one signal on the row that is not already said by its tab.
+// It is omitted entirely when the sweep stored no timestamp, because "touched
+// at an unknown time" is not a fact about the task. The estimate is printed in
+// Asana's own shape and only when there is one; the row does not say "no
+// estimate", because an absent figure is not a finding.
+//
+// ── THE CLOCK IS A PROP, AND THIS FILE NEVER READS ITS OWN ────────────────
+// This is a client component, and the due line, the touch line and the stale
+// reading are all words computed against "now". With the helpers left to their
+// default clock, the server rendered them at one instant and the browser
+// re-rendered them at another: across midnight, or for a browser whose clock
+// runs behind, "Due today" on the server was "Due yesterday" on the client, and
+// React reported a hydration mismatch on the one line the row exists to print.
+// So the instant arrives from the server as a string (`now`), computed once by
+// the server component that renders this list, and both renders count from it.
+// Nothing in this file may call new Date() with no argument.
 
 export type TaskSurface = "client" | "person";
 
@@ -60,64 +85,19 @@ const BUCKETS: Bucket[] = [
   { key: "no_due_date", label: "Undated", empty: "Everything here carries a due date." },
 ];
 
-const KIND_WORD: Record<ClientTask["kind"], string> = {
-  overdue: "past due",
-  due_today: "due today",
-  due_soon: "due soon",
-  due_later: "later",
-  no_due_date: "undated",
-};
-
-/** "14 Aug", or "14 Aug 2027" when it is not the year we are standing in. The
- *  year is dropped in the common case because forty due dates all reading 2026
- *  is forty repetitions of the one thing every row agrees about. */
-function dueLabel(iso: string | null): string {
-  if (!iso) return "No due date";
-  const d = new Date(`${iso}T00:00:00Z`);
-  if (Number.isNaN(d.getTime())) return iso;
-  const sameYear = d.getUTCFullYear() === new Date().getUTCFullYear();
-  return d.toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    ...(sameYear ? {} : { year: "numeric" }),
-    timeZone: "UTC",
-  });
-}
-
-/** Minutes as somebody entered them. Not folded into hours below 90, because
- *  "45 min" is the number that was typed and "0.8h" is arithmetic done to it. */
-export function estimateLabel(minutes: number | null): string | null {
-  if (minutes === null) return null;
-  if (minutes < 90) return `${minutes} min`;
-  const hours = minutes / 60;
-  return `${hours % 1 === 0 ? hours : hours.toFixed(1)}h`;
-}
-
-/** THE SIGNAL THAT MATTERS, and it is the mockup's rule unchanged:
- *  `isStale(t) = t.d < 0 && t.touched >= 7`. Late AND nobody has been near it.
- *
- *  Late on its own is already said by the row's colour and by the tab it sits
- *  under, so repeating it adds nothing. A task that is late but was edited this
- *  morning is being worked; one that is late and has not been touched in a
- *  fortnight is the one to ask about, and until now the page could not tell
- *  them apart - capacity_tasks.task_modified_at was swept on every pass and
- *  never read.
- *
- *  Returns null rather than a "touched 2 days ago" line for the healthy case:
- *  .tmeta .touch.stale is styled amber precisely because it is meant to be
- *  rare, and printing a touch date on every row would spend that colour on
- *  noise. */
-function staleDays(t: BucketTask): number | null {
-  if (t.kind !== "overdue" || !t.modifiedAt) return null;
-  const at = new Date(t.modifiedAt).getTime();
-  if (Number.isNaN(at)) return null;
-  const days = Math.floor((Date.now() - at) / 86_400_000);
-  return days >= 7 ? days : null;
-}
-
-function TaskRow({ t, surface }: { t: BucketTask; surface: TaskSurface }) {
+function TaskRow({ t, surface, now }: { t: BucketTask; surface: TaskSurface; now: Date }) {
+  // "late" is the sweep's classification, the same column the tab this row sits
+  // under and the count on the board are derived from. The words on the due line
+  // are computed from the date against the clock, in the sweep's own New York
+  // calendar (see model.ts), and the amber "untouched" reading is gated on BOTH:
+  // the sweep has to call it overdue and the calendar has to agree. The two can
+  // still part for up to a sweep interval after midnight, when the calendar has
+  // moved and the stored kind has not, and the gate keeps the one row that reads
+  // as stale from sitting under the Today tab in that window.
+  const late = t.kind === "overdue";
+  const stale = late ? staleDays(t.due, t.modifiedAt, now) : null;
+  const touched = touchedLabel(t.modifiedAt, now);
   const est = estimateLabel(t.estimatedMinutes);
-  const stale = staleDays(t);
   // `open` on the <li> is what the whole expanded state keys off in the sheet
   // (.task.open .thread, .task.open .chev, .task.open .tpre), so the row owns
   // the state and places the three parts into the grid slots they are styled
@@ -125,22 +105,28 @@ function TaskRow({ t, surface }: { t: BucketTask; surface: TaskSurface }) {
   const activity = useTaskActivity(t.gid);
   return (
     <li className={activity.open ? `${s.task} ${s.open}` : s.task}>
-      {/* Decorative: the kind is in the meta line as words, so a screen reader
-          announcing the dot too says it twice. */}
+      {/* Decorative: the due line says the same thing in words ("2 days ago",
+          "today", "No due date"), and so does the tab the row sits under, so a
+          screen reader announcing the dot too would say it three times. */}
       <span className={s.tkind} data-kind={t.kind} aria-hidden="true" />
       <span className={s.ttl}>{t.name}</span>
       <span className={s.tmeta}>
-        {/* The client, on a person's whole-week list only. The mockup's
-            `sub: function (t) { return t.c; }`. */}
-        {surface === "person" && t.sub ? <span className={s.who}>{t.sub}</span> : null}
-        <span className={t.kind === "overdue" ? `${s.due} ${s.late}` : s.due}>
-          {dueLabel(t.due)}
-        </span>
-        <span className={s.touch}>{KIND_WORD[t.kind]}</span>
+        {/* The client, on a person's whole-week list only, as a PLAIN span: the
+            mockup's taskRow prints its sub the same way (`sub: function (t) {
+            return t.c; }`, then `'<span>' + sub + '</span>'`). Not .who, which
+            this module defines as the identity panel's header - flex, 14px of
+            padding and a hairline underneath - so every row wearing it grew a
+            rule under the client name and 14px of height that the mockup's
+            compact grey rows do not have. `.tmeta .who` restyles weight and
+            colour only and does not take those away. */}
+        {surface === "person" && t.sub ? <span>{t.sub}</span> : null}
+        <span className={late ? `${s.due} ${s.late}` : s.due}>{dueLabel(t.due, now)}</span>
         {stale !== null ? (
           <span className={`${s.touch} ${s.stale}`}>untouched for {stale} days</span>
+        ) : touched !== null ? (
+          <span className={s.touch}>{touched}</span>
         ) : null}
-        {est ? <span>{est}</span> : <span className={s.touch}>no estimate</span>}
+        {est !== null ? <span>{est}</span> : null}
       </span>
       <ActivityPreview state={activity} />
       <ActivityThread state={activity} />
@@ -172,11 +158,26 @@ function TaskRow({ t, surface }: { t: BucketTask; surface: TaskSurface }) {
 export default function TaskBuckets({
   tasks,
   surface,
+  now,
+  showAllClear = true,
 }: {
   tasks: BucketTask[];
   surface: TaskSurface;
+  /** The instant the server rendered with, as an ISO string, so the server and
+   *  the browser count "today" from the same clock. See the header note. */
+  now: string;
+  /**
+   * Whether a list with nothing late may say so. The all-clear is a claim about
+   * the whole list, and a caller whose read degraded knows the list may be short
+   * when this component does not - so the caller that owns the fault passes
+   * false, and the tick never sits over a read that failed. PLAN 8a.
+   */
+  showAllClear?: boolean;
 }) {
   const uid = useId();
+  // The one Date in this file, and it is made FROM the prop, never from the
+  // browser's clock.
+  const clock = new Date(now);
   const byBucket = BUCKETS.map((b) => tasks.filter((t) => t.kind === b.key));
   const firstFull = byBucket.findIndex((x) => x.length > 0);
   const [active, setActive] = useState(firstFull === -1 ? 0 : firstFull);
@@ -203,6 +204,10 @@ export default function TaskBuckets({
   }
 
   const rows = byBucket[active];
+  // The mockup's rule: a list with work in it and none of it late gets the tick
+  // above the tabs. Keyed on the sweep's kind, the same column the Overdue tab's
+  // count comes from, so the tick and a red pill can never show together.
+  const nothingLate = showAllClear && tasks.length > 0 && byBucket[0].length === 0;
 
   // NO SCROLL BOX OF ITS OWN. .worklist - `flex: 1 1 0; overflow: auto;
   // min-height: 0` - is the caller's, because the two callers put it in
@@ -215,6 +220,24 @@ export default function TaskBuckets({
   // to whichever .worklist the caller wrapped this in.
   return (
     <>
+      {/* THE ALL-CLEAR OVER A LIST THAT IS NOT EMPTY. The mockup prints this
+          above the tabs whenever nothing in the list is late, so the most
+          common good state on this board - a dozen tasks and none of them
+          overdue - reads as a result rather than a blank. The empty list is the
+          caller's to describe, because only the caller knows whether "nothing
+          here" means up to date, unmapped, or unreadable. */}
+      {nothingLate ? (
+        <div className={s.clear}>
+          <span className={s.mk} aria-hidden="true">
+            ✓
+          </span>
+          <span className={s.bd}>
+            <b>Nothing is late</b>
+            <span>Everything with a due date is still ahead of it.</span>
+          </span>
+        </div>
+      ) : null}
+
       <div
         className={s.tabs}
         role="tablist"
@@ -247,7 +270,11 @@ export default function TaskBuckets({
         })}
       </div>
 
-      <div role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t${active}`}>
+      {/* tabIndex 0 on the panel, per the tablist pattern: the rows inside hold
+          controls, but the panel itself is where focus lands after the tabs,
+          and without a tab stop a keyboard reader goes from the tab straight
+          into the first row's buttons with nothing announcing the region. */}
+      <div role="tabpanel" id={`${uid}-p`} aria-labelledby={`${uid}-t${active}`} tabIndex={0}>
         {rows.length === 0 ? (
           <div className={s.clear}>
             <span className={s.mk} aria-hidden="true">
@@ -260,7 +287,7 @@ export default function TaskBuckets({
         ) : (
           <ul className={s.tlist}>
             {rows.map((t) => (
-              <TaskRow t={t} surface={surface} key={t.gid} />
+              <TaskRow t={t} surface={surface} now={clock} key={t.gid} />
             ))}
           </ul>
         )}

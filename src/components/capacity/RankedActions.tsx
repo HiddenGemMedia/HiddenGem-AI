@@ -28,6 +28,16 @@ import { cardLink } from "./link-reset";
 // The words now come from model.ts::noActionsReason, derived from the same
 // Headroom the KPI tile is derived from, so the two cannot disagree, and the
 // check mark only appears when the reason says the board really is clear.
+//
+// ── THE PER-CARD ESTIMATE CAVEAT IS NOT PRINTED, AND IS NOT GENERATED ─────
+// The approved mockup's cards carry the reason and nothing else: the estimate
+// caveat is said once, in the "Where these numbers come from" notes beside this
+// list, and a card that repeats it buries the one sentence the card is for.
+// model.ts::rankedActions used to close the placement card with "Both figures
+// rest on each person's ceiling estimate, so treat them as estimates." and this
+// file cut it back off by string surgery. The sentence is no longer generated,
+// so `why` is printed as the model wrote it and there is nothing here to strip.
+
 export default function RankedActions({
   actions,
   headroom,
@@ -77,33 +87,33 @@ export default function RankedActions({
           here nor cleared by this list.
         </p>
       ) : null}
-      {actions.map((a, i) => (
-        <Link
-          key={a.slug + a.act}
-          href={`/capacity/${a.slug}`}
-          className={s.act}
-          style={cardLink}
-          aria-label={`${a.act}. ${a.why} Opens ${a.name}'s week.`}
-        >
-          <span className={s.num} aria-hidden="true">
-            {i + 1}
-          </span>
-          <h3>
-            {a.act}
-            <span className={s.tag} style={{ color: bandColour(a.band) }}>
-              <i aria-hidden="true" />
-              {bandLabel(a.band)}
+      {actions.map((a, i) => {
+        return (
+          <Link
+            key={a.slug + a.act}
+            href={`/capacity/${a.slug}`}
+            className={s.act}
+            style={cardLink}
+            aria-label={`${a.act}. ${a.why} Opens ${a.name}'s week.`}
+          >
+            <span className={s.num} aria-hidden="true">
+              {i + 1}
             </span>
-          </h3>
-          <span className={s.why}>
-            {a.why}
-          </span>
-          <span className={s.actgo}>
-            Open {a.name}&rsquo;s week{" "}
-            <span className={s.arw}>&rsaquo;</span>
-          </span>
-        </Link>
-      ))}
+            <h3>
+              {a.act}
+              <span className={s.tag} style={{ color: bandColour(a.band) }}>
+                <i aria-hidden="true" />
+                {bandLabel(a.band)}
+              </span>
+            </h3>
+            <span className={s.why}>{a.why}</span>
+            <span className={s.actgo}>
+              Open {a.name}&rsquo;s week{" "}
+              <span className={s.arw}>&rsaquo;</span>
+            </span>
+          </Link>
+        );
+      })}
     </div>
   );
 }

@@ -3,21 +3,29 @@ import s from "@/app/capacity/capacity.module.css";
 import Skyline from "./Skyline";
 import RankedActions from "./RankedActions";
 import TrendPanel from "./TrendPanel";
+import JarvisPanel from "./JarvisPanel";
 import {
+  cap,
   fleetLede,
   fleetSublede,
   fmt,
   freshness,
+  lowerFirst,
+  overdueShare,
   pct,
   rankPeople,
   rankedActions,
+  readStamp,
   totalHeadroom,
   unassignedCaption,
   undated,
   weekOf,
   withheldDetail,
   withheldHeadline,
+  word,
   type FleetSnapshot,
+  type Headroom,
+  type WithRoom,
 } from "./model";
 import type { LateShareSeries } from "./read";
 
@@ -42,20 +50,101 @@ import type { LateShareSeries } from "./read";
 // this audience and it is not a styling call: the three people who see this
 // screen are Dustin, Gillian and me, none of us carries a client book, and none
 // of us has a row on this board. The control has nothing to attach to. The slot
-// keeps its panel and carries the provenance card instead, which is where plan
+// keeps its panel and carries the provenance notes instead, which is where plan
 // 4f's "the page says the ceiling is an estimate in words" lands on this view.
 // The self-report is a control on a person's own week, which is where plan
 // section 5 puts it.
+//
+// ── where Jarvis sits ──────────────────────────────────────────────────────
+// The mockup's dockJarvis appends the assistant to the LAST .side of whichever
+// view is showing, below the rail, so nothing on the page is ever covered by it.
+// This view does the same: JarvisPanel is the last child of the right-hand
+// column, after the ranked actions and the notes, and only when the page was
+// told the viewer may use it. The gate is canUseJarvis in page.tsx; a viewer it
+// refuses gets the board and no assistant, which is the closed direction.
+
+// Small counts are spelled out ("Two of six account managers") through
+// model.ts's word() and cap(), the same table the lede uses. This file carried
+// its own copy while those were private, one word longer than the model's, so
+// the two sentences on one screen could have spelled a count differently.
+
+/**
+ * The Headroom tile's caption, in the mockup's shape: "clients we could take,
+ * across 3 people". Two short clauses follow it only when they are true. One
+ * when part of the board produced no room figure, because a total summed over
+ * part of a team reads as the whole team otherwise. One when every ceiling on
+ * the board is still the seeded starting value, because a figure that rests on
+ * nothing measured has to say so once, and this is the once.
+ *
+ * "Not measured" keeps its reason. That reason is Headroom.cause, read from
+ * model.ts rather than written here, so this tile, the sublede and the empty
+ * ranked-actions panel cannot give three different reasons for one board.
+ */
+function headroomCaption(headroom: Headroom, withRoom: number, seeded: boolean): string {
+  if (headroom.total === null) {
+    // Null cause with a null total is the empty board: nothing was measured
+    // because nobody was there to measure.
+    return (
+      headroom.cause ??
+      "no account manager came back for this week, so there is nothing here to measure"
+    );
+  }
+  const whole = headroom.measured + headroom.unmeasured;
+  return (
+    `clients we could take, across ${fmt(withRoom)} ${withRoom === 1 ? "person" : "people"}` +
+    (headroom.unmeasured > 0
+      ? `, over the ${fmt(headroom.measured)} of ${fmt(whole)} whose room could be computed`
+      : "") +
+    (seeded ? ", on starting estimates" : "")
+  );
+}
+
+/**
+ * Jarvis's first line on the fleet, in the mockup's voice and from the page's
+ * own rows. The mockup's is hand-written about Nicole and Alicia. This one
+ * counts who is over capacity, in the lede's own words, and then names the
+ * person with the worst late share among them, because that is the week to open
+ * first and the chip beneath it ("Who is behind?") asks about the same thing.
+ * No pronoun: the board carries marketing assistants as well as account managers
+ * and the sentence must not guess.
+ */
+function jarvisOpening(rows: WithRoom[]): string {
+  const over = rows.filter((r) => r.band === "over");
+  if (over.length === 0) return "Nobody is over capacity this week.";
+  const worst = [...over].sort(
+    (a, b) =>
+      overdueShare(b.person) - overdueShare(a.person) ||
+      b.person.load - b.person.ceiling - (a.person.load - a.person.ceiling)
+  )[0];
+  const share = overdueShare(worst.person);
+  // "The highest share on the board" is a claim about every row, so it is
+  // checked against every row rather than against the ones over capacity.
+  const boardMax = rows.reduce((m, r) => Math.max(m, overdueShare(r.person)), 0);
+  // The <b> is the mockup's own emphasis on the name to open first, and it is
+  // the one tag JarvisPanel renders as an element rather than as text.
+  return (
+    `${cap(word(over.length))} of ${word(rows.length)} people ${over.length === 1 ? "is" : "are"} over capacity. ` +
+    `<b>${worst.person.name} is the one to look at first</b>, with ${pct(share)} of dated work running late` +
+    (share >= boardMax ? ", the highest share on the board." : ".")
+  );
+}
+
 export default function FleetView({
   snapshot,
   series,
+  jarvis = false,
 }: {
   snapshot: FleetSnapshot;
   series: LateShareSeries;
+  /** Whether the viewer may use Jarvis, decided by page.tsx. Absent means no. */
+  jarvis?: boolean;
 }) {
   const rows = rankPeople(snapshot.people);
   const headroom = totalHeadroom(rows);
   const actions = rankedActions(rows);
+  // The mockup's "across 3 people": the people whose room is a positive figure,
+  // which is who the headroom number is actually spread across.
+  const withRoom = rows.filter((r) => r.room !== null && r.room > 0).length;
 
   const totals = snapshot.people.reduce(
     (a, p) => ({
@@ -75,6 +164,8 @@ export default function FleetView({
   const calibrated = snapshot.people.filter(
     (p) => p.ceilingProvenance !== "seed" && p.ceilingProvenance !== "uncalibrated"
   ).length;
+  const n = snapshot.people.length;
+  const seeded = n > 0 && calibrated === 0;
   // band.ts grades every ceiling it returns. Publishing six low-confidence
   // numbers without saying so is the same failure as publishing the seed and
   // calling it measured, so the page states the weakest grade on screen and how
@@ -92,6 +183,21 @@ export default function FleetView({
     (m, p) => (p.ceilingWeeks !== null ? Math.max(m, p.ceilingWeeks) : m),
     0
   );
+
+  // The mockup's key under the lede, with at most one clause after it. The
+  // clause describes whatever mixture of ceilings is on screen, which is the
+  // same count the footer prints, so the two cannot disagree about the marks.
+  const subledeKey =
+    "Paired marks on each bar are that person’s own ceiling" +
+    (n === 0
+      ? "."
+      : seeded
+        ? ", seeded until history builds."
+        : calibrated === n
+          ? `, measured from ${fmt(weeksBehind)} recorded week${weeksBehind === 1 ? "" : "s"}.`
+          : `, ${fmt(calibrated)} of ${fmt(n)} measured from recorded weeks.`);
+
+  const unassigned = snapshot.unassignedClients;
 
   return (
     <div className={s.app} data-view="fleet" data-role="lead">
@@ -120,8 +226,7 @@ export default function FleetView({
               said so all along - sync-sheet reads both columns into tenants - and
               this line called all ten account managers anyway. */}
           <div className={s.sub}>
-            Account managers and marketing assistants,{" "}
-            {weekOf(snapshot.weekStart).toLowerCase()}
+            Account managers and marketing assistants, {lowerFirst(weekOf(snapshot.weekStart))}
           </div>
         </div>
         <div className={s.spacer} />
@@ -242,25 +347,10 @@ export default function FleetView({
               <div className={s.v} style={headroom.total === null ? { color: "var(--ink-3)" } : undefined}>
                 {headroom.total === null ? "Not measured" : headroom.total}
               </div>
-              {/* 4f in words, first of five places on this route. */}
-              {/* THE REASON IS READ, NOT WRITTEN HERE. This caption carried its
-                  own copy of the sublede's sentence, in the management-tab words
-                  that were correct only while the average divided by the sheet's
-                  client count; after that fix the same sentence pointed the
-                  operator at the client map for a read that returned no client
-                  row at all. It now prints Headroom.cause, which model.ts derives
-                  from the rows this tile counted, so the tile, the sublede and
-                  the ranked-actions panel cannot give three different reasons. */}
-              <div className={s.d}>
-                {headroom.total === null
-                  ? // Null cause with a null total is the empty board: nothing was
-                    // measured because nobody was there to measure.
-                    (headroom.cause ??
-                      "no account manager came back for this week, so there is nothing here to measure")
-                  : headroom.unmeasured > 0
-                    ? `more clients the team could take, estimated from each person's ceiling over the ${headroom.measured} of ${headroom.measured + headroom.unmeasured} account managers whose room could be computed`
-                    : "more clients the team could take, estimated from each person's ceiling"}
-              </div>
+              {/* 4f in words, first of five places on this route. The caption is
+                  the mockup's, with its reason read from model.ts rather than
+                  written here: see headroomCaption. */}
+              <div className={s.d}>{headroomCaption(headroom, withRoom, seeded)}</div>
             </div>
 
             <div className={`${s.panel} ${s.kpi}`}>
@@ -269,9 +359,9 @@ export default function FleetView({
                 {fmt(totals.overdue)}
                 <span className={s.den}> of {fmt(totals.dated)}</span>
               </div>
-              <div className={s.d}>
-                {fmt(totals.undated)} more carry no due date and are counted nowhere above
-              </div>
+              {/* The mockup's caption. That undated work is counted nowhere above
+                  is said in the notes beside the ranked actions, once. */}
+              <div className={s.d}>{fmt(totals.undated)} more carry no due date</div>
             </div>
 
             {/* ── THE TILE THAT COULD NOT RENDER. `unassignedClients` was the
@@ -284,16 +374,20 @@ export default function FleetView({
                 of them. It now counts each reason, the cron stamps them on the
                 run's ledger row with the week it wrote, and this reads them back.
                 The label is "not counted" rather than "unassigned" because only
-                the first of the three reasons is a client with no manager. */}
-            {snapshot.unassignedClients !== null ? (
+                the first of the three reasons is a client with no manager. The
+                caption is the mockup's; the three reasons and the run that counted
+                them are in the notes below, under the same heading. */}
+            {unassigned !== null ? (
               <div className={`${s.panel} ${s.kpi}`}>
                 <div className={s.l}>Clients not counted</div>
-                <div className={s.v}>{fmt(snapshot.unassignedClients.total)}</div>
-                <div className={s.d}>{unassignedCaption(snapshot.unassignedClients)}</div>
+                <div className={s.v}>{fmt(unassigned.total)}</div>
+                <div className={s.d}>outside every figure here</div>
               </div>
             ) : null}
 
-            <TrendPanel series={series} title="Share of work running late" accent="crit" />
+            {/* The mockup's fleet foot: the first share on the left, "N% now" on
+                the right, so the movement reads off two numbers. */}
+            <TrendPanel series={series} accent="crit" leftFoot="firstShare" />
           </div>
 
           <section className={`${s.panel} ${s.sky}`}>
@@ -305,13 +399,7 @@ export default function FleetView({
                     limit" unconditionally, directly contradicting this view's
                     OWN footer, which counts how many ceilings are calibrated.
                     Both sentences describe the same marks. */}
-                <span className={s.subledeKey}>
-                  {calibrated === 0
-                    ? "Paired marks on each bar are that person\u2019s ceiling, which is a seeded estimate rather than a measured limit."
-                    : calibrated === snapshot.people.length
-                      ? `Paired marks on each bar are that person\u2019s ceiling, measured from ${weeksBehind} observed week${weeksBehind === 1 ? "" : "s"} of their own history.`
-                      : `Paired marks on each bar are that person\u2019s ceiling. ${calibrated} of ${snapshot.people.length} are measured from observed weeks; the rest are seeded estimates.`}
-                </span>
+                <span className={s.subledeKey}>{subledeKey}</span>
               </p>
             </div>
             <Skyline rows={rows} books={snapshot.books} />
@@ -326,7 +414,7 @@ export default function FleetView({
               <RankedActions actions={actions} headroom={headroom} />
             </div>
 
-            {/* COLLAPSED BY DEFAULT. These three notes are fixed text that never
+            {/* COLLAPSED BY DEFAULT. These notes are fixed text that never
                 shrinks, and open they ran about three times the height of the
                 ranked actions beside them - which inverts the page: the thing to
                 do is the product, the methodology qualifies it. <details> rather
@@ -348,13 +436,13 @@ export default function FleetView({
                     </>
                   ) : (
                     <>
-                      {calibrated} of {snapshot.people.length} ceilings are <b>calculated</b> from
-                      that person&rsquo;s own <b>observed</b> weeks - the load at which their overdue
-                      share starts to climb. Only weeks this dashboard actually swept are used.
-                      Weeks reconstructed from Asana task history are shown in the trend line but
-                      deliberately excluded from the calculation, because a rebuilt week can only
-                      put a floor under how late things were, and a floor is the wrong input for a
-                      limit somebody is then told they are over.
+                      {calibrated} of {n} ceilings are <b>calculated</b> from that person&rsquo;s
+                      own <b>observed</b> weeks - the load at which their overdue share starts to
+                      climb. Only weeks this dashboard actually swept are used. Weeks reconstructed
+                      from Asana task history are shown in the trend line but deliberately excluded
+                      from the calculation, because a rebuilt week can only put a floor under how
+                      late things were, and a floor is the wrong input for a limit somebody is then
+                      told they are over.
                       {weakest === "low" ? (
                         <>
                           {" "}
@@ -384,30 +472,63 @@ export default function FleetView({
                   One point of load is one open task assigned to that person in Asana, per
                   Leshan&rsquo;s call of 25 Aug 2026: the board measures work actually assigned to
                   the AM, nothing inferred. Tasks nobody is assigned to are counted in their own
-                  tile and nowhere else. Client weights still order the books inside a
-                  person&rsquo;s week, but they no longer set the bar heights.
+                  tile and nowhere else. Open tasks with no due date are counted in the load and in
+                  nothing about lateness, because nothing can be late against a date it does not
+                  have. Client weights still order the books inside a person&rsquo;s week, but they
+                  no longer set the bar heights.
                 </p>
               </div>
+              {/* The breakdown behind the "Clients not counted" tile, which used to
+                  be the tile's own caption. The three reasons are model.ts's, read
+                  through unassignedCaption with its run stamp withheld, because that
+                  stamp prints in toUTCString's shape and this page dates everything
+                  the way its footer does. The stamp is then printed here in that
+                  shape. Nothing about the reasons is written twice. */}
+              {unassigned !== null ? (
+                <div className={s.att}>
+                  <h3>Clients not counted</h3>
+                  <p>
+                    {fmt(unassigned.total)} client{unassigned.total === 1 ? " sits" : "s sit"}{" "}
+                    {unassignedCaption({ ...unassigned, countedAt: null })}.
+                    {unassigned.countedAt
+                      ? ` Counted by the sweep of ${readStamp(unassigned.countedAt)}.`
+                      : ""}
+                  </p>
+                </div>
+              ) : null}
             </details>
+
+            {jarvis ? (
+              <JarvisPanel
+                // The count is how many people are on the board, for the scope
+                // line's "across all six account managers". It is the same n the
+                // footer prints, so the two cannot disagree.
+                scope={{ kind: "fleet", count: n }}
+                opening={jarvisOpening(rows)}
+                chips={["Who is behind?", "Who takes the new client?"]}
+              />
+            ) : null}
           </div>
         </div>
       </div>
 
       <footer className={s.foot}>
+        {/* "People", because the subtitle names both roles on this board and the
+            mockup's own Headroom caption counts "people". Never "account
+            managers" alone: four of the ten are marketing assistants. */}
         <span>
-          {snapshot.people.length} account manager{snapshot.people.length === 1 ? "" : "s"},{" "}
-          {fmt(totals.clients)} clients
+          {fmt(n)} {n === 1 ? "person" : "people"}, {fmt(totals.clients)} clients
           {totals.offSheet > 0 ? `, plus ${fmt(totals.offSheet)} not on the management tab` : ""}
         </span>
         <span>
           {fmt(totals.open)} open tasks, {pct(totals.open > 0 ? totals.dated / totals.open : 0)}{" "}
           carry a due date
         </span>
-        <span>Read {new Date(snapshot.readAt).toUTCString()}</span>
+        <span>Read {readStamp(snapshot.readAt)}</span>
         <span>
           {calibrated === 0
             ? "Ceilings are seeded estimates. Calibration against recorded weekly history has not started"
-            : `${calibrated} of ${snapshot.people.length} ceilings calibrated from ${weeksBehind} observed week${weeksBehind === 1 ? "" : "s"}` +
+            : `${calibrated} of ${n} ceilings measured from ${weeksBehind} observed week${weeksBehind === 1 ? "" : "s"}` +
               `${weakest ? `, confidence ${weakest}` : ""}. Reconstructed weeks are excluded. Recalibrates as each week lands`}
         </span>
       </footer>

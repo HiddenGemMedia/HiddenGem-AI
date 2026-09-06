@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import s from "@/app/capacity/capacity.module.css";
 import type { TaskActivity as Activity } from "@/lib/capacity/asana-comments";
 
@@ -109,6 +109,13 @@ function Person({ name, at, tag }: { name: string; at: string; tag?: string }) {
   );
 }
 
+/** True once the row's conversation has been read and holds at least one
+ *  comment. Shared by the two parts below so they cannot disagree about which
+ *  of them is on screen. */
+function hasComments(state: ActivityState): boolean {
+  return (state.activity?.comments.length ?? 0) > 0;
+}
+
 /**
  * The preview line. Only rendered once a conversation is known to exist.
  *
@@ -117,13 +124,44 @@ function Person({ name, at, tag }: { name: string; at: string; tag?: string }) {
  * state is the mockup's OTHER affordance for the same job - the .iconbtn it
  * draws on rows with no thread - and .tpre appears once there is something to
  * preview. Same classes, same grammar, no invented chrome.
+ *
+ * EITHER THE PREVIEW OR THE BUTTON, NEVER BOTH. That is the mockup's rule
+ * (`thread ? '' : '<button class="iconbtn cbtn">'`): once a row has a
+ * conversation, the preview carries the count and opens the thread, and a second
+ * control doing the same job beside it is clutter. ActivityButton steps aside on
+ * the same test.
  */
 export function ActivityPreview({ state }: { state: ActivityState }) {
   const comments = state.activity?.comments ?? [];
   const last = comments[comments.length - 1];
+  const has = last !== undefined;
+  const button = useRef<HTMLButtonElement>(null);
+  // FOCUS FOLLOWS THE CONTROL. This button appears in the same commit that
+  // removes ActivityButton, and the reader who asked for the thread is standing
+  // on ActivityButton when it goes: the browser drops their focus to <body>, and
+  // in a list of forty rows that is their place lost at the moment the thread
+  // they opened arrives. SelfReport.tsx forbids the same failure for its own
+  // buttons. The mockup does not have it, because its thread is known at render
+  // time and the button never vanishes under anybody; ours is fetched, so the
+  // swap has to carry focus with it. Only when focus was actually lost: a reader
+  // who tabbed on to the Asana link while the fetch ran keeps it. This mounts
+  // only after a press on the button it replaces, so it can never take focus on
+  // page load.
+  useEffect(() => {
+    if (!has) return;
+    const active = document.activeElement;
+    if (active && active !== document.body && active.isConnected) return;
+    button.current?.focus();
+  }, [has]);
   if (!last) return null;
   return (
-    <button type="button" className={`${s.tpre} ${s.cbtn}`} aria-expanded={state.open} onClick={state.toggle}>
+    <button
+      ref={button}
+      type="button"
+      className={`${s.tpre} ${s.cbtn}`}
+      aria-expanded={state.open}
+      onClick={state.toggle}
+    >
       <span className={s.pv}>
         <b>{last.author}</b> {last.text}
       </span>
@@ -188,10 +226,13 @@ export function ActivityThread({ state }: { state: ActivityState }) {
   );
 }
 
-/** The toolbar control. Always present, so a row with no conversation is still
- *  openable - which is how anybody learns there is none, and how the due-date
- *  trail is reachable on a task nobody has commented on. */
+/** The toolbar control. Present until the row is known to have comments, so a
+ *  row with no conversation is still openable - which is how anybody learns
+ *  there is none, and how the due-date trail is reachable on a task nobody has
+ *  commented on. Once comments have loaded the preview line takes over as the
+ *  toggle, per the mockup's either/or rule, and this returns nothing. */
 export function ActivityButton({ state, taskName }: { state: ActivityState; taskName: string }) {
+  if (hasComments(state)) return null;
   return (
     <button type="button" className={`${s.iconbtn} ${s.cbtn}`} aria-expanded={state.open} onClick={state.toggle}>
       Activity

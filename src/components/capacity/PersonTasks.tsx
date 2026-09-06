@@ -24,6 +24,10 @@ export default function PersonTasks({
   ownWeek: boolean;
 }) {
   const { tasks, fault } = read;
+  // The clock the rows count "today" from, taken once here on the server and
+  // handed down as a string, for the reason ClientTasks gives at the same line:
+  // TaskBuckets is a client component and must not read its own clock.
+  const now = new Date().toISOString();
   // Breadth, alongside volume. A Set of names is the whole computation: the
   // same title on two clients IS the same kind of work, which is the thing
   // being counted.
@@ -94,7 +98,12 @@ export default function PersonTasks({
             {fmt(tasks.length)} open {tasks.length === 1 ? "task" : "tasks"}, {fmt(distinctKinds)}{" "}
             distinct {distinctKinds === 1 ? "kind" : "kinds"} of work
           </span>
-          <TaskBuckets tasks={tasks} surface="person" />
+          {/* The "Nothing is late" tick is TaskBuckets' to draw, above its tabs,
+              and this is the one thing it cannot know: whether the read behind
+              the list came back whole. A fault means the list may be short, and
+              a tick over a short list is PLAN 8a's most expensive answer, so it
+              is withheld here exactly as the client page withholds its own. */}
+          <TaskBuckets tasks={tasks} surface="person" now={now} showAllClear={fault === null} />
         </>
       )}
     </>

@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { resolveCapacityViewer } from "@/components/capacity/access";
+import { canUseJarvis } from "@/components/capacity/jarvis-access";
 import {
   boardMembership,
   loadLateShareSeries,
@@ -112,6 +113,10 @@ export default async function CapacityPersonPage({
   const tasks = bundle
     ? await loadPersonTasks(bundle.person.email, bundle.clients)
     : { tasks: [], fault: null };
+  // Whether Jarvis is offered on this page. Decided by the platform's agent
+  // access model, about the VIEWER, and it fails closed: no grant, no panel.
+  // Asked only once there is a page to put it on.
+  const jarvis = bundle ? await canUseJarvis(viewer.email) : false;
 
   if (!bundle) {
     if (segment === "me") {
@@ -176,6 +181,7 @@ export default async function CapacityPersonPage({
       tasks={tasks}
       isManagement={viewer.isManagement}
       viewerEmail={viewer.email}
+      jarvis={jarvis}
     />
   );
 }

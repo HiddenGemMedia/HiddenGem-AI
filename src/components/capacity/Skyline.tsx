@@ -1,5 +1,6 @@
 import Link from "next/link";
 import s from "@/app/capacity/capacity.module.css";
+import { CAPACITY_THRESHOLDS } from "@/lib/capacity/config";
 import DismissOnEscape from "./DismissOnEscape";
 import {
   bandColour,
@@ -37,6 +38,11 @@ import {
 // tile already or one click away on the person page, and the tile's own
 // aria-label carries the numbers. A screen reader user gets the figures without
 // a card that only exists because a pointer is hovering.
+//
+// The tiles are a LIST, as in the approved mockup: .cols is role="list" with the
+// label "Account managers, load against ceiling" and every .col is a listitem,
+// so a screen reader hears one list of six before the first tile rather than six
+// unrelated links. .cols is the DismissOnEscape wrapper, which forwards both.
 
 /** The shared vertical scale. Never less than 1, so a division cannot explode
  *  on an empty board, and never less than the largest ceiling, so a ceiling mark
@@ -53,6 +59,18 @@ function heightPct(value: number, scale: number): string {
   return `${Math.max(0, Math.min(100, Math.round((value / scale) * 100)))}%`;
 }
 
+/** The room phrase the hover card prints under its bar, as plain words for the
+ *  tile's accessible name: "6 over", "room for 3", or "room not measured". The
+ *  card is aria-hidden, so without this a screen reader got the load and the
+ *  ceiling and was left to do the subtraction, and never heard that room could
+ *  not be computed at all. Same three branches, same order, as the card. */
+function roomWords(row: WithRoom): string {
+  const over = row.person.load - row.person.ceiling;
+  if (over > 0) return `${fmt(over)} over`;
+  if (row.room === null) return "room not measured";
+  return `room for ${row.room}`;
+}
+
 export default function Skyline({
   rows,
   books,
@@ -67,7 +85,12 @@ export default function Skyline({
     // through. It exists to close WCAG 1.4.13's dismissible arm, which the
     // stylesheet has claimed since the mockup and nothing implemented. See
     // DismissOnEscape.
-    <DismissOnEscape className={s.cols} style={{ "--n": rows.length } as React.CSSProperties}>
+    <DismissOnEscape
+      className={s.cols}
+      style={{ "--n": rows.length } as React.CSSProperties}
+      role="list"
+      aria-label="Account managers, load against ceiling"
+    >
       {rows.map((r, i) => (
         <Column
           key={r.person.slug}
@@ -107,6 +130,7 @@ function Column({
   return (
     <div
       className={s.col}
+      role="listitem"
       style={
         {
           "--p": heightPct(p.load, scale),
@@ -120,7 +144,7 @@ function Column({
         aria-label={
           `${p.name}, ${bandLabel(row.band)}. ${pct(share)} of dated work is late, ` +
           `${fmt(p.overdue)} of ${fmt(p.dated)}. Load ${fmt(p.load)} open tasks against a ` +
-          `ceiling estimate of ${fmt(p.ceiling)}. Open their week.`
+          `ceiling estimate of ${fmt(p.ceiling)}, ${roomWords(row)}. Open their week.`
         }
       />
       <span className={s.colpct} style={{ color: ink }}>
@@ -157,6 +181,37 @@ function Column({
       <HoverCard row={row} side={side} scale={scale} book={book} />
     </div>
   );
+}
+
+/**
+ * The hover card's reading of the late share, in the mockup's two sentences.
+ *
+ * The mockup says "At 65% late she is not clearing what she holds, so her
+ * ceiling sits below her current load" for anyone over their ceiling and "At 9%
+ * late she is clearing what she holds, so her ceiling is at least her current
+ * load" for everyone else, and on its six people the two halves of each sentence
+ * always agree: the ones behind on their dates are the ones past their ceiling.
+ * Live rows do not keep that promise. bandOf reaches "over" by two independent
+ * routes, so a person can be behind on their dates at a load well under their
+ * ceiling (Dates on board F of the proof) or past their ceiling with hardly
+ * anything late. Each half of the sentence is therefore keyed on its own fact:
+ * "clearing" on the share at which band.ts calls a week strained, "ceiling sits
+ * below" on the load against the ceiling. When the two agree the sentence is the
+ * mockup's word for word; when they do not, it says what is true instead.
+ */
+function howRead(p: WithRoom["person"], share: number): string {
+  const behind = share >= CAPACITY_THRESHOLDS.strainedOverdueShare;
+  const clearing = behind ? "they are not clearing what they hold" : "they are clearing what they hold";
+  if (p.ceiling <= 0) {
+    // The same guard roomLabel carries: with no ceiling there is no limit to set
+    // the load against, and saying it sits below the load would quote one.
+    return `${clearing}, and there is no ceiling on record to set the load against.`;
+  }
+  const overLoad = p.load > p.ceiling;
+  if (behind && overLoad) return `${clearing}, so their ceiling sits below their current load.`;
+  if (behind) return `${clearing}, even with their load under their ceiling.`;
+  if (overLoad) return `${clearing}, and their load has still passed their ceiling.`;
+  return `${clearing}, so their ceiling is at least their current load.`;
 }
 
 function HoverCard({
@@ -242,30 +297,30 @@ function HoverCard({
 
       {/* PLAN 4f: the ceiling is described as an estimate in words, here and in
           every other place the number appears. Not in a tooltip, and never with
-          the word "calibrated", which is what the shipped placeholder said. */}
+          the word "calibrated", which is what the shipped placeholder said. The
+          consequence clause is the mockup's; see howRead for why it is keyed on
+          two facts rather than one. */}
       <span className={s.cpHow}>
-        {p.clients + p.clientsOffSheet === 0 ? (
+        {bookSize(p) === 0 ? (
           "Nothing to measure yet."
-        ) : row.band === "over" ? (
-          <>
-            At <b>{pct(share)}</b> late they are not clearing what they hold.
-          </>
         ) : (
           <>
-            At <b>{pct(share)}</b> late they are clearing what they hold.
+            At <b>{pct(share)}</b> late {howRead(p, share)}
           </>
         )}{" "}
         {ceilingShort(p)}
       </span>
 
+      {/* "Their", not "her": the board carries marketing assistants as well as
+          account managers and the card should not guess. */}
       <span className={`${s.cpSaid}${clash ? ` ${s.clash}` : ""}`}>
         {p.selfReport ? (
           <>
-            Own read: <b>{selfReportShort(p.selfReport)}</b>
+            Their own read: <b>{selfReportShort(p.selfReport)}</b>
             {clash ? ". That disagrees with the band." : "."}
           </>
         ) : (
-          "No self-report this week."
+          "They have not reported this week."
         )}
       </span>
 

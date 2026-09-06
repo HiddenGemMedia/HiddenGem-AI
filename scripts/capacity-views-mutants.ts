@@ -38,6 +38,7 @@ const PERSON = join(COMPONENTS, "PersonView.tsx");
 const RANKED = join(COMPONENTS, "RankedActions.tsx");
 const TREND = join(COMPONENTS, "TrendPanel.tsx");
 const SKYLINE = join(COMPONENTS, "Skyline.tsx");
+const JARVIS = join(COMPONENTS, "JarvisPanel.tsx");
 const ACTION = join(COMPONENTS, "self-report-action.ts");
 const PROOF = join(REPO, "scripts", "capacity-views-proof.ts");
 
@@ -283,10 +284,10 @@ const MUTANTS: Mutant[] = [
     file: MODEL,
     from:
       '      "No client row came back for this week, on the sheet\'s management tab or off it, so there is " +\n' +
-      '      "no observed weight per client to divide by. That is a missing read rather than a missing client map."',
+      '      "no observed tasks per client to divide by. That is a missing read rather than a missing client map."',
     to:
       '      "because no client on it resolves onto the sheet\'s management tab, so there is " +\n' +
-      '      "no observed weight per client to divide by."',
+      '      "no observed tasks per client to divide by."',
   },
   {
     defect: "stated reason",
@@ -311,20 +312,17 @@ const MUTANTS: Mutant[] = [
     what: "the tile's caption carries its own copy of the management-tab sentence again",
     file: FLEET,
     from:
-      "                  ? // Null cause with a null total is the empty board: nothing was\n" +
-      "                    // measured because nobody was there to measure.\n" +
-      "                    (headroom.cause ??\n" +
-      '                      "no account manager came back for this week, so there is nothing here to measure")',
+      "      headroom.cause ??\n" +
+      '      "no account manager came back for this week, so there is nothing here to measure"',
     to:
-      '                  ? "no client on this board is on the sheet\'s management tab, so there is no observed weight per client to divide by"',
+      '      "no client on this board is on the sheet\'s management tab, so there is no observed tasks per client to divide by"',
   },
   {
     defect: "R2b",
     what: "and the half-measured caption stops saying how much of the board it covers",
     file: FLEET,
-    from:
-      "                    ? `more clients the team could take, estimated from seeded ceilings over the ${headroom.measured} of ${headroom.measured + headroom.unmeasured} account managers whose room could be computed`",
-    to: '                    ? "more clients the team could take, estimated from seeded ceilings"',
+    from: "      ? `, over the ${fmt(headroom.measured)} of ${fmt(whole)} whose room could be computed`",
+    to: '      ? ""',
   },
   {
     defect: "R3",
@@ -426,8 +424,8 @@ const MUTANTS: Mutant[] = [
     defect: "R15",
     what: "the unassigned-clients tile is not rendered, so the board cannot say what falls outside it",
     file: FLEET,
-    from: "            {snapshot.unassignedClients !== null ? (",
-    to: "            {false ? (",
+    from: "            {unassigned !== null ? (\n              <div className={`${s.panel} ${s.kpi}`}>",
+    to: "            {false ? (\n              <div className={`${s.panel} ${s.kpi}`}>",
   },
   {
     defect: "W1",
@@ -488,6 +486,31 @@ const MUTANTS: Mutant[] = [
     file: READ,
     from: "  const rows = await softSelect(\n    SWEEPS,\n    (db) =>\n      db\n        .from(SWEEPS)\n        .select(SWEEP_UNASSIGNED_COLUMNS)",
     to: "  const rows = await select(\n    SWEEPS,\n    (db) =>\n      db\n        .from(SWEEPS)\n        .select(SWEEP_UNASSIGNED_COLUMNS)",
+  },
+
+  // ==========================================================================
+  // THE MOCKUP'S COPY, 5 Sep 2026: the trend foot, the singular, the counted scope.
+  // ==========================================================================
+  {
+    defect: "trend foot",
+    what: "the trend panel ignores leftFoot and counts weeks on the fleet too",
+    file: TREND,
+    from: '        <span>{leftFoot === "firstShare" ? pct(first.share) : `${points.length} weeks ago`}</span>',
+    to: "        <span>{leftFoot ? `${points.length} weeks ago` : pct(first.share)}</span>",
+  },
+  {
+    defect: "singular",
+    what: 'the move-work card prints "1 points under their ceiling" again',
+    file: PERSON,
+    from: '                    {plural(mostRoom.person.ceiling - mostRoom.person.load, "point")} under their',
+    to: "                    {fmt(mostRoom.person.ceiling - mostRoom.person.load)} points under their",
+  },
+  {
+    defect: "counted scope",
+    what: "the fleet scope line drops the count of people on the board",
+    file: JARVIS,
+    from: "        : `Answering across all ${word(scope.count)} account managers`",
+    to: '        : "Answering across all account managers"',
   },
 
   {

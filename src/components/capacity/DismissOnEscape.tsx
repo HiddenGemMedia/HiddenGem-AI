@@ -25,13 +25,25 @@ import { useEffect, useRef, useState } from "react";
 // break the chart until reload. So the flag clears on the next real pointer
 // move or focus change. Both listeners are passive and do nothing but set a
 // boolean that is already false, which is a no-op re-render React discards.
+//
+// ── WHY IT TAKES A ROLE AND A LABEL ───────────────────────────────────────
+// The approved mockup marks the skyline's .cols up as role="list" with the label
+// "Account managers, load against ceiling", and each tile as a listitem, so a
+// screen reader announces one list of six before the first tile rather than six
+// unrelated links. This component IS the .cols element, so those two attributes
+// have to pass through it; a wrapper that swallowed them would leave every tile
+// orphaned from the list it belongs to.
 export default function DismissOnEscape({
   className,
   style,
+  role,
+  "aria-label": ariaLabel,
   children,
 }: {
   className?: string;
   style?: React.CSSProperties;
+  role?: string;
+  "aria-label"?: string;
   children: React.ReactNode;
 }) {
   const [hushed, setHushed] = useState(false);
@@ -66,7 +78,13 @@ export default function DismissOnEscape({
   // The attribute is absent rather than "0" when not hushed, so the CSS is a
   // presence check and there is no second state to keep in step.
   return (
-    <div className={className} style={style} data-hushed={hushed ? "1" : undefined}>
+    <div
+      className={className}
+      style={style}
+      role={role}
+      aria-label={ariaLabel}
+      data-hushed={hushed ? "1" : undefined}
+    >
       {children}
     </div>
   );

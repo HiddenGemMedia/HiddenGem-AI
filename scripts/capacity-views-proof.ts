@@ -62,7 +62,7 @@ import type { AddressInfo } from "node:net";
 // than from a hand-copied shape, so a field added to the snapshot cannot be left out
 // of every render this file makes without tsc saying so - which is how the
 // unassigned-clients tile stayed unreachable and unasserted for four rounds.
-import type { FleetSnapshot } from "../src/components/capacity/model";
+import type { ClientRow, FleetSnapshot } from "../src/components/capacity/model";
 // TYPE ONLY, same reason as the line above: erased before the loader hooks run.
 import type { PersonTasksRead } from "../src/components/capacity/read";
 
@@ -1529,7 +1529,15 @@ async function main(): Promise<void> {
   );
   const tileD = between(fleetD, '<div class="l">Headroom</div>', '<div class="panel kpi">');
   says("a half-measured board prints its figure", tileD, ">0<");
-  says("and the caption says how much of the board it is", tileD, "the 1 of 2 account managers whose room could be computed");
+  // Re-pinned 5 Sep 2026: the caption is the mockup's "clients we could take,
+  // across N people" and the half-measured clause after it is shorter. Pinned as
+  // one run from the mockup's words through the coverage clause, so the caption
+  // can neither lose its shape nor stop saying how much of the board it covers.
+  says(
+    "and the caption says how much of the board it is",
+    tileD,
+    "clients we could take, across 0 people, over the 1 of 2 whose room could be computed"
+  );
 
   // -- the ranked-actions panel ----------------------------------------------
   const panelC = between(fleetC, "What I would do", "Where these numbers come from");
@@ -1569,11 +1577,49 @@ async function main(): Promise<void> {
   const fleetPartial = render(
     React.createElement(FleetView, { snapshot: snapshotOf(BOARD_D), series: PARTIAL_TREND })
   );
+  // Re-pinned 5 Sep 2026: the fleet heading is read from the series by
+  // trendHeadline, and PARTIAL_TREND rises from 20% to 45%, so the panel opens
+  // "Slipping is getting worse". The anchor follows the heading; the sentence
+  // under test is unchanged.
   says(
     "a line drawn from a partial read says so above the picture",
-    between(fleetPartial, "Share of work running late", "<svg"),
+    between(fleetPartial, "Slipping is getting worse", "<svg"),
     "Some weeks could not be read"
   );
+  // The foot is drawn two ways, as the mockup draws it: the fleet's reads the
+  // first share against the latest ("14%" ... "21% now"), a person's reads how
+  // far back the record goes ("8 weeks ago"), counted in recorded points with
+  // the week on screen included. PARTIAL_TREND is two points, 20% then 45%.
+  const fleetFoot = between(fleetPartial, 'class="trendfoot"', "</div>");
+  says("the fleet trend's left foot is the first share", fleetFoot, "<span>20%</span>");
+  says("and its right foot is the latest share, now", fleetFoot, "45% now");
+  neverSays("the fleet does not count weeks in its foot", fleetFoot, "weeks ago");
+  says(
+    "and the chart's name speaks the weeks in words",
+    fleetPartial,
+    "moved from 20% in the week of 3 August to 45% in the week of 10 August"
+  );
+  neverSays("never as a raw date", fleetPartial, "week of 2026-08-03");
+  const personTrend = render(
+    React.createElement(PersonView, {
+      person: person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 }),
+      clients: [],
+      others: [],
+      weekStart: WEEK,
+      readAt: FRESH,
+      truncated: false,
+      registryFault: null,
+      series: PARTIAL_TREND,
+      tasks: NO_TASKS,
+      isManagement: true,
+      viewerEmail: "dustin@hiddengem.media",
+      jarvis: false,
+    })
+  );
+  const personFoot = between(personTrend, 'class="trendfoot"', "</div>");
+  says("a person's trend counts its recorded weeks on the left, this one included", personFoot, "<span>2 weeks ago</span>");
+  neverSays("not the span between the first and last date", personFoot, "1 week");
+  says("with the latest share on the right", personFoot, "45% now");
   const fleetNoTrend = render(
     React.createElement(FleetView, { snapshot: snapshotOf(BOARD_C), series: NO_TREND })
   );
@@ -1645,6 +1691,7 @@ async function main(): Promise<void> {
         tasks: NO_TASKS,
         isManagement: false,
         viewerEmail: "seven@hiddengem.media",
+        jarvis: false,
       })
     );
   const personTruncated = herPage(true);
@@ -1673,6 +1720,7 @@ async function main(): Promise<void> {
         tasks: read,
         isManagement: true,
         viewerEmail: "lead@hiddengem.media",
+        jarvis: false,
       })
     );
 
@@ -1704,7 +1752,16 @@ async function main(): Promise<void> {
     `${(bothViews.match(/aria-controls="[^"]+"/g) ?? []).length} aria-controls`
   );
   says("the caption describes the book while the book is showing", bothViews, "Where the load number comes from");
-  says("a person's task row names the client it is filed under", bothViews, '<span class="who">Cohost</span>');
+  // RE-PINNED 5 Sep 2026: the client was rendered as `<span class="who">`, and
+  // .who is the identity panel's header in the module (flex, padding, a
+  // hairline underneath), so every row grew a rule under the client name. It
+  // is now the plain span the mockup's taskRow prints, and the pin is the
+  // whole start of the meta line so the name has to come first and bare.
+  says(
+    "a person's task row names the client it is filed under, first and plain",
+    bothViews,
+    '<span class="tmeta"><span>Cohost</span><span class="due late">'
+  );
   says("and the task itself", bothViews, "Chase the missing owner photos");
   // BOTH PANES ARE IN THE DOM, one of them hidden. That is what makes the
   // toggle instant, and it is also why the hidden one must carry [hidden] and
@@ -1802,12 +1859,21 @@ async function main(): Promise<void> {
   check("the tile renders at all", outsideTile.length > 0, `${outsideTile.length} chars`);
   says("it prints the total", outsideTile, '<div class="v">9</div>');
   says("and says the figures here do not include them", outsideTile, "outside every figure here");
-  says("it names the clients nobody owns", outsideTile, "4 with no account manager on the client record");
-  says("the ones whose manager is off this board", outsideTile, "3 whose manager is not on this board");
-  says("and the ones whose manager could not be resolved", outsideTile, "2 whose manager could not be resolved");
+  // Re-pinned 5 Sep 2026: the tile's caption is the mockup's "outside every
+  // figure here" and nothing more. The three reasons and the run that counted
+  // them moved into the "Where these numbers come from" notes, under a heading
+  // that is the tile's own label, so they are asserted there and asserted absent
+  // from the tile, so the caption cannot quietly grow them back.
+  neverSays("the tile carries the caption alone", outsideTile, "with no account manager");
+  const outsideNote = between(fleetUnassigned, "<h3>Clients not counted</h3>", "</p>");
+  check("the notes carry a block under the tile's own label", outsideNote.length > 0, `${outsideNote.length} chars`);
+  says("it names the clients nobody owns", outsideNote, "4 with no account manager on the client record");
+  says("the ones whose manager is off this board", outsideNote, "3 whose manager is not on this board");
+  says("and the ones whose manager could not be resolved", outsideNote, "2 whose manager could not be resolved");
   // A run-level count on a weekly page has to say which run produced it, or it is
-  // a number with no provenance sitting beside figures that all carry one.
-  says("and it dates itself to the run that counted them", outsideTile, "Counted by the sweep of");
+  // a number with no provenance sitting beside figures that all carry one. The
+  // stamp is now readStamp's, the same shape as the footer's, so it is pinned whole.
+  says("and it dates itself to the run that counted them", outsideNote, "Counted by the sweep of 13 Aug 2026, 09:00 UTC.");
   neverSays("and a board with no count omits the tile rather than printing zero", fleetD, "Clients not counted");
 
   // -- the skyline's hover card ----------------------------------------------
@@ -1839,6 +1905,7 @@ async function main(): Promise<void> {
       tasks: NO_TASKS,
       isManagement: true,
       viewerEmail: "dustin@hiddengem.media",
+      jarvis: false,
     })
   );
   // Scoped to the one block, so a red run prints the paragraph that is wrong
@@ -1866,6 +1933,7 @@ async function main(): Promise<void> {
       tasks: NO_TASKS,
       isManagement: false,
       viewerEmail: sevenClient.email,
+      jarvis: false,
     })
   );
   // Both scoped to the panel that holds it, so a red run prints that panel
@@ -1879,7 +1947,284 @@ async function main(): Promise<void> {
     leadSay,
     "Does this match how your week feels?"
   );
-  says("and reads it back instead", leadSay, "Own read");
+  // RE-PINNED 5 Sep 2026: the label read "Own read" and now reads "Their own
+  // read", which is the mockup's label with the pronoun the live board uses.
+  says("and reads it back instead", leadSay, "Their own read");
+
+  // ── THE MOCKUP'S COPY, IN THE LIVE VOCABULARY ────────────────────────────
+  // The person page was brought in line with the approved mockup on 5 Sep 2026.
+  // Every sentence that changed is pinned here, in the words a reader sees.
+  says("her rail's first card is an account of the number, not a verdict", ownWeek, ">Where this comes from<");
+  neverSays(
+    "and carries no band word",
+    between(ownWeek, ">Your week<", "What this does not cover"),
+    "the estimate"
+  );
+  says("management's first card keeps the band and where it sits", meansBlock, ">Over, past the estimate<");
+  says("the trend is titled in the person's name for management", personSeven, "Seven's late share by week");
+  says("and in the second person on her own page", ownWeek, "Your late share by week");
+  says("the footer stamps the read in the mockup's shape", personSeven, `Read ${model.readStamp(FRESH)}`);
+  neverSays("and not as a toUTCString", personSeven, "GMT");
+  // The subtitle is the week alone. The identity panel prints the job title in
+  // its own slot, so a titled person is rendered to prove the title appears
+  // there and not after the week.
+  const titled = render(
+    React.createElement(PersonView, {
+      person: person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1, title: "Account manager" }),
+      clients: [],
+      others: [],
+      weekStart: WEEK,
+      readAt: FRESH,
+      truncated: false,
+      registryFault: null,
+      series: NO_TREND,
+      tasks: NO_TASKS,
+      isManagement: true,
+      viewerEmail: "dustin@hiddengem.media",
+      jarvis: false,
+    })
+  );
+  const subtitle = between(titled, 'class="sub"', "</div>");
+  says("the subtitle is the week", subtitle, model.weekOf(WEEK));
+  neverSays("and nothing after it", subtitle, "Account manager");
+  says("the title is still on the page, in the identity panel", between(titled, 'class="rl"', "</div>"), "Account manager");
+
+  // The move-work card, with both figures. Anna at 9.2 of 38 on a board whose
+  // average is 49.2 / 11 = 4.47 per client: 28.8 points under, room for 6.
+  const moveCard = between(personSeven, ">If you need to move work<", "</div>");
+  says("the move-work card names the colleague", moveCard, "<b>Anna</b> has the most room right now");
+  says("says how many points under their ceiling", moveCard, "28.8 points under their ceiling");
+  says("and what that is worth in clients", moveCard, "about 6 more clients");
+  says("and links to their week in the plural", moveCard, "Open their week");
+  neverSays("never hers", moveCard, "her week");
+  // One point under, one client's worth: the nouns agree with the figures. Anna
+  // at 9 of a ceiling of 10 is healthy (0.90 utilisation, 5% late) with 1 to
+  // spare, and 42 clients put the board's average at exactly (40 + 9) / (7 + 42)
+  // = 1.0 a client, so floor(1 / 1.0) is room for 1. This card printed "1 points
+  // under their ceiling" before plural() existed.
+  const moveOne = between(
+    render(
+      React.createElement(PersonView, {
+        person: sevenClient,
+        clients: [],
+        others: [person({ name: "Anna", load: 9, ceiling: 10, clients: 42 })],
+        weekStart: WEEK,
+        readAt: FRESH,
+        truncated: false,
+        registryFault: null,
+        series: NO_TREND,
+        tasks: NO_TASKS,
+        isManagement: true,
+        viewerEmail: "dustin@hiddengem.media",
+        jarvis: false,
+      })
+    ),
+    ">If you need to move work<",
+    "</div>"
+  );
+  says("a colleague one point under is one point, singular", moveOne, "1 point under their ceiling");
+  neverSays("never the plural", moveOne, "1 points");
+  says("and one client's worth is one client", moveOne, "about 1 more client.");
+
+  // The read-only self-report with an answer on it, disagreeing: Seven at 40 of
+  // 38 is over, and says they have room.
+  const saidRoom = render(
+    React.createElement(PersonView, {
+      person: person({ name: "Seven", load: 40, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1, selfReport: "room" }),
+      clients: [],
+      others: [],
+      weekStart: WEEK,
+      readAt: FRESH,
+      truncated: false,
+      registryFault: null,
+      series: NO_TREND,
+      tasks: NO_TASKS,
+      isManagement: true,
+      viewerEmail: "dustin@hiddengem.media",
+      jarvis: false,
+    })
+  );
+  const saidBlock = between(saidRoom, 'class="minirow"', "<section");
+  says("management reads the answer under the mockup's label", saidBlock, ">Their own read<");
+  says("in the name and the plural", saidBlock, "Seven says <b>they have room</b>.");
+  says("with the band against a plain ceiling", saidBlock, "The data has them <b>over</b>, at 40 against a ceiling of 38.");
+  says(
+    "and the disagreement in the name, never a pronoun",
+    saidBlock,
+    "Seven and the numbers disagree, and that gap is worth more than either on its own. Ask them before acting on the band."
+  );
+  neverSays("no she on this board", saidBlock, "She and the numbers");
+
+  // Her own control prints nothing under the buttons: the mockup answers a press
+  // with a toast, and the toast element is in place for it to light.
+  neverSays("nothing is printed under the control before a press", ownSay, "Nothing recorded for this week yet");
+  neverSays("nor a saved line after one", ownSay, "Saved against the week");
+  says("the mockup's toast element is in place", ownSay, 'class="toast"');
+
+  // ── THE CLIENT DRILL-DOWN IS THIS PAGE WITH ONE PANE SWAPPED ──────────────
+  // The client route renders PersonView with `drill`, which WorkTabs shows in
+  // the book pane in place of ClientBook. The probe is a bare element so this
+  // asserts the seam and nothing about ClientTasks, which has its own block.
+  const drilled = render(
+    React.createElement(PersonView, {
+      person: sevenClient,
+      clients: [],
+      others: [],
+      weekStart: WEEK,
+      readAt: FRESH,
+      truncated: false,
+      registryFault: null,
+      series: NO_TREND,
+      tasks: NO_TASKS,
+      isManagement: true,
+      viewerEmail: "dustin@hiddengem.media",
+      drill: { clientName: "Stay Saluda", node: React.createElement("p", null, "DRILL NODE") },
+      jarvis: false,
+    })
+  );
+  says("a drill replaces the book in the work panel's first pane", drilled, "DRILL NODE");
+  neverSays("and the book itself is not drawn beneath it", drilled, "No clients assigned yet");
+  says("the caption over it is unchanged", drilled, "Where the load number comes from");
+  says("and the Tasks pane is still the person's whole week", drilled, "nothing open in Asana");
+  says("the page is still the person's", between(drilled, "<h1>", "</h1>"), "Seven");
+  says("under the person's work panel", drilled, "<h2>Seven's work</h2>");
+
+  // ── THE BOOK WITH ROWS IN IT: ITS FOOTER AND ITS LABEL INKS ────────────────
+  // Every PersonView above renders an empty book, so nothing in this file had
+  // seen the book with rows: the footer's right half, the mockup's "N against
+  // a ceiling of M" (renderClients' .clitot), went missing when ClientBook grew
+  // load and ceiling props that PersonView never passed, and the composition
+  // strip's label colour was decided by the mockup's fixed 65% flip, which the
+  // module's own CONTRAST note records as failing 4.5:1 on the middle steps.
+  // Seven clients of equal weight, so every segment clears the 12% label
+  // threshold and the steps round to 88 / 78 / 67 / 57 / 47 / 36 / 26.
+  const bookRow = (name: string): ClientRow => ({
+    id: name.toLowerCase(),
+    name,
+    weight: 5,
+    open: 5,
+    overdue: 1,
+    services: ["pms"],
+    onSheet: true,
+    stale: false,
+    superseded: false,
+    remapped: false,
+    confirmedAt: FRESH,
+  });
+  const bookPage = render(
+    React.createElement(PersonView, {
+      person: sevenClient,
+      clients: ["Alder", "Birch", "Cedar", "Dogwood", "Elm", "Fir", "Gum"].map(bookRow),
+      others: [],
+      weekStart: WEEK,
+      readAt: FRESH,
+      truncated: false,
+      registryFault: null,
+      series: NO_TREND,
+      tasks: NO_TASKS,
+      isManagement: true,
+      viewerEmail: "dustin@hiddengem.media",
+      jarvis: false,
+    })
+  );
+  const bookFoot = between(bookPage, 'class="clitot"', "</div>");
+  says("the book's footer says what orders it", bookFoot, "Weight orders the book; load is open tasks assigned in Asana");
+  says(
+    "and reconciles the load against the ceiling, in the mockup's shape",
+    bookFoot,
+    "<b>40</b> open tasks against a ceiling of <b>38</b>"
+  );
+  // The strip. Each segment is asserted on its own, by the data-i the hover
+  // wiring already gives it, so a red run names the step that is wrong.
+  const segment = (i: number): string => between(bookPage, `<i data-i="${i}"`, "</i>");
+  says("the darkest step keeps the mockup's panel label in both themes", segment(0), 'data-ink-light="panel" data-ink-dark="panel"');
+  says("the 57% step, where neither ink clears 4.5:1 in light, carries no light label", segment(3), 'data-ink-light="none"');
+  says("and in dark takes the panel ink the flip would not have given it", segment(3), 'data-ink-dark="panel"');
+  says("the 47% step keeps the mockup's ink label in light", segment(4), 'data-ink-light="ink"');
+  says("and carries no label in dark, where neither ink clears 4.5:1", segment(4), 'data-ink-dark="none"');
+  says("the palest step keeps the mockup's ink label in both themes", segment(6), 'data-ink-light="ink" data-ink-dark="ink"');
+  neverSays("and no label carries the old inline colour", between(bookPage, 'class="compo"', 'class="compolab"'), 'style="color:');
+
+  // The tokens the strip is measured against are the sheet's, or the measurement
+  // is of a colour nobody paints. --ink and --panel each appear three times in
+  // the module: the light block, then the dark block twice (the media query and
+  // the forced data-theme).
+  const contrast = await import("../src/components/capacity/compo-contrast");
+  const sheet = readFileSync(join(REPO, "src", "app", "capacity", "capacity.module.css"), "utf8");
+  const sheetToken = (name: string): string[] =>
+    [...sheet.matchAll(new RegExp(`${name}:\\s*(#[0-9a-fA-F]{3,6})`, "g"))].map((m) => contrast.hexToRgb(m[1]).join(","));
+  const rgb = (hex: string): string => contrast.hexToRgb(hex).join(",");
+  eq(
+    "the strip is measured against the sheet's own --ink, light once and dark twice",
+    sheetToken("--ink"),
+    [rgb(contrast.COMPO_TOKENS.light.ink), rgb(contrast.COMPO_TOKENS.dark.ink), rgb(contrast.COMPO_TOKENS.dark.ink)]
+  );
+  eq(
+    "and the sheet's own --panel",
+    sheetToken("--panel"),
+    [rgb(contrast.COMPO_TOKENS.light.panel), rgb(contrast.COMPO_TOKENS.dark.panel), rgb(contrast.COMPO_TOKENS.dark.panel)]
+  );
+  eq("black on white measures 21:1, so the ratio is WCAG's", Math.round(contrast.contrastRatio([0, 0, 0], [255, 255, 255]) * 100) / 100, 21);
+  eq("a step the flip gets right is left alone", contrast.labelInk(88, "light", "panel"), "panel");
+  eq("a step only the other ink can carry takes that ink", contrast.labelInk(57, "dark", "ink"), "panel");
+  eq("a step neither ink can carry gets no label", contrast.labelInk(57, "light", "ink"), "none");
+
+  // ── JARVIS, DOCKED LAST IN THE RIGHT COLUMN WHEN THE ROUTE CLEARS IT ──────
+  // The opening is computed from the page's own row and task read, in the
+  // mockup's shape, so it can never contradict the figures beside it.
+  neverSays("Jarvis is not drawn for a viewer the route did not clear", personSeven, 'class="jarvis"');
+  const jarvisPage = (p: Person, own: boolean, tasks: PersonTasksRead = NO_TASKS): string =>
+    render(
+      React.createElement(PersonView, {
+        person: p,
+        clients: [],
+        others: [],
+        weekStart: WEEK,
+        readAt: FRESH,
+        truncated: false,
+        registryFault: null,
+        series: NO_TREND,
+        tasks,
+        isManagement: !own,
+        viewerEmail: own ? p.email : "dustin@hiddengem.media",
+        jarvis: true,
+      })
+    );
+  const jOver = jarvisPage(sevenClient, false);
+  says("Jarvis mounts when the route clears the viewer", jOver, 'class="jarvis"');
+  check(
+    "and it is the last thing in the right-hand column",
+    jOver.lastIndexOf('class="jarvis"') > jOver.lastIndexOf('class="panel trendbox"'),
+    "aside after the trend"
+  );
+  says("its opening on a colleague past their ceiling says by how much", jOver, "<b>Seven is 2 points past their ceiling.</b>");
+  neverSays("and invents no overdue item when the live list has none", jOver, "has been sitting for");
+  says("with the reassignment chip", jOver, "Draft a reassignment");
+  says("and the slip chip", jOver, "What slipped first?");
+  const DAY = 86_400_000;
+  const sittingDays = Math.floor(Date.now() / DAY) - Math.floor(Date.parse("2026-08-01T00:00:00Z") / DAY);
+  says(
+    "with an overdue item on the list it says how long the oldest has sat",
+    jarvisPage(sevenClient, false, {
+      tasks: [
+        { gid: "j1", name: "Old", due: "2026-08-01", kind: "overdue", estimatedMinutes: null, url: null, modifiedAt: null, sub: "Cohost" },
+        { gid: "j2", name: "Newer", due: "2026-08-20", kind: "overdue", estimatedMinutes: null, url: null, modifiedAt: null, sub: "Cohost" },
+      ],
+      fault: null,
+    }),
+    `The oldest overdue item has been sitting for ${sittingDays} days.`
+  );
+  const jIn = jarvisPage(person({ name: "Seven", load: 30, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 }), false);
+  // The first clause is bold, as the mockup's finishPerson() makes it, so the pin
+  // carries the tag: the sentence on screen is the two halves either side of it.
+  says("inside the ceiling it says the spare and the late count", jIn, "<b>Seven is inside their ceiling</b> with 8 points to spare, and 1 item late.");
+  says("with the placement chip", jIn, "Could they take one more?");
+  neverSays("and not the reassignment one", jIn, "Draft a reassignment");
+  const jOwn = jarvisPage(sevenClient, true);
+  says("on her own week it speaks in the second person", jOwn, "<b>You are 2 points past your ceiling.</b>");
+  says("and offers the clearing chip", jOwn, "What should I clear first?");
+  neverSays("never the reassignment one", jOwn, "Draft a reassignment");
+  neverSays("and never a colleague's name in the scope", between(jOwn, 'class="jarvis"', "</aside>"), "Anna");
 
   // ── ONE THING HERE HAS NO ASSERTION, AND THAT IS THE FINDING ──────────────
   // PersonView filters a colleague whose room is null out of the "if you need to
@@ -2003,14 +2348,28 @@ async function main(): Promise<void> {
   {
     const ClientTasks = (await import("../src/components/capacity/ClientTasks")).default;
     const READ_AT = "2026-08-13T20:39:10.119Z";
+    // The props changed on 5 Sep 2026 when the drill-down became the work
+    // panel's content rather than a page: it takes the book ROW the reader
+    // pressed (weight, and the open and late counts the footer reconciles
+    // against) and none of the chrome props, because PersonView owns the chrome.
     const base = {
-      clientName: "Stay Saluda",
+      client: {
+        id: "stay-saluda",
+        name: "Stay Saluda",
+        weight: 6,
+        open: 3,
+        overdue: 1,
+        services: ["pms"],
+        onSheet: true,
+        stale: false,
+        superseded: false,
+        remapped: false,
+        confirmedAt: READ_AT,
+      },
       personName: "Makenna Moran",
       personSlug: "makenna",
-      weekStart: "2026-08-10",
       readAt: READ_AT,
       ownWeek: false,
-      isManagement: true,
     };
     const task = (over: Record<string, unknown> = {}) => ({
       gid: "1",
@@ -2044,8 +2403,24 @@ async function main(): Promise<void> {
     says("it names the client", listed, "Stay Saluda");
     says("it counts what is open", listed, ">3<");
     says("it counts what is past due", listed, ">1<");
-    says("and one with an estimate prints it", listed, "10 min");
+    // Asana's own shape, "10m", per PLAN 8b; this pinned "10 min" until the row
+    // was brought in line with the approved design's meta line. Pinned as the
+    // whole span so it cannot be satisfied by the panel's summed "20 min".
+    says("and one with an estimate prints it", listed, "<span>10m</span>");
     says("the board it came from is named", listed, "Stay Saluda - Management");
+
+    // -- THE BAR IS THE MOCKUP'S openClient() BAR, INSIDE THE PERSON FRAME -----
+    // No chrome and no container of its own: PersonView renders those, and the
+    // client is an h3 under the work panel's h2.
+    neverSays("it renders no chrome of its own", listed, 'class="chrome"');
+    neverSays("and no page container", listed, 'class="app"');
+    says("the client is an h3, under the work panel's h2", listed, "<h3>Stay Saluda</h3>");
+    says("the bar prints the row's weight, which the live list cannot supply", listed, "Weight <b>6</b>");
+    says("its late count is in the mockup's word", listed, '<span class="late"><b>1</b> late</span>');
+    says("and the summed estimate, last, in Asana's shape", listed, "<b>20m</b> estimated");
+    // The live counts here (3 open, 1 late) match the row, so nothing is
+    // reconciled; the disagreeing case is asserted on noneLate below.
+    neverSays("a live list that agrees with the row prints no reconciliation", listed, "The book counted");
 
     // -- THE URGENCY TABS ------------------------------------------------------
     // The list is bucketed now, and ONE BUCKET IS IN THE DOM AT A TIME. That is
@@ -2070,10 +2445,19 @@ async function main(): Promise<void> {
       (listed.match(/aria-selected="true"/g) ?? []).length === 1,
       `${(listed.match(/aria-selected="true"/g) ?? []).length} selected`
     );
+    // RE-PINNED 5 Sep 2026: this counted every tabindex="0" on the page, and the
+    // tabpanel now carries one of its own (the tablist pattern: after the tabs,
+    // focus lands on the panel). So the count is of TABS in the tab order, which
+    // is what the roving tabindex is about, and the panel is asserted separately.
     check(
       "and exactly one tab is in the tab order",
-      (listed.match(/tabindex="0"/g) ?? []).length === 1,
-      `${(listed.match(/tabindex="0"/g) ?? []).length} in order`
+      (listed.match(/role="tab"[^>]*tabindex="0"/g) ?? []).length === 1,
+      `${(listed.match(/role="tab"[^>]*tabindex="0"/g) ?? []).length} in order`
+    );
+    check(
+      "and the panel behind them is a tab stop of its own",
+      /role="tabpanel"[^>]*tabindex="0"/.test(listed),
+      "tabpanel tabindex"
     );
     says("the open bucket holds only its own rows", listed, "Overdue thing");
     neverSays("and not another bucket's", listed, "Undated thing");
@@ -2091,6 +2475,19 @@ async function main(): Promise<void> {
       })
     );
     neverSays("an empty Overdue tab wears no red pill", noneLate, 'class="tab urgent"');
+    says("none late is said in words, not as a zero", noneLate, "<span>none late</span>");
+    // The row said 3 open and 1 late; the live list holds one task and nothing
+    // late. The footer says so rather than recounting one from the other.
+    says(
+      "and a live list that disagrees with the row says what the row counted",
+      noneLate,
+      "The book counted 3 open and 1 late when this week was written"
+    );
+    check(
+      "the all-clear is drawn once, by the tabs, not a second time by the panel",
+      (noneLate.match(/Nothing is late/g) ?? []).length === 1,
+      `${(noneLate.match(/Nothing is late/g) ?? []).length} all-clears`
+    );
     says("a list with nothing late says so above the tabs", noneLate, "Nothing is late");
     says("and does not leave that unexplained", noneLate,
       "Everything with a due date is still ahead of it");
@@ -2127,14 +2524,33 @@ async function main(): Promise<void> {
       })
     );
     says("an undated task says so rather than printing an empty cell", undatedOnly, "No due date");
-    says("a task with no estimate says so rather than reading as zero minutes", undatedOnly, "no estimate");
+    // This pinned the words "no estimate". The approved design's meta line prints
+    // an estimate only when there is one, so the pin is now the WHOLE meta line
+    // of a row with no estimate and no touch stamp: the due line alone, nothing
+    // after it. Tighter than the old pin - a zero-minute figure, a placeholder
+    // word or a touch line invented from a null would all break it.
+    says(
+      "a task with no estimate prints nothing for it rather than reading as zero minutes",
+      undatedOnly,
+      '<span class="tmeta"><span class="due">No due date</span></span>'
+    );
+    neverSays("and never a zero-minute figure", undatedOnly, ">0m<");
     says("and undated work gets a bucket of its own rather than being dropped", undatedOnly,
       'Undated<span class="tn">1</span>');
 
     // STALENESS: late AND untouched. Both halves are load-bearing - an overdue
     // task edited this morning is being worked, and saying so of it would spend
     // the amber on noise.
-    const old = new Date(Date.now() - 21 * 86_400_000).toISOString();
+    // Twenty-one NEW YORK calendar days ago, at midday New York time, rather
+    // than 21 x 24 hours before now. The row's words count calendar days in the
+    // sweep's zone (model.ts), and a plain 24-hour subtraction lands one day out
+    // for an hour either side of midnight in the three weeks after a DST change.
+    // 16:00Z is 11:00 or 12:00 in New York in every season, so the date is the
+    // same date whichever offset is in force.
+    const nyDate = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York", year: "numeric", month: "2-digit", day: "2-digit" });
+    const nyToday = new Date(`${nyDate.format(new Date())}T12:00:00Z`);
+    nyToday.setUTCDate(nyToday.getUTCDate() - 21);
+    const old = `${nyToday.toISOString().slice(0, 10)}T16:00:00Z`;
     const stale = render(
       React.createElement(ClientTasks, {
         ...base,
@@ -2259,6 +2675,174 @@ async function main(): Promise<void> {
     // A uuid cannot collide with the asana- form by construction: uuid characters
     // are hex, and "asana" contains s and n, which are not.
     check("no tenant id can imitate the asana- prefix", KEYS.filter((k) => !k.startsWith("asana:")).every((k) => !clientSlug(k).startsWith("asana-")));
+  }
+
+  // ==========================================================================
+  // JARVIS. The docked panel renders only what it is handed, and the boundary
+  // module hands it nothing about anyone the viewer may not see.
+  //
+  // Two halves, because the property has two halves. The PANEL half: the
+  // component emits the mockup's aside anatomy and never turns a string into
+  // markup, so nothing a model says can become an element. The BOUNDARY half:
+  // jarvis-access.ts, which is what the route reads for, and which for a
+  // non-management viewer cannot name a colleague because loadPerson hands it
+  // none. Nothing here calls the model. The fact sheet IS what the model would
+  // see, so an assertion on the sheet is an assertion on the model's whole world.
+  // ==========================================================================
+  {
+    const JarvisPanel = (await import("../src/components/capacity/JarvisPanel")).default;
+    const jarvis = await import("../src/components/capacity/jarvis-access");
+
+    const COLLEAGUES = BOARD_A.filter((p) => p.name !== "Nicole").map((p) => p.name);
+
+    // -- the panel, on a management reader's view of Nicole's week ---------------
+    const rawNicole = renderToStaticMarkup(
+      React.createElement(JarvisPanel, {
+        scope: { kind: "person", slug: "nicole", name: "Nicole", ownWeek: false },
+        opening: "<b>Nicole</b> is 6 points past their ceiling. The oldest overdue item has been sitting for 9 days.",
+        chips: ["Draft a reassignment", "What slipped first?"],
+      })
+    );
+    const nicolePanel = readable(rawNicole);
+    says("the panel is the mockup's aside", nicolePanel, '<aside class="jarvis" aria-label="Jarvis assistant">');
+    says("the thread is a live log", nicolePanel, 'role="log"');
+    says("announced politely, never interrupting", nicolePanel, 'aria-live="polite"');
+    says("and reachable from the keyboard", nicolePanel, 'tabindex="0"');
+    says("the head names Jarvis", nicolePanel, "<b>Jarvis</b>");
+    says("the status word names whose week is being read", nicolePanel, "Reading Nicole's week");
+    says("and the scope line tells management the whole board is in play", nicolePanel, "Answering across all account managers");
+    says("the server-derived opening is on screen", nicolePanel, "is 6 points past their ceiling");
+    says("with the mockup's emphasis kept as an element", rawNicole, "<b>Nicole</b>");
+    says("the first chip renders as a button", nicolePanel, '<button type="button" class="jchip">Draft a reassignment</button>');
+    says("and so does the second", nicolePanel, '<button type="button" class="jchip">What slipped first?</button>');
+    says("the input is labelled for a screen reader", nicolePanel, "Ask Jarvis about capacity");
+    says("and the send control has a name", nicolePanel, 'aria-label="Send"');
+    for (const name of COLLEAGUES) {
+      neverSays(`a person-scope panel never names a colleague (${name})`, nicolePanel, name);
+    }
+    neverSays("nothing sensitive: no email address is rendered", nicolePanel, "@hiddengem.media");
+    neverSays("no URL to anybody's week is rendered", nicolePanel, "/capacity/");
+    neverSays("and no transcript exists before a question is asked", nicolePanel, 'class="jm ');
+
+    // -- her own week ------------------------------------------------------------
+    const ownPanel = readable(
+      renderToStaticMarkup(
+        React.createElement(JarvisPanel, {
+          scope: { kind: "person", slug: "nicole", name: "Nicole", ownWeek: true },
+          opening: "Your oldest overdue item has been sitting for 9 days.",
+          chips: ["What should I clear first?", "What is due this week?"],
+        })
+      )
+    );
+    says("on her own week the status word is hers", ownPanel, "Reading your week");
+    says("and the scope line says her week is the whole of it", ownPanel, "Answering about your week only");
+    neverSays("and it does not say anyone else's is", ownPanel, "across all");
+
+    // -- the fleet ---------------------------------------------------------------
+    const fleetPanel = readable(
+      renderToStaticMarkup(
+        React.createElement(JarvisPanel, {
+          scope: { kind: "fleet", count: 6 },
+          opening: "Two managers sit past their ceiling.",
+          chips: ["Who is behind?", "Who takes the new client?"],
+        })
+      )
+    );
+    says("on the fleet the status word is the week's", fleetPanel, "Reading this week");
+    // RE-PINNED 5 Sep 2026: the fleet scope now carries the count of people on
+    // the board and the line spells it, as the mockup's "Answering across all
+    // six account managers" does. The management person page keeps the
+    // uncounted line, asserted above on nicolePanel.
+    says("and the scope is the board, counted", fleetPanel, "Answering across all six account managers");
+    says("with the fleet chips", fleetPanel, "Who takes the new client?");
+
+    // -- nothing becomes markup except the one allowed tag -----------------------
+    // Raw markup here, not readable(): the assertion is about what React emitted,
+    // and readable() would turn the escaped text back into the tag it must not be.
+    const hostile = renderToStaticMarkup(
+      React.createElement(JarvisPanel, {
+        scope: { kind: "fleet", count: 6 },
+        opening: '<script>alert(1)</script> <i>italic</i> <b>bold</b> <a href="x">link</a>',
+        chips: ["<img src=x onerror=alert(1)>"],
+      })
+    );
+    neverSays("a script tag in the opening is never emitted as markup", hostile, "<script>");
+    says("it is shown as text instead", hostile, "&lt;script&gt;");
+    neverSays("<i> is outside the allowlist", hostile, "<i>italic</i>");
+    neverSays("so is <a>", hostile, '<a href="x">');
+    says("<b> is the one tag that survives", hostile, "<b>bold</b>");
+    neverSays("a chip label cannot smuggle an element in", hostile, "<img");
+
+    // -- the boundary: what the route reads for, given who is asking -------------
+    eq(
+      "a non-management viewer asking across the fleet is answered about their own week",
+      jarvis.effectiveScope({ kind: "fleet" }, false),
+      { kind: "person", slug: "me" }
+    );
+    eq("management keeps the fleet scope", jarvis.effectiveScope({ kind: "fleet" }, true), { kind: "fleet" });
+    eq(
+      "a person scope is never widened for anybody",
+      jarvis.effectiveScope({ kind: "person", slug: "nicole" }, false),
+      { kind: "person", slug: "nicole" }
+    );
+
+    // -- the fact sheet, which is the model's whole world ------------------------
+    // `others` is what loadPerson returns: empty for a non-management viewer,
+    // everyone else for management. The two sheets below are the same person
+    // read by each, and the difference between them is exactly PLAN 7a.
+    type Bundle = Parameters<typeof jarvis.personFactSheet>[0];
+    const bundleOf = (who: Person, others: Person[]): Bundle => ({
+      person: who,
+      clients: [],
+      weekStart: "2026-08-10",
+      readAt: "2026-08-10T09:00:00Z",
+      truncated: false,
+      registryFault: null,
+      others,
+    });
+    const nicole = BOARD_A[0];
+    const rest = BOARD_A.slice(1);
+    const NOW = new Date("2026-08-12T12:00:00Z");
+    const ownSheet = jarvis.personFactSheet(
+      bundleOf(nicole, []),
+      [
+        {
+          gid: "1",
+          name: "Renew the listing photos",
+          due: "2026-08-03",
+          kind: "overdue",
+          estimatedMinutes: 90,
+          url: null,
+          modifiedAt: "2026-08-01T00:00:00Z",
+          sub: "Paradise Pointe",
+        },
+      ],
+      { isManagement: false, ownWeek: true },
+      NOW
+    );
+    says("her sheet carries her load", ownSheet, "load 44 against a ceiling of 38");
+    says("her band", ownSheet, "band Over");
+    says("her late count", ownSheet, "8 of 20 dated tasks are late (40%)");
+    says("and her tasks with the row's own due line", ownSheet, "Renew the listing photos for Paradise Pointe: Due 3 Aug, 9 days ago");
+    says("and says whose it is", ownSheet, "The person asking is Nicole, about their own week");
+    for (const name of COLLEAGUES) {
+      neverSays(`her sheet names no colleague (${name})`, ownSheet, name);
+    }
+    neverSays("and carries no team actions", ownSheet, "TEAM ACTIONS");
+
+    const mgmtSheet = jarvis.personFactSheet(bundleOf(nicole, rest), [], { isManagement: true, ownWeek: false }, NOW);
+    for (const name of COLLEAGUES) {
+      says(`management's sheet on the same person does list ${name}`, mgmtSheet, name);
+    }
+    says("and carries the team's actions", mgmtSheet, "TEAM ACTIONS");
+    says("and says who is asking", mgmtSheet, "The person asking is management");
+
+    const fleetSheet = jarvis.fleetFactSheet(snapshotOf(BOARD_A), NOW);
+    for (const p of BOARD_A) says(`the fleet sheet lists ${p.name}`, fleetSheet, `${p.name}:`);
+    says("with the headline the page prints", fleetSheet, "Two of six account managers are over capacity.");
+    says("and the ranked action the page prints", fleetSheet, "Do not add to Nicole");
+    says("and states the headroom as an estimate", fleetSheet, "Headroom rests on the ceilings");
+    neverSays("no email address appears in any sheet", fleetSheet + ownSheet + mgmtSheet, "@hiddengem.media");
   }
 
   await server.close();

@@ -1,5 +1,6 @@
 import { redirect } from "next/navigation";
 import { resolveCapacityViewer } from "@/components/capacity/access";
+import { canUseJarvis } from "@/components/capacity/jarvis-access";
 import { loadFleet, loadLateShareSeries } from "@/components/capacity/read";
 import AwaitingSweep from "@/components/capacity/AwaitingSweep";
 import SchemaFault from "@/components/capacity/SchemaFault";
@@ -38,6 +39,14 @@ export const dynamic = "force-dynamic";
 // notFound() when her email has no row. "me" is never enumerable - it is always
 // whoever is signed in - so it is the one segment that can safely tell the truth
 // about why it is empty.
+//
+// ── JARVIS ─────────────────────────────────────────────────────────────────
+// Whether the assistant is docked in the right-hand column is decided here, by
+// canUseJarvis, which answers true only for a viewer with agent access under the
+// platform's existing access model. It is a second gate on top of the management
+// one above: being allowed to see the board does not by itself mean being
+// allowed to ask an agent about it. The answer is passed to the view as a plain
+// boolean so FleetView stays free of any access logic of its own.
 export default async function CapacityPage() {
   const viewer = await resolveCapacityViewer();
   if (!viewer) redirect("/");
@@ -60,7 +69,15 @@ export default async function CapacityPage() {
   //
   // In development "degraded" is unreachable here, because read.ts rethrows a
   // structural fault and error.tsx renders the stack.
-  const [fleet, series] = await Promise.all([loadFleet(), loadLateShareSeries()]);
+  //
+  // canUseJarvis fails closed on its own; the catch here is for the case where
+  // the lookup itself throws, so that a board which cannot decide whether to
+  // show an assistant still shows the board, without one.
+  const [fleet, series, jarvis] = await Promise.all([
+    loadFleet(),
+    loadLateShareSeries(),
+    canUseJarvis(viewer.email).catch(() => false),
+  ]);
 
   if (fleet.status === "degraded") return <SchemaFault fault={fleet.fault} />;
 
@@ -78,5 +95,5 @@ export default async function CapacityPage() {
     );
   }
 
-  return <FleetView snapshot={fleet.snapshot} series={series} />;
+  return <FleetView snapshot={fleet.snapshot} series={series} jarvis={jarvis} />;
 }
