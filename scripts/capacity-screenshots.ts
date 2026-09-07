@@ -32,13 +32,13 @@
 // selectors match, and the page paints exactly as the route does. It asserts
 // nothing. It produces pictures for a person to compare.
 //
-// -- THE MECHANISM IS THE PROOF'S, COPIED NOT SHARED -------------------------
-// installComponentHooks() below is the proof file's, verbatim in effect: three
-// hooks on Node's CJS loader (the "@/" alias, a CSS-module stand-in whose keys
-// are their own class names, a plain <a> for next/link, plus a no-op next/cache
-// for the self-report action). It is copied rather than imported because the
-// proof is a test with exit codes and a PostgREST stand-in, and importing it
-// would run all of that. The proof file is not modified.
+// -- THE MECHANISM IS THE PROOF'S, SHARED WITH THE LAYOUT PROOF ------------
+// installComponentHooks() and every fixture live in scripts/capacity-fixtures.ts,
+// used by this file and by scripts/capacity-layout-proof.ts. They are the proof
+// file's hooks in effect (the "@/" alias, a CSS-module stand-in whose keys are
+// their own class names, a plain <a> for next/link, a no-op next/cache); they are
+// not imported from the proof because the proof is a test with exit codes and a
+// PostgREST stand-in, and importing it would run all of that.
 //
 // -- HEADLESS CHROME CLAMPS THE WINDOW TO 500px ------------------------------
 // --window-size=390,N does not produce a 390px viewport; Chrome widens it to
@@ -60,25 +60,29 @@ import { spawn, spawnSync } from "node:child_process";
 import { mkdirSync, readFileSync, writeFileSync, existsSync, statSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import Module from "node:module";
 import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-// TYPE ONLY: erased before installComponentHooks() runs, so no CSS module is
-// resolved by these lines. Same reason the proof file gives.
-import type { ClientRow, FleetSnapshot, PersonWeek } from "../src/components/capacity/model";
-import type {
-  ClientTask,
-  ClientTasksRead,
-  LateShareSeries,
-  PersonTask,
-  PersonTasksRead,
-} from "../src/components/capacity/read";
-
-const REPO = join(__dirname, "..");
-const CSS_PATH = join(REPO, "src", "app", "capacity", "capacity.module.css");
-const MOCKUP = "/Users/Leshan/Desktop/Projects/am-capacity-dashboard/capacity-dashboard.html";
-const CHROME =
-  process.env.CHROME ?? "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
+// The people, books, tasks, loader hooks and page wrapper are shared with
+// scripts/capacity-layout-proof.ts through capacity-fixtures.ts (7 Sep 2026), so
+// the pictures and the measurements are always of the same rendered thing.
+import {
+  BOOKS,
+  CHROME,
+  CLIENT_READ,
+  CSS_PATH,
+  FLEET,
+  FLEET_SERIES,
+  MOCKUP,
+  NICOLE,
+  NICOLE_SERIES,
+  PARADISE,
+  PEOPLE,
+  PERSON_READ,
+  READ_AT,
+  WEEK,
+  installComponentHooks,
+  pageHtml,
+} from "./capacity-fixtures";
 
 // ---------------------------------------------------------------------------
 // Arguments. --out=<dir> is where everything lands; the default is under the OS
@@ -95,348 +99,14 @@ const OUT = arg("out") ?? join(tmpdir(), "capacity-screenshots");
  *  the document, so this is the whole page height that gets captured. */
 const TALL = Number(arg("tall") ?? 2600);
 const SKIP_MOCKUP = process.argv.includes("--no-mockup");
-
-// ---------------------------------------------------------------------------
-// 1. The loader hooks, from capacity-views-proof.ts.
-// ---------------------------------------------------------------------------
-
-type LoaderInternals = {
-  _load: (request: string, parent: unknown, isMain: boolean) => unknown;
-  _extensions: Record<string, (mod: { exports: unknown }, filename: string) => void>;
-};
-
-function installComponentHooks(): void {
-  const M = Module as unknown as LoaderInternals;
-  (globalThis as unknown as { React: typeof React }).React = React;
-
-  const classNames = new Proxy(
-    {},
-    {
-      // "__esModule" and "default" must answer undefined: esbuild's interop
-      // reads __esModule first, and a truthy answer would make `s` the string
-      // "default" instead of this proxy, silently blanking every className.
-      get: (_t, key) =>
-        typeof key === "string" && key !== "__esModule" && key !== "default" ? key : undefined,
-    }
-  );
-  M._extensions[".css"] = (mod) => {
-    mod.exports = classNames;
-  };
-
-  const LinkStub = (props: Record<string, unknown>) => {
-    const { href, children, ...rest } = props as { href: string; children?: React.ReactNode };
-    return React.createElement("a", { href, ...rest }, children);
-  };
-
-  const origLoad = M._load;
-  M._load = function (request: string, parent: unknown, isMain: boolean) {
-    if (request === "next/link") return { __esModule: true, default: LinkStub };
-    if (request === "next/cache") return { __esModule: true, revalidatePath: () => {} };
-    const rewritten = request.startsWith("@/") ? join(REPO, "src", request.slice(2)) : request;
-    return origLoad.call(this, rewritten, parent, isMain);
-  };
-}
-
-// ---------------------------------------------------------------------------
-// 2. Fixtures. The six people of the approved mockup (capacity-dashboard.html,
-//    the PEOPLE array), with the same loads, ceilings and late counts, so the
-//    bands come out as the mockup draws them: Nicole and Makenna over,
-//    Charlotte stretched, Alicia, Anna and Chiara healthy. Checked against
-//    model.ts::bandOf with CAPACITY_THRESHOLDS: Charlotte 43/45 = 0.956 is past
-//    the 0.92 stretched line and her 21% late share is past the 15% healthy
-//    line; Alicia 38/42 = 0.905 and 11% late is inside both.
-//
-//    One thing is NOT live-shaped, on purpose: on the live board load equals
-//    open tasks (the 25 Aug 2026 call recorded in FleetView's explainer), while
-//    the mockup's load and open differ. The mockup's numbers are kept because
-//    this is a visual comparison against that mockup, not a data audit.
-// ---------------------------------------------------------------------------
-
-const NOW = new Date();
-const READ_AT = new Date(NOW.getTime() - 6 * 60_000).toISOString(); // "Read 6 minutes ago"
-
-function isoDaysFromNow(n: number): string {
-  return new Date(NOW.getTime() + n * 86_400_000).toISOString().slice(0, 10);
-}
-
-/** The Monday of the week containing `iso`, as an ISO date. */
-function mondayOf(iso: string): string {
-  const d = new Date(`${iso}T00:00:00Z`);
-  const back = (d.getUTCDay() + 6) % 7;
-  d.setUTCDate(d.getUTCDate() - back);
-  return d.toISOString().slice(0, 10);
-}
-
-const WEEK = mondayOf(isoDaysFromNow(0));
-
-function weeksBack(n: number): string {
-  const d = new Date(`${WEEK}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() - 7 * n);
-  return d.toISOString().slice(0, 10);
-}
-
-type PersonSeed = {
-  name: string;
-  clients: number;
-  load: number;
-  ceiling: number;
-  late: number;
-  dated: number;
-  open: number;
-  weeks: number;
-  said: PersonWeek["selfReport"];
-};
-
-const SEEDS: PersonSeed[] = [
-  { name: "Nicole", clients: 7, load: 32, ceiling: 25, late: 22, dated: 34, open: 43, weeks: 9, said: "underwater" },
-  { name: "Makenna", clients: 7, load: 43, ceiling: 37, late: 15, dated: 39, open: 45, weeks: 9, said: "underwater" },
-  { name: "Charlotte", clients: 11, load: 43, ceiling: 45, late: 11, dated: 53, open: 58, weeks: 9, said: "about_right" },
-  { name: "Alicia", clients: 9, load: 38, ceiling: 42, late: 8, dated: 76, open: 87, weeks: 9, said: "underwater" },
-  { name: "Anna", clients: 4, load: 11, ceiling: 38, late: 4, dated: 47, open: 59, weeks: 8, said: "room" },
-  { name: "Chiara", clients: 2, load: 6, ceiling: 36, late: 2, dated: 46, open: 48, weeks: 8, said: null },
-];
-
-function personOf(sd: PersonSeed): PersonWeek {
-  const slug = sd.name.toLowerCase();
-  return {
-    slug,
-    email: `${slug}@hiddengem.media`,
-    name: sd.name,
-    title: "Account manager",
-    clients: sd.clients,
-    clientsOffSheet: 0,
-    load: sd.load,
-    ceiling: sd.ceiling,
-    ceilingProvenance: "own",
-    ceilingConfidence: sd.weeks >= 9 ? "medium" : "low",
-    ceilingWeeks: sd.weeks,
-    open: sd.open,
-    dated: sd.dated,
-    overdue: sd.late,
-    weightMode: "proxy",
-    selfReport: sd.said,
-  };
-}
-
-const PEOPLE: PersonWeek[] = SEEDS.map(personOf);
-const NICOLE = PEOPLE[0];
-
-/** [name, weight, open, overdue, services]. Weights sum to each person's load,
- *  as the mockup's BOOKS do, so the book's total reconciles with the bar. */
-type BookSeed = [string, number, number, number, string[]];
-
-const BOOK_SEEDS: Record<string, BookSeed[]> = {
-  nicole: [
-    ["Paradise Pointe", 7, 9, 5, ["pms", "ghl", "meta", "email"]],
-    ["Stay Saluda", 6, 8, 4, ["pms", "meta", "email"]],
-    ["Treetop", 5, 7, 4, ["pms", "ghl"]],
-    ["Cohost", 5, 7, 3, ["pms", "meta"]],
-    ["Wanderin' Star Farms", 4, 5, 3, ["pms", "website"]],
-    ["Harbor & Pine", 3, 4, 2, ["pms"]],
-    ["Willow Creek", 2, 3, 1, ["pms"]],
-  ],
-  makenna: [
-    ["GVR Woodland Cabins", 9, 9, 4, ["pms", "ghl", "meta", "email"]],
-    ["Treetop", 8, 8, 3, ["pms", "ghl", "meta"]],
-    ["Blue Ridge Retreats", 7, 7, 3, ["pms", "meta"]],
-    ["Cohost", 6, 6, 2, ["pms", "ghl"]],
-    ["Summit Cabins", 5, 6, 1, ["pms"]],
-    ["Stay Saluda", 4, 5, 1, ["pms", "email"]],
-    ["Lakehouse Collective", 4, 4, 1, ["pms"]],
-  ],
-  charlotte: [
-    ["Paradise Pointe", 6, 8, 2, ["pms", "ghl", "meta"]],
-    ["GVR Woodland Cabins", 5, 7, 2, ["pms", "meta"]],
-    ["Treetop", 5, 6, 1, ["pms", "ghl"]],
-    ["Cohost", 4, 6, 1, ["pms"]],
-    ["Apple Mountain", 4, 5, 1, ["pms", "email"]],
-    ["Summit Cabins", 4, 5, 1, ["pms"]],
-    ["Blue Ridge Retreats", 4, 5, 1, ["pms", "meta"]],
-    ["Harbor & Pine", 3, 5, 1, ["pms"]],
-    ["Willow Creek", 3, 4, 1, ["pms"]],
-    ["Lakehouse Collective", 3, 4, 0, ["pms"]],
-    ["Stay Saluda", 2, 3, 0, ["pms"]],
-  ],
-  alicia: [
-    ["Cohost", 7, 15, 2, ["pms", "ghl", "meta", "email"]],
-    ["Stay Saluda", 6, 13, 1, ["pms", "ghl", "meta"]],
-    ["Treetop", 5, 11, 1, ["pms", "ghl"]],
-    ["Summit Cabins", 4, 10, 1, ["pms", "meta"]],
-    ["Blue Ridge Retreats", 4, 10, 1, ["pms"]],
-    ["Harbor & Pine", 4, 9, 1, ["pms", "email"]],
-    ["Willow Creek", 3, 7, 1, ["pms"]],
-    ["Apple Mountain", 3, 7, 0, ["pms"]],
-    ["Lakehouse Collective", 2, 5, 0, ["pms"]],
-  ],
-  anna: [
-    ["Paradise Pointe", 4, 22, 2, ["pms", "ghl", "meta"]],
-    ["Cohost", 3, 16, 1, ["pms", "meta"]],
-    ["Willow Creek", 2, 11, 1, ["pms"]],
-    ["Harbor & Pine", 2, 10, 0, ["pms"]],
-  ],
-  chiara: [
-    ["Treetop", 4, 32, 2, ["pms", "ghl", "meta"]],
-    ["Stay Saluda", 2, 16, 0, ["pms", "email"]],
-  ],
-};
-
-function slugify(name: string): string {
-  return name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-}
-
-function bookOf(slug: string): ClientRow[] {
-  return (BOOK_SEEDS[slug] ?? []).map(([name, weight, open, overdue, services]) => ({
-    // The id is the client's own slug, so clientSlug(id) yields it unchanged
-    // and the row hrefs read /capacity/nicole/paradise-pointe, as the mockup's do.
-    id: slugify(name),
-    name,
-    weight,
-    open,
-    overdue,
-    services,
-    onSheet: true,
-    stale: false,
-    superseded: false,
-    remapped: false,
-    confirmedAt: READ_AT,
-  }));
-}
-
-const BOOKS: Record<string, ClientRow[]> = Object.fromEntries(
-  PEOPLE.map((p) => [p.slug, bookOf(p.slug)])
-);
-
-/** A fixture that does not hold what a render needs is a broken fixture, not an
- *  empty page. Typed never so the value it stands in for is definite. */
-function missingFixture(what: string): never {
-  throw new Error(what);
-}
-
-/** The row the client drill-down renders, looked up in the book the way
- *  [client]/page.tsx looks it up, so the harness composes the same tree the
- *  route does. */
-const PARADISE: ClientRow =
-  BOOKS.nicole.find((c) => c.id === "paradise-pointe") ?? missingFixture("the Nicole fixture has no paradise-pointe row");
-
-const FLEET: FleetSnapshot = {
-  weekStart: WEEK,
-  readAt: READ_AT,
-  truncated: false,
-  sweepStale: null,
-  registryFault: null,
-  // The mockup's "Unassigned clients 2" tile. The live tile is "Clients not
-  // counted" and splits the reasons.
-  unassignedClients: { total: 2, blankOwner: 2, unresolvedOwner: 0, ownerOffBoard: 0, countedAt: READ_AT },
-  withheld: null,
-  people: PEOPLE,
-  books: BOOKS,
-};
-
-function series(shares: number[]): LateShareSeries {
-  return {
-    points: shares.map((share, i) => ({ weekStart: weeksBack(shares.length - 1 - i), share })),
-    fault: null,
-  };
-}
-
-/** The fleet trend the mockup draws: 14% eight weeks ago to 21% now. */
-const FLEET_SERIES = series([0.14, 0.12, 0.16, 0.17, 0.19, 0.2, 0.21, 0.21]);
-/** Nicole's: climbing steadily to 65%. */
-const NICOLE_SERIES = series([0.3, 0.34, 0.4, 0.46, 0.5, 0.56, 0.61, 0.65]);
-
-type TaskSeed = {
-  name: string;
-  /** Days from today; null for undated. */
-  d: number | null;
-  kind: ClientTask["kind"];
-  est: number | null;
-  /** Days since Asana last saw an edit; null when unknown. */
-  touched: number | null;
-  client: string;
-};
-
-/** Nicole's Paradise Pointe work: three overdue (one untouched for three
- *  weeks), one due today, two this week, one later, two undated; five with an
- *  estimate, four without. The titles are the mockup's TASKS entries where it
- *  has them for this client. */
-const PARADISE_TASKS: TaskSeed[] = [
-  { name: "Reply to the August reporting questions", d: -11, kind: "overdue", est: 30, touched: 21, client: "Paradise Pointe" },
-  { name: "Rebuild the abandoned booking email", d: -8, kind: "overdue", est: 90, touched: 2, client: "Paradise Pointe" },
-  { name: "Approve September social calendar", d: -6, kind: "overdue", est: null, touched: null, client: "Paradise Pointe" },
-  { name: "Quarterly review deck", d: 0, kind: "due_today", est: 120, touched: 1, client: "Paradise Pointe" },
-  { name: "Publish the September newsletter", d: 1, kind: "due_soon", est: null, touched: 0, client: "Paradise Pointe" },
-  { name: "Confirm the rate change with the PM", d: 4, kind: "due_soon", est: 15, touched: 3, client: "Paradise Pointe" },
-  { name: "Collect testimonials for the new page", d: 9, kind: "due_later", est: 45, touched: 5, client: "Paradise Pointe" },
-  { name: "Refresh the listing photos", d: null, kind: "no_due_date", est: null, touched: 12, client: "Paradise Pointe" },
-  { name: "Send Monday Update", d: null, kind: "no_due_date", est: 10, touched: 4, client: "Paradise Pointe" },
-];
-
-/** The rest of Nicole's week, for the person page's Tasks pane. */
-const OTHER_TASKS: TaskSeed[] = [
-  { name: "Rebuild the abandoned booking email", d: -8, kind: "overdue", est: 60, touched: 9, client: "Stay Saluda" },
-  { name: "Approve September social calendar", d: -6, kind: "overdue", est: 20, touched: 1, client: "Treetop" },
-  { name: "Chase the missing owner photos", d: -3, kind: "overdue", est: null, touched: 14, client: "Cohost" },
-  { name: "Send Monday Update", d: 2, kind: "due_soon", est: 10, touched: 0, client: "Stay Saluda" },
-  { name: "Send Monday Update", d: 2, kind: "due_soon", est: 10, touched: 0, client: "Treetop" },
-  { name: "Onboarding call follow up", d: 12, kind: "due_later", est: 30, touched: 6, client: "Willow Creek" },
-];
-
-function taskOf(sd: TaskSeed, i: number, prefix: string): ClientTask {
-  // The harness seeds a calendar kind; the late flag and the tab follow it the way
-  // read.ts's bucketOf would for a task whose first-seen date is its current one.
-  const late = sd.kind === "overdue";
-  return {
-    gid: `${prefix}${i + 1}`,
-    name: sd.name,
-    due: sd.d === null ? null : isoDaysFromNow(sd.d),
-    kind: sd.kind,
-    late,
-    firstDue: null,
-    bucket: late
-      ? "late"
-      : sd.kind === "due_today"
-        ? "today"
-        : sd.kind === "due_soon"
-          ? "this_week"
-          : sd.kind === "due_later"
-            ? "later"
-            : "undated",
-    estimatedMinutes: sd.est,
-    url: `https://app.asana.com/0/1200000000000000/${prefix}${i + 1}`,
-    modifiedAt: sd.touched === null ? null : new Date(NOW.getTime() - sd.touched * 86_400_000).toISOString(),
-  };
-}
-
-const CLIENT_READ: ClientTasksRead = {
-  tasks: PARADISE_TASKS.map((t, i) => taskOf(t, i, "pp")),
-  boards: ["Paradise Pointe - Management"],
-  fault: null,
-};
-
-const PERSON_READ: PersonTasksRead = {
-  tasks: [...PARADISE_TASKS, ...OTHER_TASKS].map(
-    (t, i): PersonTask => ({ ...taskOf(t, i, "nw"), sub: t.client })
-  ),
-  fault: null,
-};
+/** The desktop window, WxH. 1440x900 unless --wide=1178x880 or the like. */
+const WIDE = (arg("wide") ?? "1440x900").split("x").map(Number) as [number, number];
 
 // ---------------------------------------------------------------------------
 // 3. Rendering, wrapping, writing.
 // ---------------------------------------------------------------------------
 
-function html(title: string, inner: string, css: string): string {
-  // Mirrors src/app/capacity/layout.tsx: .root owns the tokens and the page
-  // paint, the skip link is the route's only one, and the view renders inside
-  // <main id="capacity-main">. The body margin is what the platform's global
-  // reset removes; without it the page would sit 8px in from the mockup.
-  return (
-    `<!doctype html><html lang="en"><head><meta charset="utf-8">` +
-    `<meta name="viewport" content="width=device-width,initial-scale=1">` +
-    `<title>${title}</title><style>body{margin:0}</style><style>${css}</style></head>` +
-    `<body><div class="root"><a href="#capacity-main" class="skip">Skip to capacity</a>` +
-    `<main id="capacity-main">${inner}</main></div></body></html>`
-  );
-}
+const html = pageHtml;
 
 function hostPage(src: string, width: number, height: number, clickSelector: string | null): string {
   // The host that frames a page at a width headless Chrome will not give a
@@ -545,15 +215,15 @@ async function shootBoth(
   url: string,
   clickSelector: string | null = null
 ): Promise<{ wide: string; narrow: string }> {
-  const wide = join(OUT, `${name}-1440.png`);
+  const wide = join(OUT, `${name}-${WIDE[0]}.png`);
   const narrow = join(OUT, `${name}-390.png`);
   if (clickSelector) {
     // Even the wide shot goes through a host when a click is needed.
-    const host = join(OUT, `host-${name}-1440.html`);
-    writeFileSync(host, hostPage(url, 1440, 900, clickSelector));
-    await chrome(`file://${host}`, wide, 1440, 900, ["--allow-file-access-from-files"]);
+    const host = join(OUT, `host-${name}-${WIDE[0]}.html`);
+    writeFileSync(host, hostPage(url, WIDE[0], WIDE[1], clickSelector));
+    await chrome(`file://${host}`, wide, WIDE[0], WIDE[1], ["--allow-file-access-from-files"]);
   } else {
-    await chrome(url, wide, 1440, 900);
+    await chrome(url, wide, WIDE[0], WIDE[1]);
   }
   const host = join(OUT, `host-${name}-390.html`);
   writeFileSync(host, hostPage(url, 390, TALL, clickSelector));
@@ -707,7 +377,7 @@ async function main(): Promise<void> {
       ? { wide: "(skipped)", narrow: "(skipped)" }
       : await shootBoth(mockName, `file://${v.mock}`, v.click ?? null);
 
-    shots.push({ view: v.view, width: 1440, livePath: live.wide, mockupPath: mock.wide });
+    shots.push({ view: v.view, width: WIDE[0], livePath: live.wide, mockupPath: mock.wide });
     shots.push({ view: v.view, width: 390, livePath: live.narrow, mockupPath: mock.narrow });
   }
 

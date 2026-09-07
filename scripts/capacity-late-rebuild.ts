@@ -406,6 +406,16 @@ async function main() {
   for (const r of [...stored].sort((a, b) => a.week_start.localeCompare(b.week_start) || a.person_email.localeCompare(b.person_email))) {
     const email = r.person_email.toLowerCase();
     if (!people.has(email)) continue; // not rebuilt: see the note where `people` is chosen
+    // A WEEK THAT HAS NOT ENDED BELONGS TO THE SWEEP. Its row is rewritten every
+    // thirty minutes from live tasks, and its freeze is in the future, so a
+    // reconstruction of it would be a guess about tasks still moving. The first dry
+    // run (7 Sep 2026, 00:20 New York) listed the week that had begun twenty
+    // minutes earlier as writable because the pre-deploy sweep had left its
+    // late_tasks null; this guard is what stops that.
+    if (freezeOf(r.week_start) > Date.now()) {
+      console.log(`  ${r.week_start} ${email.split("@")[0].padEnd(10)} [week not ended, the sweep writes it]`);
+      continue;
+    }
     const rec = recon.get(r.week_start)?.get(email);
     const already = r.late_tasks !== null && r.late_tasks !== undefined;
     const write = !already || FORCE;
@@ -467,6 +477,10 @@ async function main() {
     week_start: string; person_email: string; client_key: string; open_tasks: number; dated_tasks: number; late_tasks: number | null;
   }>) {
     if (c.late_tasks !== null && c.late_tasks !== undefined && !FORCE) continue;
+    // Client rows of people outside the rebuild's scope are not "unreached", they
+    // are out of scope, and they are not counted as anything here.
+    if (!people.has(c.person_email.toLowerCase())) continue;
+    if (freezeOf(c.week_start) > Date.now()) continue; // the sweep writes the live week
     const rec = recon.get(c.week_start)?.get(c.person_email.toLowerCase());
     const reached = rec?.byClient.get(c.client_key);
     let value: number | null;

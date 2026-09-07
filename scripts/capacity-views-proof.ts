@@ -2728,7 +2728,16 @@ async function main(): Promise<void> {
       })
     );
     const nicolePanel = readable(rawNicole);
-    says("the panel is the mockup's aside", nicolePanel, '<aside class="jarvis" aria-label="Jarvis assistant">');
+    // Re-pinned 7 Sep 2026: the aside carries its two shapes as data attributes
+    // (docked or sheet, short or tall), both false on the server so the markup
+    // the browser hydrates is the markup it received.
+    says(
+      "the panel is the mockup's aside",
+      nicolePanel,
+      '<aside class="jarvis" aria-label="Jarvis assistant" data-open="false" data-expanded="false">'
+    );
+    says("the phone's way in is on the page, hidden by the stylesheet when docked", nicolePanel, 'class="jfab"');
+    says("and it says what it opens", nicolePanel, "Ask Jarvis</button>");
     says("the thread is a live log", nicolePanel, 'role="log"');
     says("announced politely, never interrupting", nicolePanel, 'aria-live="polite"');
     says("and reachable from the keyboard", nicolePanel, 'tabindex="0"');
