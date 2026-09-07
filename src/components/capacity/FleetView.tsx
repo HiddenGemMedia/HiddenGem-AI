@@ -413,7 +413,6 @@ export default function FleetView({
                 <span className={s.n}>in priority order</span>
               </div>
               <RankedActions actions={actions} headroom={headroom} />
-            </div>
 
             {/* COLLAPSED BY DEFAULT. These notes are fixed text that never
                 shrinks, and open they ran about three times the height of the
@@ -422,9 +421,15 @@ export default function FleetView({
                 than a JS disclosure keeps every word in the DOM for find-in-page
                 and for a screen reader, and keeps this component free of a client
                 bundle. See .attbox in capacity.module.css. */}
-            {/* NO s.panel. A card whose only visible row is a label and a
-                right-hand chevron is a dropdown to anybody who has used a
-                computer, and this one opens prose. See .attbox. */}
+            {/* INSIDE THE RAIL'S SCROLLER, as its footnote, since 7 Sep 2026. It
+                used to be the rail's SIBLING in the column, with no panel of its
+                own so that it would not read as a dropdown. That put its four
+                paragraphs outside the only scroller in the column: opened, they
+                had nowhere to go but past the frame, over the footer and into the
+                page below, which is exactly what Leshan pressed and saw. Inside
+                the rail they scroll with the actions, and the hairline-and-caret
+                treatment (.attbox) keeps them reading as a footnote rather than
+                a control. */}
             <details className={s.attbox}>
               <summary>Where these numbers come from</summary>
               <div className={s.att}>
@@ -437,13 +442,13 @@ export default function FleetView({
                     </>
                   ) : (
                     <>
-                      {calibrated} of {n} ceilings are <b>calculated</b> from that person&rsquo;s
-                      own <b>observed</b> weeks - the load at which their overdue share starts to
+                      {calibrated} of {n} ceilings are <b>calculated</b>{" "}from that person&rsquo;s
+                      own <b>observed</b> weeks - the load at which their late share starts to
                       climb. Only weeks this dashboard actually swept are used. Weeks reconstructed
                       from Asana task history are shown in the trend line but deliberately excluded
-                      from the calculation, because a rebuilt week can only put a floor under how
-                      late things were, and a floor is the wrong input for a limit somebody is then
-                      told they are over.
+                      from the calculation: they were rebuilt after the fact rather than observed as
+                      they happened, and a limit somebody is then told they are over should rest on
+                      what was seen.
                       {weakest === "low" ? (
                         <>
                           {" "}
@@ -498,6 +503,7 @@ export default function FleetView({
                 </div>
               ) : null}
             </details>
+            </div>
 
             {jarvis ? (
               <JarvisPanel

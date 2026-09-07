@@ -462,6 +462,16 @@ async function main(): Promise<void> {
       post: (m: string) => m.replace('data-open="false"', 'data-open="true"').replace('<div class="jscrim" hidden=""', '<div class="jscrim"'),
     },
     {
+      // The fleet's methodology notes OPEN. Static markup renders <details>
+      // closed, and closed content has no visible box, so the first version of
+      // this proof never measured the state Leshan actually pressed: four
+      // paragraphs that used to sit outside the rail's scroller and ran past
+      // the frame (7 Sep 2026).
+      name: "notes",
+      el: () => React.createElement(FleetView, { snapshot: FLEET, series: FLEET_SERIES, jarvis: true }),
+      post: (m: string) => m.replace('<details class="attbox">', '<details class="attbox" open="">'),
+    },
+    {
       // Jarvis made taller on the desktop: the rail steps aside and the thread
       // takes the column. Ignored by the stylesheet at phone widths.
       name: "tall",

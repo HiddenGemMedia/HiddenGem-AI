@@ -691,7 +691,10 @@ span.live:hover { color: var(--ink-3); }
    immediately after them. It reads as a footnote you can open, which is what
    it is. The 44px target and the focus ring stay - those were never the
    problem. */
-.attbox { padding: 0 2px; border-top: 1px solid var(--hair-2); }
+/* Inside the rail panel since 7 Sep 2026 (see FleetView), so it scrolls with the
+   actions above it instead of spilling past the frame when opened. The margin
+   is the gap between the last action and the footnote's hairline. */
+.attbox { margin-top: 12px; padding: 0 2px; border-top: 1px solid var(--hair-2); }
 .attbox > summary {
   display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
   list-style: none; min-height: 44px; padding: 0;
