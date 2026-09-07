@@ -11,6 +11,7 @@ import {
   fmt,
   freshness,
   lowerFirst,
+  nearClause,
   overdueShare,
   pct,
   rankPeople,
@@ -91,12 +92,23 @@ function headroomCaption(headroom: Headroom, withRoom: number, seeded: boolean):
     );
   }
   const whole = headroom.measured + headroom.unmeasured;
+  const coverage =
+    headroom.unmeasured > 0 ? `, over the ${fmt(headroom.measured)} of ${fmt(whole)} whose room could be computed` : "";
+  const seed = seeded ? ", on starting estimates" : "";
+  // Nothing to convert: the mockup's caption, unchanged.
+  if (headroom.total === 0 && headroom.spareTasks === 0) {
+    return `clients we could take, across ${fmt(withRoom)} ${withRoom === 1 ? "person" : "people"}${coverage}${seed}`;
+  }
+  // Leshan, 7 Sep 2026: lead with the measured unit and state the conversion.
+  // "14 spare tasks across 1 person, counted at 4.4 tasks per client; 5 if
+  // Chiara clears 1 late task".
+  const rate = headroom.avgWeight === null ? "" : `, counted at ${headroom.avgWeight.toFixed(1)} tasks per client`;
+  const near = nearClause(headroom);
   return (
-    `clients we could take, across ${fmt(withRoom)} ${withRoom === 1 ? "person" : "people"}` +
-    (headroom.unmeasured > 0
-      ? `, over the ${fmt(headroom.measured)} of ${fmt(whole)} whose room could be computed`
-      : "") +
-    (seeded ? ", on starting estimates" : "")
+    `${fmt(headroom.spareTasks)} spare tasks across ${fmt(withRoom)} ${withRoom === 1 ? "person" : "people"}${rate}` +
+    (near ? `; ${near}` : "") +
+    coverage +
+    seed
   );
 }
 
@@ -347,6 +359,11 @@ export default function FleetView({
               <div className={s.l}>Headroom</div>
               <div className={s.v} style={headroom.total === null ? { color: "var(--ink-3)" } : undefined}>
                 {headroom.total === null ? "Not measured" : headroom.total}
+                {/* The cliff, in the value itself: "3 to 5" when somebody is a
+                    ticked task or two from counting. The caption names who. */}
+                {headroom.total !== null && headroom.upTo !== null && headroom.upTo > headroom.total ? (
+                  <span className={s.den}> to {headroom.upTo}</span>
+                ) : null}
               </div>
               {/* 4f in words, first of five places on this route. The caption is
                   the mockup's, with its reason read from model.ts rather than

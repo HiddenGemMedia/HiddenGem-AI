@@ -680,8 +680,12 @@ async function main(): Promise<void> {
 
   const actionsA = model.rankedActions(rowsA);
   says("the placement card names Charlie, who has the most room", actionsA[0]?.act ?? "", "Give the next client to Charlie");
-  says("and quotes 7 rather than 2", actionsA[0]?.why ?? "", "Room for about 7");
-  neverSays("the placement card does not quote the inflated figure", actionsA[0]?.why ?? "", "Room for about 2,");
+  // Re-pinned 7 Sep 2026: the card leads with spare tasks and says "about 7
+  // clients at the team's average", so the figure it must and must not quote is
+  // the client count after "about".
+  says("and quotes 7 rather than 2", actionsA[0]?.why ?? "", "about 7 clients");
+  neverSays("the placement card does not quote the inflated figure", actionsA[0]?.why ?? "", "about 2 clients");
+  says("and it leads with the measured unit, spare tasks", actionsA[0]?.why ?? "", "more tasks, about 7 clients at the team's average of");
   says("the do-not-add card names the person furthest past the ceiling", actionsA[1]?.act ?? "", "Do not add to Nicole");
   says("the rebalance card names the densest unclaimed book", actionsA[2]?.act ?? "", "Rebalance Makenna");
   says(
@@ -762,7 +766,11 @@ async function main(): Promise<void> {
     clearActions.length > 0 && clearHead.total !== null && clearHead.unmeasured === 0,
     `${clearActions.length} cards, headroom ${clearHead.total}`
   );
-  eq("and a board with nobody needing anything still reads as clear", model.noActionsReason({ total: 0, measured: 3, unmeasured: 0, cause: null }).clear, true);
+  eq(
+    "and a board with nobody needing anything still reads as clear",
+    model.noActionsReason({ total: 0, measured: 3, unmeasured: 0, spareTasks: 0, avgWeight: null, upTo: 0, near: [], cause: null }).clear,
+    true
+  );
 
   // -- the half-measured board, which is where a partial figure gets presented
   //    as a whole one. Reachable because roomFor answers a measured 0 for anyone
@@ -804,6 +812,7 @@ async function main(): Promise<void> {
     person: person({ name: "Hypothetical", load: 30, clients: 4, clientsOffSheet: 0 }),
     room: null,
     band: "healthy" as const,
+    roomIfHealthy: null,
   };
   says(
     "with a book and no room figure, the lede says the average is what is missing",

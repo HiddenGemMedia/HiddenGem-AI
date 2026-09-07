@@ -323,8 +323,10 @@ const MUTANTS: Mutant[] = [
     defect: "R2b",
     what: "and the half-measured caption stops saying how much of the board it covers",
     file: FLEET,
-    from: "      ? `, over the ${fmt(headroom.measured)} of ${fmt(whole)} whose room could be computed`",
-    to: '      ? ""',
+    // Anchor moved 7 Sep 2026 when the caption grew its spare-tasks lead: the
+    // coverage clause is now a const, and the mutant blanks the same words.
+    from: '    headroom.unmeasured > 0 ? `, over the ${fmt(headroom.measured)} of ${fmt(whole)} whose room could be computed` : "";',
+    to: '    "";',
   },
   {
     defect: "R3",

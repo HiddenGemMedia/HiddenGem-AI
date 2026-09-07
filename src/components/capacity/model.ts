@@ -554,11 +554,25 @@ export function roomFor(p: PersonWeek, avgWeight: number | null): number | null 
   return Math.max(0, Math.floor(spare(p) / avgWeight));
 }
 
-export type WithRoom = { person: PersonWeek; room: number | null; band: BandStatus };
+export type WithRoom = {
+  person: PersonWeek;
+  room: number | null;
+  band: BandStatus;
+  /** The clients her spare would convert to if the band allowed a placement:
+   *  floor(spare / team average), whatever her band. Null with no average. The
+   *  sentences use it to say what a Stretched person's spare IS worth rather than
+   *  calling 13 spare tasks "less than one client" because nothing may be placed. */
+  roomIfHealthy: number | null;
+};
 
 export function rankPeople(people: PersonWeek[]): WithRoom[] {
   const avg = avgWeightPerClient(people);
-  return people.map((person) => ({ person, room: roomFor(person, avg), band: bandOf(person) }));
+  return people.map((person) => ({
+    person,
+    room: roomFor(person, avg),
+    band: bandOf(person),
+    roomIfHealthy: avg === null ? null : Math.max(0, Math.floor(spare(person) / avg)),
+  }));
 }
 
 /**
@@ -569,6 +583,22 @@ export function rankPeople(people: PersonWeek[]): WithRoom[] {
  * confident figure. `total` is null when NOTHING could be measured, so the tile
  * renders words rather than a zero.
  */
+/**
+ * Somebody one or two ticked tasks away from counting. She is Stretched on late
+ * share alone (load well inside her ceiling), so nothing is placed with her today,
+ * but the tile says what would change that rather than hiding a cliff behind an
+ * integer: "5 if Chiara clears 1 late task".
+ */
+export type NearRoom = {
+  name: string;
+  /** Late tasks she would have to clear to read Healthy again. */
+  clearTasks: number;
+  /** The clients of room she would then add, at the team's average. */
+  room: number;
+  /** Her spare tasks, the measured quantity behind that. */
+  spareTasks: number;
+};
+
 export type Headroom = {
   /** Sum over the rows whose room could be computed. Null when none could. */
   total: number | null;
@@ -576,6 +606,19 @@ export type Headroom = {
   measured: number;
   /** Rows where room could not be computed at all. */
   unmeasured: number;
+  /**
+   * THE MEASURED UNIT. Spare tasks summed over the people who have room, which
+   * is what `total` is a conversion of. Leshan, 7 Sep 2026: a figure that can
+   * move by two thirds on one ticked task is not precise to the integer it
+   * prints, and "clients" means average-sized clients. So the page leads with
+   * tasks, states the conversion rate, and shows the cliff.
+   */
+  spareTasks: number;
+  /** The team's tasks per client that `total` was divided by, or null. */
+  avgWeight: number | null;
+  /** `total` plus what the people in `near` would add. Equal to total when nobody is near. */
+  upTo: number | null;
+  near: NearRoom[];
   /**
    * Why NOTHING on the board could be measured, as one sentence. Null whenever
    * at least one row produced a figure, because then there is nothing to
@@ -634,24 +677,81 @@ export function unmeasuredCause(people: PersonWeek[]): string {
   return "No observed tasks-per-client figure could be computed for this board.";
 }
 
+/**
+ * Who is within a few ticked tasks of counting toward headroom.
+ *
+ * Only a person Stretched on LATE SHARE ALONE qualifies: her load is inside the
+ * stretched line, so the spare is real, and the one thing between her and
+ * Healthy is a handful of late tasks. Somebody Stretched on load has no spare to
+ * speak of, and somebody Over is a firm no whatever she clears. The tasks to
+ * clear is the count that takes her late share back to the healthy line; three
+ * is the most this will call "near", because past that it is a week's work, not
+ * a morning's. Nothing here places work with her: the band still decides that.
+ */
+export function nearRoom(rows: WithRoom[]): NearRoom[] {
+  const avg = avgWeightPerClient(rows.map((r) => r.person));
+  if (avg === null) return [];
+  const out: NearRoom[] = [];
+  for (const r of rows) {
+    const p = r.person;
+    if (r.band !== "stretched") continue;
+    const u = utilisation(p);
+    if (u === null || u >= CAPACITY_THRESHOLDS.stretchedUtilisation) continue;
+    if (p.dated <= 0) continue;
+    const allowed = Math.floor(CAPACITY_THRESHOLDS.healthyMaxOverdueShare * p.dated);
+    const clearTasks = p.overdue - allowed;
+    if (clearTasks <= 0 || clearTasks > 3) continue;
+    const spareTasks = spare(p);
+    const room = Math.max(0, Math.floor(spareTasks / avg));
+    if (room <= 0) continue;
+    out.push({ name: p.name, clearTasks, room, spareTasks });
+  }
+  return out.sort((a, b) => b.room - a.room || a.clearTasks - b.clearTasks);
+}
+
 export function totalHeadroom(rows: WithRoom[]): Headroom {
   let total = 0;
   let measured = 0;
   let unmeasured = 0;
+  let spareTasks = 0;
   for (const r of rows) {
     if (r.room === null) {
       unmeasured += 1;
       continue;
     }
     total += r.room;
+    if (r.room > 0) spareTasks += spare(r.person);
     measured += 1;
   }
+  const near = measured > 0 ? nearRoom(rows) : [];
   return {
     total: measured > 0 ? total : null,
     measured,
     unmeasured,
+    spareTasks,
+    avgWeight: avgWeightPerClient(rows.map((r) => r.person)),
+    upTo: measured > 0 ? total + near.reduce((a, n) => a + n.room, 0) : null,
+    near,
     cause: measured === 0 && unmeasured > 0 ? unmeasuredCause(rows.map((r) => r.person)) : null,
   };
+}
+
+/** "3 clients at the team's average of 4.4 tasks each", the conversion said in full. */
+export function clientsAtAverage(room: number, avg: number | null): string {
+  const noun = room === 1 ? "client" : "clients";
+  return avg === null ? `about ${fmt(room)} ${noun}` : `about ${fmt(room)} ${noun} at the team's average of ${avg.toFixed(1)} tasks each`;
+}
+
+/** "5 if Chiara clears 1 late task", or "" when nobody is near. Only the nearest
+ *  is named; the rest ride in the total. */
+export function nearClause(h: Headroom): string {
+  if (h.total === null || h.upTo === null || h.upTo <= h.total || h.near.length === 0) return "";
+  const n = h.near[0];
+  const others = h.near.length - 1;
+  return (
+    `${fmt(h.upTo)} if ${n.name} clears ${plural(n.clearTasks, "late task")}` +
+    (others > 0 ? ` and ${others === 1 ? "one other clears theirs" : `${fmt(others)} others clear theirs`}` : "")
+  );
 }
 
 /**
@@ -698,7 +798,9 @@ export function roomLabel(r: WithRoom): string {
     // is just less than one more client costs at the team's average.
     return left > 0 ? `${fmt(left)} to spare, under one client` : "at their ceiling";
   }
-  return `room for ${r.room} more`;
+  // Tasks first, the measured unit; the client count is a conversion at the
+  // team's average and says so by saying "about".
+  return `room for ${fmt(left)} tasks, about ${fmt(r.room)} ${r.room === 1 ? "client" : "clients"}`;
 }
 
 // ---------------------------------------------------------------------------
@@ -921,7 +1023,9 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
   // accident wrong.
   const withRoom = rows
     .filter((r): r is WithRoom & { room: number } => r.room !== null && r.room > 0)
-    .sort((a, b) => b.room - a.room);
+    // Equal client counts are ordered by the spare tasks behind them, so the
+    // card never says "second with 30 tasks" under a first with 27.
+    .sort((a, b) => b.room - a.room || spare(b.person) - spare(a.person));
   if (withRoom.length > 0) {
     const first = withRoom[0];
     const second = withRoom[1];
@@ -937,9 +1041,14 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
       // caveat is said once, in the "Where these numbers come from" notes beside
       // the list. A sentence generated in one file to be deleted in another is
       // two places to get wrong, so it is not generated.
+      // Tasks first, then the conversion with its rate, so a reader knows that
+      // "3 clients" means three of average size and that a new client's first
+      // weeks run heavier than that (Leshan, 7 Sep 2026).
       why:
-        `Room for about ${first.room}, the most on the team` +
-        (second ? `. ${second.person.name} is second with room for about ${second.room}.` : "."),
+        `Room for ${fmt(spare(first.person))} more tasks, ${clientsAtAverage(first.room, avgWeightPerClient(rows.map((r) => r.person)))}, the most on the team` +
+        (second
+          ? `. ${second.person.name} is second with ${fmt(spare(second.person))} tasks, about ${fmt(second.room)} ${second.room === 1 ? "client" : "clients"}.`
+          : "."),
     });
     used.add(first.person.slug);
   }
@@ -1157,9 +1266,10 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
       : `${p.name} is under the estimate on load and behind on the work.`;
   }
   if (r.room !== null && r.room > 0) {
+    const left = spare(p);
     return ownWeek
-      ? "Your week is inside the estimate, with room to spare."
-      : `${p.name} is inside their ceiling, with room for about ${r.room} more.`;
+      ? `Your week is inside the estimate, with room for ${fmt(left)} more tasks.`
+      : `${p.name} is inside their ceiling, with room for ${fmt(left)} more tasks, about ${fmt(r.room)} average ${r.room === 1 ? "client" : "clients"}.`;
   }
   // ── THE LAST BRANCH USED TO SAY "RIGHT AT THE ESTIMATE" FOR THREE DIFFERENT
   // FACTS, AND IT WAS ONLY TRUE FOR ONE OF THEM. Falling through here means
@@ -1169,6 +1279,37 @@ export function personLede(r: WithRoom, ownWeek: boolean): string {
   // at the seeded estimate" on the same screen as the bar caption "6 to spare",
   // which PersonView renders four lines further down from the same two numbers.
   const left = spare(p);
+  if (r.band === "stretched") {
+    // STRETCHED IS TWO DIFFERENT FACTS and this function used to state a third,
+    // false one below: "13 to spare, which is less than one more client" over
+    // Chiara, whose 13 spare tasks are about three clients' worth (7 Sep 2026).
+    // She has no room because 17% of her dated work is late, not because 13 is
+    // small. Stretched on load: the spare is genuinely under a client, or close
+    // to it. Stretched on late share: say the spare, what it would be worth, and
+    // what clears it.
+    const share = overdueShare(p);
+    const u = utilisation(p);
+    const byLoad = u !== null && u >= CAPACITY_THRESHOLDS.stretchedUtilisation;
+    const roomIf = r.roomIfHealthy ?? 0;
+    const worth =
+      roomIf > 0
+        ? `, about ${fmt(roomIf)} average ${roomIf === 1 ? "client" : "clients"}`
+        : r.roomIfHealthy === null
+          ? ""
+          : ", which is less than one more client at the team's average";
+    if (byLoad) {
+      return ownWeek
+        ? `Your week is inside the estimate, with ${fmt(left)} to spare.`
+        : `${p.name} is inside their ceiling with ${fmt(left)} to spare${worth}.`;
+    }
+    const clear = p.dated > 0 ? p.overdue - Math.floor(CAPACITY_THRESHOLDS.healthyMaxOverdueShare * p.dated) : 0;
+    const nearby = clear > 0 && clear <= 3;
+    return ownWeek
+      ? `Your week is inside the estimate with ${fmt(left)} to spare, but ${pct(share)} of your dated work is late.` +
+          (nearby ? ` Clearing ${plural(clear, "late task")} would put you back inside the healthy line.` : "")
+      : `${p.name} is inside their ceiling with ${fmt(left)} to spare${worth}, but ${pct(share)} of their dated work is late, so nothing new goes to them until that clears.` +
+          (nearby ? ` Clearing ${plural(clear, "late task")} would ${roomIf > 0 ? "free that room" : "put them back inside the healthy line"}.` : "");
+  }
   // NOT REACHABLE THROUGH rankPeople TODAY, AND KEPT DELIBERATELY. roomFor returns
   // null only when avgWeightPerClient did, which happens only when the whole
   // board's book is zero - and that means THIS person's book is zero, so the
@@ -1215,7 +1356,14 @@ export function personVerdict(r: WithRoom): string {
       : `Do not add. ${pct(share)} of their dated work is late, whatever the estimate says.`;
   }
   if (r.band === "stretched") {
-    return "Nothing new without moving something off them first.";
+    // Same two facts as personLede: stretched on load wants work moved off;
+    // stretched on late share wants the late work cleared, and moving a client
+    // would not touch that.
+    const u = utilisation(p);
+    const byLoad = u !== null && u >= CAPACITY_THRESHOLDS.stretchedUtilisation;
+    return byLoad
+      ? "Nothing new without moving something off them first."
+      : `Nothing new until the late work clears: ${pct(share)} of their dated work is late.`;
   }
   if (r.room !== null && r.room > 0) {
     // TWO DEFECTS IN ONE SENTENCE, both found by reading the rendered page
@@ -1300,7 +1448,7 @@ export function fleetLede(rows: WithRoom[]): string {
 export function fleetSublede(rows: WithRoom[]): string {
   const withRoom = rows
     .filter((r): r is WithRoom & { room: number } => r.room !== null && r.room > 0)
-    .sort((a, b) => b.room - a.room);
+    .sort((a, b) => b.room - a.room || spare(b.person) - spare(a.person));
   const unmeasured = rows.filter((r) => r.room === null).length;
   if (withRoom.length === 0) {
     // "NOBODY HAS ROOM" IS A MEASUREMENT AND IT NEEDS EVERY ROW TO HAVE BEEN
@@ -1326,20 +1474,31 @@ export function fleetSublede(rows: WithRoom[]): string {
     return "Nobody on the board has room for another client right now.";
   }
   const total = withRoom.reduce((a, r) => a + r.room, 0);
+  const avg = avgWeightPerClient(rows.map((r) => r.person));
   // Any figure below is a sum over the people who HAVE a room figure, so when
   // some do not, the sentence has to say so or it reads as the whole team.
   const caveat =
     unmeasured > 0
       ? ` Room could not be computed for ${word(unmeasured)} more, so this total is a floor.`
       : "";
+  // The cliff, said once: who is a ticked task or two from adding to this.
+  const near = nearClause(totalHeadroom(rows));
+  const nearSentence = near ? ` That becomes ${near}.` : "";
   if (withRoom.length === 1) {
-    return `${withRoom[0].person.name} can take about ${total} more between now and the next review.${caveat}`;
+    const only = withRoom[0];
+    return (
+      `${only.person.name} has room for ${fmt(spare(only.person))} more tasks, ${clientsAtAverage(total, avg)}.` +
+      nearSentence +
+      caveat
+    );
   }
   const [a, b] = withRoom;
   const rest = withRoom.length - 2;
+  const twoSpare = spare(a.person) + spare(b.person);
   return (
-    `${a.person.name} and ${b.person.name} can take about ${a.room + b.room} clients between them` +
+    `${a.person.name} and ${b.person.name} have room for ${fmt(twoSpare)} more tasks between them, ${clientsAtAverage(a.room + b.room, avg)}` +
     (rest > 0 ? `, and ${rest} other${rest === 1 ? "" : "s"} carry the remaining ${total - a.room - b.room}.` : ".") +
+    nearSentence +
     caveat
   );
 }
