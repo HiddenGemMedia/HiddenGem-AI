@@ -2021,11 +2021,22 @@ export function calibrateCeiling(input: CeilingInput): CeilingEstimate {
   // A date-blind window is "low" for the third mirrored reason: its cap may stand on
   // rows whose recency is an assumption, not a record. And a window whose SPEAKING week
   // could not be fully read is "low" for the general form of all three.
+  //
+  // FEWER THAN fullyCalibratedWeeks OBSERVED WEEKS IS "low", HOWEVER CLEAN THEY READ.
+  // This used to step to "medium" at four weeks. Measured 6 Sep 2026: four observed
+  // weeks per manager, every ceiling printing "Confidence is medium", and PLAN 4d's own
+  // blend weight for that record was w = 4/8 = 0.5, half the evidence the design asks
+  // for before it trusts a ceiling. The document that went to Gillian says "about eight
+  // weeks", and a grade that says medium on half of that is the label contradicting the
+  // design (Leshan, 6 Sep 2026: keep it low until eight weeks). The partially readable
+  // branch is bounded the same way: a window short of eight weeks cannot read medium
+  // by being partly unreadable when a fully readable one of the same length would not.
   const confidence: "high" | "medium" | "low" =
     n === 0 || readable.length === 0 || currentIsStale || shareBlindWindow || loadBlindWindow || dateBlindWindow || unreadableSpeakerWindow ? "low"
-      : readable.length < n ? (readabilityWeight >= 0.5 ? "medium" : "low")
-        : n >= fullyCalibratedWeeks && clean.length > 0 && strainWeeks.length > 0 ? "high"
-          : n >= 4 ? "medium" : "low";
+      : n < fullyCalibratedWeeks ? "low"
+        : readable.length < n ? (readabilityWeight >= 0.5 ? "medium" : "low")
+          : clean.length > 0 && strainWeeks.length > 0 ? "high"
+            : "medium";
   return {
     ceiling, provenance, teamMedianCeiling: median, blendWeight: w, evidenceWeight, readabilityWeight,
     ownCeiling: own === null ? null : round2(own),

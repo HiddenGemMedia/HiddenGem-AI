@@ -52,6 +52,7 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { asanaFetch, asanaError, asanaConfigured, listActiveProjects, nyToday, nyDateOf, addDays } from "../ops-agent/asana";
+import { effectiveDueDate, isLate } from "./lateness";
 import { buildPeopleResolver, isResolved, type CapacityPerson } from "./people";
 import type {
   BuildSnapshotInput,
@@ -200,6 +201,20 @@ export type SweptTask = {
   /** YYYY-MM-DD in America/New_York, or null when the task carries no due date. */
   dueDate: string | null;
   kind: "overdue" | "due_today" | "due_soon" | "due_later" | "no_due_date";
+  /**
+   * The first due date the platform ever saw on this task, from the ledger
+   * capacity_task_due_dates (migration 00097), or null until rememberDueDates has
+   * asked it. mapAsanaTask cannot know it: it has no database.
+   */
+  firstDueDate: string | null;
+  /**
+   * The board's lateness, per src/lib/capacity/lateness.ts: due before the Monday of
+   * the capture week, by the earlier of firstDueDate and dueDate, and still open.
+   * Distinct from kind === "overdue", which is the calendar bucket against the
+   * capture day. mapAsanaTask sets it from dueDate alone; rememberDueDates refines
+   * it once the ledger has answered.
+   */
+  late: boolean;
   createdAt: string | null;
   modifiedAt: string | null;
   permalinkUrl: string | null;
@@ -290,6 +305,9 @@ export type SweepResult = {
   /** When "Estimated time" was READ. Estimates go stale, not missing (PLAN 8b). */
   estimateReadAt: string;
   today: string;
+  /** The last day still "due soon" (today + soonDays), so a re-judged task can be
+   *  re-bucketed by the same horizon the sweep used. See rememberDueDates. */
+  soonHorizon: string;
 };
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
@@ -423,6 +441,10 @@ export function mapAsanaTask(
     assigneeName: t.assignee?.name ? String(t.assignee.name) : null,
     dueDate,
     kind: classifyTaskDue(dueDate, today, soonHorizon),
+    // Judged by the current date alone here; rememberDueDates re-judges against the
+    // first date seen once the ledger has answered. Same rule either way.
+    firstDueDate: null,
+    late: isLate(dueDate, today),
     createdAt: t.created_at ? String(t.created_at) : null,
     modifiedAt: t.modified_at ? String(t.modified_at) : null,
     permalinkUrl: t.permalink_url ? String(t.permalink_url) : null,
@@ -506,6 +528,7 @@ export async function sweepAsanaCapacity(opts: SweepOptions = {}): Promise<Sweep
       assignedEstimateCoverage: assigned.length ? assignedWithEstimate / assigned.length : 0,
       estimateReadAt: startedAt,
       today,
+      soonHorizon,
       ...partial,
     };
   };
@@ -639,11 +662,18 @@ export function aggregatePeople(tasks: SweptTask[]): PersonLoad[] {
       byPerson.set(key, p);
     }
     p.openTasks++;
-    if (t.kind === "overdue") {
+    // `overdue` here is the board's LATE count (lateness.ts), not the calendar
+    // bucket: a task due last Friday and still open on Sunday is not in it, a task
+    // whose date was pushed past today is. A task due earlier this week and not
+    // yet late is filed with this week's work, which is where a reader looks for
+    // it; a late task with no current date is dated by the date it had, so it is
+    // not in noDueDate and dueDateCoverage counts it as dated.
+    if (t.late) {
       p.overdue++;
-      if (t.dueDate && (!p.oldestOverdueDate || t.dueDate < p.oldestOverdueDate)) p.oldestOverdueDate = t.dueDate;
+      const judged = effectiveDueDate(t.firstDueDate, t.dueDate);
+      if (judged && (!p.oldestOverdueDate || judged < p.oldestOverdueDate)) p.oldestOverdueDate = judged;
     } else if (t.kind === "due_today") p.dueToday++;
-    else if (t.kind === "due_soon") p.dueSoon++;
+    else if (t.kind === "due_soon" || t.kind === "overdue") p.dueSoon++;
     else if (t.kind === "due_later") p.dueLater++;
     else p.noDueDate++;
     if (t.estimatedMinutes !== null) {
@@ -661,6 +691,70 @@ export function aggregatePeople(tasks: SweptTask[]): PersonLoad[] {
       projectGids: [..._projects],
     }))
     .sort((a, b) => b.openTasks - a.openTasks);
+}
+
+export type DueDateMemory = {
+  /** Tasks the ledger answered for. Equal to the task count on a healthy run. */
+  remembered: number;
+  /** Why the ledger could not be used, or null. Logged, never thrown. */
+  failed: string | null;
+};
+
+/**
+ * Remember the first due date the platform saw on every open task, and re-judge
+ * lateness against it. Migration 00097; src/lib/capacity/lateness.ts says why.
+ *
+ * Runs BETWEEN the sweep and persistSweep, and it MUTATES `result`: each task's
+ * firstDueDate and late flag, and the per-person aggregates that depend on them.
+ * The sweep itself stays free of the database, so mapAsanaTask judges by the
+ * current date alone and this is the one place the ledger's answer is applied.
+ *
+ * ALL OR NOTHING. The ledger is asked in chunks, and the answers are applied only
+ * when every chunk came back: a run where half the tasks were judged against
+ * their first date and half against their current one is one sweep with two
+ * definitions of late, which is exactly the disagreement the board must never
+ * carry. On any failure the tasks keep the current-date judgement they arrived
+ * with, which is the same week rule with less memory, and the failure is returned
+ * in words for the log. It is not a truncation: every task was read, and the
+ * counts are a floor rather than a total, which is PLAN 8c's safe direction.
+ *
+ * The rows sent carry every open task, assigned or not: a task assigned next
+ * month is judged against the date it carried today, which is the point.
+ */
+export async function rememberDueDates(
+  db: SupabaseClient,
+  result: SweepResult,
+  seenAt: string = result.startedAt
+): Promise<DueDateMemory> {
+  const rows = result.tasks.map((t) => ({ task_gid: t.gid, due_date: t.dueDate }));
+  const first = new Map<string, string | null>();
+  for (let i = 0; i < rows.length; i += 500) {
+    const { data, error } = await db.rpc("capacity_remember_due_dates", {
+      p_rows: rows.slice(i, i + 500),
+      p_sweep_id: result.sweepId,
+      p_seen_at: seenAt,
+    });
+    if (error) return { remembered: 0, failed: `capacity_remember_due_dates: ${error.message}` };
+    for (const r of (data ?? []) as Array<{ task_gid?: unknown; first_due_date?: unknown }>) {
+      const gid = typeof r.task_gid === "string" ? r.task_gid : null;
+      if (!gid) continue;
+      first.set(gid, typeof r.first_due_date === "string" ? r.first_due_date : null);
+    }
+  }
+  for (const t of result.tasks) {
+    if (!first.has(t.gid)) continue;
+    t.firstDueDate = first.get(t.gid) ?? null;
+    const judged = effectiveDueDate(t.firstDueDate, t.dueDate);
+    t.late = isLate(judged, result.today);
+    // THE CALENDAR BUCKET FOLLOWS THE JUDGED DATE TOO. A task whose date was removed
+    // after being seen is judged by the date it had (lateness.ts), so the weekly row
+    // counts it as dated; if its kind stayed "no_due_date" the load table and the
+    // Undated tab would call the same task undated on the same page. One date, one
+    // set of words: the tabs, the coverage figure and the weekly row all read this.
+    t.kind = classifyTaskDue(judged, result.today, result.soonHorizon);
+  }
+  result.people = aggregatePeople(result.tasks);
+  return { remembered: first.size, failed: null };
 }
 
 /**
@@ -752,7 +846,10 @@ export async function persistSweep(
   // reader does not have to join the ledger; it has to be right at the moment it
   // is written, not corrected two statements later.
   const extraReasons = await detectSuspectSweep(db, result);
-  const truncated = result.truncated || extraReasons.length > 0;
+  // `truncated` is decided BELOW, after the task rows have been written: the write
+  // itself can add a reason (a missing 00097 column), and a verdict taken before it
+  // would stamp 'succeeded' over a run whose reasons array says otherwise. That is
+  // what the first version of the 00097 fallback did, and the review caught it.
 
   const taskRows = result.tasks.map((t) => ({
     task_gid: t.gid,
@@ -762,6 +859,10 @@ export async function persistSweep(
     assignee_name: t.assigneeName,
     due_date: t.dueDate,
     kind: t.kind,
+    // Migration 00097. The task list's Late tab and the board's late counts read
+    // these, never `kind`. See lateness.ts.
+    first_due_date: t.firstDueDate,
+    late: t.late,
     // Named for their source. A bare created_at here would sooner or later
     // acquire a `default now()` and start reporting when we swept the task
     // rather than when Asana created it.
@@ -779,12 +880,34 @@ export async function persistSweep(
     swept_at: sweptAt,
     sweep_id: result.sweepId,
   }));
+  // MIGRATION_RUNBOOK.md rule 2: new code degrades, it does not 500, when its
+  // columns are missing. If 00097 has not been pasted, PostgREST answers PGRST204
+  // for first_due_date / late; the rows are then written without the two columns,
+  // the run is marked truncated with the reason in words, and the page shows its
+  // banner instead of a task list that cannot say what is late. Nothing is lost:
+  // the next sweep after the paste writes both columns for every row.
+  let lateColumnsMissing = false;
   for (let i = 0; i < taskRows.length; i += 500) {
-    const { error } = await db
-      .from("capacity_tasks")
-      .upsert(taskRows.slice(i, i + 500), { onConflict: "task_gid" });
+    const slice = taskRows.slice(i, i + 500);
+    let { error } = await db.from("capacity_tasks").upsert(slice, { onConflict: "task_gid" });
+    if (error && error.code === "PGRST204" && /first_due_date|'late'/.test(error.message)) {
+      lateColumnsMissing = true;
+      ({ error } = await db.from("capacity_tasks").upsert(
+        slice.map(({ first_due_date: _f, late: _l, ...rest }) => rest),
+        { onConflict: "task_gid" }
+      ));
+    }
     if (error) throw new Error(`capacity_tasks write failed: ${error.message}`);
   }
+  if (lateColumnsMissing) {
+    extraReasons.push(
+      "capacity_tasks has no first_due_date/late columns yet (migration 00097 not applied), so the task lists cannot mark late work"
+    );
+  }
+  // THE VERDICT, with every reason this function can add now in. Everything below
+  // (person rows, the prune, the ledger's final status, the returned flag) reads
+  // this one value.
+  const truncated = result.truncated || extraReasons.length > 0;
 
   const personRows = result.people.map((p) => ({
     assignee_email: p.assigneeEmail ?? "",
@@ -1488,6 +1611,10 @@ export function buildSnapshotInputFromSweep(
     assignee_email: t.assigneeEmail,
     client_key: resolveClientKey(t.projectGids, inputs.projectToClient),
     due_on: t.dueDate,
+    // The ledger's first-seen date, so the week's late_tasks is judged the same way
+    // the task rows were (lateness.ts). Null when rememberDueDates was not run or
+    // could not reach the ledger, in which case the builder judges by due_on alone.
+    first_due_on: t.firstDueDate,
     // Every task the sweep returns is open: completed ones are filtered at the API
     // (`completed_since=now`) and again by mapAsanaTask. Passing false is a statement
     // of that fact rather than a default.

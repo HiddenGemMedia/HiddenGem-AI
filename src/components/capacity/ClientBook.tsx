@@ -317,7 +317,7 @@ export default function ClientBook({
             style={cardLink}
             data-i={segment}
             aria-label={
-              `${r.name}: ${fmt(r.open)} open, ${fmt(r.overdue)} past due, weight ${fmt(r.weight)}. ` +
+              `${r.name}: ${fmt(r.open)} open, ${fmt(r.overdue)} late, weight ${fmt(r.weight)}. ` +
               `Open ${ownWeek ? "your" : `${personName}'s`} work on this client.`
             }
           >

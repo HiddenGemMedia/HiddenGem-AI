@@ -1052,20 +1052,25 @@ span.live:hover { color: var(--ink-3); }
    THE DOT IS NOT THE ONLY CHANNEL, which is what makes it decorative and
    aria-hidden. Every row's state is carried in words twice over: by the due
    line in .tmeta ("Due 3 Sep, 2 days ago", "Due today, 5 Sep", "No due date")
-   and by the tab the row sits under (Overdue, Today, This week, Later,
+   and by the tab the row sits under (Late, Today, This week, Later,
    Undated), so colour is never the sole carrier and SC 1.4.1 is satisfied by
    the words rather than by the dot. */
 .tkind { grid-column: 1; grid-row: 1 / span 2; width: 32px; height: 32px;
          display: grid; place-items: center; }
 .tkind::before { content: ""; width: 9px; height: 9px; border-radius: 999px;
                  background: var(--ink-4); }
-.tkind[data-kind="overdue"]::before { background: var(--crit); }
-.tkind[data-kind="due_today"]::before { background: var(--warn); }
-.tkind[data-kind="due_soon"]::before { background: var(--accent); }
-.tkind[data-kind="no_due_date"]::before { background: none; border: 1.5px dashed var(--edge-2); width: 11px; height: 11px; }
+/* Keyed on the TAB the row sits under (ClientTask.bucket: late, today, this_week,
+   later, undated), not on the sweep's calendar kind, since 6 Sep 2026: a task due
+   last Friday and still open on Sunday is this week's work and a task whose date
+   was pushed into next week can be late (lateness.ts). The dot and the tab must
+   say the same thing, so they read the same field. */
+.tkind[data-kind="late"]::before { background: var(--crit); }
+.tkind[data-kind="today"]::before { background: var(--warn); }
+.tkind[data-kind="this_week"]::before { background: var(--accent); }
+.tkind[data-kind="undated"]::before { background: none; border: 1.5px dashed var(--edge-2); width: 11px; height: 11px; }
 /* an AM reading her own week is not shown a red verdict on her own work, the
    same carve-out .cbar .facts .late and .tmeta .touch.stale already make */
-.app[data-role="am"] .tkind[data-kind="overdue"]::before { background: var(--ink-3); }
+.app[data-role="am"] .tkind[data-kind="late"]::before { background: var(--ink-3); }
 
 .ttl { grid-column: 2; grid-row: 1; font-size: 14.5px; font-weight: 500; letter-spacing: -.008em; min-width: 0; overflow-wrap: anywhere; }
 .task.done .ttl { text-decoration: line-through; color: var(--ink-4); text-decoration-color: var(--ink-4); }

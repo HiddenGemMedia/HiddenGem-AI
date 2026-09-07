@@ -922,13 +922,15 @@ async function main(): Promise<void> {
     "heavy book rather than a due-date problem"
   );
   says("it quotes the load and the ceiling that rule the book out", actionsF[2]?.why ?? "", "load is 20 against a ceiling of 38");
-  says("and the share that rules the dates in", actionsF[2]?.why ?? "", "45% of their dated work past its due date");
+  // Re-pinned 6 Sep 2026: "late" is the board's word since lateness.ts, and "past
+  // its due date" is no longer what the number means.
+  says("and the share that rules the dates in", actionsF[2]?.why ?? "", "45% of their dated work that is late");
   // The property the function's own docblock claims: a card cannot contradict
   // the row beside it. This is that comparison, made rather than asserted.
   eq("the bar caption beside it says she is behind", model.roomLabel(dates), "no room while they are behind");
   check(
     "and the card agrees with it instead of denying it",
-    (actionsF[2]?.why ?? "").includes("past its due date"),
+    (actionsF[2]?.why ?? "").includes("that is late"),
     actionsF[2]?.why ?? ""
   );
 
@@ -1731,6 +1733,9 @@ async function main(): Promise<void> {
         name: "Chase the missing owner photos",
         due: "2026-08-01",
         kind: "overdue" as const,
+        late: true,
+        firstDue: null,
+        bucket: "late" as const,
         estimatedMinutes: 30,
         url: "https://app.asana.com/0/1/1",
         modifiedAt: null,
@@ -2202,17 +2207,22 @@ async function main(): Promise<void> {
   says("with the reassignment chip", jOver, "Draft a reassignment");
   says("and the slip chip", jOver, "What slipped first?");
   const DAY = 86_400_000;
-  const sittingDays = Math.floor(Date.now() / DAY) - Math.floor(Date.parse("2026-08-01T00:00:00Z") / DAY);
+  // Counted in New York days, as the page counts them (model.ts daysOverdue). The
+  // UTC form of this line was one day ahead of the page between midnight and 04:00
+  // UTC every night, which is when this suite went red on 7 Sep 2026 for no reason
+  // in the code under test.
+  const nyToday = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+  const sittingDays = Math.floor(Date.parse(`${nyToday}T00:00:00Z`) / DAY) - Math.floor(Date.parse("2026-08-01T00:00:00Z") / DAY);
   says(
     "with an overdue item on the list it says how long the oldest has sat",
     jarvisPage(sevenClient, false, {
       tasks: [
-        { gid: "j1", name: "Old", due: "2026-08-01", kind: "overdue", estimatedMinutes: null, url: null, modifiedAt: null, sub: "Cohost" },
-        { gid: "j2", name: "Newer", due: "2026-08-20", kind: "overdue", estimatedMinutes: null, url: null, modifiedAt: null, sub: "Cohost" },
+        { gid: "j1", name: "Old", due: "2026-08-01", kind: "overdue", late: true, firstDue: null, bucket: "late", estimatedMinutes: null, url: null, modifiedAt: null, sub: "Cohost" },
+        { gid: "j2", name: "Newer", due: "2026-08-20", kind: "overdue", late: true, firstDue: null, bucket: "late", estimatedMinutes: null, url: null, modifiedAt: null, sub: "Cohost" },
       ],
       fault: null,
     }),
-    `The oldest overdue item has been sitting for ${sittingDays} days.`
+    `The oldest late item has been sitting for ${sittingDays} days.`
   );
   const jIn = jarvisPage(person({ name: "Seven", load: 30, clients: 2, clientsOffSheet: 5, dated: 20, overdue: 1 }), false);
   // The first clause is bold, as the mockup's finishPerson() makes it, so the pin
@@ -2371,28 +2381,40 @@ async function main(): Promise<void> {
       readAt: READ_AT,
       ownWeek: false,
     };
-    const task = (over: Record<string, unknown> = {}) => ({
-      gid: "1",
-      name: "Check Meta & HighLevel for Messages",
-      due: "2026-08-14",
-      kind: "due_soon" as const,
-      estimatedMinutes: 10,
-      url: "https://app.asana.com/0/1/1",
-      // Null by default so no fixture row claims staleness by accident: the
-      // "untouched for N days" branch is asserted with an explicit timestamp
-      // below, and every other assertion in this block is about something else.
-      modifiedAt: null,
-      ...over,
-    });
+    // The late flag and the tab follow the seeded kind the way read.ts's bucketOf
+    // derives them for a task whose first-seen date is its current one, unless a
+    // case overrides them: the fixtures here are about the list, not the rule.
+    const task = (over: Record<string, unknown> = {}) => {
+      const kind = (over.kind as string | undefined) ?? "due_soon";
+      const late = kind === "overdue";
+      const bucket =
+        late ? "late" : kind === "due_today" ? "today" : kind === "due_soon" ? "this_week" : kind === "due_later" ? "later" : "undated";
+      return {
+        gid: "1",
+        name: "Check Meta & HighLevel for Messages",
+        due: "2026-08-14",
+        kind: "due_soon" as const,
+        late,
+        firstDue: null,
+        bucket: bucket as "late" | "today" | "this_week" | "later" | "undated",
+        estimatedMinutes: 10,
+        url: "https://app.asana.com/0/1/1",
+        // Null by default so no fixture row claims staleness by accident: the
+        // "untouched for N days" branch is asserted with an explicit timestamp
+        // below, and every other assertion in this block is about something else.
+        modifiedAt: null,
+        ...over,
+      };
+    };
 
     const listed = render(
       React.createElement(ClientTasks, {
         ...base,
         read: {
           tasks: [
-            task({ gid: "a", name: "Overdue thing", due: "2026-08-01", kind: "overdue" as const }),
+            task({ gid: "a", name: "Overdue thing", due: "2026-08-01", kind: "overdue" as const, late: true, bucket: "late" as const }),
             task({ gid: "b" }),
-            task({ gid: "c", name: "Undated thing", due: null, kind: "no_due_date" as const, estimatedMinutes: null }),
+            task({ gid: "c", name: "Undated thing", due: null, kind: "no_due_date" as const, bucket: "undated" as const, estimatedMinutes: null }),
           ],
           boards: ["Stay Saluda - Management"],
           fault: null,
@@ -2433,7 +2455,9 @@ async function main(): Promise<void> {
     // to open, which is a test of the wrong thing.
     says("the tab bar is a real tablist", listed, 'role="tablist"');
     says("and says what it filters", listed, 'aria-label="Filter work by when it is due"');
-    for (const [label, n] of [["Overdue", 1], ["Today", 0], ["This week", 1], ["Later", 0], ["Undated", 1]] as const) {
+    // "Late", not "Overdue", since 6 Sep 2026: the first tab is the board's rule
+    // (lateness.ts), and the word changed with the rule.
+    for (const [label, n] of [["Late", 1], ["Today", 0], ["This week", 1], ["Later", 0], ["Undated", 1]] as const) {
       says(`the ${label} tab carries its own count`, listed, `${label}<span class="tn">${n}</span>`);
     }
     // Overdue is non-empty here, so it opens, and it wears the red pill. Both
@@ -2490,7 +2514,7 @@ async function main(): Promise<void> {
     );
     says("a list with nothing late says so above the tabs", noneLate, "Nothing is late");
     says("and does not leave that unexplained", noneLate,
-      "Everything with a due date is still ahead of it");
+      "Nothing here was carried past the week it was due");
     // The all-clear is the client book's own glyph and it must never sit over a
     // read that failed, which is the same rule the empty branch already follows.
     const lateFault = render(
@@ -2555,7 +2579,7 @@ async function main(): Promise<void> {
       React.createElement(ClientTasks, {
         ...base,
         read: {
-          tasks: [task({ gid: "a", name: "Old late thing", due: "2026-08-01", kind: "overdue" as const, modifiedAt: old })],
+          tasks: [task({ gid: "a", name: "Old late thing", due: "2026-08-01", kind: "overdue" as const, late: true, bucket: "late" as const, modifiedAt: old })],
           boards: ["Stay Saluda - Management"],
           fault: null,
         },
@@ -2566,7 +2590,7 @@ async function main(): Promise<void> {
       React.createElement(ClientTasks, {
         ...base,
         read: {
-          tasks: [task({ gid: "a", name: "Fresh late thing", due: "2026-08-01", kind: "overdue" as const, modifiedAt: new Date().toISOString() })],
+          tasks: [task({ gid: "a", name: "Fresh late thing", due: "2026-08-01", kind: "overdue" as const, late: true, bucket: "late" as const, modifiedAt: new Date().toISOString() })],
           boards: ["Stay Saluda - Management"],
           fault: null,
         },
@@ -2699,7 +2723,7 @@ async function main(): Promise<void> {
     const rawNicole = renderToStaticMarkup(
       React.createElement(JarvisPanel, {
         scope: { kind: "person", slug: "nicole", name: "Nicole", ownWeek: false },
-        opening: "<b>Nicole</b> is 6 points past their ceiling. The oldest overdue item has been sitting for 9 days.",
+        opening: "<b>Nicole</b> is 6 points past their ceiling. The oldest late item has been sitting for 9 days.",
         chips: ["Draft a reassignment", "What slipped first?"],
       })
     );
@@ -2729,7 +2753,7 @@ async function main(): Promise<void> {
       renderToStaticMarkup(
         React.createElement(JarvisPanel, {
           scope: { kind: "person", slug: "nicole", name: "Nicole", ownWeek: true },
-          opening: "Your oldest overdue item has been sitting for 9 days.",
+          opening: "Your oldest late item has been sitting for 9 days.",
           chips: ["What should I clear first?", "What is due this week?"],
         })
       )
@@ -2811,6 +2835,9 @@ async function main(): Promise<void> {
           name: "Renew the listing photos",
           due: "2026-08-03",
           kind: "overdue",
+          late: true,
+          firstDue: null,
+          bucket: "late",
           estimatedMinutes: 90,
           url: null,
           modifiedAt: "2026-08-01T00:00:00Z",
@@ -2823,7 +2850,10 @@ async function main(): Promise<void> {
     says("her sheet carries her load", ownSheet, "load 44 against a ceiling of 38");
     says("her band", ownSheet, "band Over");
     says("her late count", ownSheet, "8 of 20 dated tasks are late (40%)");
-    says("and her tasks with the row's own due line", ownSheet, "Renew the listing photos for Paradise Pointe: Due 3 Aug, 9 days ago");
+    // Re-pinned 6 Sep 2026: a late task is now flagged in words on its line, so the
+    // model cannot read "9 days ago" as a task due this week that is merely past
+    // its day (lateness.ts).
+    says("and her tasks with the row's own due line", ownSheet, "Renew the listing photos for Paradise Pointe: LATE, Due 3 Aug, 9 days ago");
     says("and says whose it is", ownSheet, "The person asking is Nicole, about their own week");
     for (const name of COLLEAGUES) {
       neverSays(`her sheet names no colleague (${name})`, ownSheet, name);

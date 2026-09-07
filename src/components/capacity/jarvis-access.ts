@@ -17,6 +17,7 @@ import {
   roomLabel,
   selfReportPhrase,
   totalHeadroom,
+  movedLabel,
   touchedLabel,
   undated,
   weekOf,
@@ -25,6 +26,7 @@ import {
   type WithRoom,
 } from "./model";
 import type { PersonBundle, PersonTask } from "./read";
+import { LATE_RULE, effectiveDueDate } from "@/lib/capacity/lateness";
 
 // Who may use Jarvis on /capacity, and what Jarvis may see once they do.
 //
@@ -172,18 +174,22 @@ export function fleetFactSheet(snapshot: FleetSnapshot, now: Date = new Date()):
   return lines.join("\n");
 }
 
-/** Overdue first, oldest due date first; then dated work by due date; then the
- *  undated tail. ISO dates sort correctly as strings. */
+/** Late first (the sweep's flag, lateness.ts), oldest due date first; then dated
+ *  work by due date; then the undated tail. ISO dates sort correctly as strings. */
 function orderTasks(tasks: ReadonlyArray<PersonTask>): PersonTask[] {
-  const rank = (t: PersonTask) => (t.kind === "overdue" ? 0 : t.due ? 1 : 2);
+  const rank = (t: PersonTask) => (t.late ? 0 : t.due ? 1 : 2);
   return [...tasks].sort((a, b) => rank(a) - rank(b) || (a.due ?? "").localeCompare(b.due ?? ""));
 }
 
 function taskLine(t: PersonTask, now: Date): string {
   const touched = touchedLabel(t.modifiedAt, now);
   const est = estimateLabel(t.estimatedMinutes);
+  // The judged date, when it differs from the current one: the model must not
+  // describe a late task by a date that was pushed after it was given.
+  const judged = effectiveDueDate(t.firstDue, t.due);
+  const moved = judged !== null && judged !== t.due ? `, ${movedLabel(judged, t.due)}` : "";
   return (
-    `- ${t.name} for ${t.sub ?? "no client on record"}: ${dueLabel(t.due, now)}` +
+    `- ${t.name} for ${t.sub ?? "no client on record"}: ${t.late ? "LATE, " : ""}${dueLabel(t.due, now)}${moved}` +
     `${touched ? `, ${touched}` : ""}${est ? `, estimated ${est}` : ""}`
   );
 }
@@ -234,7 +240,7 @@ export function personFactSheet(
 
   const ordered = orderTasks(tasks);
   const shown = ordered.slice(0, TASK_LINES);
-  lines.push("", `OPEN TASKS (${ordered.length}), overdue first, then by due date:`);
+  lines.push("", `OPEN TASKS (${ordered.length}), late first, then by due date:`);
   if (ordered.length === 0) lines.push("- none on record");
   for (const t of shown) lines.push(taskLine(t, now));
   if (ordered.length > shown.length) lines.push(`- and ${ordered.length - shown.length} more not listed here`);

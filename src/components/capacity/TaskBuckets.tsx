@@ -2,8 +2,9 @@
 
 import { useId, useRef, useState } from "react";
 import s from "@/app/capacity/capacity.module.css";
-import type { ClientTask } from "./read";
-import { dueLabel, estimateLabel, staleDays, touchedLabel } from "./model";
+import type { ClientTask, TaskBucket } from "./read";
+import { dueLabel, estimateLabel, movedLabel, staleDays, touchedLabel } from "./model";
+import { effectiveDueDate } from "@/lib/capacity/lateness";
 import { useTaskActivity, ActivityPreview, ActivityThread, ActivityButton } from "./TaskActivity";
 
 // The task list, bucketed by urgency, for BOTH surfaces that show tasks: one
@@ -71,31 +72,47 @@ export type TaskSurface = "client" | "person";
 export type BucketTask = ClientTask & { sub?: string | null };
 
 type Bucket = {
-  key: ClientTask["kind"];
+  key: TaskBucket;
   label: string;
   /** The mockup's own per-bucket sentence, verbatim for the four it defines. */
   empty: string;
 };
 
+// ── THE FIRST TAB IS "LATE", AND LATE IS THE BOARD'S RULE, NOT THE CALENDAR'S ──
+// Since 6 Sep 2026 a task is late when it is still open and due before the Monday
+// of the current week, judged against the earlier of the first due date the
+// platform saw on it and the one it carries now (src/lib/capacity/lateness.ts has
+// the measurements). The sweep computes that flag per task and the week's late
+// count from the same flag, and read.ts turns flag plus calendar kind into
+// ClientTask.bucket. So a task due last Friday and still open on Sunday sits under
+// "This week", not "Late", and the count above the tabs agrees. Nothing in this
+// file compares a date to a clock to decide a tab.
 const BUCKETS: Bucket[] = [
-  { key: "overdue", label: "Overdue", empty: "Nothing is overdue here." },
-  { key: "due_today", label: "Today", empty: "Nothing is due today." },
-  { key: "due_soon", label: "This week", empty: "Nothing else is due this week." },
-  { key: "due_later", label: "Later", empty: "Nothing scheduled beyond this week." },
-  { key: "no_due_date", label: "Undated", empty: "Everything here carries a due date." },
+  { key: "late", label: "Late", empty: "Nothing here is late." },
+  { key: "today", label: "Today", empty: "Nothing is due today." },
+  { key: "this_week", label: "This week", empty: "Nothing else is due this week." },
+  { key: "later", label: "Later", empty: "Nothing scheduled beyond this week." },
+  { key: "undated", label: "Undated", empty: "Everything here carries a due date." },
 ];
 
 function TaskRow({ t, surface, now }: { t: BucketTask; surface: TaskSurface; now: Date }) {
-  // "late" is the sweep's classification, the same column the tab this row sits
-  // under and the count on the board are derived from. The words on the due line
-  // are computed from the date against the clock, in the sweep's own New York
+  // `late` is the sweep's own flag, the same one the tab this row sits under and
+  // the count on the board are derived from. The words on the due line are
+  // computed from the date against the clock, in the sweep's own New York
   // calendar (see model.ts), and the amber "untouched" reading is gated on BOTH:
-  // the sweep has to call it overdue and the calendar has to agree. The two can
-  // still part for up to a sweep interval after midnight, when the calendar has
-  // moved and the stored kind has not, and the gate keeps the one row that reads
-  // as stale from sitting under the Today tab in that window.
-  const late = t.kind === "overdue";
-  const stale = late ? staleDays(t.due, t.modifiedAt, now) : null;
+  // the sweep has to call it late and the calendar has to agree that the judged
+  // date has passed. The two can still part for up to a sweep interval after
+  // midnight, when the calendar has moved and the stored flag has not, and the
+  // gate keeps the one row that reads as stale from sitting under the wrong tab
+  // in that window.
+  const late = t.late;
+  const judged = effectiveDueDate(t.firstDue, t.due);
+  const stale = late ? staleDays(judged, t.modifiedAt, now) : null;
+  // A moved or removed date is said on the row, once, in words: the date it is
+  // judged by, beside the date it carries now (or "No due date"). Only when they
+  // differ, so an unmoved task says nothing extra. This is the one place a reader
+  // can see that a task's current due date is not the date it was given.
+  const moved = judged !== null && judged !== t.due ? movedLabel(judged, t.due) : null;
   const touched = touchedLabel(t.modifiedAt, now);
   const est = estimateLabel(t.estimatedMinutes);
   // `open` on the <li> is what the whole expanded state keys off in the sheet
@@ -108,7 +125,7 @@ function TaskRow({ t, surface, now }: { t: BucketTask; surface: TaskSurface; now
       {/* Decorative: the due line says the same thing in words ("2 days ago",
           "today", "No due date"), and so does the tab the row sits under, so a
           screen reader announcing the dot too would say it three times. */}
-      <span className={s.tkind} data-kind={t.kind} aria-hidden="true" />
+      <span className={s.tkind} data-kind={t.bucket} aria-hidden="true" />
       <span className={s.ttl}>{t.name}</span>
       <span className={s.tmeta}>
         {/* The client, on a person's whole-week list only, as a PLAIN span: the
@@ -121,6 +138,7 @@ function TaskRow({ t, surface, now }: { t: BucketTask; surface: TaskSurface; now
             colour only and does not take those away. */}
         {surface === "person" && t.sub ? <span>{t.sub}</span> : null}
         <span className={late ? `${s.due} ${s.late}` : s.due}>{dueLabel(t.due, now)}</span>
+        {moved !== null ? <span className={s.touch}>{moved}</span> : null}
         {stale !== null ? (
           <span className={`${s.touch} ${s.stale}`}>untouched for {stale} days</span>
         ) : touched !== null ? (
@@ -178,7 +196,7 @@ export default function TaskBuckets({
   // The one Date in this file, and it is made FROM the prop, never from the
   // browser's clock.
   const clock = new Date(now);
-  const byBucket = BUCKETS.map((b) => tasks.filter((t) => t.kind === b.key));
+  const byBucket = BUCKETS.map((b) => tasks.filter((t) => t.bucket === b.key));
   const firstFull = byBucket.findIndex((x) => x.length > 0);
   const [active, setActive] = useState(firstFull === -1 ? 0 : firstFull);
   const barRef = useRef<HTMLDivElement>(null);
@@ -205,7 +223,7 @@ export default function TaskBuckets({
 
   const rows = byBucket[active];
   // The mockup's rule: a list with work in it and none of it late gets the tick
-  // above the tabs. Keyed on the sweep's kind, the same column the Overdue tab's
+  // above the tabs. Keyed on the sweep's late flag, the same one the Late tab's
   // count comes from, so the tick and a red pill can never show together.
   const nothingLate = showAllClear && tasks.length > 0 && byBucket[0].length === 0;
 
@@ -233,7 +251,7 @@ export default function TaskBuckets({
           </span>
           <span className={s.bd}>
             <b>Nothing is late</b>
-            <span>Everything with a due date is still ahead of it.</span>
+            <span>Nothing here was carried past the week it was due.</span>
           </span>
         </div>
       ) : null}

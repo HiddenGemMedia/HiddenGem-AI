@@ -67,7 +67,9 @@ export default function ClientTasks({
   // to Friday (read.ts, oldestCapture), which would make a task due today read
   // as due next week. "Today" is today.
   const now = new Date().toISOString();
-  const overdue = tasks.filter((t) => t.kind === "overdue").length;
+  // The sweep's late flag (lateness.ts), the same one the week's row was counted
+  // from, so the number here and the book's can only differ by freshness.
+  const overdue = tasks.filter((t) => t.late).length;
   const estimated = tasks.reduce((sum, t) => sum + (t.estimatedMinutes ?? 0), 0);
   // Only said when the week's row and the live list disagree. Said whenever they
   // agree it is noise, and a reader learns to skip the line that matters.

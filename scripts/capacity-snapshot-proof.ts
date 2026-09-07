@@ -159,7 +159,7 @@ const MIGRATION_FILE = "00085_capacity_week_tables.sql";
  * writer's own row with PGRST204 and every section of this file would go red for the
  * wrong reason, which is a schema harness lying about the schema.
  */
-const COLUMN_MIGRATIONS = ["00090_capacity_last_confirmed.sql"];
+const COLUMN_MIGRATIONS = ["00090_capacity_last_confirmed.sql", "00097_capacity_lateness.sql"];
 
 function migrationsDir(): string {
   // __dirname when run through tsx, cwd when run from the repo root, and a fatal

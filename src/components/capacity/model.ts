@@ -961,7 +961,7 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
       band: over[0].band,
       act: `Do not add to ${p.name}`,
       why:
-        `${pct(overdueShare(p))} of their dated work is already past its due date, ` +
+        `${pct(overdueShare(p))} of their dated work is already late, ` +
         `${fmt(p.overdue)} of ${fmt(p.dated)}. They need support, not more work.`,
     });
     used.add(p.slug);
@@ -1043,7 +1043,7 @@ export function rankedActions(rows: WithRoom[]): RankedAction[] {
             why:
               book +
               ` Their load is ${fmt(p.load)} against a ceiling of ${fmt(p.ceiling)}, so what bands them is the ` +
-              `${pct(overdueShare(p))} of their dated work past its due date rather than the size of the book. ` +
+              `${pct(overdueShare(p))} of their dated work that is late rather than the size of the book. ` +
               "Rebalancing it would not touch that.",
           }
     );
@@ -1548,6 +1548,28 @@ export function dueLabel(dueIso: string | null, now: Date = new Date()): string 
   if (d === 0) return `Due today, ${dateWord(due)}`;
   if (d === 1) return `Due tomorrow, ${dateWord(due)}`;
   return absolute;
+}
+
+/**
+ * "was due 1 Aug": the date a task is judged by when it is not the date it carries.
+ *
+ * lateness.ts judges a task by the earlier of the first due date the platform saw
+ * and the current one, so a date moved later leaves the task late by the earlier
+ * day. The row and the Jarvis fact sheet say so in these words, once, only when
+ * the two differ; an unmoved task prints nothing extra. `judged` is that earlier
+ * date and `current` the one on the task; the caller has already checked they
+ * differ. An unreadable judged date prints as stored rather than as nothing.
+ */
+export function movedLabel(judged: string, current: string | null): string {
+  const j = dayIndexOfIso(judged);
+  const c = current === null ? null : dayIndexOfIso(current);
+  if (j === null) return `was due ${judged}`;
+  // Same day in words twice would be a moved date that did not move; the caller
+  // guards it, and this guards the caller. A null current date (removed in Asana
+  // after it was seen) is the case the label exists for most: the row otherwise
+  // reads "No due date" with nothing saying which date it is late by.
+  if (c !== null && c === j) return "";
+  return `was due ${dateWord(j)}`;
 }
 
 /** Whole New York calendar days since Asana last saw an edit, or null when there

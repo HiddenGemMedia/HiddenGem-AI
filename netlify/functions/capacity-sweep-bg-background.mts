@@ -2,6 +2,7 @@ import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import {
   sweepAsanaCapacity,
+  rememberDueDates,
   persistSweep,
   recordSweepFailure,
   recordSnapshotFailure,
@@ -56,6 +57,26 @@ export default async function handler(req: Request) {
     // knows the ones that look like success - a workspace that quietly got
     // smaller, a complete run that returned nothing. Logging result.truncated
     // here would print "healthy" for exactly the runs worth reading about.
+    // The first-seen due dates, applied to the tasks and the per-person counts
+    // BEFORE anything is written, so the task rows, the load table and the
+    // weekly rows below all judge late the same way. A failure here is logged
+    // and the run continues on the current-date judgement (see rememberDueDates).
+    const memory = await rememberDueDates(db, result);
+    if (memory.failed) {
+      // NOT A LOG LINE ONLY. The page states the rule it judged by ("judged against
+      // the first due date the platform saw"), and a run that could not reach the
+      // ledger judged by a weaker one. Marking the run truncated, with the reason in
+      // words, is what puts the banner on the page and 'partial' in the ledger, so a
+      // reader cannot take the weaker reading for the stated one. PLAN 8a: an
+      // incomplete read that looks like good news is the worst thing this system can
+      // produce, and "we forgot the dates you moved" is exactly that.
+      console.warn(`[capacity-sweep-bg] due-date ledger unavailable, late judged by current dates only: ${memory.failed}`);
+      result.truncated = true;
+      result.truncationReasons.push(
+        `the due-date ledger could not be reached (${memory.failed}), so late work was judged by current due dates only, not the first date seen`
+      );
+    }
+
     const persistedSweep = await persistSweep(db, result);
 
     console.log(

@@ -113,6 +113,7 @@ const PERSON_WEEK_COLUMNS = [
   "open_tasks",
   "dated_tasks",
   "overdue_tasks",
+  "late_tasks",
   "unattributed_open_tasks",
   "estimated_minutes",
   "estimated_minutes_tasks",
@@ -139,6 +140,7 @@ const CLIENT_WEEK_COLUMNS = [
   "open_tasks",
   "dated_tasks",
   "overdue_tasks",
+  "late_tasks",
   "estimated_minutes",
   // ── THE PROVENANCE OF A CLIENT ROW WAS BEING THROWN AWAY ─────────────────
   // These two were not selected, and every weight on the page comes from these
@@ -323,6 +325,22 @@ function numOrNull(v: unknown): number | null {
     if (Number.isFinite(n)) return n;
   }
   return null;
+}
+
+/**
+ * A weekly row's late count, per lateness.ts (migration 00097, 6 Sep 2026).
+ *
+ * late_tasks is what every late figure on the board reads. A row written before the
+ * column existed carries null there, and for THAT row only this falls back to the old
+ * calendar overdue_tasks, because the alternative is a client book printing 0 late
+ * for a client the week's own header says has late work. The fallback is reachable
+ * only until the next sweep rewrites the current week, which happens within thirty
+ * minutes of deploying the code that writes the column; past weeks are rebuilt by
+ * scripts/capacity-late-rebuild.ts and the calibration and trend readers skip the
+ * unrebuilt ones outright rather than fall back (see loadCeilings).
+ */
+function lateOf(row: Row): number {
+  return row.late_tasks === null || row.late_tasks === undefined ? num(row.overdue_tasks) : num(row.late_tasks);
 }
 
 function bool(v: unknown): boolean {
@@ -609,13 +627,23 @@ async function loadCeilings(week: string, faults: CapacityFault[]): Promise<Map<
       (db) =>
         db
           .from(PERSON_WEEKS)
-          .select("week_start, person_email, open_tasks, dated_tasks, overdue_tasks, source")
+          .select("week_start, person_email, open_tasks, dated_tasks, overdue_tasks, late_tasks, source")
           .gte("week_start", horizon)
           .lte("week_start", week)
           .order("week_start", { ascending: true }),
       faults
     )
-  ).filter((r) => str(r.source) !== "asana-backfill");
+  )
+    .filter((r) => str(r.source) !== "asana-backfill")
+    // A WEEK WITH NO late_tasks DOES NOT CALIBRATE EITHER. The column arrived with
+    // 00097 (6 Sep 2026) and it is the count the ceilings are priced from now:
+    // due before the week began, by the earlier of the first date seen and the
+    // current one (lateness.ts). overdue_tasks is the old Sunday-night calendar
+    // reading, and pricing a ceiling from it is what read two managers as over
+    // capacity on unticked Friday routines. A row written before 00097 and not
+    // yet rebuilt by scripts/capacity-late-rebuild.ts is therefore ABSENT from the
+    // window, like a week nobody measured, rather than fed under the wrong rule.
+    .filter((r) => r.late_tasks !== null && r.late_tasks !== undefined);
   const byPerson = new Map<string, ObservedWeek[]>();
   const current = new Map<string, { load: number; share: number }>();
   for (const r of rows) {
@@ -624,8 +652,8 @@ async function loadCeilings(week: string, faults: CapacityFault[]): Promise<Map<
     if (!email || !weekStart) continue;
     const open = num(r.open_tasks);
     const dated = num(r.dated_tasks);
-    const overdue = num(r.overdue_tasks);
-    const share = dated > 0 ? overdue / dated : 0;
+    const late = num(r.late_tasks);
+    const share = dated > 0 ? late / dated : 0;
     if (!byPerson.has(email)) byPerson.set(email, []);
     byPerson.get(email)!.push({
       week_start: weekStart,
@@ -723,7 +751,7 @@ function derivePerson(
     ceilingWeeks: estimate ? estimate.weeksObserved : null,
     open: num(weekRow.open_tasks),
     dated: num(weekRow.dated_tasks),
-    overdue: num(weekRow.overdue_tasks),
+    overdue: lateOf(weekRow),
     weightMode: "proxy",
     selfReport: self.value,
     // NO BAND IS SET HERE AND THERE IS NO FIELD FOR ONE. model.ts derives it from
@@ -776,7 +804,7 @@ function deriveClients(clientRows: Row[], mode: WeightMode, week: WeekConfirmati
         name: str(r.client_name) ?? unmappedClientLabel(key),
         weight: w.points,
         open: num(r.open_tasks),
-        overdue: num(r.overdue_tasks),
+        overdue: lateOf(r),
         services: strings(r.service_names),
         onSheet: bool(r.on_management_tab),
         // The two flags that stop a row nothing deletes from being read as this
@@ -1273,7 +1301,7 @@ export async function loadFleet(): Promise<FleetRead> {
     const withheld: WithheldRows = { unknownToRegistry: 0, unnamed: 0, clients: 0, open: 0, overdue: 0 };
     const carriedBy = (row: Row, email: string): void => {
       withheld.open += num(row.open_tasks);
-      withheld.overdue += num(row.overdue_tasks);
+      withheld.overdue += lateOf(row);
       withheld.clients += (byPerson.get(email) ?? []).length;
     };
 
@@ -1519,7 +1547,7 @@ export async function loadLateShareSeries(weeks = 8, personSlug?: string): Promi
     (db) =>
       db
         .from(PERSON_WEEKS)
-        .select("week_start,person_email,dated_tasks,overdue_tasks")
+        .select("week_start,person_email,dated_tasks,overdue_tasks,late_tasks")
         .order("week_start", { ascending: false })
         .limit(weeks * 40), // generous: 40 people a week is far past this team
     faults
@@ -1556,9 +1584,13 @@ export async function loadLateShareSeries(weeks = 8, personSlug?: string): Promi
     const w = str(raw.week_start);
     if (!w) continue;
     if (onlyEmail && str(raw.person_email)?.toLowerCase() !== onlyEmail) continue;
+    // A week written before 00097 and not yet rebuilt has no late_tasks. It is
+    // left OUT of the line rather than drawn from overdue_tasks: one trend with
+    // two definitions of late along it is a shape that means nothing.
+    if (raw.late_tasks === null || raw.late_tasks === undefined) continue;
     const acc = byWeek.get(w) ?? { dated: 0, overdue: 0 };
     acc.dated += num(raw.dated_tasks);
-    acc.overdue += num(raw.overdue_tasks);
+    acc.overdue += num(raw.late_tasks);
     byWeek.set(w, acc);
   }
   return {
@@ -1784,15 +1816,29 @@ async function loadOthers(
 // ---------------------------------------------------------------------------
 
 /** One open Asana task, as the drill-down renders it. */
+/** The five tabs on a task list. `late` is the board's rule (lateness.ts); the
+ *  other four are the calendar. */
+export type TaskBucket = "late" | "today" | "this_week" | "later" | "undated";
+
 export type ClientTask = {
   gid: string;
   name: string;
   /** ISO date, or null for the 934 open tasks in this workspace that carry none. */
   due: string | null;
-  /** The sweep's own classification. Not recomputed here: the board's overdue
-   *  counts are derived from this same column, so deriving it a second way is how
-   *  a list and the number above it start disagreeing. */
+  /** The sweep's calendar bucket against the capture day and the CURRENT due date.
+   *  Drives the Today / This week / Later / Undated tabs, never the late count. */
   kind: "overdue" | "due_today" | "due_soon" | "due_later" | "no_due_date";
+  /** The sweep's late flag, per src/lib/capacity/lateness.ts: due before the week
+   *  began, by the earlier of the first due date the platform saw and the current
+   *  one, and still open. Not recomputed here: the week's late count was made from
+   *  this same flag by the same sweep, so deriving it a second way is how a list
+   *  and the number above it start disagreeing. */
+  late: boolean;
+  /** The first due date the platform saw on this task (migration 00097), or null.
+   *  Shown when it differs from `due`, so a moved date is visible on the row. */
+  firstDue: string | null;
+  /** The tab this task sits under. See bucketOf. */
+  bucket: TaskBucket;
   estimatedMinutes: number | null;
   /** Asana's own permalink. Null is tolerated rather than assumed away: the row
    *  still renders, it just does not link out. */
@@ -1836,6 +1882,10 @@ const TASK_COLUMNS = [
   "name",
   "due_date",
   "kind",
+  // Migration 00097: the ledger's first-seen date and the board's late flag, as
+  // the sweep judged them. Read, never recomputed here (see ClientTask.late).
+  "first_due_date",
+  "late",
   "estimated_minutes",
   "permalink_url",
   "task_modified_at",
@@ -1843,19 +1893,45 @@ const TASK_COLUMNS = [
   "project_names",
 ].join(",");
 
-/** The five kinds capacity_tasks actually holds, in the order a person works
- *  through them. Anything unrecognised sorts last rather than crashing the page. */
-const KIND_ORDER: Record<string, number> = {
-  overdue: 0,
-  due_today: 1,
-  due_soon: 2,
-  due_later: 3,
-  no_due_date: 4,
-};
+/** The five kinds capacity_tasks actually holds. Anything unrecognised reads as
+ *  undated rather than crashing the page. */
+const KINDS = new Set<ClientTask["kind"]>(["overdue", "due_today", "due_soon", "due_later", "no_due_date"]);
 
 function taskKind(v: unknown): ClientTask["kind"] {
   const k = str(v);
-  return k !== null && k in KIND_ORDER ? (k as ClientTask["kind"]) : "no_due_date";
+  return k !== null && KINDS.has(k as ClientTask["kind"]) ? (k as ClientTask["kind"]) : "no_due_date";
+}
+
+/** The tabs, in the order a person works through them. */
+const BUCKET_ORDER: Record<TaskBucket, number> = {
+  late: 0,
+  today: 1,
+  this_week: 2,
+  later: 3,
+  undated: 4,
+};
+
+/**
+ * Which tab a task sits under. The Late tab is the sweep's late flag and nothing
+ * else; the other four are the calendar kind, with one fold: a task due earlier
+ * this week and not yet late (kind "overdue" under the calendar rule, since
+ * lateness.ts counts from the week boundary) is this week's work. A late task
+ * whose current date has been pushed into next week is under Late, not Later,
+ * because the flag is what the count above the tabs was made from.
+ */
+function bucketOf(late: boolean, kind: ClientTask["kind"]): TaskBucket {
+  if (late) return "late";
+  switch (kind) {
+    case "due_today":
+      return "today";
+    case "overdue":
+    case "due_soon":
+      return "this_week";
+    case "due_later":
+      return "later";
+    default:
+      return "undated";
+  }
 }
 
 /**
@@ -1974,11 +2050,16 @@ export async function loadClientTasks(personEmail: string, clientKey: string): P
     const name = str(r.name);
     if (!gid || !name) continue;
     const minutes = num(r.estimated_minutes);
+    const kind = taskKind(r.kind);
+    const late = bool(r.late);
     tasks.push({
       gid,
       name,
       due: str(r.due_date),
-      kind: taskKind(r.kind),
+      kind,
+      late,
+      firstDue: str(r.first_due_date),
+      bucket: bucketOf(late, kind),
       // 0 is "somebody typed nothing", not "this takes no time". num() returns 0
       // for null, so the distinction has to be made here or every unestimated task
       // renders as a zero-minute one.
@@ -1988,12 +2069,12 @@ export async function loadClientTasks(personEmail: string, clientKey: string): P
     });
   }
 
-  // Overdue first, oldest first inside it, so the top of the list is the thing
+  // Late first, oldest first inside it, so the top of the list is the thing
   // that has been wrong longest. Undated work sorts last and keeps a stable
   // alphabetical order rather than whatever the database returned.
   tasks.sort(
     (a, b) =>
-      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket] ||
       (a.due ?? "").localeCompare(b.due ?? "") ||
       a.name.localeCompare(b.name)
   );
@@ -2086,11 +2167,16 @@ export async function loadPersonTasks(
       if (sub === "") sub = null;
     }
 
+    const kind = taskKind(r.kind);
+    const late = bool(r.late);
     tasks.push({
       gid,
       name,
       due: str(r.due_date),
-      kind: taskKind(r.kind),
+      kind,
+      late,
+      firstDue: str(r.first_due_date),
+      bucket: bucketOf(late, kind),
       estimatedMinutes: minutes > 0 ? minutes : null,
       url: str(r.permalink_url),
       modifiedAt: str(r.task_modified_at),
@@ -2101,7 +2187,7 @@ export async function loadPersonTasks(
   // Same order as the client list: most urgent first, oldest first inside it.
   tasks.sort(
     (a, b) =>
-      KIND_ORDER[a.kind] - KIND_ORDER[b.kind] ||
+      BUCKET_ORDER[a.bucket] - BUCKET_ORDER[b.bucket] ||
       (a.due ?? "").localeCompare(b.due ?? "") ||
       a.name.localeCompare(b.name)
   );

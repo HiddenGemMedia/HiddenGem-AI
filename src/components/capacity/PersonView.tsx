@@ -37,6 +37,7 @@ import {
   type WithRoom,
 } from "./model";
 import type { LateShareSeries, PersonTasksRead } from "./read";
+import { LATE_RULE, effectiveDueDate } from "@/lib/capacity/lateness";
 
 // One person's week, for two audiences that are not shown the same page.
 //
@@ -283,7 +284,7 @@ export default function PersonView({
 
               <div className={s.minirow}>
                 <div className={s.mini}>
-                  <div className={s.l}>past their due date</div>
+                  <div className={s.l}>late</div>
                   <div
                     className={s.v}
                     style={{ color: am ? "var(--ink)" : person.overdue > 0 ? "var(--crit)" : "var(--good)" }}
@@ -383,8 +384,9 @@ export default function PersonView({
                       client she carries, not only the ones the sheet lists. */}
                   {fmt(person.open)} open tasks across {fmt(book)} clients.{" "}
                   <b>{fmt(person.dated)}</b> carry a due date and <b>{fmt(person.overdue)}</b> of
-                  those have passed it.{" "}
-                  {am ? "Nothing here is a score." : `That is ${pct(share)} of their dated work.`}
+                  those are late.{" "}
+                  {am ? "Nothing here is a score." : `That is ${pct(share)} of their dated work.`}{" "}
+                  {LATE_RULE}
                 </p>
               </div>
 
@@ -539,18 +541,20 @@ function ReadOnlySelfReport({ row }: { row: WithRoom }) {
 // ---------------------------------------------------------------------------
 
 
-/** How long the oldest overdue item on the live list has been past its date, in
- *  whole UTC days, or null when the list holds no overdue row the clock can read.
- *  Computed here rather than in model.ts because it is a fact about THIS page's
- *  task read, and this is the only place the read and the clock are both in
- *  hand. Keyed on the sweep's own kind, the same column the Overdue tab counts. */
+/** How long the oldest late item on the live list has been past the date it is
+ *  judged by, in whole New York days, or null when the list holds no late row the
+ *  clock can read. Computed here rather than in model.ts because it is a fact about
+ *  THIS page's task read, and this is the only place the read and the clock are
+ *  both in hand. Keyed on the sweep's own late flag, the same one the Late tab
+ *  counts, and measured from the judged date (the earlier of first seen and
+ *  current, lateness.ts) so a pushed date does not shorten the sentence. */
 function oldestOverdueDays(tasks: PersonTasksRead, now: Date = new Date()): number | null {
   // New York calendar days through the model's own helper, so this number and the
   // due line on the row ("11 days ago") can never disagree by one in the evening.
   let oldest: number | null = null;
   for (const t of tasks.tasks) {
-    if (t.kind !== "overdue") continue;
-    const days = daysOverdue(t.due, now);
+    if (!t.late) continue;
+    const days = daysOverdue(effectiveDueDate(t.firstDue, t.due), now);
     if (days !== null && (oldest === null || days > oldest)) oldest = days;
   }
   return oldest;
@@ -583,7 +587,7 @@ function jarvisOpening(p: PersonWeek, ownWeek: boolean, tasks: PersonTasksRead):
     // row: the week's count and the live list can legitimately disagree, and
     // the sentence must not invent an item to describe.
     const sitting =
-      days === null ? "" : ` The oldest overdue item has been sitting for ${days} day${days === 1 ? "" : "s"}.`;
+      days === null ? "" : ` The oldest late item has been sitting for ${days} day${days === 1 ? "" : "s"}.`;
     // The first clause is bold, as the mockup's is. <b> is the one tag
     // JarvisPanel's Rich renders as an element; everything else in this string
     // is text, and nothing in it came from anywhere but the row.

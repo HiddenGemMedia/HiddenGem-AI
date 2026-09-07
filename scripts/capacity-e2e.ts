@@ -73,7 +73,16 @@ function mondayOfUtc(d: Date): number {
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() - back);
 }
 const FIXTURE_MONDAY = Date.UTC(2026, 7, 10); // the week the literals were written in
-const WEEK_SHIFT_MS = mondayOfUtc(new Date()) - FIXTURE_MONDAY;
+// THE CURRENT WEEK AS THE CRON RECKONS IT: by the New York calendar day (nyToday in
+// asana.ts, then isoWeekStart), never by UTC's. Between 20:00 New York on a Sunday and
+// midnight, UTC is already Monday; this line used `new Date()` directly and in that
+// window put every fixture literal one week ahead of the tokenless cron run below,
+// which writes the week nyToday is in. The store then held two weeks, the reads
+// picked the cron's empty one, and five assertions went red at 20:30 New York on
+// Sunday 6 Sep 2026 with nothing in the code under test at fault. Noon UTC of the New
+// York day, so mondayOfUtc's UTC arithmetic lands on the New York week.
+const NY_TODAY = new Intl.DateTimeFormat("en-CA", { timeZone: "America/New_York" }).format(new Date());
+const WEEK_SHIFT_MS = mondayOfUtc(new Date(`${NY_TODAY}T12:00:00Z`)) - FIXTURE_MONDAY;
 function shifted(iso: string): string {
   const dateOnly = !iso.includes("T");
   const t = Date.parse(dateOnly ? `${iso}T00:00:00.000Z` : iso) + WEEK_SHIFT_MS;
@@ -372,6 +381,58 @@ function startPostgrest(schema: Map<string, TableSchema>, store: Store) {
 
   const server = createServer((req: IncomingMessage, res: ServerResponse) => {
     const url = new URL(req.url ?? "/", "http://localhost");
+
+    // ── THE ONE RPC: capacity_remember_due_dates (00097) ──────────────────────────
+    // The SQL function's four rules, restated: a new gid is inserted with the date
+    // it carries; an existing gid keeps its first date, except that a null one is
+    // filled the first time the task carries a date; duplicates inside one call
+    // collapse to the first; the move counters are diagnostics. Returns
+    // {task_gid, first_due_date, moves} per row, the shape rememberDueDates parses.
+    if (req.method === "POST" && url.pathname === "/rest/v1/rpc/capacity_remember_due_dates") {
+      let rawArgs = "";
+      req.on("data", (c) => (rawArgs += c));
+      req.on("end", () => {
+        let args: { p_rows?: Array<{ task_gid?: unknown; due_date?: unknown }>; p_sweep_id?: unknown; p_seen_at?: unknown };
+        try {
+          args = JSON.parse(rawArgs || "{}");
+        } catch {
+          return pgError(res, 400, "PGRST102", "failed to parse the request body as JSON");
+        }
+        if (!Array.isArray(args.p_rows)) return pgError(res, 400, "HG001", "p_rows must be a JSON array of {task_gid, due_date}");
+        const ledger = store.get("capacity_task_due_dates") ?? [];
+        const seen = new Set<string>();
+        const out: Row[] = [];
+        for (const r of args.p_rows) {
+          const gid = typeof r.task_gid === "string" ? r.task_gid : "";
+          if (!gid || seen.has(gid)) continue;
+          seen.add(gid);
+          const due = typeof r.due_date === "string" ? r.due_date : null;
+          const i = ledger.findIndex((x) => x.task_gid === gid);
+          if (i === -1) {
+            const row: Row = {
+              task_gid: gid, first_due_date: due, first_seen_at: args.p_seen_at ?? null, first_seen_sweep: args.p_sweep_id ?? null,
+              last_due_date: due, last_seen_at: args.p_seen_at ?? null, moves: 0, moved_later: 0,
+            };
+            ledger.push(row);
+            out.push({ task_gid: gid, first_due_date: due, moves: 0 });
+            continue;
+          }
+          const x = ledger[i];
+          const last = typeof x.last_due_date === "string" ? x.last_due_date : null;
+          x.first_due_date = x.first_due_date ?? due;
+          x.moves = Number(x.moves ?? 0) + (last !== due ? 1 : 0);
+          x.moved_later = Number(x.moved_later ?? 0) + (last !== null && due !== null && due > last ? 1 : 0);
+          x.last_due_date = due;
+          x.last_seen_at = args.p_seen_at ?? null;
+          out.push({ task_gid: gid, first_due_date: x.first_due_date, moves: x.moves });
+        }
+        store.set("capacity_task_due_dates", ledger);
+        res.writeHead(200, { "content-type": "application/json" });
+        res.end(JSON.stringify(out));
+      });
+      return;
+    }
+
     const table = url.pathname.replace(/^\/rest\/v1\//, "");
     const meta = known(table);
     if (!meta) {
@@ -704,6 +765,10 @@ const FIXTURE: Array<{ project: typeof PROJ_PARADISE; task: Record<string, unkno
   // Anna on Ridge and Falls: 2 open, 2 dated, 0 overdue.
   { project: PROJ_RIDGE, task: asanaTask({ gid: "6", name: "Kick Off Call", due_on: shifted("2026-08-18"), assignee: assignee(ANNA, "Ananya Arora", "9002"), custom_fields: estimate(75) }) },
   { project: PROJ_RIDGE, task: asanaTask({ gid: "7", name: "Client Overview", due_on: shifted("2026-08-14"), assignee: assignee(ANNA, "Ananya Arora", "9002") }) },
+  // Due the Tuesday of the capture week, still open on the Thursday: past its date
+  // by the calendar, not late by the board's rule (lateness.ts). The one fixture
+  // on which overdue_tasks and late_tasks differ.
+  { project: PROJ_RIDGE, task: asanaTask({ gid: "11", name: "Due Tuesday", due_on: shifted("2026-08-11"), assignee: assignee(ANNA, "Ananya Arora", "9002") }) },
   // Somebody not on the capacity board. PLAN section 7: dropped from the snapshot and
   // counted, never joined by name.
   { project: PROJ_RIDGE, task: asanaTask({ gid: "8", name: "Engineering", due_on: shifted("2026-08-02"), assignee: assignee(OUTSIDER, "Kyle", "9003") }) },
@@ -798,13 +863,18 @@ const forEmail = (email: string) =>
   openFixture.filter((f) => (f.task.assignee as { email?: string } | null)?.email === email);
 const dueOf = (t: Record<string, unknown>) => (t.due_on as string | null) ?? null;
 
+// `overdue` below is the board's LATE count (src/lib/capacity/lateness.ts, 6 Sep
+// 2026): due before the Monday of the capture week and still open. Anna's "Due
+// Tuesday" task is the case that tells the two rules apart: due before TODAY, so
+// the calendar kind is "overdue", and due inside the week, so it is NOT late. It is
+// asserted both ways further down.
 const EXPECT = {
   nicole: {
     open: forEmail(NICOLE).length,
     dated: forEmail(NICOLE).filter((f) => dueOf(f.task) !== null).length,
     overdue: forEmail(NICOLE).filter((f) => {
       const d = dueOf(f.task);
-      return d !== null && d < TODAY;
+      return d !== null && d < WEEK_START;
     }).length,
     /** The one on the unmapped internal board. */
     unattributed: forEmail(NICOLE).filter((f) => f.project.gid === PROJ_INTERNAL.gid).length,
@@ -814,7 +884,7 @@ const EXPECT = {
     dated: forEmail(ANNA).filter((f) => dueOf(f.task) !== null).length,
     overdue: forEmail(ANNA).filter((f) => {
       const d = dueOf(f.task);
-      return d !== null && d < TODAY;
+      return d !== null && d < WEEK_START;
     }).length,
   },
   /** Every open task, including the outsider's and the unassigned one. */
@@ -1020,8 +1090,40 @@ async function main(): Promise<void> {
     assignedEstimateCoverage: 0,
     estimateReadAt: startedAt,
     today: TODAY,
+    soonHorizon: SOON,
   };
   eq("the sweep counts the unassigned task rather than dropping it", result.unassignedTasks, EXPECT.unassignedTasks);
+
+  // ── THE DUE-DATE LEDGER ROUND TRIP (migration 00097) ────────────────────────────
+  // rememberDueDates asks capacity_remember_due_dates for every task's first-seen
+  // date and re-judges lateness against it. The fake PostgREST answers the RPC with
+  // the SQL function's four rules (the SQL itself was smoke-tested live on 6 Sep
+  // 2026); this is the TypeScript half of the seam: the parse of the answer, the
+  // re-judgement, and the re-bucketing. A date pushed into the future is the case
+  // the ledger exists for, so it is the case exercised.
+  const memory = await sweepMod.rememberDueDates(db as any, result as any);
+  eq("the ledger answered", memory.failed, null);
+  eq("for every task the sweep sent", memory.remembered, swept.length);
+  const overdueA = result.tasks.find((t) => t.gid === "1")!;
+  eq("a first sighting records the date the task carries", overdueA.firstDueDate, shifted("2026-08-01"));
+  eq("and the task is late", overdueA.late, true);
+  const pushed = {
+    ...result,
+    tasks: result.tasks.map((t) =>
+      t.gid === "1" ? { ...t, dueDate: shifted("2026-08-25"), kind: "due_later" as const, late: false } : t
+    ),
+  };
+  const again = await sweepMod.rememberDueDates(db as any, pushed as any);
+  eq("the second sighting answers too", again.failed, null);
+  const pushedA = pushed.tasks.find((t) => t.gid === "1")!;
+  eq("the first date seen stands", pushedA.firstDueDate, shifted("2026-08-01"));
+  eq("so a date pushed three weeks out does not clear the lateness", pushedA.late, true);
+  eq("and the calendar bucket follows the judged date, not the pushed one", pushedA.kind, "overdue");
+  eq(
+    "the ledger counted the move",
+    (store.get("capacity_task_due_dates") ?? []).find((r) => r.task_gid === "1")?.moves,
+    1
+  );
 
   // ── the real LIVE writer, over the state the previous run left ─────────────
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -1270,6 +1372,29 @@ async function main(): Promise<void> {
   eq("Anna's open count survives the round trip", anna.open, EXPECT.anna.open);
   eq("Anna's dated count survives the round trip", anna.dated, EXPECT.anna.dated);
   eq("Anna's overdue count survives the round trip", anna.overdue, EXPECT.anna.overdue);
+
+  // ── THE TWO RULES, TOLD APART ON ONE TASK (lateness.ts, migration 00097) ────────
+  // Anna's "Due Tuesday" (gid 11) is past its date by the calendar and inside the
+  // capture week, so it is kind "overdue" and NOT late. Every table has to say both
+  // things: the task row carries the flag, the load table counts it with this week's
+  // work, the weekly row stores the calendar count and the late count side by side,
+  // and the page reads the late one. Nicole's two are late under both rules.
+  const tuesday = (store.get("capacity_tasks") ?? []).find((r) => String(r.task_gid) === "11");
+  eq("the Tuesday task is 'overdue' by the calendar kind", tuesday?.kind, "overdue");
+  eq("and NOT late by the board's rule", tuesday?.late, false);
+  eq("a task due last month is late", (store.get("capacity_tasks") ?? []).find((r) => String(r.task_gid) === "1")?.late, true);
+  const annaLoad = (store.get("capacity_person_load") ?? []).find((r) => r.assignee_email === ANNA);
+  eq("the load table counts Anna's late work as none", annaLoad?.overdue, 0);
+  eq("and files the Tuesday task with this week's work", annaLoad?.due_soon, 3);
+  // Scoped to the fixture week: the tokenless cron run above wrote its own rows too.
+  const weekRowOf = (email: string) =>
+    (store.get("capacity_person_weeks") ?? []).find((r) => r.person_email === email && r.week_start === WEEK_START);
+  const annaWeek = weekRowOf(ANNA);
+  eq("the weekly row keeps the calendar count", annaWeek?.overdue_tasks, 1);
+  eq("beside the late count the board reads", annaWeek?.late_tasks, 0);
+  const nicoleWeek = weekRowOf(NICOLE);
+  eq("Nicole's late count is stored", nicoleWeek?.late_tasks, EXPECT.nicole.overdue);
+  eq("and the page read it from late_tasks, not overdue_tasks", nicole.overdue, nicoleWeek?.late_tasks);
 
   eq("Nicole's slug is her first name, because it is unique on the board", nicole.slug, "nicole");
   eq("Anna's display name drives her slug, not our records' name for her", anna.slug, "ananya");

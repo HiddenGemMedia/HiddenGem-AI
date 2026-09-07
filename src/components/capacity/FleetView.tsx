@@ -28,6 +28,7 @@ import {
   type WithRoom,
 } from "./model";
 import type { LateShareSeries } from "./read";
+import { LATE_RULE } from "@/lib/capacity/lateness";
 
 // The whole team on one screen: who is past their ceiling, who has room, and
 // what to do about it. Management only, per plan 7a.
@@ -460,10 +461,10 @@ export default function FleetView({
                 <h3>What is observed</h3>
                 <p>
                   Load is the count of open tasks assigned to that person in Asana - work actually
-                  on their plate, not an abstraction of their client list. Open, dated and overdue
-                  counts come from the same sweep; the client book comes from the sheet. The band on
-                  each column is the worse of the two readings, load against ceiling and overdue
-                  share, so a manager who is behind never reads as healthy.
+                  on their plate, not an abstraction of their client list. Open, dated and late
+                  counts come from the same sweep; the client book comes from the sheet. {LATE_RULE}{" "}
+                  The band on each column is the worse of the two readings, load against ceiling
+                  and late share, so a manager who is behind never reads as healthy.
                 </p>
               </div>
               <div className={s.att}>

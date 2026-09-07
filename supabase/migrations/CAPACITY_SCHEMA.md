@@ -120,7 +120,12 @@ Weight inputs: `active_services`, `service_names text[]`, `properties`, `busines
 `estimates_read_at`, plus PLAN 8c's two flags `on_management_tab` and
 `has_live_asana_work`.
 
-Observed: `open_tasks`, `dated_tasks`, `overdue_tasks`, `task_type_mix jsonb`.
+Observed: `open_tasks`, `dated_tasks`, `overdue_tasks`, `late_tasks` (00097, nullable),
+`task_type_mix jsonb`. `overdue_tasks` is the calendar reading (due before the capture
+day, current date); `late_tasks` is the board's (due before the Monday of the week, by
+the earlier of the first due date the platform saw and the current one, still open),
+and it is the one every late figure on the page reads. See "Late, and the due-date
+ledger" under `capacity_person_weeks`.
 
 Identity and provenance: `person_email`, `person_asana_gid`, `client_key`, `tenant_id`,
 `client_name`, `sweep_complete`, `source`, `captured_at`, `last_confirmed_at`.
@@ -302,11 +307,47 @@ Person-level counts are measured **independently** of the client rows rather tha
 from them, so a mapping gap shows up as a discrepancy instead of disappearing.
 
 Columns: `person_email`, `person_name`, `person_asana_gid`, `open_tasks`, `dated_tasks`,
-`overdue_tasks`, `unattributed_open_tasks`, `task_type_mix`, `estimated_minutes`,
-`estimated_minutes_tasks`, `estimates_read_at`, `estimates_field_gid`, `clients_swept`,
-`clients_on_management_tab`, `clients_off_management_tab`, `sweep_complete`,
-`sweep_projects_seen`, `sweep_projects_total`, `source`, `captured_at`,
-`last_confirmed_at`.
+`overdue_tasks`, `late_tasks`, `unattributed_open_tasks`, `task_type_mix`,
+`estimated_minutes`, `estimated_minutes_tasks`, `estimates_read_at`,
+`estimates_field_gid`, `clients_swept`, `clients_on_management_tab`,
+`clients_off_management_tab`, `sweep_complete`, `sweep_projects_seen`,
+`sweep_projects_total`, `source`, `captured_at`, `last_confirmed_at`.
+
+#### Late, and the due-date ledger (`00097_capacity_lateness.sql`, 6 Sep 2026)
+
+`late_tasks` is what the ceilings are calibrated from, what the band reads, what the
+trend draws and what every "N late" on the page counts. Its rule lives in one file,
+`src/lib/capacity/lateness.ts`: a task is late when it is still open and due before the
+Monday of the current week (America/New_York), judged against the **earlier** of the
+first due date the platform ever saw on it and the date it carries now. The file's
+header carries the measurements that forced both halves of that sentence: on Sunday 6
+Sep 2026 the old reading (due before today, frozen Sunday night) called Nicole 62% late
+on 26 tasks that were all due the Thursday or Friday just gone, and over the preceding
+28 days due dates had been moved later 12 times on her open tasks alone.
+
+`overdue_tasks` keeps its old calendar meaning and is still written, so the history
+holds both readings. `late_tasks` is nullable: a row written before 00097 has null, and
+`read.ts` treats such a week as **unmeasured** for the calibration window and the trend
+rather than reading it under the old rule (the client book alone falls back to
+`overdue_tasks` for a null, and only until the next sweep rewrites the current week).
+`scripts/capacity-late-rebuild.ts` fills the past weeks from Asana's own due-date
+change history, exactly rather than as a floor.
+
+`dated_tasks` counts tasks with an effective due date, so a task whose date was removed
+after being seen still counts as dated and `late_tasks <= dated_tasks` holds (CHECK
+`capacity_person_weeks_late_sane`, and the client table's twin).
+
+The memory behind "first due date seen" is **`capacity_task_due_dates`**: one row per
+Asana task gid, `first_due_date`, `first_seen_at`, `first_seen_sweep`, `last_due_date`,
+`last_seen_at`, `moves`, `moved_later`. Written ONLY through the SQL function
+`capacity_remember_due_dates(jsonb, text, timestamptz)`, whose `COALESCE` keeps an
+existing first date whenever there is one, so nothing can move it later; the rebuild
+script may move it earlier from Asana's history. Called by `rememberDueDates` in
+`asana-sweep.ts` between the sweep and `persistSweep`, all-or-nothing per run, degrading
+to "judge by the current date" with a logged warning if the function is missing. Never
+deleted from. `capacity_tasks` carries a copy per row as `first_due_date`, plus the
+sweep's `late` flag, which the task lists' Late tab reads; `kind` stays the calendar
+bucket and drives the other tabs.
 
 ### 4. `capacity_sweeps` - the run ledger
 
@@ -464,7 +505,7 @@ else on the way to the page. Nothing in this list has a column anywhere.
 | Weighted load | `capacity_client_weeks` weight inputs | `computePersonLoad` in `src/lib/capacity/weight.ts` |
 | Client count, off-sheet count | `on_management_tab` / `has_live_asana_work` | `computePersonLoad`, PLAN 8c |
 | Per-client weight | the same inputs | `computeClientWeight` |
-| Overdue share | `overdue_tasks / dated_tasks` | `overdueShare` in `model.ts` |
+| Late share | `late_tasks / dated_tasks` (`overdue_tasks` only for a pre-00097 row) | `overdueShare` in `model.ts`, over `lateOf()` in `read.ts` |
 | Band | load, ceiling and overdue share | `bandOf` in `model.ts` |
 | Ceiling | `CAPACITY_THRESHOLDS.seedCeiling` = 38 | constant, PLAN 4f |
 | Ceiling provenance | always `"seed"` in phase 1 | constant, PLAN 4f |

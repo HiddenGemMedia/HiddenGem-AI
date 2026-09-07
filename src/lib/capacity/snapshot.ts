@@ -44,6 +44,8 @@
 
 import { normalizeTaskType } from "./coverage";
 import { normalizeTier, type ClientWeightInput } from "./weight";
+import { isIsoDay, isoWeekStart } from "./week";
+import { effectiveDueDate, isLate } from "./lateness";
 
 // ── the shapes coming in ──────────────────────────────────────────────────────────
 
@@ -63,6 +65,13 @@ export type SweptTask = {
   client_key: string | null;
   /** YYYY-MM-DD, or null. Anything else is counted as open-but-undated and warned. */
   due_on: string | null;
+  /**
+   * The first due date the platform ever saw on this task (capacity_task_due_dates,
+   * migration 00097), or null when the ledger has none. Optional because the proofs
+   * and the backfill build inputs without a ledger; absent means "judge by the
+   * current date alone". See lateness.ts.
+   */
+  first_due_on?: string | null;
   completed: boolean;
   /** Free text; normalised through the same function the coverage gate uses. */
   task_type: string | null;
@@ -133,7 +142,8 @@ export type SweepMeta = {
 };
 
 export type BuildSnapshotInput = {
-  /** The capture day, YYYY-MM-DD in America/New_York. Overdue is measured against it. */
+  /** The capture day, YYYY-MM-DD in America/New_York. `overdue_tasks` is measured
+   *  against it and `late_tasks` against the Monday of the week it falls in. */
   asOf: string;
   /** Override the derived ISO week Monday. For backfills only. */
   weekStart?: string;
@@ -165,6 +175,9 @@ export type CapacitySnapshotRow = {
   open_tasks: number;
   dated_tasks: number;
   overdue_tasks: number;
+  /** Late per lateness.ts: due before the week began, by the earlier of the first
+   *  due date seen and the current one, and still open. The count the board reads. */
+  late_tasks: number;
   task_type_mix: TaskTypeMix;
   estimated_minutes: number | null;
   estimated_minutes_tasks: number | null;
@@ -195,6 +208,9 @@ export type CapacityPersonWeekRow = {
   open_tasks: number;
   dated_tasks: number;
   overdue_tasks: number;
+  /** Late per lateness.ts: due before the week began, by the earlier of the first
+   *  due date seen and the current one, and still open. The count the board reads. */
+  late_tasks: number;
   unattributed_open_tasks: number;
   task_type_mix: TaskTypeMix;
   estimated_minutes: number | null;
@@ -256,27 +272,10 @@ export type BuiltSnapshot = {
 
 // ── pure helpers ──────────────────────────────────────────────────────────────────
 
-const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
-
-/** True only for a well formed calendar day that actually exists. */
-export function isIsoDay(value: unknown): value is string {
-  if (typeof value !== "string" || !ISO_DAY.test(value)) return false;
-  const d = new Date(`${value}T00:00:00Z`);
-  return !isNaN(d.getTime()) && d.toISOString().slice(0, 10) === value;
-}
-
-/**
- * The Monday of the ISO week containing `day`. Pure, UTC only, DST-proof because the
- * arithmetic happens at UTC noon on a date string rather than on a local Date.
- */
-export function isoWeekStart(day: string): string {
-  if (!isIsoDay(day)) throw new Error(`isoWeekStart: not an ISO day: ${JSON.stringify(day)}`);
-  const d = new Date(`${day}T12:00:00Z`);
-  const dow = d.getUTCDay(); // 0 = Sunday
-  const back = dow === 0 ? 6 : dow - 1;
-  d.setUTCDate(d.getUTCDate() - back);
-  return d.toISOString().slice(0, 10);
-}
+// isIsoDay and isoWeekStart live in week.ts since 6 Sep 2026 (lateness.ts needs the
+// week boundary and this file needs lateness.ts). Re-exported so every existing
+// import from this module still resolves.
+export { isIsoDay, isoWeekStart };
 
 /** Lowercase and trim. The registry key, everywhere, with no second form of it. */
 export function normalizeEmail(raw: string | null | undefined): string | null {
@@ -336,19 +335,26 @@ type Tally = {
   open: number;
   dated: number;
   overdue: number;
+  late: number;
   estimatedMinutes: number;
   estimatedTasks: number;
   mix: TaskTypeMix;
 };
 
 function newTally(): Tally {
-  return { open: 0, dated: 0, overdue: 0, estimatedMinutes: 0, estimatedTasks: 0, mix: {} };
+  return { open: 0, dated: 0, overdue: 0, late: 0, estimatedMinutes: 0, estimatedTasks: 0, mix: {} };
 }
 
-function countInto(tally: Tally, opts: { dated: boolean; overdue: boolean; type: string; minutes: number | null }) {
+function countInto(
+  tally: Tally,
+  opts: { dated: boolean; overdue: boolean; late: boolean; type: string; minutes: number | null },
+) {
   tally.open += 1;
   if (opts.dated) tally.dated += 1;
   if (opts.overdue) tally.overdue += 1;
+  // Not folded into the per-type mix: the mix is a jsonb the proofs compare shape
+  // for shape, and the board reads the row's own late_tasks, never the mix.
+  if (opts.late) tally.late += 1;
   const entry = (tally.mix[opts.type] ??= emptyMixEntry());
   entry.open += 1;
   if (opts.dated) entry.dated += 1;
@@ -452,8 +458,16 @@ export function buildSnapshot(input: BuildSnapshotInput): BuiltSnapshot {
 
     const dueValid = t.due_on === null ? false : isIsoDay(t.due_on);
     if (t.due_on !== null && !dueValid) addWarning("malformed_due_date", String(t.due_on));
-    const dated = dueValid;
+    // THE DUE DATE A TASK IS JUDGED BY is the earlier of the first one the platform saw
+    // and the one it carries now (lateness.ts says why, with the measurements). A task
+    // whose date was removed after being seen still counts as dated here: the date it
+    // had is the date it is judged by. `overdue` keeps its old calendar meaning (due
+    // before the capture day, current date) and is stored beside `late`; the board
+    // reads `late`.
+    const effective = effectiveDueDate(t.first_due_on ?? null, dueValid ? t.due_on : null);
+    const dated = effective !== null;
     const overdue = dueValid && (t.due_on as string) < input.asOf;
+    const late = isLate(effective, input.asOf);
 
     let minutes: number | null = null;
     if (t.estimated_minutes !== null && t.estimated_minutes !== undefined) {
@@ -472,7 +486,7 @@ export function buildSnapshot(input: BuildSnapshotInput): BuiltSnapshot {
 
     const personTally = perPerson.get(email) ?? newTally();
     perPerson.set(email, personTally);
-    countInto(personTally, { dated, overdue, type, minutes });
+    countInto(personTally, { dated, overdue, late, type, minutes });
 
     const key = typeof t.client_key === "string" && t.client_key.trim() !== "" ? t.client_key.trim() : null;
     if (key === null) {
@@ -483,7 +497,7 @@ export function buildSnapshot(input: BuildSnapshotInput): BuiltSnapshot {
     perClient.set(email, byClient);
     const clientTally = byClient.get(key) ?? newTally();
     byClient.set(key, clientTally);
-    countInto(clientTally, { dated, overdue, type, minutes });
+    countInto(clientTally, { dated, overdue, late, type, minutes });
   }
 
   // Rows: every sheet client of a registry person, plus every client any registry
@@ -526,6 +540,7 @@ export function buildSnapshot(input: BuildSnapshotInput): BuiltSnapshot {
       open_tasks: tally.open,
       dated_tasks: tally.dated,
       overdue_tasks: tally.overdue,
+      late_tasks: tally.late,
       task_type_mix: sortedMix(tally.mix),
       estimated_minutes: estimatesStamped ? tally.estimatedMinutes : null,
       estimated_minutes_tasks: estimatesStamped ? tally.estimatedTasks : null,
@@ -560,6 +575,7 @@ export function buildSnapshot(input: BuildSnapshotInput): BuiltSnapshot {
       open_tasks: tally.open,
       dated_tasks: tally.dated,
       overdue_tasks: tally.overdue,
+      late_tasks: tally.late,
       unattributed_open_tasks: unattributed.get(email) ?? 0,
       task_type_mix: sortedMix(tally.mix),
       estimated_minutes: estimatesStamped ? tally.estimatedMinutes : null,

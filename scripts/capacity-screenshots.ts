@@ -382,11 +382,25 @@ const OTHER_TASKS: TaskSeed[] = [
 ];
 
 function taskOf(sd: TaskSeed, i: number, prefix: string): ClientTask {
+  // The harness seeds a calendar kind; the late flag and the tab follow it the way
+  // read.ts's bucketOf would for a task whose first-seen date is its current one.
+  const late = sd.kind === "overdue";
   return {
     gid: `${prefix}${i + 1}`,
     name: sd.name,
     due: sd.d === null ? null : isoDaysFromNow(sd.d),
     kind: sd.kind,
+    late,
+    firstDue: null,
+    bucket: late
+      ? "late"
+      : sd.kind === "due_today"
+        ? "today"
+        : sd.kind === "due_soon"
+          ? "this_week"
+          : sd.kind === "due_later"
+            ? "later"
+            : "undated",
     estimatedMinutes: sd.est,
     url: `https://app.asana.com/0/1200000000000000/${prefix}${i + 1}`,
     modifiedAt: sd.touched === null ? null : new Date(NOW.getTime() - sd.touched * 86_400_000).toISOString(),
