@@ -207,14 +207,21 @@ async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
 
   const WELCOME =
     "Jarvis at your service. Ask me about tasks, client health, your calendar, email, Drive, or anything operations.";
-  if (event.type === "ADDED_TO_SPACE" || event.chat?.addedToSpacePayload) return reply(WELCOME);
-
   const message = event.chat?.messagePayload?.message ?? (event.type === "MESSAGE" ? event.message : undefined);
 
   // Every verified event carries the sender's Chat user id + email - capture it
   // so send_chat_message and the due-ticket alerts can @mention this person.
   // Fire-and-forget: the directory must never delay or break a reply.
+  //
+  // CAPTURED BEFORE THE ADDED_TO_SPACE REPLY, since 8 Sep 2026. Opening a
+  // conversation with Jarvis is what creates the DM that the capacity
+  // self-report nudge (chat-dm.ts) posts into, and this used to learn the person
+  // only once they typed something: the directory knew five people, none of
+  // them an account manager, while the app sat in several sidebars. Now opening
+  // the chat is enough.
   void captureChatUser(event.chat?.user ?? event.user ?? message?.sender);
+
+  if (event.type === "ADDED_TO_SPACE" || event.chat?.addedToSpacePayload) return reply(WELCOME);
 
   if (!message) {
     await logDebug("unhandled-event", { type: event.type ?? null, keys: Object.keys(event), chatKeys: event.chat ? Object.keys(event.chat) : null });
