@@ -97,29 +97,44 @@ export async function postDirectMessage(email: string, text: string): Promise<Dm
   const chat = chatAsApp();
   if (!chat) return { ok: false, reason: "not_configured" };
 
+  const found = await resolveDirectMessage(email);
+  if (!found.ok) return found;
+
+  try {
+    await chat.spaces.messages.create({ parent: found.space, requestBody: { text } });
+    return { ok: true, space: found.space };
+  } catch (e) {
+    const status = (e as { code?: number })?.code;
+    return { ok: false, reason: "send_failed", detail: `messages.create ${status ?? "error"}` };
+  }
+}
+
+/**
+ * Where one person's Jarvis DM is, without sending anything.
+ *
+ * Every reason a send can fail short of the send itself is answered here, so a
+ * dry run can report exactly who a real run would reach: the capacity
+ * self-report nudge's `?dry=1` (7 Sep 2026) resolves every recipient this way
+ * before its first real Monday. postDirectMessage uses it for the same steps.
+ */
+export async function resolveDirectMessage(email: string): Promise<DmOutcome> {
+  const chat = chatAsApp();
+  if (!chat) return { ok: false, reason: "not_configured" };
+
   const userId = await chatUserId(email);
   if (!userId) return { ok: false, reason: "unknown_person" };
 
-  let space: string;
   try {
     const dm = await chat.spaces.findDirectMessage({ name: userId });
     const name = dm.data.name;
     if (!name) return { ok: false, reason: "no_dm" };
-    space = name;
+    return { ok: true, space: name };
   } catch (e) {
     // 404 here is the ordinary "this person has never opened a DM with Jarvis",
     // which is a fact to report, not an error to alarm about.
     const status = (e as { code?: number })?.code;
     if (status === 404) return { ok: false, reason: "no_dm" };
     return { ok: false, reason: "send_failed", detail: `findDirectMessage ${status ?? "error"}` };
-  }
-
-  try {
-    await chat.spaces.messages.create({ parent: space, requestBody: { text } });
-    return { ok: true, space };
-  } catch (e) {
-    const status = (e as { code?: number })?.code;
-    return { ok: false, reason: "send_failed", detail: `messages.create ${status ?? "error"}` };
   }
 }
 

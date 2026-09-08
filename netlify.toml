@@ -128,6 +128,15 @@
 [functions."capacity-sweep"]
   schedule = "9,39 * * * *"
 
+# Capacity: Jarvis asks each account manager, in her own Jarvis DM, whether the
+# board's reading of her week matches how the week feels (the self-report that
+# nobody had filled in). Leshan, 7 Sep 2026: as Jarvis, privately, Monday and
+# Thursday. Two ticks an hour apart cover 9:35 New York under EDT and EST; the
+# worker's per-day ledger makes the second a no-op. Sends nothing without
+# GOOGLE_CHAT_APP_CREDENTIALS, and never to a room.
+[functions."capacity-self-report-nudge"]
+  schedule = "35 13,14 * * 1,4"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-5 | claude-sonnet-5
 #                           defaults to claude-opus-5 if not set
