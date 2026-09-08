@@ -38,7 +38,19 @@ export type NudgeReport = {
  */
 export async function runSelfReportNudge(
   db: SupabaseClient,
-  opts: { dry: boolean; weekday: string; baseUrl: string }
+  opts: {
+    dry: boolean;
+    weekday: string;
+    baseUrl: string;
+    /**
+     * A TEST SEND to named people instead of the board: any active registry
+     * address, on or off the board, so the first real message can go to one
+     * person ("send me one first") rather than to six. Only the cron secret can
+     * set it. Everything else, the words, the ledger stamp, the skip for a week
+     * already answered, applies exactly as it would on a Thursday.
+     */
+    only?: string[];
+  }
 ): Promise<NudgeReport> {
   const day = nyToday();
   const weekStart = isoWeekStart(day);
@@ -54,11 +66,10 @@ export async function runSelfReportNudge(
 
   // Who is on the board. The registry, not the alert config: this question is
   // for the people whose weeks the board measures.
-  const { data: people, error: peopleErr } = await db
-    .from("capacity_people")
-    .select("email, display_name")
-    .eq("active", true)
-    .eq("on_capacity_board", true);
+  const only = (opts.only ?? []).map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@"));
+  let query = db.from("capacity_people").select("email, display_name").eq("active", true);
+  query = only.length > 0 ? query.in("email", only) : query.eq("on_capacity_board", true);
+  const { data: people, error: peopleErr } = await query;
   if (peopleErr) throw new Error(`capacity_people read failed: ${peopleErr.message}`);
   const roster = ((people ?? []) as Array<{ email: string; display_name: string | null }>)
     .map((p) => ({ email: p.email.trim().toLowerCase(), name: (p.display_name ?? p.email).trim() }))

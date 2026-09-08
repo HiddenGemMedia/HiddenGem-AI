@@ -35,6 +35,8 @@ export default async function handler(req: Request) {
     );
   }
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL || "";
-  const report = await runSelfReportNudge(getDb(), { dry: true, weekday: alertWeekday(), baseUrl });
+  // `?to=` narrows the check to named people, mirroring the worker's test send.
+  const to = (new URL(req.url).searchParams.get("to") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
+  const report = await runSelfReportNudge(getDb(), { dry: true, weekday: alertWeekday(), baseUrl, only: to });
   return Response.json({ configured: true, ...report });
 }

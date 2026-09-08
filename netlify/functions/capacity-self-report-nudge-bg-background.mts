@@ -36,12 +36,17 @@ export default async function handler(req: Request) {
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return new Response("Unauthorized", { status: 401 });
   }
+  // `?to=a@hiddengem.media,b@...` is a TEST SEND to named people, any day, any
+  // hour: the first real message goes to one person, not six. It needs the
+  // secret like everything else here, and it is the only way past the day and
+  // hour gates.
+  const to = (new URL(req.url).searchParams.get("to") ?? "").split(",").map((s) => s.trim()).filter(Boolean);
   const weekday = alertWeekday();
-  if (!["Mon", "Thu"].includes(weekday)) {
+  if (to.length === 0 && !["Mon", "Thu"].includes(weekday)) {
     console.log("[self-report-nudge] not a nudge day (Mon/Thu only) - skipping");
     return new Response("OK");
   }
-  if (!isWithinAlertWindow()) {
+  if (to.length === 0 && !isWithinAlertWindow()) {
     console.log("[self-report-nudge] outside 9:30AM-4:30PM ET window - skipping");
     return new Response("OK");
   }
@@ -52,7 +57,7 @@ export default async function handler(req: Request) {
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;
   if (!baseUrl) return new Response("URL is not set, so the message cannot link to a page", { status: 500 });
 
-  const report = await runSelfReportNudge(getDb(), { dry: false, weekday, baseUrl });
+  const report = await runSelfReportNudge(getDb(), { dry: false, weekday, baseUrl, only: to });
   console.log(`[self-report-nudge] ${report.summary}`);
   return Response.json(report);
 }
