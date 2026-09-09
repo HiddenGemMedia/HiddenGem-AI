@@ -2,6 +2,7 @@ import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
 import { nyToday } from "../../src/lib/ops-agent/asana";
 import { resolveDirectMessage } from "../../src/lib/ops-agent/chat-dm";
+import { getAsanaAlertConfig } from "../../src/lib/ops-agent/alert-config";
 import { NET_TIMEOUT, deadlineFetch, withDeadline } from "../../src/lib/net/timeout";
 
 // ONE-OFF: the quiet-ticket check-in, to everyone who has a Jarvis DM, at
@@ -24,6 +25,11 @@ import { NET_TIMEOUT, deadlineFetch, withDeadline } from "../../src/lib/net/time
 // ops_chat_directory whose DM actually resolves right now. So anybody who opens
 // a chat with Jarvis before 9:30 is included without anybody editing a list,
 // and anybody who has not is left out rather than failing.
+//
+// TWO DIFFERENT MESSAGES. Anyone listed as an operations manager gets the
+// whole-board health update instead of a personal check-in, because asking a
+// manager for a status on her own stalled tickets is the wrong message for the
+// job (Leshan, 9 Sep 2026). Everyone else gets the check-in.
 
 const THE_DAY = "2026-09-09";
 
@@ -63,14 +69,24 @@ export default async function handler() {
     return;
   }
 
-  // The sweep visits every active Asana board, which outlasts a scheduled
-  // function, so the work happens in the background worker as it does on a
-  // normal nudge day. `to=` is its test-send path: these people and nobody else.
-  const res = await fetch(
-    `${baseUrl}/.netlify/functions/update-nudges-bg-background?to=${encodeURIComponent(reachable.join(","))}`,
-    withDeadline({ method: "POST", headers: { Authorization: `Bearer ${secret}` } }, NET_TIMEOUT.interactive)
-  );
-  console.log(`[update-nudges-once] dispatched for ${reachable.length} people (${reachable.join(", ")}), status=${res.status}`);
+  const { opsManagerEmails } = await getAsanaAlertConfig();
+  const managers = new Set(opsManagerEmails);
+  const forHealth = reachable.filter((e) => managers.has(e));
+  const forNudge = reachable.filter((e) => !managers.has(e));
+
+  // Both sweeps visit every active Asana board, which outlasts a scheduled
+  // function, so the work happens in the background workers as it does on a
+  // normal nudge day. `to=` is their targeted path: these people and nobody else.
+  const send = async (fn: string, who: string[]) => {
+    if (who.length === 0) return "nobody";
+    const res = await fetch(
+      `${baseUrl}/.netlify/functions/${fn}?to=${encodeURIComponent(who.join(","))}`,
+      withDeadline({ method: "POST", headers: { Authorization: `Bearer ${secret}` } }, NET_TIMEOUT.interactive)
+    );
+    return `${who.length} (${who.join(", ")}) status=${res.status}`;
+  };
+  console.log(`[update-nudges-once] check-ins: ${await send("update-nudges-bg-background", forNudge)}`);
+  console.log(`[update-nudges-once] health updates: ${await send("asana-health-update-bg-background", forHealth)}`);
 }
 
 export const config: Config = { schedule: "30 13 * * 3" };

@@ -130,6 +130,13 @@
 [functions."capacity-sweep"]
   schedule = "9,39 * * * *"
 
+# The Asana health update: the whole board's state to the operations managers in
+# asana_alert_config.ops_manager_emails, in the same Mon/Thu slot as the
+# check-ins, so a manager sees the picture at the moment her team is asked about
+# it. Unlike a check-in it names people, which is why its audience is configured.
+[functions."asana-health-update"]
+  schedule = "7 15,17 * * 1,4"
+
 # ONE-OFF, delete after 9 Sep 2026: the quiet-ticket check-in to everyone with a
 # Jarvis DM at 9:30 New York on Wednesday 9 Sep, asked for late on Tue 8 Sep. The function
 # refuses on any other date, so it is harmless if this outlives its day, and

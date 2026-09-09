@@ -12,7 +12,20 @@ const CONFIG_KEY = "asana_alert_config";
 export type AsanaAlertConfig = {
   /** Lowercased emails; alerts cover ONLY these assignees when non-empty. */
   assigneeEmails: string[];
+  /**
+   * Lowercased emails of operations managers. They get the twice-weekly Asana
+   * health update, which names people and reports the whole board, and they are
+   * NOT sent the personal quiet-ticket check-in, which asks somebody about their
+   * own stalled work. Being on this list is what permits a message to name
+   * colleagues, so it is configuration rather than a hardcoded address.
+   */
+  opsManagerEmails: string[];
 };
+
+const emailList = (raw: unknown): string[] =>
+  Array.isArray(raw)
+    ? raw.filter((e): e is string => typeof e === "string").map((e) => e.trim().toLowerCase()).filter((e) => e.includes("@"))
+    : [];
 
 export async function getAsanaAlertConfig(): Promise<AsanaAlertConfig> {
   try {
@@ -29,11 +42,11 @@ export async function getAsanaAlertConfig(): Promise<AsanaAlertConfig> {
         value = null;
       }
     }
-    const raw = (value as { assignee_emails?: unknown } | null)?.assignee_emails;
-    const assigneeEmails = Array.isArray(raw)
-      ? raw.filter((e): e is string => typeof e === "string").map((e) => e.trim().toLowerCase()).filter(Boolean)
-      : [];
-    return { assigneeEmails };
+    const cfg = value as { assignee_emails?: unknown; ops_manager_emails?: unknown } | null;
+    return {
+      assigneeEmails: emailList(cfg?.assignee_emails),
+      opsManagerEmails: emailList(cfg?.ops_manager_emails),
+    };
   } catch {
     // Fail-open to "no filter" would page people Leshan excluded; fail-closed
     // to "filter everything" would silence alerts on a transient DB error.

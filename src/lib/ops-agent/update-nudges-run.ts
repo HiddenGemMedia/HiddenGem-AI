@@ -94,6 +94,8 @@ export type UpdateNudgeReport = {
   stamped: number;
   /** Messages filed into their reader's Jarvis conversation (real runs only). */
   remembered: number;
+  /** Operations managers left out: they get the health update, not a nudge. */
+  opsManagers: string[];
   ledgerError?: string;
   summary: string;
 };
@@ -146,9 +148,17 @@ export async function runUpdateNudges(
   const day = nyToday();
   const onlyGiven = (opts.only ?? []).some((e) => e.trim().length > 0);
   const only = parseNudgeRecipients((opts.only ?? []).join(","));
+  const config = await getAsanaAlertConfig();
   // A test-send list that names nobody valid is refused, never widened to the
   // configured list: the caller asked for named people and got a typo.
-  const focus = only.length > 0 ? only : onlyGiven ? [] : (await getAsanaAlertConfig()).assigneeEmails;
+  const named = only.length > 0 ? only : onlyGiven ? [] : config.assigneeEmails;
+  // An operations manager never gets the personal check-in, however they were
+  // named, including by an explicit test send. Leshan, 9 Sep 2026: "instead of
+  // nudges can we provide her with Asana health updates." Asking a manager for
+  // a status on their own stalled tickets is the wrong message for the job, and
+  // they receive the whole-board health update in the same slot instead.
+  const managers = new Set(config.opsManagerEmails);
+  const focus = named.filter((e) => !managers.has(e));
   const report: UpdateNudgeReport = {
     dry: opts.dry,
     day,
@@ -158,13 +168,17 @@ export async function runUpdateNudges(
     recipients: [],
     stamped: 0,
     remembered: 0,
+    opsManagers: named.filter((e) => managers.has(e)),
     summary: "",
   };
   const prefix = opts.dry ? "DRY RUN " : "";
   if (focus.length === 0) {
-    report.summary = onlyGiven
-      ? `${prefix}${day}: the test-send list names nobody with a valid address - refusing`
-      : `${prefix}${day}: no focus assignees configured - refusing to nudge everyone`;
+    report.summary =
+      report.opsManagers.length > 0 && named.length === report.opsManagers.length
+        ? `${prefix}${day}: everyone named is an operations manager (${report.opsManagers.join(", ")}), who gets the health update instead of a check-in - nothing to nudge`
+        : onlyGiven
+          ? `${prefix}${day}: the test-send list names nobody with a valid address - refusing`
+          : `${prefix}${day}: no focus assignees configured - refusing to nudge everyone`;
     return report;
   }
 
@@ -277,6 +291,7 @@ export async function runUpdateNudges(
     `${opts.dry ? "" : `, ${report.remembered} filed in the reader's Jarvis conversation`} ` +
     `(${quiet.length} quiet, ${onCooldown.size} on cooldown, ${spoke.size} already replied)` +
     `${truncated ? "; sweep incomplete" : ""}` +
+    `${report.opsManagers.length > 0 ? `; ${report.opsManagers.length} operations manager(s) left to the health update` : ""}` +
     `${report.ledgerError ? `; LEDGER WRITE FAILED: ${report.ledgerError}` : ""}`;
   return report;
 }
