@@ -220,16 +220,27 @@ function EmailDashboardClientView({
     setAcView(view);
     setAcOpen(true);
     setAcMenuOpen(false);
-    if (acData.length) return;
-    setAcLoading(true);
-    setAcError(null);
+    // Always refetch on open, stale-while-revalidate. This used to return
+    // early whenever acData was already populated, which cached the first
+    // response for the life of the page: reopening the modal could not pick up
+    // a newer sync (every 4 hours) or a change in what counts as a campaign,
+    // and the only way out was a full page reload. Any rows already in hand
+    // stay on screen while the refresh runs, so there is no loading flash -
+    // the spinner is only for the genuine first load.
+    if (!acData.length) {
+      setAcLoading(true);
+      setAcError(null);
+    }
     fetch("/api/v1/email-performance/all-clients", { headers: { "X-Dashboard-Session": "1" } })
       .then(async r => {
         const j = await r.json().catch(() => ({}));
         if (!r.ok || j?.error) throw new Error(j?.error || `Request failed (${r.status})`);
         setAcData(j.rows ?? []);
+        setAcError(null); // a good refresh clears a previous failure
       })
-      .catch(e => setAcError(e instanceof Error ? e.message : "Could not load data"))
+      // A failed BACKGROUND refresh keeps the rows already on screen rather
+      // than replacing a working table with an error.
+      .catch(e => { if (!acData.length) setAcError(e instanceof Error ? e.message : "Could not load data"); })
       .finally(() => setAcLoading(false));
   }
 
