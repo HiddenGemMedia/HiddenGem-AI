@@ -4,6 +4,7 @@ import { computeScopedDailyPmsMetrics } from "@/lib/anthropic/tools/get-pms-data
 import { getBrainIndexSection, getJarvisDoctrine } from "@/lib/github/brain";
 import { getResponseDirective } from "@/lib/anthropic/response-directive";
 import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
+import { EXCLUDE_TEST_SENDS_FILTER } from "@/lib/email/test-sends";
 
 // In-memory cache for Google Doc content — keyed by file ID.
 //
@@ -165,6 +166,7 @@ export async function assembleSystemPrompt(tenantId: string, userId?: string): P
     .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr")
     .eq("tenant_id", tenantId)
     .lt("date_sent", sheetDataCutoff()) // sheet data: never show the in-progress month
+    .or(EXCLUDE_TEST_SENDS_FILTER)       // team test sends are not campaigns
     .order("date_sent", { ascending: false })
     .limit(20);
 

@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
+import { EXCLUDE_TEST_SENDS_FILTER } from "@/lib/email/test-sends";
 
 export const runtime = "edge";
 
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest) {
       .select("tenant_id, date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, send_day, send_time, email_link")
       .lt("date_sent", GHL_CUTOVER)
       .lt("date_sent", cutoff)
+      .or(EXCLUDE_TEST_SENDS_FILTER)
       .not("open_rate", "is", null)
       .gt("open_rate", 0)
       .order("date_sent", { ascending: false })
@@ -42,6 +44,7 @@ export async function GET(req: NextRequest) {
     db.from("ghl_email_campaigns")
       .select("tenant_id, date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, email_link, sent_timestamp")
       .gte("date_sent", GHL_CUTOVER)
+      .or(EXCLUDE_TEST_SENDS_FILTER)
       // No sheetDataCutoff() here - that's only for the manually-maintained
       // Sheet, which lags for the in-progress month. GHL auto-syncs every 4
       // hours, so applying the same cutoff was hiding this month's campaigns

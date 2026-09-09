@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { EXCLUDE_TEST_SENDS_FILTER } from "@/lib/email/test-sends";
 
 export const runtime = "edge";
 
@@ -26,6 +27,8 @@ export async function GET(
     .select("*")
     .eq("tenant_id", id)
     .not("audience_size", "is", null)
+    // Team test sends (audience of 1, always opened) are not campaigns.
+    .or(EXCLUDE_TEST_SENDS_FILTER)
     .order("date_sent", { ascending: false });
 
   const filtered = stored ?? [];

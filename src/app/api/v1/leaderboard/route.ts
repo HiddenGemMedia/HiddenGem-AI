@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
+import { EXCLUDE_TEST_SENDS_FILTER } from "@/lib/email/test-sends";
 import { classifyEmailTheme, aggregateThemes } from "@/lib/email/themes";
 import { canSeeLeaderboard } from "@/lib/internal-access";
 import { cachedJson, leaderboardCacheKey, DATA_CACHE_TTL_SECONDS, peekJson, couponsCacheKey } from "@/lib/data-cache";
@@ -76,6 +77,7 @@ async function computeLeaderboard() {
       .lt("month", currentMonthStart),
     db.from("email_campaigns")
       .select("tenant_id, subject_line, open_rate, ctr")
+      .or(EXCLUDE_TEST_SENDS_FILTER)       // team test sends are not campaigns
       .lt("date_sent", currentMonthStart), // sheet data: never show the in-progress month
     db.from("performance_metrics")
       .select("tenant_id, metric_date, metric_value")
@@ -88,6 +90,8 @@ async function computeLeaderboard() {
     db.from("email_campaigns")
       .select("subject_line, open_rate, ctr")
       .not("subject_line", "is", null).neq("subject_line", "").not("open_rate", "is", null)
+      // Without this a 100%-open test send would top the "best subject lines" list.
+      .or(EXCLUDE_TEST_SENDS_FILTER)
       .lt("date_sent", currentMonthStart) // sheet data: never show the in-progress month
       .order("open_rate", { ascending: false }).limit(8),
   ]);

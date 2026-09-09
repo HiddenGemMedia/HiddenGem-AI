@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getServiceClient } from "@/lib/supabase/service";
 import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
+import { EXCLUDE_TEST_SENDS_FILTER } from "@/lib/email/test-sends";
 import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 const SHEET_ID = "119dqewo4ozPhqFX54SpEJxiGgbxaoSUsamY3oaJpQXY";
@@ -70,6 +71,7 @@ export async function GET(req: NextRequest) {
         .eq("tenant_id", tenantId)
         .lt("date_sent", GHL_CUTOVER)
         .lt("date_sent", cutoff)
+        .or(EXCLUDE_TEST_SENDS_FILTER)
         .order("date_sent", { ascending: false })
         .limit(500),
       db.from("ghl_email_campaigns")
@@ -82,6 +84,7 @@ export async function GET(req: NextRequest) {
         .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor, email_link, synced_at")
         .eq("tenant_id", tenantId)
         .gte("date_sent", GHL_CUTOVER)  // July 2026+: sole source
+        .or(EXCLUDE_TEST_SENDS_FILTER)
         // No sheetDataCutoff() here - that cutoff exists because the Sheet is
         // manually maintained and lags for the in-progress month. GHL data
         // auto-syncs every 4 hours, so the current month is never stale here;

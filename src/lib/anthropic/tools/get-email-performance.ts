@@ -1,5 +1,6 @@
 import { getServiceClient } from "@/lib/supabase/service";
 import { sheetDataCutoff } from "@/lib/sheet-data-cutoff";
+import { EXCLUDE_TEST_SENDS_FILTER } from "@/lib/email/test-sends";
 
 export const getEmailPerformanceTool = {
   name: "get_email_performance",
@@ -42,6 +43,7 @@ export async function executeGetEmailPerformance(
     .select("date_sent, subject_line, audience_segment, audience_size, open_rate, ctr, ctor")
     .eq("tenant_id", tenantId)
     .lt("date_sent", sheetDataCutoff()) // sheet data: never show the in-progress month
+    .or(EXCLUDE_TEST_SENDS_FILTER)       // team test sends are not campaigns
     .order(sortField, { ascending: false })
     .limit(limit);
 
