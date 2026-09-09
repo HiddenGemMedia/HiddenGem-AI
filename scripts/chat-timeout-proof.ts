@@ -13,7 +13,7 @@
 // past the ceiling the person sees Google's error instead of an answer. The
 // numbers below are the arithmetic that now makes that impossible.
 
-import { thinkingBudgetMs, outOfTime, TOTAL_MS, RESERVE_MS, FLOOR_MS, FUNCTION_CAP_MS } from "../src/lib/ops-agent/chat-budget";
+import { thinkingBudgetMs, outOfTime, deadlineAt, lastResortAt, TOTAL_MS, RESERVE_MS, FLOOR_MS, FUNCTION_CAP_MS } from "../src/lib/ops-agent/chat-budget";
 import { toChatFormat } from "../src/lib/ops-agent/chat-format";
 
 let passed = 0;
@@ -66,6 +66,27 @@ check(
   "the same request under the new budget cannot",
   preamble + thinkingBudgetMs(preamble) + RESERVE_MS <= TOTAL_MS && TOTAL_MS < FUNCTION_CAP_MS
 );
+
+// ── ONE CLOCK. The defect this pins cost the whole feature ────────────────
+// The loop watching the agent and the timer giving up on it were computed
+// separately. The loop's tripped 2.5s earlier, so it always won, and it broke
+// WITHOUT flagging the overrun: the handoff never fired, and the person got a
+// sentence that stopped mid air. Both now derive from deadlineAt, and the
+// assertion below is that they cannot drift apart again.
+const entered = 1_000_000;
+for (const preamble of [0, 250, 1_000, 4_000, 9_000, 15_000]) {
+  const budget = thinkingBudgetMs(preamble);
+  if (budget === 0) continue;
+  const timerFiresAt = entered + preamble + budget;
+  check(
+    `the loop guard and the give-up timer are the same instant (${preamble}ms preamble)`,
+    timerFiresAt === deadlineAt(entered),
+    `timer ${timerFiresAt} vs deadline ${deadlineAt(entered)}`
+  );
+}
+check("the deadline always precedes the last resort", deadlineAt(entered) < lastResortAt(entered));
+check("the last resort still sits under the kill line", lastResortAt(entered) - entered < FUNCTION_CAP_MS);
+check("the gap between them is the reserve", lastResortAt(entered) - deadlineAt(entered) === RESERVE_MS);
 
 // ── What reaches Chat is readable ─────────────────────────────────────────
 check("headings become bold, since Chat shows no headings", toChatFormat("## Overdue work") === "*Overdue work*");

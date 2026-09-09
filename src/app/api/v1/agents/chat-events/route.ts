@@ -6,8 +6,9 @@ import { runOpsAgentStream } from "@/lib/ops-agent/agent";
 import { captureChatUser } from "@/lib/ops-agent/chat-directory";
 import { getOrCreateServiceSession, releaseServiceSession, chatSessionKey, chatSessionTitle } from "@/lib/ops-agent/session-schema";
 import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
-import { thinkingBudgetMs, outOfTime } from "@/lib/ops-agent/chat-budget";
+import { thinkingBudgetMs, deadlineAt, lastResortAt } from "@/lib/ops-agent/chat-budget";
 import { toChatFormat } from "@/lib/ops-agent/chat-format";
+import { dmDeliveryConfigured } from "@/lib/ops-agent/chat-dm";
 
 export const runtime = "nodejs";
 // Google Chat expects a synchronous reply within ~30s
@@ -129,6 +130,7 @@ export async function GET() {
 }
 
 type ChatMessage = {
+  thread?: { name?: string };
   text?: string;
   argumentText?: string; // text minus the @Jarvis mention
   sender?: { name?: string; email?: string; displayName?: string };
@@ -189,10 +191,23 @@ function replyEitherShape(text: string) {
  * somebody is waiting, so a worker that does not answer quickly is treated as
  * absent rather than allowed to consume the reply's remaining time.
  */
-async function handOff(job: { space: string; sessionId: string | null; text: string; name?: string; email: string }): Promise<boolean> {
+async function handOff(job: {
+  space: string;
+  thread: string | null;
+  sessionId: string | null;
+  text: string;
+  name?: string;
+  email: string;
+  alreadyPersisted: boolean;
+}): Promise<boolean> {
   const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;
   const secret = process.env.CRON_SECRET;
   if (!baseUrl || !secret || !job.sessionId) return false;
+  // Do not promise an answer nothing can deliver. The worker posts as the Chat
+  // app; with no app credential it would run, produce an answer and have
+  // nowhere to put it, leaving the person with a holding line and silence. This
+  // check costs nothing and makes the request fall back to answering itself.
+  if (!dmDeliveryConfigured()) return false;
   try {
     const res = await fetch(
       `${baseUrl}/.netlify/functions/chat-answer-bg-background`,
@@ -216,11 +231,38 @@ export async function POST(req: NextRequest) {
   // The clock starts HERE, before token verification, the access check and the
   // session lookup, because all three are on the path to the deadline.
   const enteredAt = Date.now();
-  if (!(await isFromGoogleChat(req.headers.get("authorization")))) {
-    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
-  }
+  // THE OUTER GUARANTEE. Everything below is raced against the wall clock, so a
+  // reply goes back even if something before the agent hangs: the Google certs
+  // fetch has no deadline of its own, and the shared database client's is 30s,
+  // longer than the platform allows this whole request. Without this, a single
+  // stalled dependency is the silence the person reads as "Jarvis is not
+  // responding". The losing work keeps running and is simply ignored.
+  let settled = false;
+  const lastResort = new Promise<NextResponse>((resolve) => {
+    const t = setTimeout(() => {
+      if (settled) return;
+      void logDebug("last-resort-reply", { elapsed_s: Math.round((Date.now() - enteredAt) / 1000) });
+      resolve(
+        replyEitherShape(
+          "That is taking longer than Google Chat gives me here. Ask me again and I will pick it up."
+        )
+      );
+    }, Math.max(1_000, lastResortAt(enteredAt) - Date.now()));
+    // Never hold the instance open on account of this timer.
+    if (typeof t === "object" && t && "unref" in t) (t as unknown as { unref: () => void }).unref();
+  });
+
+  const work = (async (): Promise<NextResponse> => {
+    if (!(await isFromGoogleChat(req.headers.get("authorization")))) {
+      return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+    }
+    return handleVerifiedEvent(req, enteredAt);
+  })();
+
   try {
-    return await handleVerifiedEvent(req, enteredAt);
+    const res = await Promise.race([work, lastResort]);
+    settled = true;
+    return res;
   } catch (err) {
     const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     console.error("[chat-events] handler threw:", detail);
@@ -327,6 +369,10 @@ async function handleVerifiedEvent(req: NextRequest, enteredAt: number): Promise
   // full answer into this same conversation as Jarvis. The request-bound
   // attempt is ABORTED at handover so the two cannot both write an answer.
   const budgetMs = thinkingBudgetMs(Date.now() - enteredAt);
+  // ONE deadline, shared by the loop below and the timer that gives up on it.
+  // Two independently computed clocks would disagree, and the earlier one would
+  // silently cut a turn short that the later one was still waiting to hand off.
+  const mustReplyBy = deadlineAt(enteredAt);
   let answer = "";
   let ranOut = false;
 
@@ -344,7 +390,11 @@ async function handleVerifiedEvent(req: NextRequest, enteredAt: number): Promise
         signal: abort.signal,
       })) {
         if (ev.type === "delta") answer += ev.text;
-        if (abort.signal.aborted || outOfTime(Date.now() - enteredAt)) break;
+        // Out of time is a HANDOVER, not a truncation, so it has to be flagged.
+        // Leaving this unflagged made the handoff dead code for exactly the
+        // turns it was built for: the loop broke, the race resolved normally,
+        // and the person got a sentence that stopped mid-air.
+        if (Date.now() >= mustReplyBy) { ranOut = true; break; }
       }
     })();
     // Attached HERE, not awaited later: after the race resolves on the timer
@@ -356,7 +406,9 @@ async function handleVerifiedEvent(req: NextRequest, enteredAt: number): Promise
     try {
       await Promise.race([
         drain,
-        new Promise<void>((resolve) => { timer = setTimeout(() => { ranOut = true; resolve(); }, budgetMs); }),
+        new Promise<void>((resolve) => {
+          timer = setTimeout(() => { ranOut = true; resolve(); }, Math.max(0, mustReplyBy - Date.now()));
+        }),
       ]);
     } catch (err) {
       console.error("[chat-events]", err instanceof Error ? err.message : err);
@@ -374,7 +426,19 @@ async function handleVerifiedEvent(req: NextRequest, enteredAt: number): Promise
     const elapsed = Math.round((Date.now() - enteredAt) / 1000);
     void logDebug("agent-handed-off", { email, elapsed_s: elapsed, partial_chars: answer.length });
     const handed = spaceName.startsWith("spaces/")
-      ? await handOff({ space: spaceName, sessionId, text, name, email })
+      ? await handOff({
+          space: spaceName,
+          thread: message.thread?.name ?? null,
+          sessionId,
+          text,
+          name,
+          email,
+          // True only when the run that recorded it actually started. On the
+          // branch where the preamble ate the budget, nothing ran and nothing
+          // was written, so the worker must record the question itself or
+          // answer a conversation that does not contain it.
+          alreadyPersisted: budgetMs > 0,
+        })
       : false;
     if (handed) {
       return reply("Looking into that now. I will come back here with the answer in a moment.");

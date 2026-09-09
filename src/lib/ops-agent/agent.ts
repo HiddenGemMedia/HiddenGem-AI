@@ -29,8 +29,11 @@ export type OpsRunContext = {
   user?: { name?: string; email?: string };
   /**
    * Stop the run. The Google Chat bridge hands a slow turn to a background
-   * worker and aborts the request-bound attempt, so the two cannot both write
-   * an answer into the same transcript.
+   * worker and aborts the request-bound attempt. This has to stop the run
+   * ACTING, not merely stop it writing: an abandoned turn that keeps going
+   * would send the same email or create the same Asana task the worker is
+   * about to, so the signal is checked before every model round, before every
+   * tool, and at the final write.
    */
   signal?: AbortSignal;
   /**
@@ -131,7 +134,16 @@ export async function* runOpsAgentStream(
     role: m.role as "user" | "assistant",
     content: m.content,
   }));
-  messages.push({ role: "user", content: userMessage });
+  // When the caller has already recorded this question (the background worker
+  // inherits it from the request that gave up waiting), it is already the last
+  // row of the history just loaded. Pushing it again would show the model the
+  // same question twice.
+  const alreadyLast =
+    ctx.persistUserMessage === false &&
+    ordered.length > 0 &&
+    ordered[ordered.length - 1].role === "user" &&
+    ordered[ordered.length - 1].content === userMessage;
+  if (!alreadyLast) messages.push({ role: "user", content: userMessage });
 
   // Persist user message, unless the caller already did.
   if (ctx.persistUserMessage !== false) {
@@ -177,6 +189,8 @@ This execution was triggered automatically (scheduled task or system event). Beh
   let iterations = 0;
 
   while (iterations < MAX_ITERATIONS) {
+    // Somebody else has taken this turn over. Stop before another model round.
+    if (ctx.signal?.aborted) break;
     iterations++;
 
     const stream = getAnthropic().messages.stream({
@@ -211,6 +225,10 @@ This execution was triggered automatically (scheduled task or system event). Beh
         (b): b is ToolBlock => b.type === "tool_use"
       );
       if (!toolBlocks.length) break;
+
+      // Stop before ACTING. Past this point a tool can send an email or write to
+      // Asana, and the run that took over will do the same thing.
+      if (ctx.signal?.aborted) break;
 
       const toolResults: MessageParam = {
         role: "user",

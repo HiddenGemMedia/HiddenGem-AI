@@ -39,6 +39,23 @@ export function thinkingBudgetMs(elapsedMs: number, totalMs: number = TOTAL_MS):
   return left < FLOOR_MS ? 0 : left;
 }
 
-/** True when the request has so little time left that it should answer now. */
+/**
+ * True when there is not enough left to be worth STARTING to think. This
+ * answers "should I begin", never "should I keep going": a run already under
+ * way is governed by the single deadline below, so the two cannot disagree and
+ * pre-empt each other.
+ */
 export const outOfTime = (elapsedMs: number, totalMs: number = TOTAL_MS): boolean =>
   thinkingBudgetMs(elapsedMs, totalMs) === 0;
+
+/**
+ * THE deadline: the one instant by which the reply must be on its way. Both the
+ * loop that watches the agent and the timer that gives up on it use this, so a
+ * turn cannot be cut short by one clock while the other is still waiting.
+ */
+export const deadlineAt = (enteredAt: number, totalMs: number = TOTAL_MS): number =>
+  enteredAt + totalMs - RESERVE_MS;
+
+/** The outer guarantee: something must go back to Google by here, whatever
+ *  happened inside, including a preamble that hung before any budget was read. */
+export const lastResortAt = (enteredAt: number, totalMs: number = TOTAL_MS): number => enteredAt + totalMs;

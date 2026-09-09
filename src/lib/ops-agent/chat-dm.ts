@@ -148,12 +148,20 @@ export async function resolveDirectMessage(email: string): Promise<DmOutcome> {
  * works for a DM and for a room alike, since membership is what matters, not
  * the kind of space.
  */
-export async function postToSpace(space: string, text: string): Promise<DmOutcome> {
+export async function postToSpace(space: string, text: string, thread?: string | null): Promise<DmOutcome> {
   const chat = chatAsApp();
   if (!chat) return { ok: false, reason: "not_configured" };
   if (!space.startsWith("spaces/")) return { ok: false, reason: "send_failed", detail: "not a space name" };
   try {
-    await chat.spaces.messages.create({ parent: space, requestBody: { text } });
+    // In a room, an answer that opens its own thread is detached from the
+    // question and from the line that promised it. Replying into the original
+    // thread keeps them together; a DM has no thread and is unaffected, and the
+    // fallback covers a thread that has since gone.
+    await chat.spaces.messages.create({
+      parent: space,
+      requestBody: thread ? { text, thread: { name: thread } } : { text },
+      ...(thread ? { messageReplyOption: "REPLY_MESSAGE_FALLBACK_TO_NEW_THREAD" } : {}),
+    });
     return { ok: true, space };
   } catch (e) {
     const status = (e as { code?: number })?.code;
