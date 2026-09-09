@@ -451,7 +451,12 @@ async function handleVerifiedEvent(req: NextRequest, enteredAt: number): Promise
       : `That one needs longer than Google gives me here, and my background worker did not pick it up. ` +
         `Ask me again, or narrow it to one client or one week and I will be quicker.`;
   }
-  if (!answer.trim()) answer = "(Done - no further details.)";
+  if (!answer.trim()) {
+    // An empty run is a failure, not a quiet success. Saying "done" to somebody
+    // who asked a real question is worse than admitting it produced nothing.
+    void logDebug("empty-answer", { email });
+    answer = "I did not get anywhere with that one. Ask me again, or narrow it to one client or one week.";
+  }
 
   // Chat text messages cap at 4096 chars
   return reply(toChatFormat(answer).slice(0, 4000));

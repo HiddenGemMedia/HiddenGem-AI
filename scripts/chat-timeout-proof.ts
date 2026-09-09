@@ -15,6 +15,7 @@
 
 import { thinkingBudgetMs, outOfTime, deadlineAt, lastResortAt, TOTAL_MS, RESERVE_MS, FLOOR_MS, FUNCTION_CAP_MS } from "../src/lib/ops-agent/chat-budget";
 import { toChatFormat } from "../src/lib/ops-agent/chat-format";
+import { MAX_TOKENS } from "../src/lib/ops-agent/agent";
 
 let passed = 0;
 const failures: string[] = [];
@@ -94,6 +95,14 @@ check("double asterisks become single", toChatFormat("**101 overdue**") === "*10
 check("ordinary text is untouched", toChatFormat("Morning Gillian.") === "Morning Gillian.");
 check("a link survives", toChatFormat("<https://x/y|Ticket>") === "<https://x/y|Ticket>");
 check("no em or en dashes introduced", !/[–—]/.test(toChatFormat("a - b")));
+
+// ── Room to answer, not just to think ────────────────────────────────────
+// The ceiling was 4096, shared between the model's thinking and its reply. A
+// hard question spent all of it reasoning and stopped with a thinking block and
+// no words, and the person was told Jarvis could not finish. Reproduced, then
+// fixed by raising it. This is the regression guard.
+check("there is room for a real answer after the thinking", MAX_TOKENS >= 8192, `${MAX_TOKENS}`);
+check("and the old ceiling that caused empty answers is gone", Number(MAX_TOKENS) !== 4096);
 
 console.log(`\n${passed} passed, ${failures.length} failed`);
 if (failures.length > 0) process.exit(1);

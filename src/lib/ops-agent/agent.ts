@@ -14,6 +14,19 @@ function getAnthropic() {
 
 const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5";
 const MAX_ITERATIONS = 10;
+/**
+ * Room for the answer, and for the thinking that precedes it.
+ *
+ * This was 4096, which was survivable while the models replied straight away
+ * and is not now that they think first: the thinking and the reply share this
+ * budget, so a hard question spent the whole of it reasoning, stopped at
+ * max_tokens with a thinking block and NO WORDS, and the person was told
+ * "I could not finish that one after all". Reproduced 9 Sep 2026 on
+ * "which three Asana boards have the most overdue work": three iterations,
+ * stop_reason max_tokens, zero characters of answer. Generation is billed on
+ * what is produced, so a larger ceiling costs nothing on ordinary turns.
+ */
+export const MAX_TOKENS = 16_384;
 
 export type OpsStreamEvent =
   | { type: "tool_start"; name: string }
@@ -186,6 +199,8 @@ This execution was triggered automatically (scheduled task or system event). Beh
   const system = [{ type: "text" as const, text: systemPrompt, cache_control: { type: "ephemeral" as const } }];
 
   let fullContent = "";
+  let lastStopReason: string | null = null;
+  let lastShape = "";
   let iterations = 0;
 
   while (iterations < MAX_ITERATIONS) {
@@ -195,7 +210,7 @@ This execution was triggered automatically (scheduled task or system event). Beh
 
     const stream = getAnthropic().messages.stream({
       model: ctx.model ?? MODEL,
-      max_tokens: 4096,
+      max_tokens: MAX_TOKENS,
       system,
       tools: OPS_TOOLS,
       messages,
@@ -216,6 +231,14 @@ This execution was triggered automatically (scheduled task or system event). Beh
     const final = await stream.finalMessage();
     assistantBlocks.push(...(final.content as Anthropic.ContentBlock[]));
     messages.push({ role: "assistant", content: assistantBlocks as MessageParam["content"] });
+    lastStopReason = final.stop_reason ?? null;
+    // A turn that ends with no words at all is a failure the person sees as
+    // Jarvis saying nothing useful, and it used to leave no trace whatsoever of
+    // WHY. Record the shape of the model's reply so an empty answer can be
+    // diagnosed from the log instead of guessed at.
+    if (!fullContent) {
+      lastShape = (final.content as Array<{ type: string }>).map((b) => b.type).join(",") || "empty";
+    }
 
     if (final.stop_reason === "end_turn") break;
 
@@ -265,6 +288,14 @@ This execution was triggered automatically (scheduled task or system event). Beh
     }
 
     break;
+  }
+
+  if (!fullContent && !ctx.signal?.aborted) {
+    console.error(
+      `[ops-agent] the run produced NO text: ${iterations} iteration(s), last stop_reason=${lastStopReason ?? "none"}, ` +
+      `last reply blocks=[${lastShape}], model=${ctx.model ?? MODEL}, source=${ctx.source ?? "unknown"}. ` +
+      `The caller has nothing to show the person.`
+    );
   }
 
   // Persist assistant response. An aborted run writes nothing: the whole point
