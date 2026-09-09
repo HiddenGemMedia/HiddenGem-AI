@@ -3,6 +3,7 @@
 import { useState, useMemo, useEffect } from "react";
 import SyncBadge from "@/components/ui/SyncBadge";
 import { DashboardSkeleton } from "@/components/ui/DashboardSkeleton";
+import { normalizeSegment } from "@/lib/email/segments";
 
 // ── TYPES ─────────────────────────────────────────────────────────────────────
 type Row = {
@@ -110,7 +111,16 @@ export default function EmailPerformanceDashboardView({ clientName, emailSheetCl
       .then((r) => r.json())
       .then((j) => {
         if (j.error) throw new Error(j.error);
-        const rows = (j.rows ?? []).map((r: Row) => ({ ...r, client: emailSheetClient ?? clientName }));
+        // Canonicalise the segment here, at the one point rows enter the
+        // view, so the filter pills, the segment filter, Segment Performance
+        // and the per-row badges all agree. The Sheet-era values are
+        // hand-typed and include four spellings of "All Contacts", which
+        // otherwise render as four separate pills with split averages.
+        const rows = (j.rows ?? []).map((r: Row) => ({
+          ...r,
+          client: emailSheetClient ?? clientName,
+          seg: normalizeSegment(r.seg),
+        }));
         setAllRows(rows);
         if (j.lastSyncedAt) setLastSyncedAt(j.lastSyncedAt);
       })
@@ -821,16 +831,7 @@ function EmailDashboardClientView({
     {/* ── All Clients Modal ── */}
     {acOpen && (() => {
       // Only 3 valid segments; normalize by the first word to handle any letter-swap typos
-      function normalizeSeg(s: string): string {
-        if (!s) return "";
-        const sl = s.toLowerCase();
-        if (sl.startsWith("all"))    return "All Contacts";
-        if (sl.startsWith("recent")) return "Recent Engagers";
-        if (sl.startsWith("past"))   return "Past Guests";
-        return s;
-      }
-
-      const allSegs = ["all", ...Array.from(new Set(acData.map(r => normalizeSeg(r.segment)).filter(Boolean))).sort()];
+      const allSegs = ["all", ...Array.from(new Set(acData.map(r => normalizeSegment(r.segment)).filter(Boolean))).sort()];
       // Derive sorted months from data (newest first)
       const availableMonths = Array.from(new Set(acData.map(r => r.date.slice(0, 7)).filter(Boolean)))
         .sort((a, b) => b.localeCompare(a));
@@ -842,7 +843,7 @@ function EmailDashboardClientView({
       const filtered = acData.filter(r => {
         const q = acSearch.toLowerCase();
         const matchQ = !q || r.client.toLowerCase().includes(q) || r.subject.toLowerCase().includes(q);
-        const matchSeg = acSegFilter === "all" || normalizeSeg(r.segment) === acSegFilter;
+        const matchSeg = acSegFilter === "all" || normalizeSegment(r.segment) === acSegFilter;
         const matchMonth = acMonthFilter === "all" || r.date.startsWith(acMonthFilter);
         return matchQ && matchSeg && matchMonth;
       });
@@ -1246,7 +1247,7 @@ function EmailDashboardClientView({
                       const openStyle = heatmapCell(r.openRate, minOpen, maxOpen);
                       const ctrStyle  = heatmapCell(r.ctr,      minCtr,  maxCtr);
                       const ctorStyle = heatmapCell(r.ctor,     minCtor, maxCtor);
-                      const segNorm   = normalizeSeg(r.segment);
+                      const segNorm   = normalizeSegment(r.segment);
                       const segStyle  = SEGMENT_STYLES[segNorm];
                       return (
                         <tr key={`r-${i}`} className="border-b border-slate-100 hover:bg-blue-50/30 transition-colors">
