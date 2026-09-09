@@ -73,6 +73,31 @@ import { getOpsDb } from "../supabase/ops-service";
  * nothing re-derives it.
  */
 
+/**
+ * The key of one person's Google Chat conversation with Jarvis, and its title.
+ *
+ * THIS MUST BE THE ONLY COPY. Two places resolve this conversation: the Chat
+ * webhook, when the person types something, and the quiet-ticket nudge, when it
+ * records the message it just sent them so Jarvis remembers asking. If those
+ * two built the key differently by one character, the nudge would be filed in a
+ * session the webhook never reads, and Jarvis would answer "I have not asked
+ * you about any tickets" to a person replying to its own message. That is
+ * exactly the bug this pair of functions exists to make impossible.
+ *
+ * The email is lower-cased here so a Chat payload that capitalises it cannot
+ * open a second conversation for the same person.
+ */
+export function chatSessionKey(space: string, email: string): string {
+  return `gchat:${space}:${email.trim().toLowerCase()}`;
+}
+
+/** The title shown in the dashboard for that conversation. A DM has no display
+ *  name, so it falls back to the space id, which is what the webhook has always
+ *  written. */
+export function chatSessionTitle(space: string, displayName?: string | null): string {
+  return `Google Chat - ${displayName || space}`;
+}
+
 export type OpsSessionSchema = {
   /** ops_sessions.owner_email exists (migration 00083). */
   owner: boolean;

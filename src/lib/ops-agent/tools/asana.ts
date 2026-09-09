@@ -1,5 +1,6 @@
 import type { Tool } from "@anthropic-ai/sdk/resources";
 import { getOpsDb } from "@/lib/supabase/ops-service";
+import { composeComment } from "@/components/capacity/comment-text";
 import type { OpsRunContext } from "../agent";
 import {
   asanaConfigured,
@@ -547,6 +548,27 @@ export async function performAsanaComment(p: Record<string, unknown>) {
   return { gid: res.body?.data?.gid };
 }
 
+/**
+ * The comment as it will read in Asana: "<name>, via HiddenGem AI: <text>".
+ *
+ * Every Asana write in this platform goes through ONE shared token, so Asana's
+ * own author column shows that token's owner whoever actually spoke. A status
+ * dictated in Kyle's Jarvis DM would otherwise enter a client's history under
+ * that person's name, unmarked. The capacity dashboard settled this on 6 Sep
+ * 2026 by writing the author into the text; the chat path did not, and this
+ * closes that gap with the SAME words from the same module, so one search for
+ * "via HiddenGem AI" still finds every comment needing re-homing when per-person
+ * Asana OAuth lands.
+ *
+ * Idempotent: a text that already carries an attribution is left alone, so a
+ * confirmed second call cannot stack two prefixes.
+ */
+export function attributeComment(text: string, user?: { name?: string; email?: string }): string {
+  if (/^[^\n:]{0,80}via HiddenGem AI: /.test(text)) return text;
+  const author = (user?.name ?? user?.email ?? "").trim();
+  return author ? composeComment(author, text) : `via HiddenGem AI: ${text}`;
+}
+
 export async function executeAsanaComment(input: Record<string, unknown>, ctx: OpsRunContext = {}) {
   if (!asanaConfigured()) return NOT_CONFIGURED;
   if (!input.task_gid || !input.text) return { configured: true, error: "task_gid and text are required." };
@@ -558,10 +580,14 @@ export async function executeAsanaComment(input: Record<string, unknown>, ctx: O
       if (!tv) return NOT_VISIBLE;
     }
   }
-  const gated = await gateWrite(ctx, input, "asana_comment", `Asana: comment on ${input.task_gid}: ${String(input.text).slice(0, 60)}`);
+  // Attributed BEFORE the gate, so the draft the person approves and the row
+  // staged in ops_approvals both carry exactly the text that will be posted.
+  const text = attributeComment(String(input.text), ctx.user);
+  const attributed: Record<string, unknown> = { ...input, text };
+  const gated = await gateWrite(ctx, attributed, "asana_comment", `Asana: comment on ${input.task_gid}: ${text.slice(0, 60)}`);
   if (gated) return gated;
   try {
-    return { configured: true, comment: await performAsanaComment(input) };
+    return { configured: true, comment: await performAsanaComment(attributed) };
   } catch (err) {
     return { configured: true, error: err instanceof Error ? err.message : "Asana request failed" };
   }

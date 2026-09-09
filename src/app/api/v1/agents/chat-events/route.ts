@@ -4,7 +4,7 @@ import { canUseAgents } from "@/lib/agent-access";
 import { getOpsDb } from "@/lib/supabase/ops-service";
 import { runOpsAgentStream } from "@/lib/ops-agent/agent";
 import { captureChatUser } from "@/lib/ops-agent/chat-directory";
-import { getOrCreateServiceSession, releaseServiceSession } from "@/lib/ops-agent/session-schema";
+import { getOrCreateServiceSession, releaseServiceSession, chatSessionKey, chatSessionTitle } from "@/lib/ops-agent/session-schema";
 import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
 
 export const runtime = "nodejs";
@@ -25,6 +25,15 @@ const CERTS_URL = `https://www.googleapis.com/service_accounts/v1/metadata/x509/
 // decoded token claims from unverified callers, which belong to nobody's
 // dashboard and are read straight from the table, not through the UI.
 const DEBUG_SESSION_KEY = "debug:chat-events";
+
+// Google Chat runs the latest Sonnet rather than the platform default (Leshan,
+// 8 Sep 2026). This surface is the one with a hard clock: Google waits about
+// 30s, the function is capped at 26, and the budget below is 21, against a
+// measured worst case of 45.2s on the previous model. A faster model is worth
+// more here than the last increment of depth, and the dashboard, which has no
+// such limit, is unaffected. Override without a deploy by setting
+// GOOGLE_CHAT_CLAUDE_MODEL.
+const CHAT_MODEL = process.env.GOOGLE_CHAT_CLAUDE_MODEL ?? "claude-sonnet-5";
 
 async function logDebug(reason: string, extra: unknown) {
   try {
@@ -256,10 +265,12 @@ async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
   // so no message text can reach this namespace. See
   // src/lib/ops-agent/session-schema.ts.
   const spaceName = event.chat?.messagePayload?.space?.name ?? event.space?.name ?? "dm";
-  const sessionKey = `gchat:${spaceName}:${email}`;
+  // Built in session-schema, not here: the quiet-ticket nudge files the message
+  // it sends into this same conversation, and the two must agree exactly.
+  const sessionKey = chatSessionKey(spaceName, email);
   // The verified Chat sender IS the owner of this transcript, so it is theirs
   // in the dashboard too - no more permanently invisible sessions.
-  const sessionTitle = `Google Chat - ${event.space?.displayName ?? spaceName}`;
+  const sessionTitle = chatSessionTitle(spaceName, event.space?.displayName);
 
   // "fresh start" / "reset": release the key so the next message begins with a
   // clean context window - the user-controlled inertia killswitch. The old
@@ -290,7 +301,7 @@ async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
   let overran = false;
 
   const drain = (async () => {
-    for await (const ev of runOpsAgentStream(text, sessionId, { source: "google-chat", user: { name, email } })) {
+    for await (const ev of runOpsAgentStream(text, sessionId, { source: "google-chat", user: { name, email }, model: CHAT_MODEL })) {
       if (ev.type === "delta") answer += ev.text;
       if (Date.now() - startedAt > BUDGET_MS) { overran = true; break; }
     }

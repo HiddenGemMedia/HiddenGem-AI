@@ -133,6 +133,11 @@
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-5 | claude-sonnet-5
 #                           defaults to claude-opus-5 if not set
+# GOOGLE_CHAT_CLAUDE_MODEL - (optional) the model the Google Chat bridge uses, which is
+#                           deliberately not the platform default: Chat gives Jarvis about
+#                           30s and the route budgets 21, so it runs the latest Sonnet
+#                           (claude-sonnet-5). Defaults in code; set this to change it
+#                           without a deploy.
 # ANTHROPIC_API_KEY
 # NEXT_PUBLIC_SUPABASE_URL
 # NEXT_PUBLIC_SUPABASE_ANON_KEY

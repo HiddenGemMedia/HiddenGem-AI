@@ -37,6 +37,7 @@ import { asanaFetch, listQuietTasks, nyToday, addDays, type QuietTask } from "./
 import { buildNudgeMessage } from "./nudge-format";
 import { postDirectMessage, resolveDirectMessage, groupByAssignee, type DmOutcome } from "./chat-dm";
 import { getAsanaAlertConfig } from "./alert-config";
+import { getOrCreateServiceSession, chatSessionKey, chatSessionTitle } from "./session-schema";
 
 export const NUDGE_KIND = "nudge";
 /** The marker a SCHEDULED run writes once it has delivered, so the second tick of
@@ -74,6 +75,9 @@ export type NudgeRecipient = {
   tickets: string[];
   /** Quiet tickets of this person left out by the per-person cap. */
   hidden: number;
+  /** The message was filed in this person's Jarvis conversation, so a reply to
+   *  it lands in context. Null on a dry run; a string when filing failed. */
+  remembered?: boolean | string;
 };
 
 export type UpdateNudgeReport = {
@@ -87,9 +91,43 @@ export type UpdateNudgeReport = {
   recipients: NudgeRecipient[];
   /** Tickets stamped with today's cooldown (real runs only). */
   stamped: number;
+  /** Messages filed into their reader's Jarvis conversation (real runs only). */
+  remembered: number;
   ledgerError?: string;
   summary: string;
 };
+
+/**
+ * Record a message Jarvis sent on its own initiative into the reader's Jarvis
+ * conversation, as a turn Jarvis spoke, so their reply arrives with it in view.
+ *
+ * The conversation is the one the Chat webhook uses, resolved through the same
+ * key builder (session-schema.chatSessionKey) so the two cannot drift apart.
+ * The space id comes from the delivery itself, which is the space the message
+ * actually landed in, not a guess.
+ *
+ * FAILS SOFT, ALWAYS. The message has already been delivered by the time this
+ * runs; a database problem here must not fail the send, un-stamp the cooldown,
+ * or throw out of the run. It returns true, or the reason it could not.
+ */
+async function rememberMessage(
+  db: SupabaseClient,
+  email: string,
+  space: string,
+  text: string
+): Promise<boolean | string> {
+  try {
+    const sid = await getOrCreateServiceSession(chatSessionKey(space, email), {
+      title: chatSessionTitle(space),
+      ownerEmail: email,
+    });
+    if (!sid) return "no session (ops_sessions has no session_key column yet)";
+    const { error } = await db.from("ops_messages").insert({ session_id: sid, role: "assistant", content: text });
+    return error ? error.message : true;
+  } catch (e) {
+    return e instanceof Error ? e.message : "failed";
+  }
+}
 
 export async function runUpdateNudges(
   db: SupabaseClient,
@@ -118,6 +156,7 @@ export async function runUpdateNudges(
     counts: { quiet: 0, onCooldown: 0, alreadyReplied: 0, eligible: 0 },
     recipients: [],
     stamped: 0,
+    remembered: 0,
     summary: "",
   };
   const prefix = opts.dry ? "DRY RUN " : "";
@@ -192,12 +231,20 @@ export async function runUpdateNudges(
     const built = buildNudgeMessage(tasks, new Map(), { nameHeader: false });
     const outcome = opts.dry ? await resolveDirectMessage(email) : await postDirectMessage(email, built.text);
     results.set(email, outcome);
+    // File the message in the reader's own Jarvis conversation. Without this,
+    // Jarvis has no idea it asked: the message is posted straight to Google by
+    // this cron and never passes through the webhook that records a turn, so a
+    // reply of "the first one is waiting on the client" reaches an agent with an
+    // empty history. Filing it is what makes "reply here" mean anything.
+    const remembered = outcome.ok && !opts.dry ? await rememberMessage(db, email, outcome.space, built.text) : undefined;
+    if (remembered === true) report.remembered += 1;
     report.recipients.push({
       email,
       outcome: outcome.ok ? (opts.dry ? "would deliver" : "delivered") : outcome.reason,
       ...(outcome.ok || !outcome.detail ? {} : { detail: outcome.detail }),
       tickets: built.shown.map((t) => t.name),
       hidden: tasks.length - built.shown.length,
+      ...(remembered === undefined ? {} : { remembered }),
     });
     if (outcome.ok && !opts.dry) delivered.push(...built.shown);
   }
@@ -221,7 +268,8 @@ export async function runUpdateNudges(
   report.summary =
     `${prefix}${day}: ${outcomes}; ` +
     `${shown} of ${fresh.length} eligible ticket(s) ${opts.dry ? "would be shown" : `shown, ${report.stamped} stamped`}` +
-    `${hidden ? `, ${hidden} held back by the per-person cap` : ""} across ${byPerson.size} DM(s) ` +
+    `${hidden ? `, ${hidden} held back by the per-person cap` : ""} across ${byPerson.size} DM(s)` +
+    `${opts.dry ? "" : `, ${report.remembered} filed in the reader's Jarvis conversation`} ` +
     `(${quiet.length} quiet, ${onCooldown.size} on cooldown, ${spoke.size} already replied)` +
     `${truncated ? "; sweep incomplete" : ""}` +
     `${report.ledgerError ? `; LEDGER WRITE FAILED: ${report.ledgerError}` : ""}`;

@@ -27,7 +27,35 @@ export type OpsRunContext = {
   source?: string;
   /** The authenticated person talking to Jarvis (from the verified session, not user input). */
   user?: { name?: string; email?: string };
+  /** Override the model for this run. Set by the Google Chat bridge, which
+   *  answers inside a hard 21 second budget and so runs a faster model than the
+   *  dashboard. Unset means the platform default below. */
+  model?: string;
 };
+
+/** Marks the turns Jarvis said before the person had said anything. See below. */
+export const WINDOW_OPENER = "(Continuing an earlier exchange. Your own earlier messages follow.)";
+
+/**
+ * Open a history window on a user turn, which the Messages API requires.
+ *
+ * This used to DROP every leading assistant turn, and that quietly threw away
+ * real conversation. The case that matters: Jarvis sends somebody a message on
+ * its own schedule (the Monday and Thursday quiet-ticket check-in), they reply,
+ * and the only thing in their history is Jarvis's own message - so the window
+ * opened on an assistant turn, the whole thing was dropped, and Jarvis answered
+ * a reply to its own question with "I have not asked you about any tickets".
+ *
+ * Those turns are now kept behind a marker that says what they are. Nothing is
+ * invented: the marker is a frame, and every message after it is one somebody
+ * actually sent.
+ */
+export function openWindowOnUserTurn<T extends { role: string; content: string }>(
+  ordered: T[]
+): Array<{ role: string; content: string }> {
+  if (ordered.length === 0 || ordered[0].role === "user") return ordered;
+  return [{ role: "user", content: WINDOW_OPENER }, ...ordered];
+}
 
 export async function* runOpsAgentStream(
   userMessage: string,
@@ -86,8 +114,7 @@ export async function* runOpsAgentStream(
     .order("created_at", { ascending: false })
     .limit(HISTORY_WINDOW);
 
-  const ordered = (history ?? []).slice().reverse();
-  while (ordered.length && ordered[0].role !== "user") ordered.shift(); // window must start on a user turn
+  const ordered = openWindowOnUserTurn((history ?? []).slice().reverse());
   const messages: MessageParam[] = ordered.map((m) => ({
     role: m.role as "user" | "assistant",
     content: m.content,
@@ -139,7 +166,7 @@ This execution was triggered automatically (scheduled task or system event). Beh
     iterations++;
 
     const stream = getAnthropic().messages.stream({
-      model: MODEL,
+      model: ctx.model ?? MODEL,
       max_tokens: 4096,
       system,
       tools: OPS_TOOLS,
