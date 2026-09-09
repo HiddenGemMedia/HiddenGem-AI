@@ -14,7 +14,8 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { nyToday } from "../ops-agent/asana";
 import { postDirectMessage, resolveDirectMessage, summarise, type DmOutcome } from "../ops-agent/chat-dm";
-import { buildSelfReportNudge, nudgeLedgerRow } from "./self-report-nudge";
+import { alertWindowMinutes } from "../ops-agent/quiet-hours";
+import { buildSelfReportNudge, nudgeLedgerRow, timeOfDay } from "./self-report-nudge";
 import { isoWeekStart } from "./week";
 import { assignSlugs } from "../../components/capacity/read";
 
@@ -54,6 +55,9 @@ export async function runSelfReportNudge(
 ): Promise<NudgeReport> {
   const day = nyToday();
   const weekStart = isoWeekStart(day);
+  // "as the board reads it this morning" is true of the 9:35 ET scheduled sends;
+  // a test send at eight in the evening says evening.
+  const when = timeOfDay(alertWindowMinutes());
   const report: NudgeReport = {
     day,
     weekStart,
@@ -117,7 +121,7 @@ export async function runSelfReportNudge(
       slug: slugs.get(p.email) ?? p.email.split("@")[0],
       baseUrl: opts.baseUrl,
       week: weekByEmail.get(p.email) ?? null,
-      weekday: opts.weekday === "Thu" ? "Thu" : "Mon",
+      when,
     });
     const outcome = opts.dry ? await resolveDirectMessage(p.email) : await postDirectMessage(p.email, text);
     results.set(p.email, outcome);

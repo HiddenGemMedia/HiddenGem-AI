@@ -34,9 +34,21 @@ export type NudgeInput = {
   baseUrl: string;
   /** This week's row as the sweep last wrote it, or null when there is none yet. */
   week: { open: number; dated: number; late: number } | null;
-  /** "Mon" or "Thu", for the sentence about when Jarvis asks. */
-  weekday: "Mon" | "Thu";
+  /** Time of day in New York when the message goes out, for "as the board reads it
+   *  this morning". The scheduled sends are always mornings; a test send is whenever
+   *  it is sent, and must not call an evening a morning. */
+  when: TimeOfDay;
 };
+
+export type TimeOfDay = "morning" | "afternoon" | "evening";
+
+/** The New York time of day from minutes since midnight (quiet-hours alertWindowMinutes):
+ *  morning until noon, afternoon until 5pm, evening after. NaN (a clock the platform
+ *  could not read) is treated as morning, the scheduled case. */
+export function timeOfDay(minutesSinceMidnight: number): TimeOfDay {
+  if (!Number.isFinite(minutesSinceMidnight) || minutesSinceMidnight < 12 * 60) return "morning";
+  return minutesSinceMidnight < 17 * 60 ? "afternoon" : "evening";
+}
 
 /** The three answers, in the page's own words and order (model.ts SELF_REPORT_OPTIONS). */
 export const ANSWERS = ["I have room", "About right", "Underwater"] as const;
@@ -51,7 +63,7 @@ export function nudgeLedgerRow(email: string, nyDay: string) {
 export function buildSelfReportNudge(input: NudgeInput): string {
   const first = input.name.trim().split(/\s+/)[0] || input.name.trim();
   const url = `${input.baseUrl.replace(/\/$/, "")}/capacity/${input.slug}`;
-  const when = input.weekday === "Mon" ? "this morning" : "right now";
+  const when = `this ${input.when}`;
   const reading =
     input.week === null
       ? `The board has no reading of your week yet ${when}; the first sweep will fill it in.`
