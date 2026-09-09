@@ -8,7 +8,22 @@ function isDashboard(req: NextRequest) {
   return req.headers.get("X-Dashboard-Session") === "1";
 }
 
-type WindowKey = "30" | "60" | "90" | "mtd";
+// "month" is the selected-past-month window (see monthBounds); it is present
+// only when the request carries a ?month=YYYY-MM.
+type WindowKey = "30" | "60" | "90" | "mtd" | "month";
+
+/**
+ * UTC bounds for a YYYY-MM calendar month: [start, endExclusive) and the day
+ * count. Returns null for anything that isn't a well-formed month, so a bad
+ * query param falls back to the normal forward windows rather than 500ing.
+ */
+function monthBounds(month: string | null): { start: Date; endEx: Date; days: number } | null {
+  if (!month || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month)) return null;
+  const [y, m] = month.split("-").map(Number);
+  const start = new Date(Date.UTC(y, m - 1, 1));
+  const endEx = new Date(Date.UTC(y, m, 1));
+  return { start, endEx, days: Math.round((endEx.getTime() - start.getTime()) / 86400000) };
+}
 
 type BookingRow = {
   check_in: string | null;
@@ -109,7 +124,11 @@ function sumBookedAtRevenue(rows: BookedAtRow[]) {
   return { totalRevenue: Math.round(totalRevenue), directRevenue: Math.round(directRevenue) };
 }
 
-function computeWindows(bookings: BookingRow[], today: Date) {
+function computeWindows(
+  bookings: BookingRow[],
+  today: Date,
+  sel: { start: Date; endEx: Date; days: number } | null = null,
+) {
   const result = {} as Record<WindowKey, {
     totalDays: number;
     bookedNights: number;
@@ -159,6 +178,23 @@ function computeWindows(bookings: BookingRow[], today: Date) {
     directRevenue: Math.round(mtdDirect),
   };
 
+  // A selected past month, on the same split as mtd: nights and occupancy from
+  // stays that fall in the month, revenue overridden by the caller with the
+  // booked-in-that-month sum (sumBookedAtRevenue), per the PMS Reporting
+  // sheet's rule that a revenue figure over a period dates on booked_at.
+  if (sel) {
+    const m = accumulateWindow(bookings, sel.start, sel.endEx);
+    result.month = {
+      totalDays: sel.days,
+      bookedNights: m.bookedNights,
+      directBookedNights: m.directBookedNights,
+      availableNights: Math.max(0, sel.days - m.bookedNights),
+      occupancyRate: sel.days > 0 ? Math.min(100, Math.round((m.bookedNights / sel.days) * 100)) : 0,
+      totalRevenue: Math.round(m.totalRevenue),
+      directRevenue: Math.round(m.directRevenue),
+    };
+  }
+
   return result;
 }
 
@@ -183,12 +219,23 @@ export async function GET(
     .order("name", { ascending: true });
   if (includedIds) propsQuery = propsQuery.in("id", includedIds);
 
+  // A past-month request (?month=YYYY-MM) windows on that whole calendar month
+  // instead of the current one, and the forward 30/60/90 windows are not
+  // meaningful for it. Anything malformed is ignored and the normal
+  // current-month + forward behaviour applies.
+  const sel = monthBounds(req.nextUrl.searchParams.get("month"));
+
   // Shared month-start bound - reused by both the stay-based query below and
-  // the booked_at-based revenue query.
+  // the booked_at-based revenue query. For a selected month these become that
+  // month's own bounds, so every read below is scoped to it with no further
+  // branching.
   const now = new Date();
-  const monthStartStr = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1))
+  const monthStartStr = (sel ? sel.start : new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)))
     .toISOString().split("T")[0];
-  const tomorrowStr = new Date(now.getTime() + 86400000).toISOString().split("T")[0];
+  // Exclusive upper bound on the booked-date window: tomorrow for the current
+  // month (so today's bookings count), the 1st of the next month for a past one.
+  const tomorrowStr = (sel ? sel.endEx : new Date(now.getTime() + 86400000))
+    .toISOString().split("T")[0];
 
   const [{ data: properties, error: propErr }, { data: bookings }, { data: bookedAtRows }] = await Promise.all([
     propsQuery,
@@ -198,12 +245,19 @@ export async function GET(
     // PostgREST cap is hit before returning bookings for the displayed properties).
     // Two parallel range pages cover up to 2000 bookings, enough for any 90-day window.
     (() => {
-      const future = new Date();
-      future.setDate(future.getDate() + 90);
-      // Lower bound covers day 1 of the current month, not just "today" - a
-      // stay that already fully checked out earlier this month (check_out <
-      // today) still needs to count toward the "mtd" window below.
-      const futureStr = future.toISOString().split("T")[0];
+      // Lower bound covers day 1 of the month, not just "today" - a stay that
+      // already fully checked out earlier in the month (check_out < today)
+      // still needs to count toward the "mtd"/"month" window below.
+      // Upper bound: today+90 for the forward windows, or the selected month's
+      // end, so a past-month request pulls only stays overlapping that month.
+      let futureStr: string;
+      if (sel) {
+        futureStr = sel.endEx.toISOString().split("T")[0];
+      } else {
+        const future = new Date();
+        future.setDate(future.getDate() + 90);
+        futureStr = future.toISOString().split("T")[0];
+      }
       const bq = (start: number, end: number) => {
         let q = db
           .from("pms_bookings")
@@ -271,14 +325,18 @@ export async function GET(
   }
 
   const data = (properties ?? []).map((p) => {
-    const windows = computeWindows(byProperty[p.id] ?? [], today);
-    // Override mtd revenue with the booked-at-date attribution (see
-    // sumBookedAtRevenue doc comment) - occupancy/nights stay stay-based, so an
-    // MTD ADR built from these two is money booked this month over nights
-    // stayed this month. That mixed basis predates this change and is left as is.
+    const windows = computeWindows(byProperty[p.id] ?? [], today, sel);
+    // Override the booked-date window's revenue with the booked-at attribution
+    // (see sumBookedAtRevenue doc comment) - occupancy/nights stay stay-based,
+    // so an ADR built from these two is money booked in the period over nights
+    // stayed in it. That mixed basis predates this change and is left as is.
+    // The booked-at query above is scoped to whichever month is in play, so it
+    // fills exactly one window: "month" when a past month was requested,
+    // "mtd" otherwise.
     const { totalRevenue, directRevenue } = sumBookedAtRevenue(bookedAtByProperty[p.id] ?? []);
-    windows.mtd.totalRevenue = totalRevenue;
-    windows.mtd.directRevenue = directRevenue;
+    const revTarget = sel ? windows.month : windows.mtd;
+    revTarget.totalRevenue = totalRevenue;
+    revTarget.directRevenue = directRevenue;
     return {
       id: p.id,
       name: p.name,
@@ -289,5 +347,30 @@ export async function GET(
     };
   });
 
-  return NextResponse.json({ properties: data, lastSyncedAt: pmsConn?.last_sync_at ?? null });
+  // Earliest month this client has any real booking in, so the month picker
+  // offers only months that can hold data. Coverage varies widely per client
+  // (most start mid-2025, a few only in 2026), and offering every month back
+  // to the portfolio-wide floor would show a new client a year of blanks.
+  let earliestMonth: string | null = null;
+  {
+    let q = db
+      .from("pms_bookings")
+      .select("check_in")
+      .eq("tenant_id", id)
+      .in("status", REVENUE_STATUSES)
+      .not("check_in", "is", null)
+      .order("check_in", { ascending: true })
+      .limit(1);
+    if (includedIds) q = q.in("property_id", includedIds);
+    const { data: first } = await q;
+    const ci = first?.[0]?.check_in;
+    if (ci) earliestMonth = String(ci).slice(0, 7);
+  }
+
+  return NextResponse.json({
+    properties: data,
+    lastSyncedAt: pmsConn?.last_sync_at ?? null,
+    earliestMonth,
+    selectedMonth: sel ? monthStartStr.slice(0, 7) : null,
+  });
 }

@@ -73,18 +73,40 @@ export async function GET(
         if (propertyIds?.length === 0) return NextResponse.json({ ...empty, bookingCount: 0 });
       }
 
-      // "mtd" scopes the Booking Lead Time chart to bookings MADE (booked_at)
-      // day 1 of this month through today, instead of the default rolling
-      // sample of the most recent bookings regardless of when they were made -
-      // answers "of what we've sold so far this month, how far ahead do they arrive?"
-      const leadWindow = req.nextUrl.searchParams.get("lead_window") === "mtd" ? "mtd" : "all";
-      // Same idea for Length of Stay: "of what we've sold so far this month,
-      // how long are those stays?" - independent toggle, same month bounds.
-      const stayWindow = req.nextUrl.searchParams.get("stay_window") === "mtd" ? "mtd" : "all";
+      // Both charts answer "of what we've SOLD in a period, what does it look
+      // like?" - so they window on booked_at, not on the stay date. The period
+      // is either "mtd" (day 1 of this month through today) or an explicit
+      // YYYY-MM past month; anything else means the default all-time sample.
+      // Both params accept the same values and are parsed the same way; the
+      // dashboard drives them from one selector but they stay independent so
+      // an existing caller passing only one still behaves.
       const nowForLead = new Date();
-      const leadMonthStartStr = new Date(Date.UTC(nowForLead.getUTCFullYear(), nowForLead.getUTCMonth(), 1))
-        .toISOString().split("T")[0];
-      const leadTomorrowStr = new Date(nowForLead.getTime() + 86400000).toISOString().split("T")[0];
+      function parsePeriod(raw: string | null): { mode: "all" | "period"; startStr: string; endExStr: string } {
+        const ALL = { mode: "all" as const, startStr: "", endExStr: "" };
+        if (!raw) return ALL;
+        if (raw === "mtd") {
+          return {
+            mode: "period",
+            startStr: new Date(Date.UTC(nowForLead.getUTCFullYear(), nowForLead.getUTCMonth(), 1))
+              .toISOString().split("T")[0],
+            // Exclusive: tomorrow, so bookings made today are included.
+            endExStr: new Date(nowForLead.getTime() + 86400000).toISOString().split("T")[0],
+          };
+        }
+        if (/^\d{4}-(0[1-9]|1[0-2])$/.test(raw)) {
+          const [y, m] = raw.split("-").map(Number);
+          return {
+            mode: "period",
+            startStr: new Date(Date.UTC(y, m - 1, 1)).toISOString().split("T")[0],
+            endExStr: new Date(Date.UTC(y, m, 1)).toISOString().split("T")[0],
+          };
+        }
+        return ALL; // malformed - fall back rather than 500
+      }
+      const leadPeriod = parsePeriod(req.nextUrl.searchParams.get("lead_window"));
+      const stayPeriod = parsePeriod(req.nextUrl.searchParams.get("stay_window"));
+      const leadWindow = leadPeriod.mode === "period" ? "mtd" : "all";
+      const stayWindow = stayPeriod.mode === "period" ? "mtd" : "all";
 
       // Fire the MTD stay-length sample now too (independent of the lead-time
       // sample above) so it overlaps with the revenue paging loop below.
@@ -97,8 +119,8 @@ export async function GET(
               // booked_at with a check_in fallback for the <3% of rows that
               // have none, the same two-arm rule as every booked-date read.
               .or(
-                `and(booked_at.gte.${leadMonthStartStr},booked_at.lt.${leadTomorrowStr}),` +
-                  `and(booked_at.is.null,check_in.gte.${leadMonthStartStr},check_in.lt.${leadTomorrowStr})`
+                `and(booked_at.gte.${stayPeriod.startStr},booked_at.lt.${stayPeriod.endExStr}),` +
+                  `and(booked_at.is.null,check_in.gte.${stayPeriod.startStr},check_in.lt.${stayPeriod.endExStr})`
               )
               .limit(2000);
             if (propertyIds) q = q.in("property_id", propertyIds);
@@ -123,8 +145,8 @@ export async function GET(
             .select("check_in, booked_at, platform")
             .eq("tenant_id", id)
             .in("status", REVENUE_STATUSES)
-            .gte("booked_at", leadMonthStartStr)
-            .lt("booked_at", leadTomorrowStr)
+            .gte("booked_at", leadPeriod.startStr)
+            .lt("booked_at", leadPeriod.endExStr)
             .limit(2000)
         : db.from("pms_bookings")
             .select("check_in, raw_data, platform")
