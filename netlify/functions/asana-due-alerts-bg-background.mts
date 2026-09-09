@@ -65,10 +65,15 @@ export default async function handler(req: Request) {
   // ONE message per day (per Leshan). The ledger stamps alerted_at on every
   // successful post, so "any row stamped since ET midnight" = already sent
   // today. Post failures stamp nothing, so the next hourly tick retries.
+  // Only THIS alert's rows count: the ledger is shared with the update nudge
+  // (kind "nudge" and its day marker), and until 8 Sep 2026 any row stamped
+  // today, whatever wrote it, read here as "already sent", so a Monday nudge at
+  // 11:07 silenced the due alerts for the rest of that day.
   const db = getDb();
   const { data: sentToday, error: sentErr } = await db
     .from("asana_alert_ledger")
     .select("task_gid")
+    .in("kind", ["overdue", "due_today", "due_soon"])
     .gte("alerted_at", alertDayStartIso())
     .limit(1);
   if (sentErr) throw new Error(`daily-limit check failed: ${sentErr.message}`);

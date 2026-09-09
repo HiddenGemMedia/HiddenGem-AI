@@ -1,27 +1,24 @@
 import type { Config } from "@netlify/functions";
 import { createClient } from "@supabase/supabase-js";
-import { isWithinAlertWindow, alertDayStartIso } from "../../src/lib/ops-agent/quiet-hours";
-import { asanaConfigured, asanaFetch, listQuietTasks, nyToday, addDays } from "../../src/lib/ops-agent/asana";
-import { buildNudgeMessage } from "../../src/lib/ops-agent/nudge-format";
-import { dmDeliveryConfigured, postDirectMessage, summarise, groupByAssignee, type DmOutcome } from "../../src/lib/ops-agent/chat-dm";
-import { getAsanaAlertConfig } from "../../src/lib/ops-agent/alert-config";
+import { isWithinAlertWindow, alertWeekday } from "../../src/lib/ops-agent/quiet-hours";
+import { asanaConfigured } from "../../src/lib/ops-agent/asana";
+import { dmDeliveryConfigured } from "../../src/lib/ops-agent/chat-dm";
+import { runUpdateNudges, parseNudgeRecipients, runMarkerRow, RUN_MARKER_KIND } from "../../src/lib/ops-agent/update-nudges-run";
+import { nyToday } from "../../src/lib/ops-agent/asana";
 import { NET_TIMEOUT, deadlineFetch } from "../../src/lib/net/timeout";
 
-// Jarvis's quiet-ticket follow-up (per Gillian): when a web-team ticket has
-// gone silent - especially one waiting on a third party - nudge the assignee
-// for a one-line status so AMs stop hand-chasing. ANTI-NAG BY CONSTRUCTION:
-//  - runs only Monday & Thursday, inside 9:30AM-4:30PM ET, at most ONE
-//    bundled message per day (ledger-checked, so a webhook retry can't double)
-//  - a nudged ticket gets a 7-day cooldown before it can be nudged again
-//  - ANY activity on the ticket (comment, edit) resets its quiet clock and it
-//    drops out on its own - people who respond are never re-pinged
-//  - caps: 3 tickets per person, 12 per message; overflow is named, not spammed
-//  - nothing qualifies -> no message at all
-// Only tickets that were actually SHOWN get cooldown-stamped.
-
-const QUIET_DAYS = 5;       // untouched this long = quiet
-const COOLDOWN_DAYS = 7;    // min days between nudges for the same ticket
-const DUE_HORIZON_DAYS = 14;
+// Jarvis's quiet-ticket follow-up (per Gillian): when a ticket has gone silent,
+// especially one waiting on a third party, ask the assignee for a one-line
+// status in their own Jarvis DM, as Jarvis. Monday and Thursday, inside the
+// 9:30AM-4:30PM ET window, at most one send per day (ledger-checked, so a
+// scheduler retry cannot double). The sweep, the anti-nag rules and the stamp
+// live in src/lib/ops-agent/update-nudges-run.ts, shared with the dry-run
+// script, so what a dry run shows is what this sends.
+//
+// This is a BACKGROUND function: it answers 202 at once and its report goes to
+// the function log. To see who a run would reach without sending, run
+// `npx tsx scripts/update-nudges-dry.ts` (the sweep takes longer than a
+// synchronous function is allowed).
 
 function getDb() {
   return createClient(
@@ -31,24 +28,36 @@ function getDb() {
   );
 }
 
-function etWeekday(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-US", { timeZone: "America/New_York", weekday: "short" }).format(now);
-}
-
 export default async function handler(req: Request) {
   const secret = process.env.CRON_SECRET;
   if (!secret || req.headers.get("authorization") !== `Bearer ${secret}`) {
     return new Response("Unauthorized", { status: 401 });
   }
-  if (!["Mon", "Thu"].includes(etWeekday())) {
+  // `?to=a@hiddengem.media,b@...` is a TEST SEND to named people, any day, any
+  // hour: their quiet tickets are swept and only they are messaged. It needs
+  // the secret like everything else here, and it is the only way past the day,
+  // hour and once-a-day gates. The per-ticket cooldown still applies, and a
+  // test send never writes the day marker, so it cannot cancel that day's
+  // scheduled team send. The list is parsed by the same function the run
+  // uses, and a list that names nobody valid is refused here rather than
+  // opening the gates for a run that would then widen to the whole focus list.
+  const toRaw = new URL(req.url).searchParams.get("to");
+  const to = parseNudgeRecipients(toRaw);
+  if (toRaw !== null && toRaw.trim() !== "" && to.length === 0) {
+    return new Response("to: no valid addresses", { status: 400 });
+  }
+  if (to.length === 0 && !["Mon", "Thu"].includes(alertWeekday())) {
     console.log("[update-nudges-bg] not a nudge day (Mon/Thu only) - skipping");
     return new Response("OK");
   }
-  if (!isWithinAlertWindow()) {
+  if (to.length === 0 && !isWithinAlertWindow()) {
     console.log("[update-nudges-bg] outside 9:30AM-4:30PM ET window - skipping");
     return new Response("OK");
   }
-  if (!asanaConfigured()) return new Response("OK");
+  if (!asanaConfigured()) {
+    console.log("[update-nudges-bg] ASANA_ACCESS_TOKEN not set - skipping");
+    return new Response("OK");
+  }
   // Nudges go to the assignee's own Jarvis DM. A nudge is a request for a
   // status update from one named person; a shared room was always the wrong
   // envelope for it, and with no app credential this sends nothing rather than
@@ -59,98 +68,37 @@ export default async function handler(req: Request) {
   }
 
   const db = getDb();
-  // One message per day, even across retry ticks
-  const { data: sentToday, error: sentErr } = await db
-    .from("asana_alert_ledger").select("task_gid")
-    .eq("kind", "nudge").gte("alerted_at", alertDayStartIso()).limit(1);
-  if (sentErr) throw new Error(`daily check failed: ${sentErr.message}`);
-  if ((sentToday ?? []).length > 0) {
-    console.log("[update-nudges-bg] already nudged today - staying quiet");
-    return new Response("OK");
-  }
-
-  const { assigneeEmails } = await getAsanaAlertConfig();
-  if (assigneeEmails.length === 0) {
-    console.log("[update-nudges-bg] no focus assignees configured - refusing to nudge everyone");
-    return new Response("OK");
-  }
-
-  const { tasks: quiet, truncated } = await listQuietTasks({
-    assigneeEmails, quietDays: QUIET_DAYS, dueHorizonDays: DUE_HORIZON_DAYS,
-  });
-  if (truncated) console.warn("[update-nudges-bg] sweep incomplete - nudging only what was seen");
-  if (quiet.length === 0) {
-    console.log("[update-nudges-bg] nothing quiet - no message");
-    return new Response("OK");
-  }
-
-  // Cooldown: skip anything nudged in the last COOLDOWN_DAYS
-  const cooldownFloor = addDays(nyToday(), -COOLDOWN_DAYS);
-  const gids = quiet.map((t) => t.gid);
-  const onCooldown = new Set<string>();
-  for (let i = 0; i < gids.length; i += 200) {
-    const { data, error } = await db
-      .from("asana_alert_ledger").select("task_gid, due_date")
-      .eq("kind", "nudge").in("task_gid", gids.slice(i, i + 200)).gt("due_date", cooldownFloor);
-    if (error) throw new Error(`cooldown read failed: ${error.message}`);
-    for (const r of data ?? []) onCooldown.add(r.task_gid);
-  }
-  let fresh = quiet.filter((t) => !onCooldown.has(t.gid));
-  if (fresh.length === 0) {
-    console.log(`[update-nudges-bg] ${quiet.length} quiet ticket(s), all inside cooldown - no message`);
-    return new Response("OK");
-  }
-
-  // Fairness double-check on the tickets that could actually be nudged: a very
-  // recent comment means the person already spoke up - modified_at should have
-  // caught it, but a story check is the ground truth. Bounded to 20 lookups.
-  const candidates = fresh.slice(0, 20);
-  const recentCut = Date.now() - QUIET_DAYS * 86400000;
-  const spoke = new Set<string>();
-  for (const t of candidates) {
-    const st = await asanaFetch(`/tasks/${t.gid}/stories?opt_fields=type,created_at&limit=100`);
-    if (!st.ok) continue;
-    const stories = (st.body?.data ?? []) as Array<{ type?: string; created_at?: string }>;
-    if (stories.some((s) => s.type === "comment" && s.created_at && new Date(s.created_at).getTime() > recentCut)) {
-      spoke.add(t.gid);
+  const day = nyToday();
+  if (to.length === 0) {
+    // One scheduled send per day, even across retry ticks: the marker is
+    // written below only by a scheduled run that delivered something.
+    const { data: sentToday, error: sentErr } = await db
+      .from("asana_alert_ledger").select("task_gid")
+      .eq("kind", RUN_MARKER_KIND).eq("due_date", day).limit(1);
+    if (sentErr) throw new Error(`daily check failed: ${sentErr.message}`);
+    if ((sentToday ?? []).length > 0) {
+      console.log("[update-nudges-bg] already nudged today - staying quiet");
+      return new Response("OK");
     }
   }
-  fresh = fresh.filter((t) => !spoke.has(t.gid));
-  if (fresh.length === 0) {
-    console.log("[update-nudges-bg] everyone already commented recently - no message");
-    return new Response("OK");
+
+  const report = await runUpdateNudges(db, { dry: false, only: to });
+  const delivered = report.recipients.filter((r) => r.outcome === "delivered").length;
+  if (to.length === 0 && delivered > 0) {
+    const { error } = await db
+      .from("asana_alert_ledger")
+      .upsert([runMarkerRow(day)], { onConflict: "task_gid,kind,due_date", ignoreDuplicates: true });
+    if (error) console.error(`[update-nudges-bg] day marker write failed (the second tick may resend to people with more quiet tickets): ${error.message}`);
   }
-
-  // One DM per assignee. No @mentions: the DM already has exactly one reader.
-  // Unlike the due alerts there is no fallback recipient here - listQuietTasks
-  // only ever returns tickets belonging to the configured focus assignees, so
-  // an unowned ticket cannot reach this point.
-  const { byPerson } = groupByAssignee(fresh, null);
-
-  const results = new Map<string, DmOutcome>();
-  const delivered: typeof fresh = [];
-  for (const [email, tasks] of byPerson) {
-    const built = buildNudgeMessage(tasks, new Map());
-    const outcome = await postDirectMessage(email, built.text);
-    results.set(email, outcome);
-    if (outcome.ok) delivered.push(...built.shown);
-  }
-
-  if (delivered.length === 0) {
+  if (report.truncated) console.warn("[update-nudges-bg] sweep incomplete - nudged only what was seen");
+  if (report.ledgerError) console.error(`[update-nudges-bg] cooldown write failed: ${report.ledgerError}`);
+  if (report.recipients.length > 0 && delivered === 0) {
     // No cooldown is stamped, so nobody is skipped because of a failed send.
-    console.error(`[update-nudges-bg] no DM delivered - ${summarise(results)}`);
+    console.error(`[update-nudges-bg] no DM delivered - ${report.summary}`);
     return new Response("no DM delivered", { status: 502 });
   }
-
-  const today = nyToday();
-  const rows = delivered.map((t) => ({ task_gid: t.gid, kind: "nudge", due_date: today }));
-  const { error: ledgerErr } = await db
-    .from("asana_alert_ledger")
-    .upsert(rows, { onConflict: "task_gid,kind,due_date", ignoreDuplicates: true });
-  if (ledgerErr) console.error(`[update-nudges-bg] cooldown write failed: ${ledgerErr.message}`);
-
-  console.log(`[update-nudges-bg] nudged ${delivered.length}/${fresh.length} ticket(s) across ${byPerson.size} DM(s) (${quiet.length} quiet, ${onCooldown.size} on cooldown, ${spoke.size} already replied) - ${summarise(results)}`);
-  return new Response("OK");
+  console.log(`[update-nudges-bg] ${report.summary}`);
+  return Response.json(report);
 }
 
 export const config: Config = {};

@@ -214,11 +214,11 @@ async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
   // Fire-and-forget: the directory must never delay or break a reply.
   //
   // CAPTURED BEFORE THE ADDED_TO_SPACE REPLY, since 8 Sep 2026. Opening a
-  // conversation with Jarvis is what creates the DM that the capacity
-  // self-report nudge (chat-dm.ts) posts into, and this used to learn the person
-  // only once they typed something: the directory knew five people, none of
-  // them an account manager, while the app sat in several sidebars. Now opening
-  // the chat is enough.
+  // conversation with Jarvis is what creates the DM that Jarvis's deliveries
+  // (chat-dm.ts: the quiet-ticket update nudge and the due alerts) post into,
+  // and this used to learn the person only once they typed something: the
+  // directory knew five people, none of them an account manager, while the app
+  // sat in several sidebars. Now opening the chat is enough.
   void captureChatUser(event.chat?.user ?? event.user ?? message?.sender);
 
   if (event.type === "ADDED_TO_SPACE" || event.chat?.addedToSpacePayload) return reply(WELCOME);

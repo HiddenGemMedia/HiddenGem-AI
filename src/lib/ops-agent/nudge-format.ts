@@ -27,8 +27,18 @@ function line(t: QuietTask): string {
 
 export function buildNudgeMessage(
   tasks: QuietTask[],
-  mentionByEmail: Map<string, string>
+  mentionByEmail: Map<string, string>,
+  opts: {
+    /**
+     * Put each person's name (or @mention) above their tickets. True was the
+     * shared-room shape, where the name picked a face out of the crowd. In a
+     * person's own DM there is exactly one reader, so the worker passes false
+     * and the tickets follow the intro directly.
+     */
+    nameHeader?: boolean;
+  } = {}
 ): { text: string; shown: QuietTask[] } {
+  const nameHeader = opts.nameHeader ?? true;
   const byPerson = new Map<string, QuietTask[]>();
   for (const t of tasks) {
     const email = t.assignee?.email?.toLowerCase();
@@ -49,7 +59,7 @@ export function buildNudgeMessage(
     const take = personTasks.slice(0, Math.min(MAX_PER_PERSON, MAX_TOTAL - shown.length));
     hiddenCount += personTasks.length - take.length;
     const who = mentionByEmail.get(email) ?? `*${take[0].assignee?.name ?? email}*`;
-    const block = [who, ...take.map(line)];
+    const block = [...(nameHeader ? [who] : []), ...take.map(line)];
     const blockChars = block.reduce((n, l) => n + l.length + 1, 0);
     if (total + blockChars > CHAR_BUDGET) { hiddenCount += take.length; continue; }
     lines.push(...block);

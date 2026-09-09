@@ -91,7 +91,9 @@
 # NOTE: this one was Gillian's ask, so check with her before leaving it off long.
 [functions."update-nudges"]
   # Un-paused 1 Sep 2026 (paused 24 Aug), now delivered as a DM to the assignee
-  # rather than to a shared room. Gillian asked for this one originally.
+  # rather than to a shared room. Gillian asked for this one originally; Leshan
+  # (8 Sep 2026) confirmed it is THE Monday/Thursday Jarvis DM: "ask about asana
+  # status like before". Who is asked = asana_alert_config.assignee_emails.
   schedule = "7 15,17 * * 1,4"
 
 # Nightly Jarvis accuracy grader: cross-checks assistant claims against the
@@ -127,15 +129,6 @@
 # throws until 00085 to 00088 are pasted into the Supabase SQL editor by hand.
 [functions."capacity-sweep"]
   schedule = "9,39 * * * *"
-
-# Capacity: Jarvis asks each account manager, in her own Jarvis DM, whether the
-# board's reading of her week matches how the week feels (the self-report that
-# nobody had filled in). Leshan, 7 Sep 2026: as Jarvis, privately, Monday and
-# Thursday. Two ticks an hour apart cover 9:35 New York under EDT and EST; the
-# worker's per-day ledger makes the second a no-op. Sends nothing without
-# GOOGLE_CHAT_APP_CREDENTIALS, and never to a room.
-[functions."capacity-self-report-nudge"]
-  schedule = "35 13,14 * * 1,4"
 
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-5 | claude-sonnet-5

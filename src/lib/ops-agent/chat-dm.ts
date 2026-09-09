@@ -113,9 +113,9 @@ export async function postDirectMessage(email: string, text: string): Promise<Dm
  * Where one person's Jarvis DM is, without sending anything.
  *
  * Every reason a send can fail short of the send itself is answered here, so a
- * dry run can report exactly who a real run would reach: the capacity
- * self-report nudge's `?dry=1` (7 Sep 2026) resolves every recipient this way
- * before its first real Monday. postDirectMessage uses it for the same steps.
+ * dry run can report exactly who a real run would reach: the update nudge's
+ * dry run (scripts/update-nudges-dry.ts) resolves every recipient this way
+ * before a real send. postDirectMessage uses it for the same steps.
  */
 export async function resolveDirectMessage(email: string): Promise<DmOutcome> {
   const chat = chatAsApp();
