@@ -130,6 +130,13 @@
 [functions."capacity-sweep"]
   schedule = "9,39 * * * *"
 
+# ONE-OFF, delete after 10 Sep 2026: the quiet-ticket check-in to everyone with a
+# Jarvis DM at 9:30 New York on Wednesday 10 Sep (Leshan, 9 Sep). The function
+# refuses on any other date, so it is harmless if this outlives its day, and
+# Wednesday is not a nudge day so it cannot collide with the Mon/Thu schedule.
+[functions."update-nudges-once"]
+  schedule = "30 13 * * 3"
+
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-5 | claude-sonnet-5
 #                           defaults to claude-opus-5 if not set

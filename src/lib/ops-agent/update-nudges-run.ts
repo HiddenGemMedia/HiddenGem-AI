@@ -34,8 +34,9 @@
 
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { asanaFetch, listQuietTasks, nyToday, addDays, type QuietTask } from "./asana";
-import { buildNudgeMessage } from "./nudge-format";
+import { buildNudgeMessage, timeOfDay } from "./nudge-format";
 import { postDirectMessage, resolveDirectMessage, groupByAssignee, type DmOutcome } from "./chat-dm";
+import { alertWindowMinutes } from "./quiet-hours";
 import { getAsanaAlertConfig } from "./alert-config";
 import { getOrCreateServiceSession, chatSessionKey, chatSessionTitle } from "./session-schema";
 
@@ -225,10 +226,14 @@ export async function runUpdateNudges(
   // is no fallback recipient here: listQuietTasks only returns tickets that
   // belong to someone in `focus`, so an unowned ticket cannot reach this point.
   const { byPerson } = groupByAssignee(fresh, null);
+  // The greeting says the time of day it was actually sent, so a test send at
+  // night does not open with "Morning".
+  const when = timeOfDay(alertWindowMinutes());
   const results = new Map<string, DmOutcome>();
   const delivered: QuietTask[] = [];
   for (const [email, tasks] of byPerson) {
-    const built = buildNudgeMessage(tasks, new Map(), { nameHeader: false });
+    const built = buildNudgeMessage(tasks, { firstName: tasks[0]?.assignee?.name ?? null, when, today: day });
+    if (!built.text) continue; // nothing to say to this person
     const outcome = opts.dry ? await resolveDirectMessage(email) : await postDirectMessage(email, built.text);
     results.set(email, outcome);
     // File the message in the reader's own Jarvis conversation. Without this,
