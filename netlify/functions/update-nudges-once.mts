@@ -5,9 +5,9 @@ import { resolveDirectMessage } from "../../src/lib/ops-agent/chat-dm";
 import { NET_TIMEOUT, deadlineFetch, withDeadline } from "../../src/lib/net/timeout";
 
 // ONE-OFF: the quiet-ticket check-in, to everyone who has a Jarvis DM, at
-// 9:30 New York on Wednesday 10 September 2026.
+// 9:30 New York on Wednesday 9 September 2026 (THE_DAY below).
 //
-// Leshan, 9 Sep 2026: "For everyone with a jarvis DM, send the checkin tomorrow
+// Leshan, late on Tue 8 Sep 2026: "For everyone with a jarvis DM, send the checkin tomorrow
 // at 9:30 AM then continue with the regular schedule afterwards." The first real
 // check-in went out on the Tuesday evening in wording he then asked to be
 // rewritten, so this sends the rewritten one at a civil hour to everybody
