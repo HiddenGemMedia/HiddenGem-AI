@@ -6,6 +6,8 @@ import { runOpsAgentStream } from "@/lib/ops-agent/agent";
 import { captureChatUser } from "@/lib/ops-agent/chat-directory";
 import { getOrCreateServiceSession, releaseServiceSession, chatSessionKey, chatSessionTitle } from "@/lib/ops-agent/session-schema";
 import { NET_TIMEOUT, withDeadline } from "@/lib/net/timeout";
+import { thinkingBudgetMs, outOfTime } from "@/lib/ops-agent/chat-budget";
+import { toChatFormat } from "@/lib/ops-agent/chat-format";
 
 export const runtime = "nodejs";
 // Google Chat expects a synchronous reply within ~30s
@@ -35,6 +37,9 @@ const DEBUG_SESSION_KEY = "debug:chat-events";
 // GOOGLE_CHAT_CLAUDE_MODEL.
 const CHAT_MODEL = process.env.GOOGLE_CHAT_CLAUDE_MODEL ?? "claude-sonnet-5";
 
+/** Diagnostics. ALWAYS called with `void`: a reply must never wait on a write,
+ *  because a slow one used to push the whole invocation past Netlify's ceiling
+ *  and turn a late answer into no answer at all. */
 async function logDebug(reason: string, extra: unknown) {
   try {
     const sid = await getOrCreateServiceSession(DEBUG_SESSION_KEY, {
@@ -69,7 +74,7 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
   ].filter((a): a is string => !!a);
   const token = authHeader?.startsWith("Bearer ") ? authHeader.slice(7) : null;
   if (!token) {
-    await logDebug("no-bearer-token", { authHeader: authHeader?.slice(0, 24) ?? null });
+    void logDebug("no-bearer-token", { authHeader: authHeader?.slice(0, 24) ?? null });
     return false;
   }
   try {
@@ -97,10 +102,10 @@ async function isFromGoogleChat(authHeader: string | null): Promise<boolean> {
     const ticket = await new OAuth2Client().verifyIdToken({ idToken: token, audience: audiences });
     const payload = ticket.getPayload();
     if (payload?.email && payload.email_verified && allowedIdentities.includes(payload.email)) return true;
-    await logDebug("wrong-identity", { email: payload?.email ?? null, allowed: allowedIdentities });
+    void logDebug("wrong-identity", { email: payload?.email ?? null, allowed: allowedIdentities });
     return false;
   } catch (err) {
-    await logDebug("verify-failed", {
+    void logDebug("verify-failed", {
       error: err instanceof Error ? err.message : String(err),
       expected_audiences: audiences,
       token_claims: decodeJwt(token),
@@ -145,13 +150,6 @@ type ChatEvent = {
   };
 };
 
-/** Google Chat renders *bold* (single asterisk) and no headings - downshift markdown. */
-function toChatFormat(md: string): string {
-  return md
-    .replace(/^#{1,6}\s+(.+)$/gm, "*$1*")
-    .replace(/\*\*(.+?)\*\*/g, "*$1*");
-}
-
 /**
  * A reply that satisfies BOTH Chat infrastructures at once.
  *
@@ -183,16 +181,50 @@ function replyEitherShape(text: string) {
  * the user in words. The 401 stays OUTSIDE the try: an unverified caller must
  * still get a bare 401 and must never be told anything about why.
  */
+/**
+ * Hand a slow turn to the background worker, which has fifteen minutes and
+ * posts the answer into the same space as Jarvis.
+ *
+ * Returns whether the worker accepted it. Bounded tightly: this runs while
+ * somebody is waiting, so a worker that does not answer quickly is treated as
+ * absent rather than allowed to consume the reply's remaining time.
+ */
+async function handOff(job: { space: string; sessionId: string | null; text: string; name?: string; email: string }): Promise<boolean> {
+  const baseUrl = process.env.URL || process.env.NEXT_PUBLIC_SITE_URL;
+  const secret = process.env.CRON_SECRET;
+  if (!baseUrl || !secret || !job.sessionId) return false;
+  try {
+    const res = await fetch(
+      `${baseUrl}/.netlify/functions/chat-answer-bg-background`,
+      withDeadline(
+        {
+          method: "POST",
+          headers: { Authorization: `Bearer ${secret}`, "Content-Type": "application/json" },
+          body: JSON.stringify(job),
+        },
+        2_500
+      )
+    );
+    return res.ok || res.status === 202;
+  } catch (err) {
+    console.error("[chat-events] handoff failed:", err instanceof Error ? err.message : err);
+    return false;
+  }
+}
+
 export async function POST(req: NextRequest) {
+  // The clock starts HERE, before token verification, the access check and the
+  // session lookup, because all three are on the path to the deadline.
+  const enteredAt = Date.now();
   if (!(await isFromGoogleChat(req.headers.get("authorization")))) {
     return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
   }
   try {
-    return await handleVerifiedEvent(req);
+    return await handleVerifiedEvent(req, enteredAt);
   } catch (err) {
     const detail = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
     console.error("[chat-events] handler threw:", detail);
-    await logDebug("handler-threw", { error: detail.slice(0, 600) });
+    void logDebug("handler-threw", { error: detail.slice(0, 600) });
     return replyEitherShape(
       "Something broke on my end before I could answer - it has been logged. Try again, " +
         "and if it keeps happening tell Leshan it was a chat-events handler error."
@@ -200,7 +232,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
+async function handleVerifiedEvent(req: NextRequest, enteredAt: number): Promise<NextResponse> {
 
   const event = (await req.json()) as ChatEvent;
 
@@ -233,7 +265,7 @@ async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
   if (event.type === "ADDED_TO_SPACE" || event.chat?.addedToSpacePayload) return reply(WELCOME);
 
   if (!message) {
-    await logDebug("unhandled-event", { type: event.type ?? null, keys: Object.keys(event), chatKeys: event.chat ? Object.keys(event.chat) : null });
+    void logDebug("unhandled-event", { type: event.type ?? null, keys: Object.keys(event), chatKeys: event.chat ? Object.keys(event.chat) : null });
     return NextResponse.json({});
   }
 
@@ -242,7 +274,7 @@ async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
   const email = (sender.email ?? "").toLowerCase() || null;
   const name = sender.displayName ?? undefined;
   if (!email) {
-    await logDebug("no-sender-email", { sender, chatUser: event.chat?.user ?? null });
+    void logDebug("no-sender-email", { sender, chatUser: event.chat?.user ?? null });
     return reply("I couldn't verify who you are - try again in a moment.");
   }
   if (!(await canUseAgents(email))) {
@@ -282,59 +314,78 @@ async function handleVerifiedEvent(req: NextRequest): Promise<NextResponse> {
 
   const sessionId = await getOrCreateServiceSession(sessionKey, { title: sessionTitle, ownerEmail: email });
 
-  // A HARD TIME BUDGET, because overrunning it is the single measured way this
-  // endpoint fails. Google Chat waits about 30s and this function is capped at
-  // maxDuration 26; when the agent runs past that, Netlify kills the invocation,
-  // Google gets nothing, and the person sees "Jarvis is unavailable" with no
-  // clue why. Measured across AnhTuan Bui's 83 turns on 2026-08-24: mean 11.6s,
-  // worst 45.2s, and NINE turns over 26s. Nobody else had more than one, because
-  // nobody else uses it as heavily.
+  // ── ANSWERING IN TIME, ALWAYS ─────────────────────────────────────────
+  // Google shows "Jarvis is not responding" when this endpoint returns nothing
+  // in time, and Netlify kills the invocation at 26s. Measured across AnhTuan
+  // Bui's 83 turns on 2026-08-24: mean 11.6s, worst 45.2s, nine turns over 26s.
+  // A thinking budget alone could not fix that, because a long answer is
+  // sometimes genuinely needed.
   //
-  // 21s leaves room for the reply itself to travel inside the 26s cap. On
-  // overrun we answer with whatever text the agent had produced by then rather
-  // than dying: a partial answer plus an honest note beats Google's generic
-  // error, and the turn is still recorded because the agent persists the user
-  // message before the model runs.
-  const BUDGET_MS = 21_000;
-  const startedAt = Date.now();
+  // So a slow turn is no longer truncated, and never runs to the ceiling. The
+  // request answers inside its budget with a short line, hands the question to
+  // a background worker that has fifteen minutes, and that worker posts the
+  // full answer into this same conversation as Jarvis. The request-bound
+  // attempt is ABORTED at handover so the two cannot both write an answer.
+  const budgetMs = thinkingBudgetMs(Date.now() - enteredAt);
   let answer = "";
-  let overran = false;
+  let ranOut = false;
 
-  const drain = (async () => {
-    for await (const ev of runOpsAgentStream(text, sessionId, { source: "google-chat", user: { name, email }, model: CHAT_MODEL })) {
-      if (ev.type === "delta") answer += ev.text;
-      if (Date.now() - startedAt > BUDGET_MS) { overran = true; break; }
+  if (budgetMs === 0) {
+    // The preamble alone ate the budget: a cold start, or a slow verification.
+    // Say so and let the worker do all of it.
+    ranOut = true;
+  } else {
+    const abort = new AbortController();
+    const drain = (async () => {
+      for await (const ev of runOpsAgentStream(text, sessionId, {
+        source: "google-chat",
+        user: { name, email },
+        model: CHAT_MODEL,
+        signal: abort.signal,
+      })) {
+        if (ev.type === "delta") answer += ev.text;
+        if (abort.signal.aborted || outOfTime(Date.now() - enteredAt)) break;
+      }
+    })();
+    // Attached HERE, not awaited later: after the race resolves on the timer
+    // this promise is still live, and an unhandled rejection from it can take
+    // the whole instance down.
+    drain.catch((err) => console.error("[chat-events]", err instanceof Error ? err.message : err));
+
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      await Promise.race([
+        drain,
+        new Promise<void>((resolve) => { timer = setTimeout(() => { ranOut = true; resolve(); }, budgetMs); }),
+      ]);
+    } catch (err) {
+      console.error("[chat-events]", err instanceof Error ? err.message : err);
+      void logDebug("agent-threw", { email, error: (err instanceof Error ? err.message : String(err)).slice(0, 400) });
+      answer = "Something went wrong on my end - try again in a moment.";
+    } finally {
+      if (timer) clearTimeout(timer);
     }
-  })();
-  // The rejection handler is attached HERE, not awaited later: once the race
-  // below resolves on the timer, this promise is still running, and an
-  // unhandled rejection from it can take the whole instance down.
-  drain.catch((err) => {
-    console.error("[chat-events]", err instanceof Error ? err.message : err);
-  });
-
-  try {
-    await Promise.race([
-      drain,
-      new Promise<void>((resolve) => setTimeout(() => { overran = true; resolve(); }, BUDGET_MS)),
-    ]);
-  } catch (err) {
-    console.error("[chat-events]", err instanceof Error ? err.message : err);
-    await logDebug("agent-threw", {
-      email,
-      error: (err instanceof Error ? err.message : String(err)).slice(0, 400),
-    });
-    answer = "Something went wrong on my end - try again in a moment.";
+    // Whatever happens next, the request-bound run stops here. Aborting also
+    // stops it persisting an answer the worker is about to write properly.
+    if (ranOut || !answer.trim()) abort.abort();
   }
 
-  if (overran) {
-    const elapsed = Math.round((Date.now() - startedAt) / 1000);
-    await logDebug("agent-over-budget", { email, elapsed_s: elapsed, partial_chars: answer.length });
+  if (ranOut) {
+    const elapsed = Math.round((Date.now() - enteredAt) / 1000);
+    void logDebug("agent-handed-off", { email, elapsed_s: elapsed, partial_chars: answer.length });
+    const handed = spaceName.startsWith("spaces/")
+      ? await handOff({ space: spaceName, sessionId, text, name, email })
+      : false;
+    if (handed) {
+      return reply("Looking into that now. I will come back here with the answer in a moment.");
+    }
+    // The worker could not be reached, so this is the only message the person
+    // will get. Give them whatever was thought so far rather than nothing.
+    void logDebug("handoff-failed", { email });
     answer = answer.trim()
-      ? `${answer.trim()}\n\n_(Cut off at ${elapsed}s - Google Chat will not wait longer than that. ` +
-        `Ask me for the rest, or narrow the question and I will be quicker.)_`
-      : `That one is taking longer than Google Chat allows me (${elapsed}s and counting), so it got cut off ` +
-        `rather than answered. Narrow it down - one client, or one week - and ask again.`;
+      ? `${answer.trim()}\n\n_(That is as far as I got inside the ${elapsed}s Google allows. Ask me to carry on.)_`
+      : `That one needs longer than Google gives me here, and my background worker did not pick it up. ` +
+        `Ask me again, or narrow it to one client or one week and I will be quicker.`;
   }
   if (!answer.trim()) answer = "(Done - no further details.)";
 

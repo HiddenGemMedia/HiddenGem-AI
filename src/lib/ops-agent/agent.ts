@@ -27,6 +27,18 @@ export type OpsRunContext = {
   source?: string;
   /** The authenticated person talking to Jarvis (from the verified session, not user input). */
   user?: { name?: string; email?: string };
+  /**
+   * Stop the run. The Google Chat bridge hands a slow turn to a background
+   * worker and aborts the request-bound attempt, so the two cannot both write
+   * an answer into the same transcript.
+   */
+  signal?: AbortSignal;
+  /**
+   * Persist the incoming user message. False when the caller has already
+   * recorded it, which is what the background worker inherits from the request
+   * that gave up on waiting.
+   */
+  persistUserMessage?: boolean;
   /** Override the model for this run. Set by the Google Chat bridge, which
    *  answers inside a hard 21 second budget and so runs a faster model than the
    *  dashboard. Unset means the platform default below. */
@@ -121,8 +133,10 @@ export async function* runOpsAgentStream(
   }));
   messages.push({ role: "user", content: userMessage });
 
-  // Persist user message
-  await db.from("ops_messages").insert({ session_id: sid, role: "user", content: userMessage });
+  // Persist user message, unless the caller already did.
+  if (ctx.persistUserMessage !== false) {
+    await db.from("ops_messages").insert({ session_id: sid, role: "user", content: userMessage });
+  }
 
   let systemPrompt = await buildOpsSystemPrompt(today);
   // JARVIS.md - the team's operating doctrine, pulled live from the brain. It is
@@ -235,8 +249,9 @@ This execution was triggered automatically (scheduled task or system event). Beh
     break;
   }
 
-  // Persist assistant response
-  if (fullContent) {
+  // Persist assistant response. An aborted run writes nothing: the whole point
+  // of aborting is that somebody else is producing the answer for this turn.
+  if (fullContent && !ctx.signal?.aborted) {
     await db.from("ops_messages").insert({ session_id: sid, role: "assistant", content: fullContent });
     // (Removed: a write of ops_sessions.updated_at on freshly created sessions.
     // ops_sessions has exactly id/title/created_at plus the two columns added

@@ -139,6 +139,29 @@ export async function resolveDirectMessage(email: string): Promise<DmOutcome> {
 }
 
 /**
+ * Post into a space this app is already a member of, addressed by name.
+ *
+ * postDirectMessage looks a person up and finds their DM. This is for the case
+ * where the space is already known because a message arrived FROM it: the Chat
+ * webhook answers within seconds and, when an answer needs longer than Google
+ * will wait, a background worker finishes the thinking and posts it here. It
+ * works for a DM and for a room alike, since membership is what matters, not
+ * the kind of space.
+ */
+export async function postToSpace(space: string, text: string): Promise<DmOutcome> {
+  const chat = chatAsApp();
+  if (!chat) return { ok: false, reason: "not_configured" };
+  if (!space.startsWith("spaces/")) return { ok: false, reason: "send_failed", detail: "not a space name" };
+  try {
+    await chat.spaces.messages.create({ parent: space, requestBody: { text } });
+    return { ok: true, space };
+  } catch (e) {
+    const status = (e as { code?: number })?.code;
+    return { ok: false, reason: "send_failed", detail: `messages.create ${status ?? "error"}` };
+  }
+}
+
+/**
  * Split work by who owns it, so each person's DM contains their tickets ONLY.
  *
  * This is the privacy invariant of the whole delivery change. In a shared room
