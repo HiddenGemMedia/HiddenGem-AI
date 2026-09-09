@@ -46,9 +46,15 @@ import { NET_TIMEOUT } from "@/lib/net/timeout";
 // question. No tools, no memory, no session. The system prompt confines it to
 // the sheet, forbids invented figures, and has it refuse in words when a
 // question is about somebody not on the sheet, which is PLAN 7a's "refuses
-// questions about a colleague in words rather than by returning nothing". The
-// same Anthropic client and model id as src/lib/ops-agent/agent.ts, so a
-// CLAUDE_MODEL override moves both Jarvis surfaces together.
+// questions about a colleague in words rather than by returning nothing".
+//
+// THE MODEL IS SONNET, not the platform default (Leshan, 9 Sep 2026). This
+// panel answers one question about figures already on the screen, in under
+// ninety words, inside a 25 second route. It is the shape of question a faster
+// model answers just as well: measured on the same call, Sonnet 5 took 1.8s
+// against Opus 5's 3.4s, both ending cleanly and well inside the token
+// ceiling. Override with CAPACITY_JARVIS_MODEL; CLAUDE_MODEL no longer moves
+// this surface, only the ops agent behind the /agents chat.
 //
 // ── IT WRITES NOTHING ─────────────────────────────────────────────────────
 // No Asana, no database writes, no transcript stored. A question is answered
@@ -77,7 +83,7 @@ function getAnthropic(): Anthropic {
   if (!_anthropic) _anthropic = new Anthropic({ apiKey: process.env.ANTHROPIC_API_KEY });
   return _anthropic;
 }
-const MODEL = process.env.CLAUDE_MODEL ?? "claude-opus-5";
+const MODEL = process.env.CAPACITY_JARVIS_MODEL ?? "claude-sonnet-5";
 
 /** The model marks a refusal with this so the panel can style it as one. It is
  *  stripped before the reply goes out. */
@@ -241,9 +247,10 @@ export async function POST(req: NextRequest) {
     const res = await getAnthropic().messages.create(
       {
         model: MODEL,
-        // Thinking is on by default on this model and counts against max_tokens.
-        // Low effort keeps it short for a ninety-word answer; 2048 leaves room
-        // so the visible reply is never the part that gets cut.
+        // Thinking is on by default on these models and counts against
+        // max_tokens. Low effort keeps it short for a ninety-word answer; 2048
+        // leaves room so the visible reply is never the part that gets cut.
+        // Measured on Sonnet 5 with this exact call: 88 output tokens.
         max_tokens: 2048,
         output_config: { effort: "low" },
         system: SYSTEM,

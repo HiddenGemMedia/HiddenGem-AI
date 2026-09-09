@@ -147,6 +147,10 @@
 # Environment variables that must be set in the Netlify dashboard:
 # CLAUDE_MODEL (optional) - override the AI model, e.g. claude-opus-5 | claude-sonnet-5
 #                           defaults to claude-opus-5 if not set
+# CAPACITY_JARVIS_MODEL   - (optional) the model behind the Jarvis panel on /capacity.
+#                           Defaults in code to claude-sonnet-5: one question about
+#                           figures already on screen, under ninety words, inside a 25s
+#                           route. CLAUDE_MODEL does NOT move this surface.
 # GOOGLE_CHAT_CLAUDE_MODEL - (optional) the model the Google Chat bridge uses, which is
 #                           deliberately not the platform default: Chat gives Jarvis about
 #                           30s and the route budgets 21, so it runs the latest Sonnet
